@@ -1,4 +1,5 @@
 #pragma once
+#include <type_traits>
 
 namespace celosia::style {
 	// how big the ui is drawn, 1 at 96 dpi. platform::create() sets it from the monitor the window opens on and set_scale()
@@ -124,6 +125,16 @@ namespace celosia::style {
 		ImColor readable(ImColor clr, ImColor background, float contrast_min); // clr mixed towards white or black just enough to reach contrast_min against background
 		ImColor text_on(ImColor fill); // dark or white text, whichever stands out more from fill
 	}
+
+	// a value that's different until the end of the scope, for a part of the window or one widget:
+	//   style::scoped wide(style::frame::size_padding, ImVec2(20, 10));
+	template<class T> struct scoped {
+		T& value;
+		T before;
+		scoped(T& value, std::type_identity_t<T> with) : value(value), before(value) { value = with; }
+		~scoped() { value = before; }
+		scoped(const scoped&) = delete;
+	};
 
 	void keep_in_limits(); // brings the main color, glass and noise back into limits, an opaque main color too. apply() calls it
 	void apply(); // keeps the values in limits and works out the accent, every frame

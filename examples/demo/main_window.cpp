@@ -94,16 +94,7 @@ void demo::window() {
     const ImVec2 pos(0.f, 0.f);
     celosia::window::begin(variables::title.name, pos, ui::size);
 
-    ImDrawList* drawlist = core::drawlist();
-    if (style::window::background == style::window::shader) {
-        const ImVec4 main = style::general::accent.Value;
-        const ImVec4 accent = style::themes::rgb_accent(style::general::accent).Value;
-        ImVec4 base = style::themes::active.background.Value;
-        base.w = 1.f; // the window is opaque with the shader background, only the rounded corners let the desktop through
-        effects::background(drawlist, pos, pos + celosia::ui::size,
-            base, ImColor(main.x, main.y, main.z, 0.55f), ImColor(accent.x, accent.y, accent.z, 0.45f), (float)style::general::rounding_window);
-    }
-    effects::noise(drawlist, pos, pos + celosia::ui::size, style::window::noise, (float)style::general::rounding_window);
+    render::background();
     render::titlebar();
     demo::sidebar();
 

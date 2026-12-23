@@ -1,11 +1,12 @@
 #include "../ui.h"
 
-static void style1(ImGuiID id, const ImRect bb, const char* label, ImVec2 label_size, ImColor col) {
+static void style1(ImGuiID id, const ImRect bb, const char* label, ImVec2 label_size, ImColor col, float hovered, float held) {
     const float rounding = (float)celosia::style::general::rounding;
     const ImVec2 padding = celosia::style::frame::size_padding;
     ImVec4 fill = ImLerp(col.Value, celosia::style::themes::active.background_darker.Value, 0.25f); // a bit towards the panel color, darker than the border on dark themes and lighter on light ones
     fill.w = col.Value.w;
-    celosia::widgets::render_frame_animated(id, bb.Min, bb.Max, fill, rounding);
+    if (!celosia::effects::draw(celosia::core::drawlist(), bb.Min, bb.Max, celosia::style::fills::button, { rounding, hovered, held }))
+        celosia::widgets::render_frame_animated(id, bb.Min, bb.Max, fill, rounding);
     ImVec4 border = ImLerp(col.Value, celosia::style::themes::active.text.Value, 0.12f); // a little towards the text color, so the button shows over a dark desktop through the os blur
     border.w = col.Value.w;
     celosia::widgets::render_frame_border_animated(id, bb.Min, bb.Max, border, rounding);
@@ -36,7 +37,8 @@ bool celosia::widgets::button(const char* label, const ImVec2& size_arg) {
 
     const style::themes::t_theme& theme = style::themes::active;
     const ImColor col = (held && hovered) ? theme.held : hovered ? theme.hovered : theme.idle;
-    style1(id, bb, label, label_size, col);
+    const float press = style::fills::button ? animations::set(animations::key("button_held", id), held ? 1.f : 0.f, animations::color_speed) : 0.f;
+    style1(id, bb, label, label_size, col, glow, press);
 
     return pressed;
 }

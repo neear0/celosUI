@@ -1,75 +1,154 @@
-# compiles an hlsl shader at build time into a header holding it as an array:
-# win32: <name>_dxbc.h with <name>_dxbc for d3d11 (fxc), glfw: <name>_spirv.h with <name>_spirv for vulkan (glslangValidator)
-# celosui_compile_shader(<source> vertex|pixel <variable for the header's path> <variable for the array's name> [extra files it depends on])
-function(celosui_compile_shader source stage header_variable array_variable)
+# compiles a shader at build time into a header holding it as an array, <array> in shaders/<array>.h:
+# dxbc for d3d11 (fxc) on win32, spir-v for vulkan (glslangValidator) on glfw
+#   celosui_compile_shader(<name> <source> vertex|pixel <variable for the header's path> <variable for the array's name>
+#                          [INCLUDES <directories>...] [DEPENDS <files it includes>...] [COMMAND_VARIABLE <variable>])
+# COMMAND_VARIABLE gets the command that compiles <output>.hlsl to a file instead, for reloading: the output is @output@ in it
+function(celosui_compile_shader name source stage header_variable array_variable)
+    cmake_parse_arguments(PARSE_ARGV 5 arg "" "COMMAND_VARIABLE" "INCLUDES;DEPENDS")
     get_filename_component(source ${source} ABSOLUTE)
-    get_filename_component(name ${source} NAME_WE)
-    set(include_dir ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../ui/shaders) # effect.hlsli
+    get_filename_component(library_shaders ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../ui/shaders ABSOLUTE) # effect.hlsli
     set(output_dir ${CMAKE_CURRENT_BINARY_DIR}/shaders)
+    set(includes)
     if(CELOSUI_PLATFORM STREQUAL "win32")
-        if(stage STREQUAL "vertex")
-            set(profile vs_4_0)
-        else()
-            set(profile ps_4_0)
-        endif()
+        string(SUBSTRING ${stage} 0 1 letter)
+        foreach(directory ${arg_INCLUDES} ${library_shaders})
+            file(TO_NATIVE_PATH ${directory} directory)
+            list(APPEND includes /I ${directory})
+        endforeach()
         set(array ${name}_dxbc)
         set(output ${output_dir}/${array}.h)
-        file(TO_NATIVE_PATH ${include_dir} include_dir)
-        set(command ${CELOSUI_FXC} /nologo /T ${profile} /E main /I ${include_dir} /Fh ${output} /Vn ${array} ${source})
+        set(compile ${CELOSUI_FXC} /nologo /T ${letter}s_4_0 /E main ${includes})
+        set(command ${compile} /Fh ${output} /Vn ${array} ${source})
+        set(reload ${compile} /Fo @output@ @output@.hlsl)
     else()
         if(stage STREQUAL "vertex")
             set(glslang_stage vert)
         else()
             set(glslang_stage frag)
         endif()
+        foreach(directory ${arg_INCLUDES} ${library_shaders})
+            list(APPEND includes -I${directory})
+        endforeach()
         # -D: the source is hlsl, --auto-sampled-textures: texture + sampler pairs become the combined image samplers ImGui binds
         set(array ${name}_spirv)
         set(output ${output_dir}/${array}.h)
-        set(command ${CELOSUI_GLSLANG} -D -V -S ${glslang_stage} -e main -I${include_dir} --auto-sampled-textures --vn ${array} -o ${output} ${source})
+        set(compile ${CELOSUI_GLSLANG} -D -V -S ${glslang_stage} -e main ${includes} --auto-sampled-textures)
+        set(command ${compile} --vn ${array} -o ${output} ${source})
+        set(reload ${compile} -o @output@ @output@.hlsl)
     endif()
     add_custom_command(OUTPUT ${output}
         COMMAND ${CMAKE_COMMAND} -E make_directory ${output_dir}
         COMMAND ${command}
-        DEPENDS ${source} ${ARGN}
+        DEPENDS ${source} ${arg_DEPENDS}
         COMMENT "Compiling shader ${name}"
         VERBATIM
     )
     set(${header_variable} ${output} PARENT_SCOPE)
     set(${array_variable} ${array} PARENT_SCOPE)
+    if(arg_COMMAND_VARIABLE)
+        list(TRANSFORM reload PREPEND "\"")
+        list(TRANSFORM reload APPEND "\"")
+        list(JOIN reload " " reload)
+        set(${arg_COMMAND_VARIABLE} "${reload}" PARENT_SCOPE)
+    endif()
 endfunction()
 
-# adds an effect shader to a target: compiles it, embeds it and registers it as effects::shaders::<file name>, which
-# effects::find("<file name>") finds as well. nothing else has to know about it.
-#   celosui_add_shader(<target> <file.hlsl> [BACKDROP] [DEPENDS <files it includes>...])
-# BACKDROP: it reads what's drawn under it, like the frosted glass
-# in a static library nothing uses the registration by itself, the linker leaves it out unless effects::shaders::<file name> is used
+# adds a shader to a target: compiles it, embeds it, registers it and makes a c++ struct of its parameters.
+#   celosui_add_shader(<target> <file.hlsl> [DEPENDS <files it includes>...])
+#
+# aurora.hlsl has an effect_main() that says what color a pixel is, and its parameters:
+#   parameter(color, tint, accent)
+#   parameter(float, speed, 0.5)
+#   float4 effect_main(float2 uv, float2 pixel) { ... }
+# and c++ gets it from #include <shaders/aurora.h>:
+#   effects::draw(core::drawlist(), min, max, shaders::aurora{ .speed = 2.f });
+#
+# the types are float, float2, float4, int, bool, color (a default can be one of the theme's: accent, accent_end, background,
+# panel, text) and pixels (a size at scale 1, the shader gets it as big as the display needs it). see README.md for what else
+# a shader has.
+#
+# OWN_MAIN is for one that brings its own main() and draws with effects::t_constants, like the ones in ui/shaders/. it's
+# effects::shaders::<file name>. with BACKDROP it reads what's drawn under it. in a static library nothing uses its
+# registration by itself, the linker leaves it out unless effects::shaders::<file name> is used
 function(celosui_add_shader target source)
-    cmake_parse_arguments(PARSE_ARGV 2 arg "BACKDROP" "" "DEPENDS")
+    cmake_parse_arguments(PARSE_ARGV 2 arg "BACKDROP;OWN_MAIN" "" "DEPENDS")
+    get_filename_component(source ${source} ABSOLUTE)
     get_filename_component(name ${source} NAME_WE)
+    get_filename_component(source_dir ${source} DIRECTORY)
+    get_filename_component(library ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/.. ABSOLUTE)
     string(MAKE_C_IDENTIFIER ${name} identifier)
     if(NOT name STREQUAL identifier)
-        message(FATAL_ERROR "celosui_add_shader: ${source} becomes effects::shaders::${name}, so the file's name has to be a c++ name")
+        message(FATAL_ERROR "celosui_add_shader: ${source} is called shaders::${name} in c++, so the file's name has to be a c++ name")
+    endif()
+    if(arg_BACKDROP AND NOT arg_OWN_MAIN)
+        message(FATAL_ERROR "celosui_add_shader: BACKDROP is for OWN_MAIN, a shader with an effect_main() only has to use behind()")
+    endif()
+    set(depends)
+    foreach(file ${arg_DEPENDS})
+        get_filename_component(file ${file} ABSOLUTE)
+        list(APPEND depends ${file})
+    endforeach()
+
+    set(compiled ${source})
+    if(NOT arg_OWN_MAIN)
+        set(generated_dir ${CMAKE_CURRENT_BINARY_DIR}/celosui_shaders) # what an app includes from
+        set(struct ${generated_dir}/shaders/${name}.h)
+        set(compiled ${CMAKE_CURRENT_BINARY_DIR}/shaders/${name}_main.hlsl)
+        add_custom_command(OUTPUT ${struct} ${compiled}
+            COMMAND ${CMAKE_COMMAND} -DSOURCE=${source} "-DDEPENDS=${depends}" -DSTRUCT=${struct} -DMAIN=${compiled} -P ${library}/cmake/shader_parameters.cmake
+            DEPENDS ${source} ${depends} ${library}/cmake/shader_parameters.cmake
+            COMMENT "Reading the parameters of shader ${name}"
+            VERBATIM
+        )
+        target_sources(${target} PRIVATE ${struct})
+        target_include_directories(${target} PUBLIC ${generated_dir})
     endif()
 
-    celosui_compile_shader(${source} pixel header array ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../ui/shaders/effect.hlsli ${arg_DEPENDS})
-    if(arg_BACKDROP)
-        set(backdrop true)
+    celosui_compile_shader(${name} ${compiled} pixel header array INCLUDES ${source_dir} COMMAND_VARIABLE reload
+        DEPENDS ${source} ${depends} ${library}/ui/shaders/effect.hlsli ${library}/ui/shaders/effect_main.hlsli)
+
+    set(files "R\"~(${source})~\"")
+    foreach(file ${depends})
+        string(APPEND files ", R\"~(${file})~\"")
+    endforeach()
+    if(arg_OWN_MAIN)
+        set(includes "")
+        set(declaration "namespace celosia::effects::shaders { extern const t_shader ${name}; }")
+        set(object "celosia::effects::shaders::${name}")
+        if(arg_BACKDROP)
+            set(traits "celosia::effects::uses_backdrop")
+        else()
+            set(traits "0")
+        endif()
+        set(make "nullptr")
+        set(main "nullptr")
     else()
-        set(backdrop false)
+        set(includes "#include \"${struct}\"")
+        set(declaration "")
+        set(object "celosia::shaders::${name}::shader")
+        set(traits "celosia::shaders::${name}::uses")
+        set(make "[]() -> celosia::effects::t_fill { return celosia::shaders::${name}{}; }")
+        set(main "celosia::shaders::${name}::main")
     endif()
-    get_filename_component(ui_header ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../ui/ui.h ABSOLUTE)
     set(registration ${CMAKE_CURRENT_BINARY_DIR}/shaders/${name}.cpp)
     file(CONFIGURE OUTPUT ${registration} CONTENT [[// generated by celosui_add_shader()
-#include "@ui_header@"
+#include "@library@/ui/ui.h"
 #ifdef _WIN32
 #include <Windows.h>
 #endif
+@includes@
 #include "@header@"
 
-namespace celosia::effects::shaders {
-    extern const t_shader @name@;
-    const t_shader @name@("@name@", @array@, sizeof(@array@), @backdrop@);
-}
+#ifdef CELOSUI_SHADER_RELOAD
+static const char* const files[] = { @files@ };
+static const celosia::effects::t_reload reload = { files, IM_ARRAYSIZE(files), R"~(@reload@)~", R"~(@CMAKE_CURRENT_BINARY_DIR@/shaders/@name@.reload)~", @main@ };
+#define RELOAD &reload
+#else
+#define RELOAD nullptr
+#endif
+
+@declaration@
+const celosia::effects::t_shader @object@("@name@", @array@, sizeof(@array@), @traits@, @make@, RELOAD);
 ]] @ONLY)
     target_sources(${target} PRIVATE ${registration} ${header})
 endfunction()

@@ -1,3 +1,6 @@
+#ifndef CELOSUI_EFFECT
+#define CELOSUI_EFFECT
+
 // shared by the effect pixel shaders. each one is compiled twice from the same source:
 // by fxc for d3d11, and by glslangValidator for vulkan, which defines VULKAN
 
@@ -15,19 +18,38 @@ struct ps_input { // what ImGui's vertex shader hands over, has to match it on b
     vk_location(1) float2 uv : TEXCOORD0;
 };
 
+#ifdef VULKAN
+#define effect_buffer [[vk::binding(0, 1)]] cbuffer effect_block
+#else
+#define effect_buffer cbuffer effect_block : register(b0)
+#endif
+
+#ifdef EFFECT_MAIN // a shader made of an effect_main(), its generated file defines what it has. see celosui_add_shader()
+effect_buffer { // matches celosia::effects::t_inputs, the parameters come after it
+    float4 effect_rect; // min x, min y, max x, max y in framebuffer pixels
+    float2 size;        // of the shape in pixels
+    float2 mouse;       // like uv: 0 to 1 across the shape, further away outside of it. (-10, -10) while it isn't over the window
+    float time;         // in seconds, stands still while the window isn't focused
+    float rounding;     // of the corners in pixels, they're cut off already
+    float hovered;      // 0 to 1, eased, when the shader fills a widget
+    float held;         // the same while it's pressed
+    float scale;        // of the ui on this display, a line two pixels wide at scale 1 is 2 * scale
+    EFFECT_PARAMETERS
+};
+
+// declares a parameter, celosui_add_shader() reads these and makes the c++ side from them: parameter(type, name, default)
+#define parameter(type, name, value)
+
+#else // a shader with its own main(), like the ones in this folder
 struct effect_constants { // matches celosia::effects::t_constants
-    float4 reserved; // vulkan: ImGui's vertex shader keeps its scale and translation here, the push constants are shared
     float4 rect;     // min x, min y, max x, max y in framebuffer pixels
     float4 color_a;
     float4 color_b;
     float4 color_c;
     float4 params;   // x is always the corner rounding in pixels, the rest depends on the effect
 };
-
-#ifdef VULKAN
-[[vk::push_constant]] cbuffer effect_block { effect_constants effect; };
-#else
-cbuffer effect_block : register(b0) { effect_constants effect; };
+effect_buffer { effect_constants effect; };
+#define effect_rect effect.rect
 #endif
 
 // whatever ImGui binds for the draw: the font atlas for most effects, the backdrop copy for blur
@@ -51,5 +73,22 @@ float dither(float2 p) { // +-half a step of 8 bit color, breaks up banding in s
 }
 
 float2 local_position(float2 p) { // 0 to 1 across the effect's rect
-    return (p - effect.rect.xy) / max(effect.rect.zw - effect.rect.xy, 1.0);
+    return (p - effect_rect.xy) / max(effect_rect.zw - effect_rect.xy, 1.0);
 }
+
+#ifdef EFFECT_IMAGE
+float4 image(float2 uv) { // the picture given to the shader, uv 0 to 1 across it
+    return source_texture.Sample(source_sampler, uv);
+}
+#endif
+
+#ifdef EFFECT_BEHIND
+float4 behind(float2 uv) { // what's drawn under the shape, uv 0 to 1 across the shape. it can look past the shape's edges too
+    float2 frame;
+    source_texture.GetDimensions(frame.x, frame.y);
+    float4 color = source_texture.SampleLevel(source_sampler, (effect_rect.xy + uv * size) / frame, 0);
+    return float4(color.rgb / max(color.a, 0.001), color.a); // the frame holds colors multiplied by their alpha
+}
+#endif
+
+#endif

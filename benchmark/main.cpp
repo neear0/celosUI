@@ -1,4 +1,5 @@
 #include "../examples/demo/demo.h"
+#include "../examples/shaders/gallery.h"
 #include "../tests/png.h"
 #include "allocations.h"
 
@@ -20,6 +21,7 @@
 //   celosui_benchmark --save limits.txt  writes the counts as the new limits
 //   celosui_benchmark --capture dir      saves a picture of each scene, to compare before and after a change
 //   celosui_benchmark --frames n         how many frames to measure, 60 without it
+//   celosui_benchmark --shaders          how long each shader takes the gpu to cover the window once, with its default parameters
 //   celosui_benchmark --cpu              leaves out drawing, for machines without a gpu
 
 using namespace celosia;
@@ -74,6 +76,7 @@ static const std::vector<t_scene> scenes = {
 	} },
 	{ "combo open", demo::window, "Widgets", [](int frame) { click(frame, 5, ImVec2(260.f, 390.f)); } },
 	{ "20,000 rows", long_list, "", [](int) {} },
+	{ "shaders", gallery::window, "", [](int) { input::add_mouse_pos(ImVec2(120.f, 420.f)); } },
 };
 
 struct t_result {
@@ -141,6 +144,54 @@ static t_result run(const t_scene& scene, int frames, bool draw, const std::stri
 	return result;
 }
 
+static const effects::t_shader* covering = nullptr; // what cover() draws
+
+static void cover() {
+	window::begin("cover", ImVec2(0.f, 0.f), ui::size);
+	core::drawlist()->AddRectFilled(ImVec2(0.f, 0.f), ui::size, style::themes::active.background_darker);
+	if (covering && covering->make) {
+		effects::t_fill fill(*covering);
+		if (!fill.image)
+			fill.image = resources::images::get("test").texture;
+		effects::draw(core::drawlist(), ImVec2(0.f, 0.f), ui::size, fill);
+	}
+	else if (covering) {
+		effects::t_constants look = {};
+		look.color_a = look.color_b = look.color_c = ImVec4(0.5f, 0.5f, 0.5f, 0.5f);
+		look.params = ImVec4(0.f, 10.f, 0.5f, 0.f);
+		if (covering->uses & effects::uses_backdrop) { // blur's params are its radius and the size of a pixel
+			look.params.z = 1.f / ui::size.x;
+			look.params.w = 1.f / ui::size.y;
+		}
+		effects::draw(core::drawlist(), *covering, ImVec2(0.f, 0.f), ui::size, look);
+	}
+	window::end();
+}
+
+static void shader_costs(int frames) {
+	const auto cost = [&](const effects::t_shader* shader) {
+		covering = shader;
+		std::vector<double> times;
+		for (int frame = 0; frame < frames + 5; frame++) { // the times come in a few frames late
+			platform::poll();
+			ui::build(cover);
+			platform::present();
+			if (frame >= 5)
+				times.push_back(platform::frame_stats.gpu_ms);
+		}
+		return median(times);
+	};
+	const double empty = cost(nullptr);
+	std::vector<std::pair<double, const effects::t_shader*>> costs;
+	for (const effects::t_shader* shader : effects::all())
+		costs.push_back({ ImMax(cost(shader) - empty, 0.0), shader });
+	std::sort(costs.begin(), costs.end(), std::greater<>());
+	printf("%-12s %9s   covering %.0fx%.0f once\n", "", "gpu ms", ui::size.x, ui::size.y);
+	for (const auto& [ms, shader] : costs)
+		printf("%-12s %9.3f   %s%s%s%s\n", shader->name, ms, shader->uses & effects::uses_time ? "moves " : "", shader->uses & effects::uses_mouse ? "follows the mouse " : "",
+			shader->uses & effects::uses_image ? "has an image " : "", shader->uses & effects::uses_backdrop ? "copies what's behind it" : "");
+}
+
 static bool check(const std::vector<t_result>& results, const std::string& path) { // a line per scene: draws switches copied allocations name
 	std::ifstream file(path);
 	if (!file) {
@@ -193,20 +244,21 @@ static bool save(const std::vector<t_result>& results, const std::string& path) 
 
 int main(int argc, char** argv) {
 	const t_clock::time_point started = t_clock::now();
-	bool windowed = false, draw = true;
+	bool windowed = false, draw = true, shaders = false;
 	int frames = 60;
 	std::string check_path, save_path, capture_dir;
 	for (int i = 1; i < argc; i++) {
 		const std::string arg = argv[i];
 		const char* value = i + 1 < argc ? argv[i + 1] : nullptr;
 		if (arg == "--window") windowed = true;
+		else if (arg == "--shaders") shaders = true;
 		else if (arg == "--cpu") draw = false;
 		else if (arg == "--frames" && value) { frames = ImMax(1, atoi(value)); i++; }
 		else if (arg == "--check" && value) { check_path = value; i++; }
 		else if (arg == "--save" && value) { save_path = value; i++; }
 		else if (arg == "--capture" && value) { capture_dir = value; i++; }
 		else {
-			fprintf(stderr, "celosui_benchmark [--window] [--cpu] [--frames n] [--check file] [--save file] [--capture dir]\n");
+			fprintf(stderr, "celosui_benchmark [--window] [--shaders] [--cpu] [--frames n] [--check file] [--save file] [--capture dir]\n");
 			return 2;
 		}
 	}
@@ -231,6 +283,12 @@ int main(int argc, char** argv) {
 	printf("startup      %.1f ms to the first frame, %.1f of it for the %s\n\n", ms(started, first), ms(started, created), windowed ? "window and the device" : "device");
 
 	platform::measure_gpu = draw;
+	if (shaders) {
+		shader_costs(frames);
+		platform::destroy();
+		ImGui::DestroyContext();
+		return 0;
+	}
 	std::vector<t_result> results;
 	printf("%-12s %9s %9s %9s %9s | %6s %8s %8s %7s\n", "", "poll ms", "build ms", "submit ms", "gpu ms", "draws", "switches", "copied k", "allocs");
 	for (const t_scene& scene : scenes) {

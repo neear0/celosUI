@@ -29,7 +29,8 @@ bool celosia::widgets::segmented(const char* label, int* current, const char* co
     const ImVec4 fill = style::themes::active.idle.Value;
     ImVec4 border = ImLerp(fill, text, 0.12f);
     border.w = fill.w;
-    drawlist->AddRectFilled(frame.Min, frame.Max, ImColor(fill), rounding);
+    if (!celosia::effects::draw(drawlist, frame.Min, frame.Max, celosia::style::fills::frame, { rounding }))
+        drawlist->AddRectFilled(frame.Min, frame.Max, ImColor(fill), rounding);
     drawlist->AddRect(frame.Min, frame.Max, ImColor(border), rounding, 0, celosia::style::frame::border_size);
 
     bool changed = false;
@@ -60,7 +61,9 @@ bool celosia::widgets::segmented(const char* label, int* current, const char* co
     if (pill_alpha > 0.01f) {
         const ImVec2 pill_min(frame.Min.x + pill_x + inset, frame.Min.y + inset), pill_max(frame.Min.x + pill_x + segment - inset, frame.Max.y - inset);
         celosia::effects::glow(drawlist, pill_min, pill_max, ImColor(accent.x, accent.y, accent.z, 0.35f * pill_alpha), rounding, 6.f * scale);
-        drawlist->AddRectFilled(pill_min, pill_max, ImColor(accent.x, accent.y, accent.z, pill_alpha), ImMax(rounding - inset * 0.5f, 0.f));
+        const float pill_rounding = ImMax(rounding - inset * 0.5f, 0.f);
+        if (!celosia::effects::draw(drawlist, pill_min, pill_max, celosia::style::fills::accent, { pill_rounding, 0.f, 0.f, pill_alpha }))
+            drawlist->AddRectFilled(pill_min, pill_max, ImColor(accent.x, accent.y, accent.z, pill_alpha), pill_rounding);
     }
 
     const ImVec4 on_accent = celosia::style::themes::text_on(accent).Value;

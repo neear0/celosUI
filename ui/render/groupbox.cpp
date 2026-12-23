@@ -57,7 +57,8 @@ void celosia::render::groupbox::body(ImDrawList* drawlist, const ImVec2 offset, 
 		effects::gradient(drawlist, ImVec2(offset.x, offset.y + height - 2.f * style::scale), ImVec2(offset_max.x, offset.y + height), a, b); // underline
 		break;
 	case style::groupbox::full:
-		effects::gradient(drawlist, offset, ImVec2(offset_max.x, offset.y + height), a, b, (float)style::general::rounding, 0.f, 0.15f); // slowly slides back and forth
+		if (!effects::draw(drawlist, offset, ImVec2(offset_max.x, offset.y + height), style::fills::title, { (float)style::general::rounding }))
+			effects::gradient(drawlist, offset, ImVec2(offset_max.x, offset.y + height), a, b, (float)style::general::rounding, 0.f, 0.15f); // slowly slides back and forth
 
 		const float text_color_goal = style::themes::text_on(ImLerp(a.Value, b.Value, 0.5f)).Value.x; // against the middle of the bar's gradient
 

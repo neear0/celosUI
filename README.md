@@ -16,6 +16,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * Map variables: widgets that keep their value in `variables::config` by label (`widgets::checkbox_map`)
 * Themes: dark and light, eased between when switched
 * Shader effects: gradients, glow, frosted glass blur, an animated background and film grain
+* Shaders of your own on any widget, from one function in one file, reloaded while the app runs in debug builds
 * Borderless, translucent window with the OS blur behind it (Windows, KDE Plasma on Linux) or the shader background
 * Fonts rendered with FreeType, fonts and images compiled into the executable
 * Smooth scrolling
@@ -55,7 +56,7 @@ Both draw off-screen (`platform::create_offscreen()`), so they need a Vulkan or 
 ctest --test-dir build -C Release
 build/celosui_benchmark
 ```
-`tests/checks.cpp` feeds input into the UI and checks what it does. `celosui_benchmark` measures frames of the demo in a few situations: the time for building the UI, handing it to the GPU and drawing it, the draw calls, how much of the frame gets copied for the glass, and the memory allocations. `ctest` fails when one of those counts goes over `benchmark/limits.txt`. `--window` measures a real window, `--capture dir` saves a picture of each scene to compare before and after a change, `--save benchmark/limits.txt` sets new limits.
+`tests/checks.cpp` feeds input into the UI and checks what it does. `celosui_benchmark` measures frames of the demo in a few situations: the time for building the UI, handing it to the GPU and drawing it, the draw calls, how much of the frame gets copied for the glass, and the memory allocations. `ctest` fails when one of those counts goes over `benchmark/limits.txt`. `--window` measures a real window, `--shaders` what each shader costs the GPU, `--capture dir` saves a picture of each scene to compare before and after a change, `--save benchmark/limits.txt` sets new limits.
 
 In code of your own, `ui::fixed_step` makes every frame take the same time, `input::add_*()` feeds in input, `ui::build()` makes a frame without showing it and `platform::capture()` reads back the last one drawn.
 
@@ -81,6 +82,7 @@ The demo is then left out, `CELOSUI_BUILD_EXAMPLES` turns it back on. `main.cpp`
 
 static void window() { // the app's window, drawn every frame
     celosia::window::begin("app", ImVec2(0, 0), celosia::ui::size);
+    celosia::render::background();
     celosia::render::titlebar();
     celosia::render::groupbox::area(ImRect(ImVec2(0, celosia::style::titlebar::height), celosia::ui::size)); // where the groupboxes go
     // ...
@@ -123,7 +125,7 @@ Where things are:
 * `ui/shaders/`: the effect shaders
 * `ui/resources/`: fonts compiled into the binary, loading fonts and images
 * `cmake/`: `celosui_add_shader()`
-* `examples/demo/`: the demo
+* `examples/demo/`: the demo, `examples/shaders/`: the shader gallery
 * `tests/` and `benchmark/`
 * `external/`: ImGui and its D3D11 and Vulkan renderers, stb_image, the FreeType config
 
@@ -144,14 +146,60 @@ Shader effects that draw into any ImGui draw list, in `celosia::effects` (`ui/ui
 * `background`: blobs of color drifting over a base color, the window background when `style::window::background` is `shader`
 * `noise`: film grain that lightens and darkens pixels at random, static or changing 24 times a second. `style::window::noise` sets how strong it is over the window background, the panels and the combo popup (0 turns it off)
 
-A shader of your own is one file and one line of CMake, `celosui_add_shader(app shaders/stripes.hlsl)`, which compiles it into the binary and registers it by its file name. The built-in ones go through the same function. `ui/shaders/gradient.hlsl` is a short one to start from, `effect.hlsli` has the helpers for rounded corners and dithering. Draw it with
-```cpp
-effects::t_constants look = {};
-look.color_a = style::general::accent;
-look.params = ImVec4(8.f, 24.f, 0.f, 0.f); // x is the rounding, the rest is up to the shader
-effects::draw(core::drawlist(), *effects::find("stripes"), min, max, look);
+### A shader of your own
+One file that says what color a pixel is:
+```hlsl
+// shaders/plasma.hlsl
+#include "effect.hlsli"
+
+parameter(color, color_a, accent)     // type, name, default
+parameter(color, color_b, background)
+parameter(float, speed, 0.5)
+
+float4 effect_main(float2 uv, float2 pixel) // uv is 0 to 1 across the shape, pixel counts from its top left corner
+{
+    float wave = sin(uv.x * 6.0 + time * speed) * sin(uv.y * 4.0 - time * speed);
+    return lerp(color_a, color_b, wave * 0.5 + 0.5);
+}
 ```
-`celosui_add_shader(app frost.hlsl BACKDROP)` is for a shader that reads what's drawn under it, like `blur`. In Visual Studio, add the `.hlsl` to `cUI.vcxproj` next to the others, with a `<Backdrop>`.
+one line of CMake:
+```cmake
+celosui_add_shader(app shaders/plasma.hlsl)
+```
+and it can be drawn, or fill the widgets:
+```cpp
+#include <shaders/plasma.h> // made from the file while building, a struct with its parameters
+
+effects::draw(core::drawlist(), min, max, shaders::plasma{ .speed = 2.f }, { .rounding = 8.f });
+
+style::fills::button = shaders::plasma{};                          // every button
+{
+    style::scoped look(style::fills::button, shaders::plasma{ .color_a = ImColor(255, 96, 96) });
+    widgets::button("Delete");                                     // only the ones in this scope
+}
+```
+Rounded corners, smooth edges, clipping, banding and fading along with a tab are taken care of. `style::fills` has `window`, `panel`, `popup`, `title`, `button`, `tab`, `frame` and `accent` (what's filled in the accent: a toggle that's on, a slider up to its knob, the picked segment). `render::background()` draws `window`. `style::scoped` works with any other value in `style` too.
+
+**Parameters** are `float`, `float2`, `float4`, `int`, `bool`, `color` and `pixels`, a size at scale 1 that arrives as big as the display needs it. A color's default is `float4(red, green, blue, alpha)` or one of the theme's: `accent`, `accent_end`, `background`, `panel` or `text`. Those follow the theme when it changes, in C++ they're `effects::theme::accent` and so on.
+
+**What every shader has:**
+| | |
+|---|---|
+| `time` | seconds, stands still while the window isn't focused |
+| `mouse` | where the mouse is, like `uv`. `(-10, -10)` while it isn't over the window |
+| `hovered`, `held` | 0 to 1 and eased, when it fills a widget |
+| `size`, `rounding`, `scale` | of the shape in pixels, of its corners, of the UI on this display |
+| `image(uv)` | the picture it's given: `shaders::ripple{ .image = resources::images::get("test").texture }` |
+| `behind(uv)` | what's drawn under it. `.reach` is how far past its edges it looks, less is cheaper |
+| `rounded_rect_distance()`, `coverage()`, `dither()` | see `ui/shaders/effect.hlsli` |
+
+A shader has `image()` or `behind()`, not both. What it returns is blended by its alpha, except with `behind()`, where it takes the place of what's there. One that uses `time` keeps the window drawing while it shows, the others don't.
+
+**Debug builds reload it.** Save the file while the app runs and the window shows the change. A mistake prints the compiler's message and the last version that worked stays. A new parameter needs a build, since the C++ side changes. Release builds have nothing of this in them, and `-DCELOSUI_SHADER_RELOAD=OFF` turns it off for debug builds.
+
+`examples/shaders/` (`build/celos_shaders`) is a gallery to start from: light curtains as the background, buttons lit up by the mouse, stripes, a grid of dots, a picture under water and a glass lens. `celosui_benchmark --shaders` lists what each shader costs the GPU.
+
+The built-in ones in `ui/shaders/` bring their own `main()` and share one set of constants (`effects::t_constants`), `celosui_add_shader(app file.hlsl OWN_MAIN)` takes such a file. The Visual Studio project only knows that kind, shaders with an `effect_main()` need the CMake build.
 
 `style::window::background` picks between the OS blurring the desktop behind the window (`blur`, Windows and KDE Plasma) and the shader background (`shader`, the default where the OS can't blur). The shader background also makes rounded window corners work (`style::general::rounding_window`). With KWin's blur the blurred area follows the rounding too. The blur effect only sees what the UI itself drew, not the desktop behind the window. How strongly the OS blurs is up to the OS, `style::window::glass_opacity` sets how much the window's background and panels cover it (1 is the theme's own alpha).
 

@@ -32,7 +32,13 @@ bool celosia::widgets::toggle(const char* label, bool* v) {
     const ImVec4 off_track(text.x, text.y, text.z, 0.12f + 0.1f * hover);
     if (on > 0.01f) // glows in the accent while it's on, a little more when hovered
         celosia::effects::glow(drawlist, track.Min, track.Max, ImColor(accent.x, accent.y, accent.z, (0.25f + 0.15f * hover) * on), radius, 8.f * scale);
-    drawlist->AddRectFilled(track.Min, track.Max, ImColor(ImLerp(off_track, ImVec4(accent.x, accent.y, accent.z, 1.f), on)), radius);
+    if (celosia::style::fills::accent) { // fades in over the faint track
+        drawlist->AddRectFilled(track.Min, track.Max, ImColor(off_track), radius);
+        if (on > 0.01f)
+            celosia::effects::draw(drawlist, track.Min, track.Max, celosia::style::fills::accent, { radius, hover, held ? 1.f : 0.f, on });
+    }
+    else
+        drawlist->AddRectFilled(track.Min, track.Max, ImColor(ImLerp(off_track, ImVec4(accent.x, accent.y, accent.z, 1.f), on)), radius);
 
     const float knob_radius = radius - 3.f * scale;
     const ImVec2 knob(ImLerp(track.Min.x + radius, track.Max.x - radius, on), track.GetCenter().y);

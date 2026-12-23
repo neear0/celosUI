@@ -35,6 +35,7 @@ The rules that follow from it:
 - **The benchmark**, off-screen drawing, tests and CI on Linux and Windows.
 - **The window isn't asked for its size and position every frame.** Building a frame in a real window went from 1.3 to 0.07 ms, and from 40 memory allocations to none (Linux, virtual display).
 - **Idle means idle.** A frame that would look the same isn't drawn, and the window waits for events once nothing moves. The animated background and sliding titles pause while the window isn't focused: the demo then takes about 0% of a core.
+- **A shader is one function in one file**, with named parameters that become a C++ struct, on any widget, reloaded while a debug build runs. See Shaders.
 - **Glass only copies what it looks at**, and shares a copy where the picture stays exactly the same: 0.67 million pixels a frame instead of 2.88 million on the Widgets tab.
 
 ## Performance
@@ -84,13 +85,15 @@ In this order, the cheapest wins first:
 
 ## Shaders
 
-The base is good: a shader is written once in HLSL and compiled for both Direct3D 11 and Vulkan, `effect.hlsli` has the helpers for rounded edges and dithering, and an effect lands in order between a draw list's own draws. Adding one is the hard part: it takes edits in eight files (the shader, `CMakeLists.txt`, two Visual Studio project files, `ui.h`, `effects.cpp` and both renderers), and an app can't add one without changing CelosUI.
-
-The goal is one file and one call:
+*Done, apart from what's listed at the end.* A shader is written once in HLSL and compiled for both Direct3D 11 and Vulkan. It's one file and one call, the README has the guide:
 
 ```hlsl
 // shaders/aurora.hlsl
 #include "effect.hlsli"
+
+parameter(color, color_a, accent)
+parameter(color, color_b, background)
+parameter(float, speed, 0.5)
 
 float4 effect_main(float2 uv, float2 pixel) // uv: 0 to 1 across the shape
 {
@@ -99,26 +102,28 @@ float4 effect_main(float2 uv, float2 pixel) // uv: 0 to 1 across the shape
 }
 ```
 ```cpp
-effects::draw("aurora", min, max, { .color_a = accent, .color_b = blue, .speed = 0.5f });
+effects::draw(core::drawlist(), min, max, shaders::aurora{ .color_b = blue, .speed = 2.f });
 ```
 
-This is a sketch, the names can change. What it takes:
+What it took:
 
 1. **Adding a shader is adding a file.** *Done.* `celosui_add_shader()` compiles it, embeds it and registers it by name. Nothing in CelosUI or its renderers lists effects by hand, and the built-in ones go through the same path.
-2. **The boring parts are done for you:** the entry point, rounded corners, antialiased edges, clipping and fading along with a tab. A shader only says what color a pixel is.
-3. **Named parameters** instead of `params.x` to `params.w`, with one declaration for the shader and the C++ side so they can't drift apart. Vulkan's push constants only have 112 bytes for them, bigger ones need a buffer.
-4. **Inputs to play with:** time, the mouse, hovered and held amounts, the theme's colors, an image, and what's behind the shape.
-5. **On any widget.** A button, panel, title or the window's background takes a shader as its fill, not only a rectangle drawn by hand.
-6. **Reload while running, in development builds only.** Save the file and the window shows it, and a mistake prints the compiler's message and keeps the last version that worked. Release builds still compile nothing at runtime.
-7. **Costs in sight.** The benchmark shows GPU time for each shader. A shader that uses time counts as an animation, so the window knows when it can idle.
-8. **Examples to start from:** a gallery in `examples/` with a handful of shaders and a short guide.
+2. **The boring parts are done for you:** *Done.* the entry point, rounded corners, antialiased edges, clipping and fading along with a tab. A shader only says what color a pixel is.
+3. **Named parameters**, with one declaration for the shader and the C++ side so they can't drift apart. *Done.* On Vulkan the constants moved from push constants, which only had room for 112 bytes, to a buffer.
+4. **Inputs to play with:** *Done.* time, the mouse, hovered and held amounts, the theme's colors, an image, and what's behind the shape.
+5. **On any widget.** *Done.* A button, panel, title or the window's background takes a shader as its fill (`style::fills`), for the whole app or one scope.
+6. **Reload while running, in development builds only.** *Done.* Save the file and the window shows it, and a mistake prints the compiler's message and keeps the last version that worked. Release builds still compile nothing at runtime.
+7. **Costs in sight.** *Done.* `celosui_benchmark --shaders` shows GPU time for each shader. A shader that uses time counts as an animation, so the window knows when it can idle.
+8. **Examples to start from:** *Done.* A gallery in `examples/shaders/` and a guide in the README.
+
+What's left: shaders that reach past their shape like the glow does, a picture and what's behind it in the same shader, and `effect_main()` shaders in the Visual Studio project, which would need its build to run the script that reads the parameters.
 
 ## Customization
 
 The default look stays as it is. What changes is how far an app can go from it:
 
 1. **Tokens first.** Every color, size, rounding, spacing and duration a widget uses has a name in the theme. Today some are written into the widgets themselves, like the slider's track and knob and the checkbox's border.
-2. **Change it at any level:** the whole app, one part of the window, or one widget. Closest wins, and it goes back by itself at the end of the scope.
+2. **Change it at any level:** *`style::scoped` does this for every value in `style`.* the whole app, one part of the window, or one widget. Closest wins, and it goes back by itself at the end of the scope.
 3. **Per state.** Idle, hovered, held, focused and disabled each have their own values, with the easing between them.
 4. **Swap the drawing, keep the behavior.** An app can draw its own button or slider while CelosUI still handles the mouse, the keyboard, layout and accessibility.
 5. **Building blocks.** What the built-in widgets are made of is public and documented, so an app's own widgets are first class.

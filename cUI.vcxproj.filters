@@ -45,6 +45,9 @@
     <None Include="ui\shaders\effect.hlsli">
       <Filter>Shader Files</Filter>
     </None>
+    <None Include="ui\shaders\effect_main.hlsli">
+      <Filter>Shader Files</Filter>
+    </None>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="external\imgui\dx11\imgui_impl_dx11.cpp">
@@ -95,6 +98,9 @@
     <ClCompile Include="ui\effects\effects.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\effects\reload.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\win32\effects_d3d11.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -132,6 +138,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ui\render\groupbox.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\render\background.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ui\render\panel.cpp">
@@ -227,6 +236,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\ui.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\effects\effects.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\win32\ui_win32.h">

@@ -76,7 +76,9 @@ bool celosia::widgets::combo(const char* label, int* current, const char* const 
     if (held) border = theme.held.Value;
 
     const float value_x2 = ImMax(frame.Min.x, frame.Max.x - arrow_size);
-    core::drawlist()->AddRectFilled(frame.Min, ImVec2(value_x2, frame.Max.y), theme.idle, rounding, ImDrawFlags_RoundCornersLeft);
+    const float hover = style::fills::frame ? animations::set(animations::key("combo_hover", id), hovered ? 1.f : 0.f, animations::color_speed) : 0.f;
+    if (!effects::draw(core::drawlist(), frame.Min, frame.Max, style::fills::frame, { rounding, hover, held ? 1.f : 0.f }))
+        core::drawlist()->AddRectFilled(frame.Min, ImVec2(value_x2, frame.Max.y), theme.idle, rounding, ImDrawFlags_RoundCornersLeft);
     if (value_x2 + arrow_size - padding.x <= frame.Max.x)
         ImGui::RenderArrow(core::drawlist(), ImVec2(value_x2 + padding.y, frame.Min.y + padding.y), ImColor(arrow), ImGuiDir_Down, 1.f);
     render_frame_border_animated(id, frame.Min, frame.Max, ImColor(border), rounding);

@@ -2,8 +2,8 @@
 
 
 // vulkan side of celosia::effects: every effect is a pipeline made from ImGui's own (same vertex shader, layout and blending,
-// except those reading the backdrop, which don't blend) with the effect's fragment shader, which the draw list callback binds. the constants go into the push constant range
-// the backend shares with fragment shaders, after the 16 bytes ImGui's vertex shader uses.
+// except those reading the backdrop, which don't blend) with the effect's fragment shader, which the draw list callback binds. the constants of all of a frame's effects
+// go into one buffer, each effect binds it where its own start.
 // the blur needs what's been drawn so far: copies can't happen inside a render pass, so the pass is ended, the frame
 // is copied into the backdrop image, and drawing resumes in a render pass that keeps what's there.
 
@@ -13,6 +13,20 @@ static VkSampler sampler = VK_NULL_HANDLE;        // the blur reads near the fra
 static VkImage backdrop = VK_NULL_HANDLE;         // copy of the frame the blur reads from
 static VkDeviceMemory backdrop_memory = VK_NULL_HANDLE;
 static VkImageView backdrop_view = VK_NULL_HANDLE;
+struct t_constant_buffer {
+    VkBuffer buffer = VK_NULL_HANDLE;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    unsigned char* mapped = nullptr;
+    VkDeviceSize size = 0;
+    VkDescriptorSet set = VK_NULL_HANDLE;
+};
+static std::vector<t_constant_buffer> constant_buffers; // one per frame in flight
+static VkDescriptorPool constant_pool = VK_NULL_HANDLE;
+static VkDeviceSize alignment = 256;                    // of an effect's constants in the buffer
+static std::vector<uint32_t> offsets;                   // of each effect's this frame
+static VkDescriptorSet current_constants = VK_NULL_HANDLE; // the frame's, null when they couldn't be uploaded
+static constexpr VkDeviceSize constants_range = celosia::effects::t_fill::max_floats * sizeof(float); // what a shader can see
+
 static VkDescriptorSet backdrop_set = VK_NULL_HANDLE; // the ImTextureID the blur is drawn with, null when the frame can't be copied
 
 static VkImageMemoryBarrier barrier(VkImage image, VkImageLayout from, VkImageLayout to, VkAccessFlags src_access, VkAccessFlags dst_access) {
@@ -29,17 +43,144 @@ static VkImageMemoryBarrier barrier(VkImage image, VkImageLayout from, VkImageLa
     return b;
 }
 
-bool celosia_glfw::effect_renderer::create() {
-    for (const celosia::effects::t_shader* shader : celosia::effects::all()) {
-        VkShaderModuleCreateInfo info = {};
-        info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-        info.codeSize = shader->size;
-        info.pCode = (const uint32_t*)shader->code;
-        VkShaderModule module;
-        if (vkCreateShaderModule(celosia_glfw::vulkan::device, &info, nullptr, &module) != VK_SUCCESS)
+static VkPipeline make_pipeline(const celosia::effects::t_shader& shader, const void* code, size_t size) {
+    VkShaderModuleCreateInfo info = {};
+    info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+    info.codeSize = size;
+    info.pCode = (const uint32_t*)code;
+    VkShaderModule module;
+    if (vkCreateShaderModule(celosia_glfw::vulkan::device, &info, nullptr, &module) != VK_SUCCESS)
+        return VK_NULL_HANDLE;
+    const VkPipeline pipeline = ImGui_ImplVulkan_CreatePipelineWithFragmentShader(module, !(shader.uses & celosia::effects::uses_backdrop));
+    vkDestroyShaderModule(celosia_glfw::vulkan::device, module, nullptr); // the pipeline doesn't need it anymore
+    return pipeline;
+}
+
+bool celosia::platform::replace_shader(const effects::t_shader& shader, const void* code, size_t size) {
+    if ((size_t)shader.index >= pipelines.size())
+        return false;
+    const VkPipeline pipeline = make_pipeline(shader, code, size);
+    if (pipeline == VK_NULL_HANDLE)
+        return false;
+    vkDeviceWaitIdle(celosia_glfw::vulkan::device); // the frames in flight may still draw with the old one
+    vkDestroyPipeline(celosia_glfw::vulkan::device, pipelines[shader.index], nullptr);
+    pipelines[shader.index] = pipeline;
+    return true;
+}
+
+static void free_buffer(t_constant_buffer& b) { // the set stays
+    vkDestroyBuffer(celosia_glfw::vulkan::device, b.buffer, nullptr);
+    vkFreeMemory(celosia_glfw::vulkan::device, b.memory, nullptr); // unmaps it too
+    b.buffer = VK_NULL_HANDLE;
+    b.memory = VK_NULL_HANDLE;
+    b.mapped = nullptr;
+    b.size = 0;
+}
+
+static void destroy_constants() {
+    for (t_constant_buffer& b : constant_buffers)
+        free_buffer(b);
+    constant_buffers.clear();
+    if (constant_pool) // the sets with it
+        vkDestroyDescriptorPool(celosia_glfw::vulkan::device, constant_pool, nullptr);
+    constant_pool = VK_NULL_HANDLE;
+    current_constants = VK_NULL_HANDLE;
+}
+
+static bool create_constants(uint32_t frames) { // a set per frame, their buffers are made once it's known how big
+    destroy_constants();
+    VkDescriptorPoolSize pool_size = { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, frames };
+    VkDescriptorPoolCreateInfo pool = {};
+    pool.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+    pool.maxSets = frames;
+    pool.poolSizeCount = 1;
+    pool.pPoolSizes = &pool_size;
+    if (vkCreateDescriptorPool(celosia_glfw::vulkan::device, &pool, nullptr, &constant_pool) != VK_SUCCESS)
+        return false;
+    constant_buffers.resize(frames);
+    const VkDescriptorSetLayout layout = ImGui_ImplVulkan_GetConstantsSetLayout();
+    for (t_constant_buffer& b : constant_buffers) {
+        VkDescriptorSetAllocateInfo info = {};
+        info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+        info.descriptorPool = constant_pool;
+        info.descriptorSetCount = 1;
+        info.pSetLayouts = &layout;
+        if (vkAllocateDescriptorSets(celosia_glfw::vulkan::device, &info, &b.set) != VK_SUCCESS)
             return false;
-        pipelines.push_back(ImGui_ImplVulkan_CreatePipelineWithFragmentShader(module, !shader->backdrop));
-        vkDestroyShaderModule(celosia_glfw::vulkan::device, module, nullptr); // the pipeline doesn't need it anymore
+    }
+    return true;
+}
+
+static bool make_buffer(t_constant_buffer& b, VkDeviceSize size) {
+    const VkDevice device = celosia_glfw::vulkan::device;
+    VkBufferCreateInfo info = {};
+    info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    info.size = size;
+    info.usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
+    info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    if (vkCreateBuffer(device, &info, nullptr, &b.buffer) != VK_SUCCESS)
+        return false;
+    VkMemoryRequirements requirements;
+    vkGetBufferMemoryRequirements(device, b.buffer, &requirements);
+    VkMemoryAllocateInfo allocation = {};
+    allocation.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    allocation.allocationSize = requirements.size;
+    allocation.memoryTypeIndex = celosia_glfw::vulkan::memory_type(requirements.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT); // there's always one
+    if (vkAllocateMemory(device, &allocation, nullptr, &b.memory) != VK_SUCCESS || vkBindBufferMemory(device, b.buffer, b.memory, 0) != VK_SUCCESS ||
+        vkMapMemory(device, b.memory, 0, VK_WHOLE_SIZE, 0, (void**)&b.mapped) != VK_SUCCESS)
+        return false;
+    b.size = size;
+
+    VkDescriptorBufferInfo range = { b.buffer, 0, constants_range };
+    VkWriteDescriptorSet write = {};
+    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    write.dstSet = b.set;
+    write.descriptorCount = 1;
+    write.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+    write.pBufferInfo = &range;
+    vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+    return true;
+}
+
+void celosia_glfw::effect_renderer::upload_constants(uint32_t slot, uint32_t slots) {
+    using namespace celosia::effects;
+    current_constants = VK_NULL_HANDLE;
+    if (commands.empty())
+        return;
+    if (constant_buffers.size() != slots) {
+        vkDeviceWaitIdle(vulkan::device);
+        if (!create_constants(slots))
+            return;
+    }
+
+    offsets.resize(commands.size());
+    VkDeviceSize needed = 0;
+    for (size_t i = 0; i < commands.size(); i++) {
+        offsets[i] = (uint32_t)needed;
+        needed += (commands[i].floats * sizeof(float) + alignment - 1) / alignment * alignment;
+    }
+    needed += constants_range; // the last one's range has to end inside the buffer as well
+
+    t_constant_buffer& b = constant_buffers[slot];
+    if (b.size < needed) {
+        free_buffer(b); // the slot's last frame is finished
+        if (!make_buffer(b, needed * 2)) {
+            free_buffer(b);
+            return;
+        }
+    }
+    for (size_t i = 0; i < commands.size(); i++)
+        memcpy(b.mapped + offsets[i], &constants[commands[i].first], commands[i].floats * sizeof(float));
+    current_constants = b.set;
+}
+
+bool celosia_glfw::effect_renderer::create() {
+    VkPhysicalDeviceProperties properties;
+    vkGetPhysicalDeviceProperties(celosia_glfw::vulkan::physical_device, &properties);
+    alignment = ImMax(properties.limits.minUniformBufferOffsetAlignment, (VkDeviceSize)16);
+
+    for (const celosia::effects::t_shader* shader : celosia::effects::all()) {
+        pipelines.push_back(make_pipeline(*shader, shader->code, shader->size));
         if (pipelines.back() == VK_NULL_HANDLE)
             return false;
     }
@@ -127,6 +268,7 @@ void celosia_glfw::effect_renderer::destroy_backdrop() { // the device has to be
 
 void celosia_glfw::effect_renderer::destroy() { // the device has to be idle
     destroy_backdrop();
+    destroy_constants();
     for (VkPipeline pipeline : pipelines)
         vkDestroyPipeline(celosia_glfw::vulkan::device, pipeline, nullptr);
     pipelines.clear();
@@ -173,18 +315,16 @@ static void copy_frame(const ImRect& area) {
     vkCmdBeginRenderPass(celosia_glfw::effect_renderer::command_buffer, &info, VK_SUBPASS_CONTENTS_INLINE); // bound pipeline, buffers and dynamic state carry over
 }
 
-static void bind(const celosia::effects::t_command& effect) {
+void celosia::platform::draw_effect(const ImDrawList*, const ImDrawCmd* command) {
+    const size_t index = (size_t)(intptr_t)command->UserCallbackData;
+    const effects::t_command& effect = effects::commands[index];
     if (effect.copy.GetWidth() > 0.f && effect.copy.GetHeight() > 0.f)
         copy_frame(effect.copy);
-
-    constexpr uint32_t offset = offsetof(celosia::effects::t_constants, rect); // the bytes before belong to ImGui's vertex shader
-    vkCmdBindPipeline(celosia_glfw::effect_renderer::command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines[effect.shader->index]);
-    vkCmdPushConstants(celosia_glfw::effect_renderer::command_buffer, ImGui_ImplVulkan_GetPipelineLayout(), VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-        offset, sizeof(celosia::effects::t_constants) - offset, &effect.constants.rect);
-}
-
-void celosia::platform::draw_effect(const ImDrawList*, const ImDrawCmd* command) {
-    bind(effects::commands[(size_t)(intptr_t)command->UserCallbackData]);
+    if (!current_constants) // out of memory, its shape is drawn without the shader
+        return;
+    const VkCommandBuffer commands = celosia_glfw::effect_renderer::command_buffer;
+    vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines[effect.shader->index]);
+    vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, ImGui_ImplVulkan_GetPipelineLayout(), 1, 1, &current_constants, 1, &offsets[index]);
 }
 
 ImTextureID celosia::platform::backdrop_texture() {
