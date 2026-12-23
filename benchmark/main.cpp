@@ -155,14 +155,12 @@ static void cover() {
 			fill.image = resources::images::get("test").texture;
 		effects::draw(core::drawlist(), ImVec2(0.f, 0.f), ui::size, fill);
 	}
+	else if (covering && !strcmp(covering->name, "blur")) // more than its shader, most of it runs before that
+		effects::blur(core::drawlist(), ImVec2(0.f, 0.f), ui::size, ImColor(0.5f, 0.5f, 0.5f, 0.5f), 0.f, 10.f);
 	else if (covering) {
 		effects::t_constants look = {};
 		look.color_a = look.color_b = look.color_c = ImVec4(0.5f, 0.5f, 0.5f, 0.5f);
 		look.params = ImVec4(0.f, 10.f, 0.5f, 0.f);
-		if (covering->uses & effects::uses_backdrop) { // blur's params are its radius and the size of a pixel
-			look.params.z = 1.f / ui::size.x;
-			look.params.w = 1.f / ui::size.y;
-		}
 		effects::draw(core::drawlist(), *covering, ImVec2(0.f, 0.f), ui::size, look);
 	}
 	window::end();
