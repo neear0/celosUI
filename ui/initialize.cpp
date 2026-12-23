@@ -6,7 +6,6 @@ void celosia::initialize::context() {
     style::themes::initialize();
     style::themes::set(style::themes::dark, true);
 
-    inputsystem::key::watch(keys::mouse_left);
     // platform::create() switches style::window::background to the shader when nothing can blur the desktop
 }
 

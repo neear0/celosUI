@@ -272,7 +272,8 @@ namespace celosia {
 		ImRect window_rect();    // screen coordinates
 		ImVec2 screen_size();
 		void move(ImVec2 pos);
-		void bring_to_top();
+		inline bool topmost = true; // the window stays above others, set it before create()
+		void bring_to_top();        // above other topmost windows that opened since. on windows that happens by itself when another window comes to the front
 
 		bool blur_supported(); // the os can blur what's behind the window (windows, kwin on x11), known once create() ran, see style::window::background
 		void set_blur(bool enabled); // on x11 the blurred area follows style::general::rounding_window, call it again after changing that

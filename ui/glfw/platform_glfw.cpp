@@ -3,8 +3,9 @@
 // celosia::platform on top of a glfw window and the vulkan renderer in this folder
 
 static GLFWwindow* glfw_window = nullptr;
-static bool iconified = false; // from the window's events, asking for it waits for the x server
-static ImVec2 offscreen_size; // without a window
+// the window's state as its events tell it, asking for it waits for the x server
+static bool iconified = false;
+static ImVec2 window_pos, window_size, framebuffer_size;
 static bool blur = false; // the compositor can blur the desktop behind the window
 static bool backends = false; // ImGui's vulkan backend is initialized
 
@@ -59,7 +60,7 @@ bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
 
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
     glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);     // the ui draws its own titlebar
-    glfwWindowHint(GLFW_FLOATING, GLFW_TRUE);       // topmost
+    glfwWindowHint(GLFW_FLOATING, topmost ? GLFW_TRUE : GLFW_FALSE);
     glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
     glfwWindowHint(GLFW_TRANSPARENT_FRAMEBUFFER, GLFW_TRUE);
     glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);       // shown once it's in place
@@ -104,7 +105,7 @@ bool celosia::platform::create_offscreen(ImVec2 size) {
         std::cerr << "[vulkan] no vulkan loader found, install your gpu's vulkan driver" << std::endl;
         return false;
     }
-    offscreen_size = size;
+    window_size = framebuffer_size = size;
     ui::size = size;
     style::window::background = style::window::shader;
     if (!celosia_glfw::vulkan::create_device(nullptr) || !celosia_glfw::offscreen::create((int)size.x, (int)size.y) || !create_renderer()) {
@@ -131,24 +132,13 @@ void celosia::platform::new_frame() {
 }
 
 ImVec2 celosia::platform::display_size() {
-    if (!glfw_window)
-        return offscreen_size;
-    if (iconified)
-        return ImVec2(0, 0);
-    int w, h;
-    glfwGetWindowSize(glfw_window, &w, &h);
-    return ImVec2((float)w, (float)h);
+    return iconified ? ImVec2(0, 0) : window_size;
 }
 
 ImVec2 celosia::platform::framebuffer_scale() { // the last one known while the window is minimized
     static ImVec2 scale(1.f, 1.f);
-    if (!glfw_window)
-        return scale;
-    int w, h, framebuffer_w, framebuffer_h;
-    glfwGetWindowSize(glfw_window, &w, &h);
-    glfwGetFramebufferSize(glfw_window, &framebuffer_w, &framebuffer_h);
-    if (w > 0 && h > 0 && framebuffer_w > 0 && framebuffer_h > 0)
-        scale = ImVec2((float)framebuffer_w / (float)w, (float)framebuffer_h / (float)h);
+    if (window_size.x > 0.f && window_size.y > 0.f && framebuffer_size.x > 0.f && framebuffer_size.y > 0.f)
+        scale = framebuffer_size / window_size;
     return scale;
 }
 
@@ -238,6 +228,16 @@ static void input_callbacks(GLFWwindow* window) {
         if (ours != -1)
             celosia::input::add_key(ours, action != GLFW_RELEASE);
     });
+    int x, y, w, h;
+    glfwGetWindowPos(window, &x, &y);
+    window_pos = ImVec2((float)x, (float)y);
+    glfwGetWindowSize(window, &w, &h);
+    window_size = ImVec2((float)w, (float)h);
+    glfwGetFramebufferSize(window, &w, &h);
+    framebuffer_size = ImVec2((float)w, (float)h);
+    glfwSetWindowPosCallback(window, [](GLFWwindow*, int x, int y) { window_pos = ImVec2((float)x, (float)y); });
+    glfwSetWindowSizeCallback(window, [](GLFWwindow*, int w, int h) { window_size = ImVec2((float)w, (float)h); });
+    glfwSetFramebufferSizeCallback(window, [](GLFWwindow*, int w, int h) { framebuffer_size = ImVec2((float)w, (float)h); });
     glfwSetWindowIconifyCallback(window, [](GLFWwindow*, int now) { iconified = now != 0; });
     glfwSetWindowFocusCallback(window, [](GLFWwindow* w, int focused) {
         celosia::input::add_focus(focused != 0);
@@ -264,7 +264,7 @@ bool celosia::platform::key_held(int key) { // glfw only sees input aimed at its
     return glfw != -1 && glfwGetKey(glfw_window, glfw) == GLFW_PRESS;
 }
 
-ImVec2 celosia::platform::cursor_pos() { // glfw reports the cursor relative to the window
+ImVec2 celosia::platform::cursor_pos() { // asks the x server, glfw reports the cursor relative to the window and the window may just have moved
     if (!glfw_window)
         return ImVec2(-FLT_MAX, -FLT_MAX);
     double x, y;
@@ -275,12 +275,7 @@ ImVec2 celosia::platform::cursor_pos() { // glfw reports the cursor relative to 
 }
 
 ImRect celosia::platform::window_rect() {
-    if (!glfw_window)
-        return ImRect(ImVec2(0.f, 0.f), offscreen_size);
-    int x, y, w, h;
-    glfwGetWindowPos(glfw_window, &x, &y);
-    glfwGetWindowSize(glfw_window, &w, &h);
-    return ImRect((float)x, (float)y, (float)(x + w), (float)(y + h));
+    return ImRect(window_pos, window_pos + window_size);
 }
 
 ImVec2 celosia::platform::screen_size() {
@@ -294,7 +289,7 @@ void celosia::platform::move(ImVec2 pos) {
 }
 
 void celosia::platform::bring_to_top() {
-    // GLFW_FLOATING already keeps the window above others, raising it every frame would steal focus
+    // GLFW_FLOATING already keeps the window above others, raising it would steal the focus
 }
 
 bool celosia::platform::blur_supported() { // only known after create(), the compositor is asked once

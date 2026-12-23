@@ -4,7 +4,10 @@
 
 static HWND hwnd = nullptr;
 static bool backends = false; // ImGui's dx11 backend is initialized
-static ImVec2 offscreen_size; // without a window
+static ImVec2 client_size; // from the window's events, 0 while it's minimized. the frame's off-screen
+static HWINEVENTHOOK foreground_hook = nullptr;
+
+void celosia_win32::window::resized(ImVec2 size) { client_size = size; }
 
 static bool create_renderer() { // ImGui's and the effects', on the device
     ImGui_ImplDX11_Init(celosia_win32::d3d::device, celosia_win32::d3d::device_context);
@@ -17,7 +20,7 @@ bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
     title_wide.resize(MultiByteToWideChar(CP_UTF8, 0, title, -1, nullptr, 0));
     MultiByteToWideChar(CP_UTF8, 0, title, -1, title_wide.data(), (int)title_wide.size());
 
-    hwnd = celosia_win32::window::create(title_wide.c_str(), pos, size, WS_EX_TOPMOST | WS_EX_LAYERED);
+    hwnd = celosia_win32::window::create(title_wide.c_str(), pos, size, (topmost ? WS_EX_TOPMOST : 0) | WS_EX_LAYERED);
     if (!hwnd)
         return false;
     // the scale of the monitor it opened on, 1 unless the process is dpi aware (main.cpp makes it so). set_scale() takes
@@ -33,11 +36,14 @@ bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
     celosia_win32::window::enable_transparency(hwnd);
     celosia_win32::window::enable_blur(hwnd, style::window::background == style::window::blur ? 4 : 0);
     celosia_win32::window::show(hwnd);
+    if (topmost) // another topmost window can only get above this one when a window comes to the front, windows says so between two poll()s
+        foreground_hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr,
+            [](HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD) { bring_to_top(); }, 0, 0, WINEVENT_OUTOFCONTEXT);
     return true;
 }
 
 bool celosia::platform::create_offscreen(ImVec2 size) {
-    offscreen_size = size;
+    client_size = size;
     ui::size = size;
     style::window::background = style::window::shader;
     if (!celosia_win32::d3d::create_offscreen_device((int)size.x, (int)size.y) || !create_renderer()) {
@@ -115,6 +121,10 @@ std::vector<unsigned char> celosia::platform::capture() {
 }
 
 void celosia::platform::destroy() {
+    if (foreground_hook) {
+        UnhookWinEvent(foreground_hook);
+        foreground_hook = nullptr;
+    }
     resources::images::clear();
     if (backends) {
         ImGui_ImplDX11_Shutdown();
@@ -144,12 +154,7 @@ ImVec2 celosia::platform::cursor_pos() {
 }
 
 ImVec2 celosia::platform::display_size() {
-    if (!hwnd)
-        return offscreen_size;
-    RECT r = {};
-    if (IsIconic(hwnd) || !GetClientRect(hwnd, &r))
-        return ImVec2(0, 0);
-    return ImVec2((float)(r.right - r.left), (float)(r.bottom - r.top));
+    return client_size;
 }
 
 ImVec2 celosia::platform::framebuffer_scale() { // the window is dpi aware, a unit is a pixel
@@ -158,7 +163,7 @@ ImVec2 celosia::platform::framebuffer_scale() { // the window is dpi aware, a un
 
 ImRect celosia::platform::window_rect() {
     if (!hwnd)
-        return ImRect(ImVec2(0.f, 0.f), offscreen_size);
+        return ImRect(ImVec2(0.f, 0.f), client_size);
     RECT r;
     GetWindowRect(hwnd, &r);
     return ImRect((float)r.left, (float)r.top, (float)r.right, (float)r.bottom);
@@ -174,7 +179,7 @@ void celosia::platform::move(ImVec2 pos) {
 }
 
 void celosia::platform::bring_to_top() { // back above other topmost windows that opened since, without taking the focus
-    if (hwnd)
+    if (hwnd && topmost)
         SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 }
 
