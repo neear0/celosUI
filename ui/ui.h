@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cmath>
+#include <climits>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -135,6 +136,9 @@ namespace celosia {
 		inline ImVec2 display_size;        // the window's drawable area, 0 while it's minimized. begin() asks the platform
 		inline ImVec2 framebuffer_scale = { 1.f, 1.f }; // framebuffer pixels per unit of ui::size
 
+		enum e_cursor { cursor_arrow, cursor_text };
+		inline e_cursor cursor = cursor_arrow; // the mouse's this frame, an arrow unless something under it asks for another
+
 		inline std::string tab_active;  // last tab button pressed
 		inline std::string tab_current; // tab being drawn, follows tab_active once the switch animation hides the old one
 
@@ -148,6 +152,7 @@ namespace celosia {
 		inline float idle_interval = 0.1f; // seconds a wait takes at most, the ui is then built once to see if the app changed something. FLT_MAX only builds it for events and wake()
 		void wake();    // ends the wait, from any thread: there's something new to show
 		void animate(); // call it in a frame when something is moving that doesn't show yet, the next frame comes right away
+		void animate_in(float seconds); // the same for something that only changes in a while (the text box's blinking cursor), the window can idle until then
 		void redraw();  // the next frame is drawn even when it's the same
 		bool idle();    // nothing moved for a few frames
 		void show();                        // for begin() and end(), and the platform's poll():
@@ -190,6 +195,8 @@ namespace celosia {
 		void add_mouse_button(int button, bool down);
 		void add_wheel(float notches);    // positive is away from the user, scrolling up
 		void add_key(int key, bool down); // celosia::keys code, a key held down comes again as it repeats
+		void add_char(unsigned int character); // typed, a unicode code point. with the keyboard's layout and dead keys worked out already
+		void add_composition(const std::string& text, int cursor); // what an input method is putting together (utf-8, the cursor in bytes), it isn't typed until it arrives by add_char(). empty when there's nothing
 		void add_focus(bool focused);     // losing it lets go of the keys and buttons, without them counting as released
 
 		// applies the events since the last frame, ui::begin() calls it. a button that went down and up between two frames
@@ -201,18 +208,30 @@ namespace celosia {
 		bool mouse_down(int button);
 		bool mouse_clicked(int button);  // went down this frame
 		bool mouse_released(int button); // went up this frame
+		int mouse_clicks(int button);    // on the frame it went down: 1 for a click, 2 for a double click, 3 for a triple one and so on. 0 otherwise
 		float wheel();                   // notches this frame
 		bool pending();                  // events are left for the next frame
 		bool key_down(int key);
 		bool key_pressed(int key, bool repeat = true); // went down this frame, or repeated unless repeat is false
 		bool focused();
+
+		// what was typed this frame, keys and characters in the order they came, for something that edits text
+		struct t_typed {
+			int key;                // celosia::keys code, 0 for a character
+			unsigned int character; // unicode code point, 0 for a key
+			bool control, shift, alt; // held while it was pressed
+		};
+		const std::vector<t_typed>& typed();
+		const std::string& composition(); // see add_composition()
+		int composition_cursor();
+		void end_composition();           // it's dropped, the platform's input method starts over
 	}
 
 	namespace keys { // key codes used by inputsystem, these match the windows virtual key codes and other platforms translate them
 		enum : int {
 			mouse_left = 0x01, mouse_right = 0x02, mouse_middle = 0x04,
 			backspace = 0x08, tab = 0x09, enter = 0x0D, shift = 0x10, control = 0x11, alt = 0x12, escape = 0x1B, space = 0x20,
-			left = 0x25, up = 0x26, right = 0x27, down = 0x28, insert = 0x2D, del = 0x2E, home = 0x24, end = 0x23,
+			left = 0x25, up = 0x26, right = 0x27, down = 0x28, insert = 0x2D, del = 0x2E, home = 0x24, end = 0x23, page_up = 0x21, page_down = 0x22,
 			// '0'-'9' and 'A'-'Z' are their ascii values
 			f1 = 0x70, // f1 + n for f(n + 1), up to f12
 		};
@@ -244,6 +263,12 @@ namespace celosia {
 		void move(ImVec2 pos);
 		inline bool topmost = true; // the window stays above others, set it before create()
 		void bring_to_top();        // above other topmost windows that opened since. on windows that happens by itself when another window comes to the front
+
+		std::string clipboard(); // the text in it, utf-8
+		void set_clipboard(const std::string& text);
+		void set_cursor(ui::e_cursor cursor);       // the mouse's over the window, ui::cursor
+		void set_text_input(const ImRect* cursor);  // where text is being typed, in the window, for the input method's window. null when nothing takes text, the input method is off then
+		void end_composition();                     // the input method drops what it's putting together
 
 		bool blur_supported(); // the os can blur what's behind the window (windows, kwin on x11), known once create() ran, see style::window::background
 		void set_blur(bool enabled); // on x11 the blurred area follows style::general::rounding_window, call it again after changing that

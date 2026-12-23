@@ -15,6 +15,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * Tabs that lay themselves out (`render::tabs`, vertical or horizontal)
 * Map variables: widgets that keep their value in `variables::config` by label (`widgets::checkbox_map`)
 * Themes: dark and light, eased between when switched
+* Text boxes with selection, undo, the clipboard and input methods, that stay fast with a megabyte of text in them
 * Every color, size and speed of the widgets can be changed, in a theme, for a part of the window or for one widget, and an app can draw a widget itself
 * Shader effects: gradients, glow, frosted glass blur, an animated background and film grain
 * Shaders of your own on any widget, from one function in one file, reloaded while the app runs in debug builds
@@ -116,6 +117,15 @@ widgets::slider_float("Size", &size, 0.f, 10.f); // float, dragged between 0 and
 widgets::image("test", ImVec2(0, 0), 8.f);       // 0, 0 is the image's own size
 render::groupbox::end();
 ```
+Text is typed into a `std::string` of the app's, which it can change at any time:
+```cpp
+if (widgets::text_box("Search", &query, { .hint = "Name or tag" }).submitted) search(query); // enter was pressed, the result itself is true when the text changed
+widgets::text_box("Password", &password, { .password = true });
+widgets::text_area("Notes", &notes, 6);          // 6 lines, it wraps and scrolls
+widgets::number("Port", &port, 1, 65535);        // int or float, typed or stepped with the up and down arrows
+```
+`widgets::t_text_options` has the rest: a limit, which characters are allowed, read only. `core::edit(core::id("Search"))` puts the keyboard in one, and while `core::typing()` is true an app's own shortcuts are best left alone. On Windows an input method's text shows where it's typed, on Linux in the input method's own window.
+
 Where things are:
 * `ui/ui.h`: the public namespaces (`platform`, `effects`, `resources`, `animations`, `variables`, ...)
 * `ui/render/`: the window parts (titlebar, tabs, groupboxes, panels, text)

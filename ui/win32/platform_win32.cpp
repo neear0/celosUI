@@ -60,6 +60,90 @@ bool celosia::platform::create_offscreen(ImVec2 size) {
     return true;
 }
 
+static std::string offscreen_clipboard; // tests don't touch the user's
+
+std::string celosia::platform::clipboard() {
+    if (!hwnd)
+        return offscreen_clipboard;
+    std::string out;
+    if (!OpenClipboard(hwnd))
+        return out;
+    if (const HANDLE data = GetClipboardData(CF_UNICODETEXT))
+        if (const wchar_t* text = (const wchar_t*)GlobalLock(data)) {
+            const int length = (int)wcsnlen(text, GlobalSize(data) / sizeof(wchar_t));
+            out.resize(WideCharToMultiByte(CP_UTF8, 0, text, length, nullptr, 0, nullptr, nullptr));
+            WideCharToMultiByte(CP_UTF8, 0, text, length, out.data(), (int)out.size(), nullptr, nullptr);
+            GlobalUnlock(data);
+        }
+    CloseClipboard();
+    return out;
+}
+
+void celosia::platform::set_clipboard(const std::string& text) {
+    if (!hwnd) {
+        offscreen_clipboard = text;
+        return;
+    }
+    std::wstring lines; // other apps expect \r\n
+    lines.resize(MultiByteToWideChar(CP_UTF8, 0, text.c_str(), (int)text.size(), nullptr, 0));
+    MultiByteToWideChar(CP_UTF8, 0, text.c_str(), (int)text.size(), lines.data(), (int)lines.size());
+    for (size_t i = lines.find(L'\n'); i != std::wstring::npos; i = lines.find(L'\n', i + 2))
+        lines.insert(i, 1, L'\r');
+    const size_t bytes = (lines.size() + 1) * sizeof(wchar_t);
+    const HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, bytes);
+    if (!memory)
+        return;
+    memcpy(GlobalLock(memory), lines.c_str(), bytes);
+    GlobalUnlock(memory);
+    if (!OpenClipboard(hwnd)) {
+        GlobalFree(memory);
+        return;
+    }
+    EmptyClipboard();
+    if (!SetClipboardData(CF_UNICODETEXT, memory)) // otherwise it's the clipboard's now
+        GlobalFree(memory);
+    CloseClipboard();
+}
+
+void celosia::platform::set_cursor(ui::e_cursor cursor) {
+    if (!hwnd)
+        return;
+    celosia_win32::window::cursor = cursor == ui::cursor_text ? IDC_IBEAM : IDC_ARROW;
+    if (POINT pos; GetCursorPos(&pos) && WindowFromPoint(pos) == hwnd)
+        SetCursor(LoadCursor(nullptr, celosia_win32::window::cursor));
+}
+
+void celosia::platform::set_text_input(const ImRect* cursor) {
+    static bool on = true; // a new window has the input method on
+    if (!hwnd)
+        return;
+    if (on != (cursor != nullptr)) { // off, the letters an app uses as shortcuts don't start one
+        on = cursor != nullptr;
+        ImmAssociateContextEx(hwnd, nullptr, on ? IACE_DEFAULT : 0);
+    }
+    static ImRect last;
+    if (!on || (cursor->Min.x == last.Min.x && cursor->Min.y == last.Min.y && cursor->Max.x == last.Max.x && cursor->Max.y == last.Max.y))
+        return;
+    last = *cursor;
+    if (const HIMC context = ImmGetContext(hwnd)) {
+        const POINT pos = { (LONG)cursor->Min.x, (LONG)cursor->Min.y };
+        COMPOSITIONFORM composition = { CFS_FORCE_POSITION, pos, {} };
+        ImmSetCompositionWindow(context, &composition);
+        CANDIDATEFORM candidates = { 0, CFS_EXCLUDE, pos, { pos.x, pos.y, (LONG)cursor->Max.x, (LONG)cursor->Max.y } }; // next to the line, not over it
+        ImmSetCandidateWindow(context, &candidates);
+        ImmReleaseContext(hwnd, context);
+    }
+}
+
+void celosia::platform::end_composition() {
+    if (!hwnd)
+        return;
+    if (const HIMC context = ImmGetContext(hwnd)) {
+        ImmNotifyIME(context, NI_COMPOSITIONSTR, CPS_CANCEL, 0);
+        ImmReleaseContext(hwnd, context);
+    }
+}
+
 bool celosia::platform::poll() {
     if (!hwnd)
         return true;

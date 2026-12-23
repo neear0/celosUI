@@ -122,6 +122,18 @@ namespace celosia::style {
 			t_states row = { tones::window, tones::hovered, t(tones::accent).brightness(0.5f) }; // in the popup
 			t_tone row_picked = tones::accent;
 		} combo;
+		struct t_text_box { // and number()
+			t_tone fill = tones::idle;
+			t_states border = { t(tones::idle).mix(tones::text, 0.12f), t(tones::hovered).mix(tones::text, 0.12f), t(tones::hovered).mix(tones::text, 0.12f) };
+			t_tone border_editing = tones::accent;
+			t_tone text = tones::text;
+			t_tone hint = t(tones::text).alpha(0.4f);
+			t_tone selection = t(tones::accent).alpha(0.4f);
+			t_tone cursor = tones::accent;
+			t_states scrollbar = { t(tones::text).alpha(0.25f), t(tones::text).alpha(0.45f), t(tones::text).alpha(0.6f) }; // of an area
+			float cursor_width = 1.5f;
+			float blink = 0.53f; // seconds the cursor is on and then off, 0 keeps it on
+		} text_box;
 		struct t_swatch { // swatches() and color_edit()
 			t_tone ring = t(tones::text).alpha(0.9f); // around the picked one
 			t_tone text = tones::text;

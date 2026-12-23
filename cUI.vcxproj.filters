@@ -155,6 +155,9 @@
     <ClCompile Include="ui\widgets\tab_button.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\widgets\text_box.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\widgets\text_item.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

@@ -20,6 +20,56 @@ static void mouse_moved(HWND hwnd, POINT pos) { // in the window
     celosia::input::add_mouse_pos(ImVec2((float)pos.x, (float)pos.y));
 }
 
+static std::string to_utf8(const wchar_t* text, int length) {
+    std::string out;
+    out.resize(WideCharToMultiByte(CP_UTF8, 0, text, length, nullptr, 0, nullptr, nullptr));
+    WideCharToMultiByte(CP_UTF8, 0, text, length, out.data(), (int)out.size(), nullptr, nullptr);
+    return out;
+}
+
+static void typed(wchar_t unit) { // utf-16, a character past the first 65536 comes in two
+    static wchar_t high = 0;
+    if (IS_HIGH_SURROGATE(unit)) {
+        high = unit;
+        return;
+    }
+    if (IS_LOW_SURROGATE(unit)) {
+        if (high)
+            celosia::input::add_char(0x10000 + (((unsigned int)high - 0xD800) << 10) + ((unsigned int)unit - 0xDC00));
+    }
+    else
+        celosia::input::add_char(unit);
+    high = 0;
+}
+
+static std::wstring composition_string(HIMC context, DWORD which) {
+    const LONG bytes = ImmGetCompositionStringW(context, which, nullptr, 0);
+    if (bytes <= 0)
+        return {};
+    std::wstring out((size_t)bytes / sizeof(wchar_t), L'\0');
+    ImmGetCompositionStringW(context, which, out.data(), (DWORD)bytes);
+    return out;
+}
+
+static void composition(HWND hwnd, LPARAM changed) { // an input method (chinese, japanese, korean) typed something, or changed what it's putting together
+    const HIMC context = ImmGetContext(hwnd);
+    if (!context)
+        return;
+    if (changed & GCS_RESULTSTR) {
+        for (const wchar_t unit : composition_string(context, GCS_RESULTSTR))
+            typed(unit);
+        celosia::input::add_composition("", 0);
+    }
+    if (changed & GCS_COMPSTR) {
+        const std::wstring text = composition_string(context, GCS_COMPSTR);
+        const int cursor = ImClamp((int)(ImmGetCompositionStringW(context, GCS_CURSORPOS, nullptr, 0) & 0xFFFF), 0, (int)text.size());
+        celosia::input::add_composition(to_utf8(text.c_str(), (int)text.size()), cursor > 0 ? (int)to_utf8(text.c_str(), cursor).size() : 0);
+    }
+    else if (changed == 0) // it was canceled
+        celosia::input::add_composition("", 0);
+    ImmReleaseContext(hwnd, context);
+}
+
 LRESULT WINAPI celosia_win32::window::wnd_proc(HWND hwnd, UINT msg, WPARAM w_param, LPARAM l_param)
 {
     switch (msg)
@@ -44,6 +94,27 @@ LRESULT WINAPI celosia_win32::window::wnd_proc(HWND hwnd, UINT msg, WPARAM w_par
         if (w_param < 256) // celosia::keys are the virtual key codes
             celosia::input::add_key((int)w_param, msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN);
         break; // alt+f4 and the like still work
+    case WM_CHAR:
+        typed((wchar_t)w_param);
+        return 0;
+    // the ui shows what an input method is putting together itself, where it's typed, windows only shows the list to pick from
+    case WM_IME_SETCONTEXT:
+        l_param &= ~(LPARAM)ISC_SHOWUICOMPOSITIONWINDOW;
+        break;
+    case WM_IME_STARTCOMPOSITION:
+        return 0;
+    case WM_IME_COMPOSITION:
+        composition(hwnd, l_param);
+        return 0;
+    case WM_IME_ENDCOMPOSITION:
+        celosia::input::add_composition("", 0);
+        return 0;
+    case WM_SETCURSOR:
+        if (LOWORD(l_param) == HTCLIENT) {
+            SetCursor(LoadCursor(nullptr, cursor));
+            return TRUE;
+        }
+        break;
     case WM_SETFOCUS:
         celosia::input::add_focus(true);
         if (POINT pos; GetCursorPos(&pos) && WindowFromPoint(pos) == hwnd && ScreenToClient(hwnd, &pos)) // losing it forgot where the mouse is, a click may come before it moves
