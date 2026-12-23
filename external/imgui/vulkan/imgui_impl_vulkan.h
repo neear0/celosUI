@@ -93,9 +93,10 @@ IMGUI_IMPL_API bool         ImGui_ImplVulkan_LoadFunctions(PFN_vkVoidFunction(*l
 
 // celosia: custom fragment shaders on top of ImGui's pipeline (same vertex shader, vertex layout, blending and render pass).
 // Without blend the shader's output replaces what's in the framebuffer, for shaders that blend by themselves.
+// With a vertex shader of its own it gets no vertices, only how many to make up.
 // Its constants are a uniform buffer, binding 0 of set 1, that's bound with a dynamic offset. The set is made with
 // GetConstantsSetLayout(). Bind the pipeline and the set from a draw list callback.
-IMGUI_IMPL_API VkPipeline       ImGui_ImplVulkan_CreatePipelineWithFragmentShader(VkShaderModule fragment_shader, bool blend = true);
+IMGUI_IMPL_API VkPipeline       ImGui_ImplVulkan_CreatePipelineWithFragmentShader(VkShaderModule fragment_shader, bool blend = true, VkShaderModule vertex_shader = VK_NULL_HANDLE);
 IMGUI_IMPL_API VkPipelineLayout ImGui_ImplVulkan_GetPipelineLayout();
 IMGUI_IMPL_API VkDescriptorSetLayout ImGui_ImplVulkan_GetConstantsSetLayout();
 

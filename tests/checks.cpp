@@ -456,6 +456,21 @@ static void drawing(const char* save_to) { // through the renderer and back
     report("", at(50, 50)[0] == 20 && at(50, 50)[3] == 255, "what's around it isn't");
     report("", at(303, 150)[2] > 240 && at(396, 150)[1] > 240, "a gradient goes from its first color to its second");
     report("", at(200, 150)[0] > 60 && at(200, 150)[0] < 200, "the blur smooths the red rect's edge");
+
+    // glass over one color is that color, for every size it's blurred at. what a blur missed would still have the picture above
+    ui::render([] {
+        window::begin("checks", ImVec2(0, 0), ui::size);
+        core::drawlist()->AddRectFilled(ImVec2(0, 0), ui::size, IM_COL32(40, 90, 160, 255));
+        const float radius[] = { 1.f, 6.f, 12.f, 25.f, 60.f, 12.f };
+        for (int i = 0; i < IM_ARRAYSIZE(radius); i++) // up to the frame's edges
+            effects::blur(core::drawlist(), ImVec2(ui::size.x * i / 6.f, 0), ImVec2(ui::size.x * (i + 1) / 6.f - 3.f, ui::size.y), ImColor(0, 0, 0, 0), 0.f, radius[i]);
+        window::end();
+    });
+    const std::vector<unsigned char> flat = platform::capture();
+    int off = 0;
+    for (size_t i = 0; i < flat.size(); i += 4)
+        off += abs(flat[i] - 40) > 1 || abs(flat[i + 1] - 90) > 1 || abs(flat[i + 2] - 160) > 1 || flat[i + 3] != 255;
+    report("", !flat.empty() && off == 0, "a blur of one color is that color, with any radius");
     if (save_to)
         report("", save_png(save_to, pixels, width, height), std::string("saved ") + save_to);
 }
