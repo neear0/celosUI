@@ -56,7 +56,7 @@
     <ClCompile Include="external\imgui\imgui_draw.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="main.cpp">
+    <ClCompile Include="examples\demo\main.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ui\widgets\button.cpp">
@@ -86,7 +86,7 @@
     <ClCompile Include="ui\resources\images.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="ui\resources\image_data.cpp">
+    <ClCompile Include="examples\demo\image_data.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="external\imgui\misc\freetype\imgui_freetype.cpp">
@@ -119,13 +119,13 @@
     <ClCompile Include="ui\render\titlebar.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="ui\render\sidebar.cpp">
+    <ClCompile Include="examples\demo\sidebar.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ui\render\tabs.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="ui\render\main_window.cpp">
+    <ClCompile Include="examples\demo\main_window.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ui\widgets\functions\render_frame_border_animated.cpp">
@@ -236,6 +236,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\render\render.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="examples\demo\demo.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\core\core.h">

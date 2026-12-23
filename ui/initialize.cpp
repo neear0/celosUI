@@ -17,11 +17,6 @@ void celosia::initialize::fonts() {
     resources::fonts::add("title", { poppins_bold, poppins_bold_size, 24.f });
 }
 
-void celosia::initialize::images() {
-    using namespace resources::image_data;
-    resources::images::add("test", test, test_size);
-}
-
 void celosia::ui::begin() {
     static const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     const double now = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();

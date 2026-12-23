@@ -1,15 +1,9 @@
 #include "../win32/ui_win32.h"
 
-#include "shaders/gradient_dxbc.h"
-#include "shaders/glow_dxbc.h"
-#include "shaders/blur_dxbc.h"
-#include "shaders/background_dxbc.h"
-#include "shaders/noise_dxbc.h"
-
 // d3d11 side of celosia::effects: every effect is a pixel shader that the draw list callback swaps in,
-// ImGui's vertex shader, input layout and blending stay as they are (except for the blur, which doesn't blend)
+// ImGui's vertex shader, input layout and blending stay as they are (except for those reading the backdrop, which don't blend)
 
-static ID3D11PixelShader* shaders[(int)celosia::effects::e_type::count] = {};
+static std::vector<ID3D11PixelShader*> shaders; // by t_shader::index
 static ID3D11Buffer* constant_buffer = nullptr;
 static ID3D11SamplerState* clamp_sampler = nullptr; // the blur reads near the frame's edges, ImGui's sampler wraps around
 static ID3D11BlendState* no_blend = nullptr;        // the blur works out the final pixel itself, see blur.hlsl
@@ -17,17 +11,12 @@ static ID3D11Texture2D* backdrop = nullptr;           // copy of the back buffer
 static ID3D11ShaderResourceView* backdrop_view = nullptr;
 
 bool celosia_win32::effect_renderer::create() {
-    struct { const BYTE* code; SIZE_T size; } code[] = { // same order as effects::e_type
-        { gradient_dxbc, sizeof(gradient_dxbc) },
-        { glow_dxbc, sizeof(glow_dxbc) },
-        { blur_dxbc, sizeof(blur_dxbc) },
-        { background_dxbc, sizeof(background_dxbc) },
-        { noise_dxbc, sizeof(noise_dxbc) },
-    };
-    static_assert(std::size(code) == (size_t)celosia::effects::e_type::count);
-    for (int i = 0; i < (int)celosia::effects::e_type::count; i++)
-        if (FAILED(d3d::device->CreatePixelShader(code[i].code, code[i].size, nullptr, &shaders[i])))
+    for (const celosia::effects::t_shader* shader : celosia::effects::all()) {
+        ID3D11PixelShader* made = nullptr;
+        if (FAILED(d3d::device->CreatePixelShader(shader->code, shader->size, nullptr, &made)))
             return false;
+        shaders.push_back(made);
+    }
 
     D3D11_BUFFER_DESC buffer = {};
     buffer.ByteWidth = sizeof(celosia::effects::t_constants);
@@ -87,8 +76,9 @@ void celosia_win32::effect_renderer::update_backdrop() {
 }
 
 void celosia_win32::effect_renderer::destroy() {
-    for (ID3D11PixelShader*& shader : shaders)
-        if (shader) { shader->Release(); shader = nullptr; }
+    for (ID3D11PixelShader* shader : shaders)
+        shader->Release();
+    shaders.clear();
     if (constant_buffer) { constant_buffer->Release(); constant_buffer = nullptr; }
     if (clamp_sampler) { clamp_sampler->Release(); clamp_sampler = nullptr; }
     if (no_blend) { no_blend->Release(); no_blend = nullptr; }
@@ -105,7 +95,7 @@ static void copy_frame() { // what's been drawn so far, for the blur to read
 
 static void bind(const celosia::effects::t_command& effect) {
     ID3D11DeviceContext* context = celosia_win32::d3d::device_context;
-    if (effect.type == celosia::effects::e_type::blur) {
+    if (effect.shader->backdrop) {
         copy_frame();
         context->PSSetSamplers(0, 1, &clamp_sampler); // ImGui puts its own sampler and blending back when the effect ends
         context->OMSetBlendState(no_blend, nullptr, 0xffffffff);
@@ -117,7 +107,7 @@ static void bind(const celosia::effects::t_command& effect) {
         context->Unmap(constant_buffer, 0);
     }
     context->PSSetConstantBuffers(0, 1, &constant_buffer);
-    context->PSSetShader(shaders[(int)effect.type], nullptr, 0);
+    context->PSSetShader(shaders[effect.shader->index], nullptr, 0);
 }
 
 void celosia::platform::draw_effect(const ImDrawList*, const ImDrawCmd* command) {

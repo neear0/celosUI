@@ -1,23 +1,30 @@
 cmake_minimum_required(VERSION 3.20)
-project(celos_ui LANGUAGES C CXX)
+project(celosui LANGUAGES C CXX)
 
 # win32: Win32 window + D3D11, keeps the acrylic blur (windows only)
 # glfw:  GLFW window + Vulkan, used on linux and also builds on windows
 if(WIN32)
-    set(celos_ui_default_platform win32)
+    set(celosui_default_platform win32)
 else()
-    set(celos_ui_default_platform glfw)
+    set(celosui_default_platform glfw)
 endif()
-set(CELOSUI_PLATFORM ${celos_ui_default_platform} CACHE STRING "Window and renderer backend: win32 or glfw")
+set(CELOSUI_PLATFORM ${celosui_default_platform} CACHE STRING "Window and renderer backend: win32 or glfw")
 set_property(CACHE CELOSUI_PLATFORM PROPERTY STRINGS win32 glfw)
 option(CELOSUI_WAYLAND "Build GLFW with native Wayland support (needs the wayland dev packages), X11 is used when both are available" OFF)
 
-set(CMAKE_CXX_STANDARD 20)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
+# an app using CelosUI adds this directory (add_subdirectory or FetchContent) and links celosui::celosui, see the README
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    set(celosui_top_level ON)
+else()
+    set(celosui_top_level OFF)
+endif()
+option(CELOSUI_BUILD_EXAMPLES "Build the demo in examples/" ${celosui_top_level})
 
 if(MSVC)
-    # the c runtime is linked statically, so the only dlls left to load are windows' own
-    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    # the c runtime is linked statically, so the only dlls left to load are windows' own. inside an app the app decides, they have to match
+    if(celosui_top_level)
+        set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    endif()
     # control flow guard and cet shadow stack support for release builds, set here so the downloaded dependencies get them too
     add_compile_options($<$<NOT:$<CONFIG:Debug>>:/guard:cf>)
     add_link_options($<$<NOT:$<CONFIG:Debug>>:/guard:cf> $<$<NOT:$<CONFIG:Debug>>:/CETCOMPAT>)
@@ -32,7 +39,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 
     add_compile_options(-fstack-protector-strong)
     foreach(flag -fstack-clash-protection -fcf-protection)
-        string(MAKE_C_IDENTIFIER "celos_ui_has${flag}" has_flag)
+        string(MAKE_C_IDENTIFIER "celosui_has${flag}" has_flag)
         check_c_compiler_flag(${flag} ${has_flag})
         if(${has_flag})
             add_compile_options(${flag})
@@ -71,8 +78,7 @@ set(imgui_sources
     external/imgui/misc/freetype/imgui_freetype.cpp
 )
 
-set(celos_ui_sources
-    main.cpp
+set(celosui_sources
     ui/core/core.cpp
     ui/core/surfaces.cpp
     ui/debug/debug.cpp
@@ -84,15 +90,12 @@ set(celos_ui_sources
     ui/ui.cpp
     ui/window_drag.cpp
     ui/render/groupbox.cpp
-    ui/render/main_window.cpp
     ui/render/panel.cpp
-    ui/render/sidebar.cpp
     ui/render/tabs.cpp
     ui/render/text.cpp
     ui/render/titlebar.cpp
     ui/resources/font_data.cpp
     ui/resources/fonts.cpp
-    ui/resources/image_data.cpp
     ui/resources/images.cpp
     ui/style/accents.cpp
     ui/style/animations.cpp
@@ -121,7 +124,7 @@ if(CELOSUI_PLATFORM STREQUAL "win32")
         message(FATAL_ERROR "CELOSUI_PLATFORM=win32 only builds on windows, use glfw")
     endif()
 
-    list(APPEND celos_ui_sources
+    list(APPEND celosui_sources
         ui/win32/d3d_create.cpp
         ui/win32/effects_d3d11.cpp
         ui/win32/platform_win32.cpp
@@ -165,7 +168,7 @@ elseif(CELOSUI_PLATFORM STREQUAL "glfw")
     # shaders are compiled at build time to spir-v by glslangValidator (glslang-tools package, or the vulkan sdk on windows)
     find_program(CELOSUI_GLSLANG glslangValidator HINTS $ENV{VULKAN_SDK}/bin REQUIRED)
 
-    list(APPEND celos_ui_sources
+    list(APPEND celosui_sources
         ui/glfw/blur_x11.cpp
         ui/glfw/effects_vulkan.cpp
         ui/glfw/platform_glfw.cpp
@@ -180,68 +183,45 @@ else()
     message(FATAL_ERROR "unknown CELOSUI_PLATFORM '${CELOSUI_PLATFORM}', use win32 or glfw")
 endif()
 
-add_executable(celos_ui ${celos_ui_sources} ${imgui_sources} ${backend_sources})
-target_link_libraries(celos_ui PRIVATE celos_freetype)
+add_library(celosui STATIC ${celosui_sources} ${imgui_sources} ${backend_sources})
+add_library(celosui::celosui ALIAS celosui)
+target_compile_features(celosui PUBLIC cxx_std_20)
+target_include_directories(celosui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}) # #include <ui/ui.h>
+target_link_libraries(celosui PRIVATE celos_freetype)
 
 # ui/pch.h is force-included into our sources (the vcxproj does the same), ImGui, the backends and the font data build without it
-target_precompile_headers(celos_ui PRIVATE ui/pch.h)
-set_source_files_properties(${imgui_sources} ${backend_sources} ui/resources/font_data.cpp ui/resources/image_data.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+target_precompile_headers(celosui PRIVATE ui/pch.h)
+set_source_files_properties(${imgui_sources} ${backend_sources} ui/resources/font_data.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
-# compiles an hlsl shader at build time into a header holding it as an array:
-# win32: shaders/<name>_dxbc.h with <name>_dxbc for d3d11 (fxc), glfw: shaders/<name>_spirv.h with <name>_spirv for vulkan (glslangValidator)
-# usage: celos_ui_shader(<source> vertex|pixel [extra files it depends on])
-target_include_directories(celos_ui PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
-function(celos_ui_shader source stage)
-    get_filename_component(name ${source} NAME_WE)
-    if(CELOSUI_PLATFORM STREQUAL "win32")
-        if(stage STREQUAL "vertex")
-            set(profile vs_4_0)
-        else()
-            set(profile ps_4_0)
-        endif()
-        set(output ${CMAKE_CURRENT_BINARY_DIR}/shaders/${name}_dxbc.h)
-        set(command ${CELOSUI_FXC} /nologo /T ${profile} /E main /Fh ${output} /Vn ${name}_dxbc ${CMAKE_CURRENT_SOURCE_DIR}/${source})
-    else()
-        if(stage STREQUAL "vertex")
-            set(glslang_stage vert)
-        else()
-            set(glslang_stage frag)
-        endif()
-        # -D: the source is hlsl, --auto-sampled-textures: texture + sampler pairs become the combined image samplers ImGui binds
-        set(output ${CMAKE_CURRENT_BINARY_DIR}/shaders/${name}_spirv.h)
-        set(command ${CELOSUI_GLSLANG} -D -V -S ${glslang_stage} -e main --auto-sampled-textures --vn ${name}_spirv -o ${output} ${CMAKE_CURRENT_SOURCE_DIR}/${source})
-    endif()
-    add_custom_command(OUTPUT ${output}
-        COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/shaders
-        COMMAND ${command}
-        DEPENDS ${source} ${ARGN}
-        COMMENT "Compiling shader ${source}"
-        VERBATIM
-    )
-    target_sources(celos_ui PRIVATE ${output})
-endfunction()
-
-foreach(effect gradient glow blur background noise)
-    celos_ui_shader(ui/shaders/${effect}.hlsl pixel ui/shaders/effect.hlsli)
+include(cmake/celosui_add_shader.cmake)
+foreach(effect gradient glow background noise)
+    celosui_add_shader(celosui ui/shaders/${effect}.hlsl)
 endforeach()
+celosui_add_shader(celosui ui/shaders/blur.hlsl BACKDROP)
 
 if(CELOSUI_PLATFORM STREQUAL "win32")
-    celos_ui_shader(external/imgui/dx11/imgui_impl_dx11_vs.hlsl vertex)
-    celos_ui_shader(external/imgui/dx11/imgui_impl_dx11_ps.hlsl pixel)
-    target_compile_definitions(celos_ui PRIVATE UNICODE _UNICODE) # same character set as the vcxproj
-    target_link_libraries(celos_ui PRIVATE d3d11 dwmapi)
+    foreach(stage vertex pixel)
+        string(SUBSTRING ${stage} 0 1 letter)
+        celosui_compile_shader(external/imgui/dx11/imgui_impl_dx11_${letter}s.hlsl ${stage} header array)
+        target_sources(celosui PRIVATE ${header})
+    endforeach()
+    target_include_directories(celosui PRIVATE ${CMAKE_CURRENT_BINARY_DIR}) # the backend includes them as shaders/<name>_dxbc.h
+    target_compile_definitions(celosui PRIVATE UNICODE _UNICODE) # same character set as the vcxproj
+    target_link_libraries(celosui PRIVATE d3d11 dwmapi)
 else()
-    target_include_directories(celos_ui PRIVATE ${vulkan_headers_SOURCE_DIR}/include ${volk_SOURCE_DIR})
-    target_compile_definitions(celos_ui PRIVATE IMGUI_IMPL_VULKAN_NO_PROTOTYPES)
-    target_link_libraries(celos_ui PRIVATE glfw ${CMAKE_DL_LIBS})
+    target_include_directories(celosui PRIVATE ${vulkan_headers_SOURCE_DIR}/include ${volk_SOURCE_DIR})
+    target_compile_definitions(celosui PRIVATE IMGUI_IMPL_VULKAN_NO_PROTOTYPES)
+    target_link_libraries(celosui PRIVATE glfw ${CMAKE_DL_LIBS})
     if(NOT WIN32)
         find_package(X11 REQUIRED) # blur_x11.cpp asks the x server for the compositor's blur
-        target_link_libraries(celos_ui PRIVATE X11::X11)
+        target_link_libraries(celosui PRIVATE X11::X11)
     endif()
 endif()
 
 if(MSVC)
-    target_compile_options(celos_ui PRIVATE /MP)
-    # imported dlls are only looked up in system32, never next to the executable
-    target_link_options(celos_ui PRIVATE $<$<NOT:$<CONFIG:Debug>>:/DEPENDENTLOADFLAG:0x800>)
+    target_compile_options(celosui PRIVATE /MP)
+endif()
+
+if(CELOSUI_BUILD_EXAMPLES)
+    add_subdirectory(examples/demo)
 endif()

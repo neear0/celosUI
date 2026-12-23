@@ -261,18 +261,23 @@
     </FxCompile>
     <FxCompile Include="ui\shaders\gradient.hlsl">
       <ShaderType>Pixel</ShaderType>
+      <Backdrop>false</Backdrop>
     </FxCompile>
     <FxCompile Include="ui\shaders\glow.hlsl">
       <ShaderType>Pixel</ShaderType>
+      <Backdrop>false</Backdrop>
     </FxCompile>
     <FxCompile Include="ui\shaders\blur.hlsl">
       <ShaderType>Pixel</ShaderType>
+      <Backdrop>true</Backdrop>
     </FxCompile>
     <FxCompile Include="ui\shaders\background.hlsl">
       <ShaderType>Pixel</ShaderType>
+      <Backdrop>false</Backdrop>
     </FxCompile>
     <FxCompile Include="ui\shaders\noise.hlsl">
       <ShaderType>Pixel</ShaderType>
+      <Backdrop>false</Backdrop>
     </FxCompile>
   </ItemGroup>
   <ItemGroup>
@@ -291,7 +296,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>
-    <ClCompile Include="main.cpp" />
+    <ClCompile Include="examples\demo\main.cpp" />
     <ClCompile Include="ui\pch.cpp">
       <PrecompiledHeader>Create</PrecompiledHeader>
     </ClCompile>
@@ -319,9 +324,9 @@
     <ClCompile Include="ui\widgets\toggle.cpp" />
     <ClCompile Include="ui\render\groupbox.cpp" />
     <ClCompile Include="ui\render\panel.cpp" />
-    <ClCompile Include="ui\render\sidebar.cpp" />
+    <ClCompile Include="examples\demo\sidebar.cpp" />
     <ClCompile Include="ui\render\tabs.cpp" />
-    <ClCompile Include="ui\render\main_window.cpp" />
+    <ClCompile Include="examples\demo\main_window.cpp" />
     <ClCompile Include="ui\render\titlebar.cpp" />
     <ClCompile Include="ui\resources\font_data.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
@@ -329,7 +334,7 @@
     </ClCompile>
     <ClCompile Include="ui\resources\fonts.cpp" />
     <ClCompile Include="ui\resources\images.cpp" />
-    <ClCompile Include="ui\resources\image_data.cpp">
+    <ClCompile Include="examples\demo\image_data.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>
@@ -341,6 +346,7 @@
     <ClCompile Include="ui\ui.cpp" />
     <ClCompile Include="ui\widgets\button.cpp" />
     <ClCompile Include="ui\effects\effects.cpp" />
+    <ClCompile Include="$(IntDir)shaders\register_shaders.cpp" /> <!-- written by the RegisterShaders target below -->
     <ClCompile Include="ui\win32\d3d_create.cpp" />
     <ClCompile Include="ui\win32\effects_d3d11.cpp" />
     <ClCompile Include="ui\win32\window_effects.cpp" />
@@ -355,6 +361,7 @@
     <ClInclude Include="external\imgui\imgui_internal.h" />
     <ClInclude Include="external\imgui\imstb_rectpack.h" />
     <ClInclude Include="ui\core\core.h" />
+    <ClInclude Include="examples\demo\demo.h" />
     <ClInclude Include="ui\widgets\widgets.h" />
     <ClInclude Include="ui\render\render.h" />
     <ClInclude Include="ui\debug\debug.h" />
@@ -380,6 +387,14 @@
     <ClInclude Include="external\imgui\misc\freetype\imgui_freetype.h" />
     <ClInclude Include="external\freetype_config\freetype\config\ftmodule.h" />
   </ItemGroup>
+  <!-- registers every shader above that says whether it reads the backdrop, what celosui_add_shader() does in the cmake build -->
+  <Target Name="RegisterShaders" BeforeTargets="ClCompile">
+    <ItemGroup>
+      <EffectShader Include="@(FxCompile)" Condition="'%(FxCompile.Backdrop)' != ''" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntDir)shaders\register_shaders.cpp" Overwrite="true" WriteOnlyWhenDifferent="true"
+      Lines="#include &quot;$(ProjectDir)ui\ui.h&quot;;@(EffectShader->'#include &quot;shaders/%(Filename)_dxbc.h&quot;');namespace celosia::effects::shaders {;@(EffectShader->'extern const t_shader %(Filename)%3B const t_shader %(Filename)(&quot;%(Filename)&quot;, %(Filename)_dxbc, sizeof(%(Filename)_dxbc), %(Backdrop))%3B');}" />
+  </Target>
   <Target Name="DownloadFreeType" BeforeTargets="PrepareForBuild" Condition="!Exists('$(FreeTypeDir)include\ft2build.h')">
     <DownloadFile SourceUrl="https://github.com/freetype/freetype/archive/refs/tags/VER-$(FreeTypeVersion).zip" DestinationFolder="$(MSBuildProjectDirectory)\.deps" DestinationFileName="freetype-VER-$(FreeTypeVersion).zip" />
     <VerifyFileHash File="$(MSBuildProjectDirectory)\.deps\freetype-VER-$(FreeTypeVersion).zip" Algorithm="SHA256" Hash="$(FreeTypeHash)" />

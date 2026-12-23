@@ -1,6 +1,10 @@
 #pragma once
+#ifndef IMGUI_DEFINE_MATH_OPERATORS
 #define IMGUI_DEFINE_MATH_OPERATORS
+#endif
+#ifndef _CRT_SECURE_NO_WARNINGS
 #define _CRT_SECURE_NO_WARNINGS
+#endif
 
 #include <iostream>
 #include <array>
@@ -27,7 +31,6 @@ namespace celosia {
 	namespace initialize {
 		void context();
 		void fonts(); // after platform::create(), the sizes follow style::scale
-		void images(); // after platform::create(), the textures need the renderer
 	}
 
 	namespace resources {
@@ -61,11 +64,6 @@ namespace celosia {
 			extern const int poppins_regular_size;
 			extern const unsigned char poppins_bold[];
 			extern const int poppins_bold_size;
-		}
-
-		namespace image_data { // compiled into the binary, see resources/embed_resources.cmake
-			extern const unsigned char test[];
-			extern const int test_size;
 		}
 	}
 
@@ -141,7 +139,7 @@ namespace celosia {
 
 		void begin();
 		void end();
-		void render();
+		void render(void (*window)()); // a whole frame: window draws the app's window between begin() and end()
 	}
 
 	namespace functions {
@@ -205,7 +203,20 @@ namespace celosia {
 	}
 
 	namespace effects { // shader effects (shaders/*.hlsl). each one is a draw list callback that swaps in its shader, so it lands in order between the draw list's own draws
-		enum class e_type { gradient, glow, blur, background, noise, count };
+		// a shader compiled into the binary. celosui_add_shader() (cmake/celosui_add_shader.cmake) makes one per .hlsl file, which
+		// registers itself before main() runs: effects::shaders::<file name>, or find("<file name>"). the renderers make theirs from the list
+		struct t_shader {
+			const char* name;
+			const void* code; // for the renderer it was built for, d3d11's or vulkan's
+			size_t size;
+			bool backdrop;    // it reads what's drawn under it, as its texture, and works out the final pixel itself instead of being blended
+			int index;        // in all()
+
+			t_shader(const char* name, const void* code, size_t size, bool backdrop = false);
+			t_shader(const t_shader&) = delete;
+		};
+		const std::vector<const t_shader*>& all();
+		const t_shader* find(std::string_view name); // null when there's none by that name
 
 		struct t_constants { // matches effect_constants in shaders/effect.hlsli
 			ImVec4 reserved; // vulkan: ImGui's vertex shader keeps its push constants here
@@ -217,12 +228,16 @@ namespace celosia {
 		};
 
 		struct t_command {
-			e_type type;
+			const t_shader* shader;
 			t_constants constants;
 		};
 		inline std::vector<t_command> commands; // this frame's effects, the callbacks refer to them by index
 
 		void new_frame(); // forgets last frame's effects, called by ui::begin()
+
+		// any shader over min-max. constants gets its rect filled in, colors and params are the shader's own. params.x is the rounding
+		// and it's in units of ui::size, the rest goes to the shader as it is
+		void draw(ImDrawList* drawlist, const t_shader& shader, ImVec2 min, ImVec2 max, t_constants constants = {});
 
 		// positions, rounding and radius are in units of ui::size like the rest of the draw list
 		void gradient(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColor a, ImColor b, float rounding = 0.f, float angle = 0.f, float speed = 0.f); // a to b along angle (radians), speed > 0 slides it back and forth

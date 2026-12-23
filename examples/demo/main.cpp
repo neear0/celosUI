@@ -1,4 +1,4 @@
-#include "ui/ui.h"
+#include "demo.h"
 
 int main() {
 #ifdef _WIN32
@@ -13,11 +13,11 @@ int main() {
     if (!celosia::platform::create("Celosia UI", ImVec2(0, 0), celosia::ui::size))
         return 1;
     celosia::initialize::fonts(); // at the scale create() picked for the monitor
-    celosia::initialize::images();
+    demo::images();
 
     while (celosia::platform::poll())
     {
-        celosia::ui::render();
+        celosia::ui::render(demo::window);
 
         celosia::platform::bring_to_top();
     }
@@ -25,5 +25,5 @@ int main() {
     // unload everything
     celosia::platform::destroy();
     ImGui::DestroyContext();
-	return 0;
+    return 0;
 }
