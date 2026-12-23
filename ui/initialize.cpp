@@ -24,15 +24,15 @@ void celosia::ui::begin() {
         time += fixed_step;
     }
     else {
-        delta_time = now > time ? (float)(now - time) : 1.f / 60.f; // the first frame has nothing to measure against
+        delta_time = step_after(now > time ? (float)(now - time) : 1.f / 60.f); // the first frame has nothing to measure against
         time = now;
     }
     display_size = platform::display_size();
     framebuffer_scale = platform::framebuffer_scale();
 
-    effects::new_frame();
     inputsystem::refresh();
     input::new_frame();
+    effects::new_frame();
     style::themes::update();
 
     platform::new_frame(); // builds the font atlas the first time, core needs it
@@ -42,5 +42,5 @@ void celosia::ui::begin() {
 
 void celosia::ui::end() {
     core::end_frame();
-    platform::present();
+    show();
 }

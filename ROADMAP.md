@@ -29,9 +29,18 @@ The rules that follow from it:
 - **Never wait on the system in a frame.** What the window can tell us through an event isn't asked for every frame.
 - **Dear ImGui keeps shrinking.** What's left of it is the drawing layer: basic types, draw lists, fonts and the two renderers. Parts get replaced where that makes CelosUI faster or its API cleaner, not for its own sake. FreeType and stb stay.
 
+## Done
+
+- **CelosUI is a library** (`celosui::celosui`), the demo is in `examples/demo/`, and `celosui_add_shader()` compiles, embeds and registers a shader from one line of CMake. The renderers don't list effects by hand any more.
+- **The benchmark**, off-screen drawing, tests and CI on Linux and Windows.
+- **The window isn't asked for its size and position every frame.** Building a frame in a real window went from 1.3 to 0.07 ms, and from 40 memory allocations to none (Linux, virtual display).
+- **Idle means idle.** A frame that would look the same isn't drawn, and the window waits for events once nothing moves. The animated background and sliding titles pause while the window isn't focused: the demo then takes about 0% of a core.
+
 ## Performance
 
 ### Where it stands
+
+This is where it stood before the above.
 
 Measured on 2026-12-23: the demo's Widgets tab at 800x600, a Release build on Linux, on a virtual display with a software Vulkan driver and a 2.1 GHz Xeon. Medians of 120 frames, without presenting. Good for finding what's slow, not for comparing with other frameworks: that needs a real GPU and display, and Windows hasn't been measured.
 
@@ -63,9 +72,9 @@ Targets to aim for, to be adjusted once there are numbers from real hardware:
 
 In this order, the cheapest wins first:
 
-1. **A benchmark.** The demo with a fixed time step and scripted input, printing CPU and GPU time, draw calls, allocations and startup time. It shares the off-screen drawing with the tests (see Code work). CI fails when draw calls or allocations go up, since those don't depend on the machine.
-2. **Stop asking the window system.** Keep the window's size, position, minimized state and scale from its events. `window::drag()` only needs the pointer's screen position while dragging. That also takes away the frame's memory allocations. On Windows, don't call `SetWindowPos()` every frame to stay on top.
-3. **Idle means idle.** See Do first. While minimized, wait for events instead of looping.
+1. **A benchmark.** *Done.* The demo with a fixed time step and scripted input, printing CPU and GPU time, draw calls, allocations and startup time. It shares the off-screen drawing with the tests (see Code work). CI fails when draw calls or allocations go up, since those don't depend on the machine.
+2. **Stop asking the window system.** *Done.* Keep the window's size, position, minimized state and scale from its events. `window::drag()` only needs the pointer's screen position while dragging. That also takes away the frame's memory allocations. On Windows, don't call `SetWindowPos()` every frame to stay on top.
+3. **Idle means idle.** *Done.* See Do first. While minimized, wait for events instead of looping.
 4. **Cheaper glass.** Copy only the part of the frame under the glass. Copy once for panels that don't overlap, blur at a lower resolution where it can't be told apart, and keep the result while nothing behind it changes.
 5. **Skip what's out of view.** A list that only builds its visible rows (see Widgets), and measured text kept between frames.
 6. **Cheaper lookups.** Look values up by id instead of by `std::string` (`variables::config`, the font and image maps). They don't allocate with the demo's short names, but hash the text every time, and longer names would allocate.
@@ -94,7 +103,7 @@ effects::draw("aurora", min, max, { .color_a = accent, .color_b = blue, .speed =
 
 This is a sketch, the names can change. What it takes:
 
-1. **Adding a shader is adding a file.** `celosui_add_shader()` compiles it, embeds it and registers it by name. Nothing in CelosUI or its renderers lists effects by hand, and the built-in ones go through the same path.
+1. **Adding a shader is adding a file.** *Done.* `celosui_add_shader()` compiles it, embeds it and registers it by name. Nothing in CelosUI or its renderers lists effects by hand, and the built-in ones go through the same path.
 2. **The boring parts are done for you:** the entry point, rounded corners, antialiased edges, clipping and fading along with a tab. A shader only says what color a pixel is.
 3. **Named parameters** instead of `params.x` to `params.w`, with one declaration for the shader and the C++ side so they can't drift apart. Vulkan's push constants only have 112 bytes for them, bigger ones need a buffer.
 4. **Inputs to play with:** time, the mouse, hovered and held amounts, the theme's colors, an image, and what's behind the shape.
@@ -121,15 +130,15 @@ Overrides are looked up by index in flat arrays, not by name in a map, so a cust
 
 ## Fix now
 
-- **The Linux demo stops at startup** when it's built the way the README says, or as Debug. `initialize::context()` watches the left mouse button before there's a window, and GLFW asserts. `key_held()` should say no until there is one, and the README's command should set `CMAKE_BUILD_TYPE=Release`.
-- **A minimized window loops as fast as it can** on Linux, see Performance.
+- **The Linux demo stops at startup** *(fixed)* when it's built the way the README says, or as Debug. `initialize::context()` watches the left mouse button before there's a window, and GLFW asserts. `key_held()` should say no until there is one, and the README's command should set `CMAKE_BUILD_TYPE=Release`.
+- **A minimized window loops as fast as it can** *(fixed)* on Linux, see Performance.
 - **Licenses.** `LICENSE.txt` is only Dear ImGui's. CelosUI's own code needs one, and Poppins needs its license text next to it.
 
 ## Do first
 
 Merope already had to work around each of these.
 
-1. **Make it a library.** CelosUI's CMake only builds the demo program, so Merope lists CelosUI's source files itself (the demo's `main_window.cpp` and `sidebar.cpp` included) and copies its shader build step.
+1. **Make it a library.** *Done.* CelosUI's CMake only builds the demo program, so Merope lists CelosUI's source files itself (the demo's `main_window.cpp` and `sidebar.cpp` included) and copies its shader build step.
    - Add a `celosui` library target and move the demo into `examples/`.
    - Add a `celosui_add_shader()` CMake function, so apps can build their own shaders, like Merope's five backgrounds. It's the first step of Shaders.
 2. **A text box of its own.** CelosUI has no text input now that ImGui's core is gone. Merope's `input_text`, `input_area` and `text_layout`, with their tests, are a starting point. What they still lack:
@@ -153,7 +162,7 @@ Merope already had to work around each of these.
    On Windows the swap chain has to follow the window's size first, nothing calls `ResizeBuffers()` yet.
 
    Also rescale when the window moves to a monitor with a different DPI (CelosUI only reads the DPI when it creates the window). Add an `on_message` callback for hotkeys, the tray and session changes.
-5. **Idle should mean idle.** CelosUI draws a new frame at every screen refresh, forever. Merope only pauses while minimized or covered. Draw only when there's input or a running animation, so an app sitting in the tray uses almost no GPU.
+5. **Idle should mean idle.** *Done.* CelosUI draws a new frame at every screen refresh, forever. Merope only pauses while minimized or covered. Draw only when there's input or a running animation, so an app sitting in the tray uses almost no GPU.
    - The shader background and the sliding groupbox titles never stop moving, so a window with them is never idle. Without changing the design, they pause while the window is minimized, covered or not focused, and pick up where they stopped. In a focused window they keep moving.
 
 ## Then, polish
@@ -173,8 +182,8 @@ Merope already had to work around each of these.
 
 What the codebase needs to grow in that direction:
 
-- **CI** that builds Windows and Linux, Debug and Release. There is none, and the startup crash above is what it would have caught.
-- **A clear line between library and demo.** `ui::render()` calls the demo's `main_window()` itself, and groupboxes place themselves by the demo's sidebar and title bar. The app should pass in its own window, and groupboxes should take the room they're given.
+- **CI** that builds Windows and Linux, Debug and Release. *Done.* There is none, and the startup crash above is what it would have caught.
+- **A clear line between library and demo.** *Done.* `ui::render()` calls the demo's `main_window()` itself, and groupboxes place themselves by the demo's sidebar and title bar. The app should pass in its own window, and groupboxes should take the room they're given.
 - **A public API without ImGui's names.** `ImVec2`, `ImColor`, `ImRect` and `ImGuiID` are all over it. Types of our own, with aliases for a while so Merope keeps building, are easiest before more is built on top.
 - **Errors that can be recovered from.** A lost graphics device ends the program on Linux and goes unnoticed on Windows. Both should create it again.
 - **Testing built in:**
@@ -197,6 +206,4 @@ Once the text box and text work are in, Merope's chat pieces could become an opt
 
 ## Where to start
 
-First what's under Fix now, then the benchmark, so everything after it can be measured. The window system calls and the minimized loop are small and win the most time.
-
-Of the bigger work, start with the library target, because every file moved into CelosUI after that also has to be added to Merope's hand-written list until it exists. `celosui_add_shader()` and registering shaders by name come with it, and theme tokens before new widgets, so those are customizable from the start.
+Next is cheaper glass, the biggest cost left in a frame, then the rest of Shaders and the theme tokens, so new widgets are customizable from the start. After that the text box and the text work.

@@ -14,7 +14,9 @@ State of `master` at `812283a`, 23 December 2026. The findings describe that sta
 | A16 leftovers | The wrong file names in comments are fixed, the rest is open |
 | W4 minimized on Windows | Changed like A4, not run yet |
 | A10 text on a combo's picked row, A12 scale drift | Fixed |
-| A11, A13, A14, W1 to W3, licensing | Open |
+| A11 demo in the library, always on top, A13 shader time | Fixed. The shared active tab and minimize and close are open |
+| W2 dragging through another window | Changed, it goes by the window's own clicks now |
+| A14, W1, W3, licensing | Open |
 
 On Windows, the fixes to A2 and W4 have only been compile-checked.
 

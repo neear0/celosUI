@@ -18,5 +18,5 @@ void celosia::ui::build(void (*window)()) {
 
 void celosia::ui::render(void (*window)()) {
     build(window);
-    platform::present();
+    show();
 }

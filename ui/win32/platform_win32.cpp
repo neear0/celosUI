@@ -5,6 +5,7 @@
 static HWND hwnd = nullptr;
 static bool backends = false; // ImGui's dx11 backend is initialized
 static ImVec2 client_size; // from the window's events, 0 while it's minimized. the frame's off-screen
+static float frame_time = 1.f / 60.f; // of the monitor the window opened on
 static HWINEVENTHOOK foreground_hook = nullptr;
 
 void celosia_win32::window::resized(ImVec2 size) { client_size = size; }
@@ -28,6 +29,12 @@ bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
     ui::size = size * style::scale;
     style::set_scale((float)GetDpiForWindow(hwnd) / USER_DEFAULT_SCREEN_DPI);
     SetWindowPos(hwnd, nullptr, 0, 0, (int)ui::size.x, (int)ui::size.y, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    MONITORINFOEXW monitor = {};
+    monitor.cbSize = sizeof(monitor);
+    DEVMODEW mode = {};
+    mode.dmSize = sizeof(mode);
+    if (GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY), &monitor) && EnumDisplaySettingsW(monitor.szDevice, ENUM_CURRENT_SETTINGS, &mode) && mode.dmDisplayFrequency > 1)
+        frame_time = 1.f / (float)mode.dmDisplayFrequency;
     if (!celosia_win32::d3d::create_device(hwnd) || !create_renderer()) {
         destroy(); // undoes whatever got made so far
         return false;
@@ -56,8 +63,11 @@ bool celosia::platform::create_offscreen(ImVec2 size) {
 bool celosia::platform::poll() {
     if (!hwnd)
         return true;
-    if (IsIconic(hwnd)) // nothing to see and present() may not wait then. the loop still comes around for the app's own work
-        MsgWaitForMultipleObjects(0, nullptr, FALSE, 100, QS_ALLINPUT);
+    ui::pace(frame_time);
+    if (const float wait = ui::wait_time(); wait > 0.f) {
+        MsgWaitForMultipleObjectsEx(0, nullptr, (DWORD)(wait * 1000.f), QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+        ui::slept();
+    }
 
     MSG msg;
     bool running = true;
@@ -68,6 +78,11 @@ bool celosia::platform::poll() {
             running = false;
     }
     return running;
+}
+
+void celosia::platform::wake() {
+    if (hwnd)
+        PostMessageW(hwnd, WM_NULL, 0, 0);
 }
 
 void celosia::platform::new_frame() {

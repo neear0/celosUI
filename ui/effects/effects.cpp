@@ -55,6 +55,8 @@ static void add(ImDrawList* drawlist, const celosia::effects::t_shader& shader, 
 
 void celosia::effects::new_frame() {
     commands.clear();
+    if (input::focused())
+        time += ui::delta_time;
 }
 
 void celosia::effects::draw(ImDrawList* drawlist, const t_shader& shader, ImVec2 min, ImVec2 max, t_constants c) {
@@ -72,7 +74,7 @@ void celosia::effects::gradient(ImDrawList* drawlist, ImVec2 min, ImVec2 max, Im
     c.color_b = b;
     c.params.y = angle;
     c.params.z = speed;
-    c.params.w = (float)ui::time;
+    c.params.w = speed != 0.f ? (float)fmod(time, 2.0 / fabs(speed)) : 0.f; // starts over after a round, a float would get too coarse after a few days
     add(drawlist, shaders::gradient, c, min, max);
 }
 
@@ -108,7 +110,7 @@ void celosia::effects::background(ImDrawList* drawlist, ImVec2 min, ImVec2 max, 
     c.color_a = base;
     c.color_b = one;
     c.color_c = two;
-    c.params.w = (float)ui::time;
+    c.params.w = (float)fmod(time, 2.0 * 3.14159265358979 / 0.015); // when all of the blobs are back where they started, see background.hlsl
     add(drawlist, shaders::background, c, min, max);
 }
 
@@ -118,6 +120,6 @@ void celosia::effects::noise(ImDrawList* drawlist, ImVec2 min, ImVec2 max, float
     t_constants c = constants(min, max, rounding);
     c.params.y = to_pixels(size);
     c.params.z = strength;
-    c.params.w = animated ? ImFloor((float)ui::time * 24.f) : 0.f; // a new pattern 24 times a second, like film
+    c.params.w = animated ? (float)fmod(floor(time * 24.0), 65536.0) : 0.f; // a new pattern 24 times a second, like film
     add(drawlist, shaders::noise, c, min, max);
 }

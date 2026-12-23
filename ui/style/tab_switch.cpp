@@ -34,6 +34,9 @@ void celosia::animations::functions::tab_switch() {
 	else if (progress > 0.f)
 		progress = ImMax(progress - delta_time / style::frame::tab_switch_in, 0.f);
 
+	if (progress > 0.f || ui::tab_current != ui::tab_active)
+		ui::animate();
+
 	// eased so it starts and stops gently instead of at full speed
 	const float amount = progress * progress * (3.f - 2.f * progress);
 	animations::snap(spacing, amount * style::frame::tab_switch_animation_max);

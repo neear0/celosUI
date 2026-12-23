@@ -58,6 +58,9 @@ LRESULT WINAPI celosia_win32::window::wnd_proc(HWND hwnd, UINT msg, WPARAM w_par
     case WM_SIZE:
         resized(w_param == SIZE_MINIMIZED ? ImVec2(0.f, 0.f) : ImVec2((float)LOWORD(l_param), (float)HIWORD(l_param)));
         return 0;
+    case WM_PAINT: // what was on screen is gone
+        celosia::ui::redraw();
+        break;
     case WM_SYSCOMMAND:
         if ((w_param & 0xfff0) == SC_KEYMENU) // Disable ALT application menu
             return 0;
