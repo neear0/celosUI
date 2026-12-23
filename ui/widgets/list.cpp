@@ -88,6 +88,13 @@ static std::unordered_map<ImGuiID, t_list> lists;
 
 void celosia::widgets::list(const char* label, int count, void (*row)(void* data, int index), void* data, const t_list_options& options) {
     count = ImMax(count, 0);
+    if (core::measuring()) { // as far as it's known
+        const auto known = lists.find(core::id(label));
+        const float row_height = IM_ROUND(core::font_size() + style::frame::size_padding.y + style::general::spacing.y);
+        const float all = known != lists.end() && known->second.heights.count() == count ? known->second.heights.top(count) : row_height * count;
+        core::layout(ImVec2(core::available().x, ImMax(all - style::general::spacing.y, 0.f)));
+        return;
+    }
     t_list& l = lists[core::id(label)];
     t_heights& heights = l.heights;
     core::t_surface* s = core::surface();

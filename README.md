@@ -128,6 +128,17 @@ widgets::text_box("Password", &password, { .password = true });
 widgets::text_area("Notes", &notes, 6);          // 6 lines, it wraps and scrolls
 widgets::number("Port", &port, 1, 65535);        // int or float, typed or stepped with the up and down arrows
 ```
+Widgets go under each other, or in rows, columns and grids. A size is fixed, grows with the room there is or fits what's in the cell, and widgets are as wide as their cell:
+```cpp
+layout::row({ layout::fit(), layout::grow(), layout::fixed(90.f) },
+    [&] { widgets::text("Name"); },
+    [&] { widgets::text_box("##name", &name); },
+    [&] { widgets::button("Save"); });
+layout::grid(140.f, (int)files.size(), [&](int i) { widgets::button(files[i].c_str()); }); // as many columns as fit, at least 140 wide
+const ImVec2 size = layout::measure([&] { card(); }, 300.f);                                // how big it's going to be, without drawing it
+```
+`layout::grow(2.f, 100.f)` takes two shares and at least 100. `layout::column()` shares the height instead, for a header and a footer with the rest between them. Cells can have rows and columns in them again.
+
 What opens over the window goes with the widget before it, or by its name:
 ```cpp
 if (widgets::button("File")) menu::open("file");
@@ -147,6 +158,7 @@ Where things are:
 * `ui/ui.h`: the public namespaces (`platform`, `effects`, `resources`, `animations`, `variables`, ...)
 * `ui/render/`: the window parts (titlebar, tabs, groupboxes, panels, text)
 * `ui/core/`: what the widgets are built on (`core.h`): ids, the mouse over items, layout, and the window, scroll areas and popups
+* `ui/layout/`: rows, columns, grids and measuring
 * `ui/widgets/`: our widgets (`celosia::widgets`, `widgets.h`)
 * `ui/style/`: style values, themes, accents and animations
 * `ui/win32/` and `ui/glfw/`: the two platform layers (window, device, textures, effects)

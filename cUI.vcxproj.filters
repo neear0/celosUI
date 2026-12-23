@@ -254,6 +254,9 @@
     <ClCompile Include="ui\widgets\swatches.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\layout\layout.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\widgets\dialog.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -326,6 +329,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\core\core.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\layout\layout.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\widgets\widgets.h">

@@ -97,6 +97,7 @@ void celosia::render::groupbox::begin(const char* title, const char* description
 	const ImGuiID child = core::id(title);
 	core::pop_id();
 	scroll_area::begin(child, ImVec2(offset_size.x - style::frame::size_padding.x, offset_size.y - height - (2 * style::frame::size_padding.y)));
+	core::surface()->margin = style::frame::size_padding.x; // the same as on the left
 	tab_content.children.push_back(core::drawlist());
 }
 

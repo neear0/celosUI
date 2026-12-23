@@ -35,6 +35,10 @@ namespace celosia::style {
 		float rounding(); // of its corners: general::rounding_window, none while it's maximized or full screen
 		ImColor background_color(); // the active theme's background as the window draws it, see-through by glass_cover() over the os blur
 	}
+	namespace layout { // see layout::row()
+		inline float gap = 8.f;    // between the cells
+		inline float align = 0.5f; // of the cells in a row that aren't as tall as the tallest: 0 top, 0.5 middle, 1 bottom
+	}
 	// how far the values above that a user can change may go: far enough to make the window their own, not so far it falls
 	// apart. keep_in_limits() holds them to these whatever set them, the demo's sliders and color picker only reach this far
 	namespace limits {

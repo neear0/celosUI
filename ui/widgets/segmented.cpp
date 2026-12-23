@@ -12,7 +12,7 @@ bool celosia::widgets::segmented(const char* label, int* current, const char* co
     const ImGuiID id = core::id(label);
     const ImVec2 label_size = celosia::render::text::size(label, celosia::render::text::label_end(label));
     const ImVec2 pos = core::cursor();
-    const ImRect frame(pos, pos + ImVec2(core::item_width(), core::frame_height()));
+    const ImRect frame(pos, pos + ImVec2(core::item_width(label_size.x), core::frame_height()));
     const ImRect total(pos, frame.Max + ImVec2(label_size.x > 0.f ? inner.x + label_size.x : 0.f, 0.f));
     core::layout(total, padding.y);
     if (!core::add(total, id, core::item_no_focus)) // the segments take the keyboard

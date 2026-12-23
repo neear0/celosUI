@@ -380,11 +380,13 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
     const float line_height = core::font_size();
     const ImGuiID id = core::id(label);
     const ImVec2 label_size = render::text::size(label, render::text::label_end(label));
-    const float width = core::item_size(ImVec2(options.width, 0.f), core::item_width(), 0.f).x;
+    const float width = core::item_size(ImVec2(options.width, 0.f), core::item_width(label_size.x), 0.f).x;
     const ImRect frame(core::cursor(), core::cursor() + ImVec2(width, line_height * ImMax(rows, 1) + padding.y * 2.f));
     const ImRect total(frame.Min, frame.Max + ImVec2(label_size.x > 0.f ? inner.x + label_size.x : 0.f, 0.f));
     core::layout(total, padding.y);
     const bool visible = core::add(total, id, core::item_text);
+    if (core::measuring())
+        return {};
     const auto found = states.find(id);
     if (!visible && !core::editing(id) && (found == states.end() || !found->second.editing))
         return {};
@@ -800,6 +802,10 @@ static bool number_box(const char* label, T* v, T min, T max, T step, bool (*all
 
     widgets::t_text_options options;
     options.allow = allow;
+    if (core::measuring()) {
+        edit_text(label, &showing, 0, options, true);
+        return false;
+    }
     const bool editing = core::editing(id);
     if (editing && !before) {
         typing_in = id;

@@ -25,7 +25,7 @@ bool celosia::widgets::button(const char* label, const ImVec2& size_arg) {
     const ImVec2 label_size = celosia::render::text::size(label, celosia::render::text::label_end(label));
 
     const ImVec2 pos = core::cursor();
-    const ImVec2 size = core::item_size(size_arg, label_size.x + padding.x * 2.0f, label_size.y + padding.y * 2.0f);
+    const ImVec2 size = core::item_size(size_arg, core::fill_width(label_size.x + padding.x * 2.0f), label_size.y + padding.y * 2.0f);
 
     const ImRect bb(pos, ImVec2(pos.x + size.x, pos.y + size.y));
     core::layout(size, padding.y);

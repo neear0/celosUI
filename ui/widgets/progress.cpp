@@ -8,7 +8,7 @@ void celosia::widgets::progress(const char* label, float amount) {
     const ImGuiID id = core::id(label);
     const ImVec2 pos = core::cursor();
     const float line = core::font_size(), height = ImMax(1.f, IM_ROUND(look.height * style::scale)), top = pos.y + IM_TRUNC((line - height) * 0.5f);
-    const ImRect bar(pos.x, top, pos.x + core::item_width(), top + height);
+    const ImRect bar(pos.x, top, pos.x + core::item_width(label_size.x), top + height);
     const ImVec2 size(bar.GetWidth() + (label_size.x > 0.f ? inner.x + label_size.x : 0.f), line);
     core::layout(size, 0.f);
     if (!core::add(ImRect(pos, pos + size), id, core::item_no_focus))
