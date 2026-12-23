@@ -40,6 +40,7 @@ The rules that follow from it:
 - **The look can be changed all the way down:** in a theme, for a scope or for one widget, and an app can draw a widget itself. See Customization.
 - **Glass only copies what it looks at**, and shares a copy where the picture stays exactly the same: 0.72 million pixels a frame instead of 2.88 million on the Widgets tab.
 - **Glass is blurred at a lower resolution**, a quarter of the time for the same picture. With the software driver a frame of the Widgets tab went from about 48 to 30 ms.
+- **Long lists only build the rows that show** with `widgets::list()`.
 
 ## Performance
 
@@ -81,7 +82,7 @@ In this order, the cheapest wins first:
 2. **Stop asking the window system.** *Done.* Keep the window's size, position, minimized state and scale from its events. `window::drag()` only needs the pointer's screen position while dragging. That also takes away the frame's memory allocations. On Windows, don't call `SetWindowPos()` every frame to stay on top.
 3. **Idle means idle.** *Done.* See Do first. While minimized, wait for events instead of looping.
 4. **Cheaper glass.** *Done.* Only the part of the frame under the glass is copied, and it's blurred at a half to a sixteenth of the size, depending on the radius. That takes a quarter of the time for the same picture, or a cleaner one: a big radius had speckles. Copying once for all the panels on a tab would be possible, but changes the edges of panels closer together than the blur's radius by a few color steps, so it isn't done. Keeping the blur while nothing behind it changes isn't either: an unchanged frame isn't drawn at all, and the shader background changes in every other one.
-5. **Skip what's out of view.** A list that only builds its visible rows (see Widgets), and measured text kept between frames.
+5. **Skip what's out of view.** *Done.* `widgets::list()` only builds its visible rows, of any height: scrolling through 100,000 of them takes about 0.04 ms a frame to build, 20,000 without it take 1.5. Keeping measured text between frames was measured and isn't worth it: measuring a label takes 20 to 160 ns, and looking it up by its text would take about as long.
 6. **Cheaper lookups.** Look values up by id instead of by `std::string` (`variables::config`, the font and image maps). They don't allocate with the demo's short names, but hash the text every time, and longer names would allocate.
 7. **Fewer draw calls.** One shader that draws rounded rectangles, borders, gradients and glows from data for each shape, so effects no longer break up the draw list.
 8. **Lower latency.** The flip-model swap chain on Windows (see Code work), and reading input as late as possible before drawing.
@@ -173,7 +174,7 @@ Merope already had to work around each of these.
 - **Widgets Merope needed:**
   - tooltips, context menus, dialogs and toasts
   - a list you pick from with the keyboard, like the slash menu
-  - a long list that only draws the rows on screen, like the chat transcript
+  - a long list that only draws the rows on screen, like the chat transcript. *Done:* `widgets::list()`, with `follow` to stay at the end
   - a scroll view with a proper scrollbar thumb
   - progress bars and spinners
   - underline tabs and icon buttons

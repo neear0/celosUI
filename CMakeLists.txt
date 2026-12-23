@@ -131,6 +131,7 @@ set(celosui_sources
     ui/widgets/slider.cpp
     ui/widgets/swatches.cpp
     ui/widgets/tab_button.cpp
+    ui/widgets/list.cpp
     ui/widgets/text_box.cpp
     ui/widgets/text_item.cpp
     ui/widgets/toggle.cpp

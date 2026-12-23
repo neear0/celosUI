@@ -63,6 +63,8 @@ namespace celosia::core {
 	inline bool keyboard_nav = true; // off, the keys do nothing but close popups, the demo's Appearance tab switches it
 	bool focused(ImGuiID id);            // the keyboard is on it, with the ring showing
 	bool focus_key(ImGuiID id, int key); // focused(id) and key was pressed, which then doesn't move the keyboard: a slider takes left and right
+	int item_count();                    // how many items the keyboard can go to were added so far this frame
+	bool keyboard_in(int from);          // it's on one of those added since item_count() was from, whether the ring shows or not
 	void default_focus(ImGuiID id);      // where the keyboard starts in a popup opened with it, the combo's picked item
 
 	// the item being typed into. a click on one with item_text or the keyboard reaching it starts it, a click elsewhere, tab and

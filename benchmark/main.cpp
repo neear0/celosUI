@@ -53,6 +53,17 @@ static void long_list() { // the window with one groupbox of 20,000 items, nearl
 	window::end();
 }
 
+static void list() { // the same with widgets::list(), and five times the rows
+	window::begin("list", ImVec2(0.f, 0.f), ui::size);
+	render::titlebar();
+	render::groupbox::area(ImRect(ImVec2(0.f, style::titlebar::height), ui::size));
+	render::groupbox::begin("100,000 rows", "", render::groupbox::fullscreen);
+	static bool on = false;
+	widgets::list("Rows", 100000, [](int) { widgets::checkbox("Row", &on); });
+	render::groupbox::end();
+	window::end();
+}
+
 struct t_scene {
 	const char* name;
 	void (*window)();
@@ -77,6 +88,10 @@ static const std::vector<t_scene> scenes = {
 	{ "combo open", demo::window, "Widgets", [](int frame) { click(frame, 5, ImVec2(260.f, 390.f)); } },
 	{ "20,000 rows", long_list, "", [](int) {} },
 	{ "shaders", gallery::window, "", [](int) { input::add_mouse_pos(ImVec2(120.f, 420.f)); } },
+	{ "list", list, "", [](int frame) { // scrolling through it
+		input::add_mouse_pos(ImVec2(400.f, 300.f));
+		input::add_wheel(frame % 120 < 60 ? -3.f : 3.f);
+	} },
 };
 
 struct t_result {
