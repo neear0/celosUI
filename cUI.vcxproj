@@ -332,6 +332,14 @@
     <ClCompile Include="ui\widgets\slider.cpp" />
     <ClCompile Include="ui\widgets\segmented.cpp" />
     <ClCompile Include="ui\widgets\swatches.cpp" />
+    <ClCompile Include="ui\widgets\dialog.cpp" />
+    <ClCompile Include="ui\widgets\icon_button.cpp" />
+    <ClCompile Include="ui\widgets\menu.cpp" />
+    <ClCompile Include="ui\widgets\progress.cpp" />
+    <ClCompile Include="ui\widgets\suggestions.cpp" />
+    <ClCompile Include="ui\widgets\toast.cpp" />
+    <ClCompile Include="ui\widgets\tooltip.cpp" />
+    <ClCompile Include="ui\widgets\underline_tabs.cpp" />
     <ClCompile Include="ui\widgets\tab_button.cpp" />
     <ClCompile Include="ui\widgets\list.cpp" />
     <ClCompile Include="ui\widgets\text_box.cpp" />

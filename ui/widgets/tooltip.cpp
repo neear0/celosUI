@@ -1,0 +1,61 @@
+#include "../ui.h"
+
+// tooltip() only notes what to show, draw_over() draws it once the whole frame is there, so it's on top
+
+static struct {
+    ImGuiID key = 0;
+    int frame = -1;       // the last one it was asked for in
+    double since = 0.0;   // when the mouse came
+    bool ready = false, dismissed = false;
+    ImRect rect;
+    std::string text;
+} tip;
+static double shown_last = -1.0; // when one was on screen, going from item to item the next comes at once
+
+void celosia::widgets::tooltip(const char* text) {
+    const core::t_last& item = core::last;
+    const bool keyboard = item.id != 0 && core::focused(item.id);
+    if (!keyboard && !core::over_last())
+        return;
+    const ImGuiID key = ImHashStr(text, 0, item.id);
+    const float delay = style::themes::active.tooltip.delay;
+    if (tip.key != key || tip.frame < core::frame() - 1) {
+        tip.key = key;
+        tip.since = shown_last >= 0.0 && ui::time - shown_last < 0.1 ? ui::time - delay : ui::time;
+        tip.dismissed = false;
+    }
+    tip.frame = core::frame();
+    tip.dismissed |= input::mouse_down(input::left) || input::mouse_down(input::right); // it's being used, no need to explain it
+    const double left = tip.since + delay - ui::time;
+    tip.ready = left <= 0.0 && !tip.dismissed;
+    if (tip.ready) {
+        tip.rect = item.rect;
+        tip.text = text;
+    }
+    else if (!tip.dismissed)
+        ui::animate_in((float)left);
+}
+
+static void draw_tooltip() {
+    using namespace celosia;
+    if (tip.frame != core::frame() || !tip.ready)
+        return;
+    shown_last = ui::time;
+    const style::t_look::t_tooltip& look = style::themes::active.tooltip;
+    const ImVec2 padding = ImTrunc(style::frame::size_padding * 0.8f);
+    const float width = ImMin(look.width * style::scale, ui::display_size.x - padding.x * 4.f), gap = 6.f * style::scale;
+    const ImVec2 text = core::font()->CalcTextSizeA(core::font_size(), FLT_MAX, width, tip.text.c_str());
+    const ImVec2 size = ImTrunc(text + padding * 2.f + ImVec2(0.99f, 0.99f));
+    ImRect anchor = tip.rect;
+    anchor.Expand(ImVec2(0.f, gap));
+    const core::t_surface* surface = popup::begin_floating(ImHashStr("##tooltip"), popup::place(anchor, size), size, padding, false);
+    core::drawlist()->AddText(nullptr, 0.f, surface->pos + padding, look.text, tip.text.c_str(), nullptr, width);
+    core::end_surface();
+}
+
+namespace celosia::widgets { void draw_toasts(); }
+
+void celosia::widgets::draw_over() {
+    draw_toasts();
+    draw_tooltip();
+}

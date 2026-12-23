@@ -29,6 +29,7 @@ struct t_popup {
 	int begin_frame = -1;
 	ImGuiID opener = 0;    // the item it was opened from, the keyboard goes back to it when it closes
 	bool keyboard = false; // opened with the keyboard, which then goes into it
+	bool modal = false;
 };
 static std::vector<t_popup> popups; // open ones, the top one last
 static int popup_depth = 0;         // popups being drawn
@@ -52,6 +53,8 @@ static bool pressed_by_key = false;
 static ImGuiID edit_id = 0;        // the item being typed into, the keyboard is on it
 static ImRect edit_cursor;         // text_cursor() this frame
 static bool edit_cursor_set = false;
+static bool take_next = false;      // take_keys()
+static std::vector<int> taken;
 static std::array<bool, 4> arrows_taken{}; // focus_key() took them this frame, they don't move the keyboard
 
 #ifdef CELOSUI_DEBUG
@@ -64,7 +67,11 @@ celosia::core::t_surface::t_surface() : drawlist(&shared) {}
 
 static t_surface* surface_under(ImVec2 mouse) { // the deepest surface under the mouse, popups blocking the window
 	t_surface* root = nullptr;
-	if (!popups.empty()) { // only a popup can be hovered then, clicking anywhere else closes them
+	for (int i = (int)roots_last.size() - 1; i >= 0 && !root; i--)
+		if (roots_last[i]->floating && roots_last[i]->hover_rect.Contains(mouse))
+			root = roots_last[i];
+	if (root) {}
+	else if (!popups.empty()) { // only a popup can be hovered then, clicking anywhere else closes them
 		for (int i = (int)popups.size() - 1; i >= 0 && !root; i--) {
 			t_surface* popup = celosia::core::find(popups[i].id);
 			if (popup && popup->shown && popup->frame == frame_count - 1 && popup->hover_rect.Contains(mouse))
@@ -121,6 +128,13 @@ void celosia::core::new_frame() {
 #ifdef CELOSUI_DEBUG
 	ids_added.clear();
 #endif
+	taken.clear();
+	if (take_next && typing())
+		for (const int key : { keys::up, keys::down, keys::enter, keys::tab, keys::escape })
+			while (input::take(key))
+				taken.push_back(key);
+	take_next = false;
+	last = {};
 	focusables.clear();
 	focus_default = 0;
 	pressed_id = 0;
@@ -292,6 +306,7 @@ static void add_to_draw_data(t_surface* s) {
 }
 
 void celosia::core::end_frame() {
+	widgets::draw_over();
 	// a click on no item holds nothing, so what the mouse passes over until it's let go doesn't light up (dragging the titlebar)
 	if (input::mouse_clicked(input::left) && active_id == 0 && hovered_id == 0)
 		active_id = void_id;
@@ -308,7 +323,7 @@ void celosia::core::end_frame() {
 			root = root->parent;
 		int keep = 0;
 		for (int i = 0; i < (int)popups.size(); i++)
-			if (root && popups[i].id == root->id)
+			if ((root && (popups[i].id == root->id || root->floating)) || popups[i].modal || popups[i].open_frame == frame_count) // a right click may just have opened it
 				keep = i + 1;
 		close_popups(keep);
 	}
@@ -439,6 +454,7 @@ void celosia::core::layout(const ImVec2& size, float text_baseline) {
 void celosia::core::layout(const ImRect& bb, float text_baseline) { layout(bb.GetSize(), text_baseline); }
 
 bool celosia::core::add(const ImRect& bb, ImGuiID id, int flags) {
+	last = { id, bb, stack.back() };
 #ifdef CELOSUI_DEBUG
 	if (id != 0 && !ids_added.insert(id).second)
 		repeated_id(id);
@@ -464,6 +480,14 @@ bool celosia::core::hoverable(const ImRect& bb, ImGuiID id) {
 	if (id != 0)
 		hovered_id = id;
 	return true;
+}
+
+bool celosia::core::over_last() {
+	ImRect visible = last.rect;
+	if (!last.surface || last.surface != hovered)
+		return false;
+	visible.ClipWith(last.surface->clip);
+	return visible.Contains(input::mouse_pos()) && (active_id == 0 || (last.id != 0 && active_id == last.id));
 }
 
 bool celosia::core::button(const ImRect& bb, ImGuiID id, bool* out_hovered, bool* out_held, int flags) {
@@ -531,6 +555,9 @@ void celosia::core::edit(ImGuiID id) {
 bool celosia::core::editing(ImGuiID id) { return id != 0 && edit_id == id && focus_id == id && focus_level == (int)popups.size() && !disabled; }
 bool celosia::core::typing() { return edit_id != 0 && edit_id == focus_id && focus_level == (int)popups.size(); }
 
+void celosia::core::take_keys() { take_next = true; }
+const std::vector<int>& celosia::core::taken_keys() { return taken; }
+
 void celosia::core::text_cursor(const ImRect& rect) {
 	edit_cursor = rect;
 	edit_cursor_set = true;
@@ -564,6 +591,8 @@ t_surface* celosia::core::begin_surface(ImGuiID id, t_surface::e_kind kind, ImVe
 	const bool appearing = s->frame < frame_count - 1; // wasn't there last frame
 
 	s->kind = kind;
+	s->floating = false;
+	s->before = last;
 	s->id = id;
 	s->parent = kind == t_surface::scroll_area ? surface() : nullptr;
 	(s->parent ? s->parent->children : roots).push_back(s);
@@ -628,13 +657,14 @@ void celosia::core::end_surface() {
 	s->content = ImVec2(IM_TRUNC(s->cursor_max.x - s->cursor_start.x), IM_TRUNC(s->cursor_max.y - s->cursor_start.y));
 	s->drawlist.PopClipRect();
 	stack.pop_back();
+	last = s->before;
 }
 
-void celosia::core::open_popup(ImGuiID id) {
+void celosia::core::open_popup(ImGuiID id, bool keyboard, bool modal) {
 	if ((int)popups.size() > popup_depth && popups[popup_depth].id == id)
 		return; // already open
 	popups.resize(popup_depth); // a popup opened at a level replaces the ones that were open there and over it
-	popups.push_back({ id, frame_count, -1, pressed_id ? pressed_id : focus_id, pressed_id && pressed_by_key });
+	popups.push_back({ id, frame_count, -1, pressed_id ? pressed_id : focus_id, keyboard || (pressed_id && pressed_by_key), modal });
 }
 
 bool celosia::core::popup_open(ImGuiID id) { return (int)popups.size() > popup_depth && popups[popup_depth].id == id; }
@@ -649,6 +679,8 @@ void celosia::core::close_popups(int level) {
 	popups.resize(level);
 }
 void celosia::core::close_popup() { close_popups(popup_depth - 1); }
+int celosia::core::popup_count() { return (int)popups.size(); }
+bool celosia::core::pressed_by_keyboard() { return pressed_id != 0 && pressed_by_key; }
 int celosia::core::popup_level() { return popup_depth; }
 
 void celosia::core::begin_popup() {

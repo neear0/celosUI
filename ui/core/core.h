@@ -50,6 +50,9 @@ namespace celosia::core {
 	enum e_item_flags { item_none = 0, item_no_focus = 1 << 0, item_text = 1 << 1 };
 	bool add(const ImRect& bb, ImGuiID id, int flags = item_none);
 	bool hoverable(const ImRect& bb, ImGuiID id);
+	struct t_last { ImGuiID id = 0; ImRect rect; struct t_surface* surface = nullptr; };
+	inline t_last last;      // the last item added, for what goes with the widget before it: a tooltip, a menu
+	bool over_last();        // the mouse is on it, also when it's disabled or only shows something
 	bool button(const ImRect& bb, ImGuiID id, bool* hovered = nullptr, bool* held = nullptr, int flags = item_none);
 	ImGuiID active();       // the item being held, 0 when there's none
 	inline bool disabled = false; // items being added can't be used, see widgets::disabled
@@ -71,6 +74,9 @@ namespace celosia::core {
 	// escape end it. it gets every other key (input::typed()), so the arrows, enter and space don't move the keyboard then
 	void edit(ImGuiID id);    // from the app: core::edit(core::id("Name")) puts the keyboard in that text box, 0 in none
 	bool editing(ImGuiID id);
+	// what goes with a text box takes these from it, called every frame: up, down, enter, tab and escape without shift or ctrl
+	void take_keys();
+	const std::vector<int>& taken_keys(); // this frame
 	bool typing();            // something is being typed into, an app's own shortcuts are best left alone then
 	void text_cursor(const ImRect& rect); // where in the window it types, every frame, the input method's window goes there
 
@@ -84,6 +90,8 @@ namespace celosia::core {
 		std::vector<ImGuiID> id_stack;
 		ImDrawList drawlist;
 		int frame = -1;      // the last frame it was begun in
+		bool floating = false; // over everything and under the mouse whatever popups are open: toasts, suggestions
+		t_last before;       // the last item in what was filled before it
 		bool shown = false;  // drawn this frame. a popup isn't on the frame it opens, its size comes from what's in it
 		double last_used = 0.0;
 
@@ -116,7 +124,9 @@ namespace celosia::core {
 	void scrollbar(t_surface* surface);                 // draws it and lets it be dragged, see surfaces.cpp
 
 	// popups open over the window in a stack, a popup opened from inside another one goes over it
-	void open_popup(ImGuiID id);
+	void open_popup(ImGuiID id, bool keyboard = false, bool modal = false); // keyboard: it goes into it, it does anyway when a key pressed what opened it. modal: a click elsewhere doesn't close it
+	int popup_count();               // how many are open
+	bool pressed_by_keyboard();      // what was pressed this frame was with enter or space
 	bool popup_open(ImGuiID id);     // at the level being drawn
 	void close_popup();              // the one being drawn and any over it
 	void close_popups(int level);    // from that level up

@@ -16,6 +16,23 @@ namespace celosia::widgets {
 	bool swatches(const char* label, float col[4], const ImColor* colors, int count); // a row of round color choices, sets col to the clicked one and rings the one col is, true when it changed
 	bool toggle(const char* label, bool* v); // an on/off switch, true when it was flipped
 	void text(const char* text); // a line of text as an item
+	void paragraph(const char* text); // text that wraps to the room there is
+	bool icon_button(const char* icon, const char* tooltip = nullptr, float size = 0.f); // a square with a character, "\xE2\x9C\x8E##edit", its frame only shows under the mouse. size 0 is a frame's height
+	bool underline_tabs(const char* label, int* current, const char* const items[], int count); // names in a row, a line in the accent slides under the picked one. true when another one was picked
+	void progress(const char* label, float amount); // a bar filled from 0 to 1, below 0 it isn't known how far it is and a piece slides along
+	void spinner(const char* label, float size = 0.f); // turns while something is worked on, size 0 is a line of text's
+
+	// about the widget before it, shown once the mouse has been on it for a moment or the keyboard is
+	void tooltip(const char* text);
+
+	// what a text box could be completed with, right after it: a list under it while it's typed into. up and down go through it, enter, tab
+	// or a click pick. the index of the one picked this frame, otherwise -1. escape hides it until something else is typed
+	int suggestions(const char* label, const char* const items[], int count, int max_items = 8);
+
+	// a message in the corner for a few seconds, a click takes it away. from any thread
+	enum e_toast { toast_info, toast_success, toast_warning, toast_error };
+	void toast(const char* text, e_toast kind = toast_info, float seconds = 4.f);
+	void draw_over(); // tooltips and toasts, core::end_frame() calls it
 
 	// rows of anything, as many as there are: only those that show are built, a list of 100,000 costs the same as one of 20.
 	//   widgets::list("Messages", (int)messages.size(), [&](int i) { widgets::text(messages[i].c_str()); });
@@ -118,4 +135,39 @@ namespace celosia::popup {
 	bool begin(ImGuiID id, const ImRect& anchor, ImVec2 padding, float min_width = 0.f, float max_height = FLT_MAX);
 	void end();
 	void close_current(); // the popup being drawn, e.g. once one of its items was picked
+
+	// for popups of your own
+	bool begin_centered(ImGuiID id, ImVec2 padding, float width); // in the middle of the window, as tall as what's in it
+	core::t_surface* begin_floating(ImGuiID id, ImVec2 pos, ImVec2 size, ImVec2 padding, bool under_mouse); // not one that opens and closes, there while it's begun. core::end_surface() ends it
+	ImVec2 place(const ImRect& anchor, ImVec2 size); // where popup::begin() would put one
+	void glass(core::t_surface* surface); // its background
+}
+
+// menus, opened by a widget or by a right click on one:
+//   if (widgets::button("File")) menu::open("file");
+//   if (menu::begin("file")) {                 // under the widget before it, menu::context("file") is where it was right-clicked
+//       if (menu::item("Save", "Ctrl+S")) save();
+//       if (menu::sub("Recent")) { ...; menu::end(); }
+//       menu::end();
+//   }
+namespace celosia::menu {
+	void open(const char* label);
+	bool begin(const char* label);
+	bool context(const char* label = "##context");
+	bool item(const char* label, const char* shortcut = nullptr, bool checked = false, bool enabled = true); // true when it was picked, which closes the menus. shortcut is only shown
+	bool sub(const char* label); // another menu next to it, opened by the mouse being on it, a click or the right arrow
+	void separator();
+	void end(); // for each that returned true
+}
+
+// a window in the middle that has to be answered, the ones under it can't be used until then. open() and begin() go by the
+// title, from anywhere, also from inside a menu. escape closes it
+//   if (widgets::button("Delete")) dialog::open("Delete the file?");
+//   if (dialog::confirm("Delete the file?", "There's no way back.", "Delete")) remove(file);
+namespace celosia::dialog {
+	void open(const char* title);
+	bool begin(const char* title, float width = 360.f); // width at scale 1
+	void close(); // the one being drawn
+	void end();
+	bool confirm(const char* title, const char* text, const char* yes = "OK", const char* no = "Cancel"); // all of one with two buttons, true when it's answered with yes
 }

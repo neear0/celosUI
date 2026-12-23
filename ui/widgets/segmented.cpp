@@ -17,6 +17,7 @@ bool celosia::widgets::segmented(const char* label, int* current, const char* co
     core::layout(total, padding.y);
     if (!core::add(total, id, core::item_no_focus)) // the segments take the keyboard
         return false;
+    const core::t_last whole = core::last; // a tooltip after it is about all of it
 
     ImDrawList* drawlist = core::drawlist();
     const style::t_look::t_segmented& look = style::themes::active.segmented;
@@ -82,5 +83,6 @@ bool celosia::widgets::segmented(const char* label, int* current, const char* co
     if (label_size.x > 0.f)
         celosia::render::text::draw(core::drawlist(), ImVec2(frame.Max.x + inner.x, frame.GetCenter().y - label_size.y * 0.5f), look.text, label, celosia::render::text::label_end(label));
 
+    core::last = whole;
     return changed;
 }

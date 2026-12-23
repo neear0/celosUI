@@ -139,19 +139,7 @@ static ImVec2 place(const ImRect& anchor, ImVec2 size) { // under the anchor, ab
     return pos;
 }
 
-bool celosia::popup::begin(ImGuiID id, const ImRect& anchor, ImVec2 padding, float min_width, float max_height) {
-    if (!is_open(id))
-        return false;
-
-    // sized to what it held last frame. the frame it opens it isn't shown, there's nothing to size it by yet
-    const t_surface* existing = core::find(id);
-    const ImVec2 size = fit_size(existing ? existing->content : ImVec2(0.f, 0.f), padding, min_width, max_height);
-    const ImVec2 pos = existing && existing->frame == core::frame() - 1 ? place(anchor, size) : anchor.GetBL();
-
-    core::begin_popup();
-    t_surface* surface = core::begin_surface(id, t_surface::popup, pos, size, padding);
-
-    // frosted glass over whatever is behind the popup, all the way to its edges
+void celosia::popup::glass(t_surface* surface) { // frosted, over whatever is behind the popup, all the way to its edges
     ImDrawList* drawlist = &surface->drawlist;
     const float rounding = (float)style::general::rounding_popup;
     const ImColor tint = style::themes::active.popup.tint;
@@ -160,6 +148,40 @@ bool celosia::popup::begin(ImGuiID id, const ImRect& anchor, ImVec2 padding, flo
         effects::blur(drawlist, surface->pos, surface->pos + surface->size, tint, rounding, style::window::glass_blur);
     effects::noise(drawlist, surface->pos, surface->pos + surface->size, style::window::noise, rounding);
     drawlist->PopClipRect();
+}
+
+ImVec2 celosia::popup::place(const ImRect& anchor, ImVec2 size) { return ::place(anchor, size); }
+
+t_surface* celosia::popup::begin_floating(ImGuiID id, ImVec2 pos, ImVec2 size, ImVec2 padding, bool under_mouse) {
+    t_surface* surface = core::begin_surface(id, t_surface::popup, pos, size, padding);
+    surface->shown = true; // its size is known, there's no frame to wait for
+    surface->floating = under_mouse;
+    glass(surface);
+    return surface;
+}
+
+bool celosia::popup::begin_centered(ImGuiID id, ImVec2 padding, float width) {
+    if (!is_open(id))
+        return false;
+    const t_surface* existing = core::find(id);
+    const ImVec2 size = fit_size(ImVec2(width - padding.x * 2.f, existing ? existing->content.y : 0.f), padding, 0.f, FLT_MAX);
+    core::begin_popup();
+    glass(core::begin_surface(id, t_surface::popup, (ui::display_size - size) * 0.5f, size, padding));
+    core::surface()->item_width = size.x - padding.x * 2.f;
+    return true;
+}
+
+bool celosia::popup::begin(ImGuiID id, const ImRect& anchor, ImVec2 padding, float min_width, float max_height) {
+    if (!is_open(id))
+        return false;
+
+    // sized to what it held last frame. the frame it opens it isn't shown, there's nothing to size it by yet
+    const t_surface* existing = core::find(id);
+    const ImVec2 size = fit_size(existing ? existing->content : ImVec2(0.f, 0.f), padding, min_width, max_height);
+    const ImVec2 pos = existing && existing->frame == core::frame() - 1 ? ::place(anchor, size) : anchor.GetBL();
+
+    core::begin_popup();
+    glass(core::begin_surface(id, t_surface::popup, pos, size, padding));
     return true;
 }
 
