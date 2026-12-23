@@ -1,5 +1,9 @@
 #include "demo.h"
 
+#ifdef _WIN32
+#include <Windows.h>
+#endif
+
 int main() {
 #ifdef _WIN32
     // dlls loaded at runtime only come from system32, never from next to the executable or the working directory
