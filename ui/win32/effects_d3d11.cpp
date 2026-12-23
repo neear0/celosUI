@@ -19,7 +19,7 @@ bool celosia_win32::effect_renderer::create() {
     }
 
     D3D11_BUFFER_DESC buffer = {};
-    buffer.ByteWidth = sizeof(celosia::effects::t_constants);
+    buffer.ByteWidth = celosia::effects::t_fill::max_floats * sizeof(float);
     buffer.Usage = D3D11_USAGE_DYNAMIC;
     buffer.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
     buffer.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
@@ -96,7 +96,7 @@ static void copy_frame(const ImRect& area) { // what's been drawn so far, for th
 
 static void bind(const celosia::effects::t_command& effect) {
     ID3D11DeviceContext* context = celosia_win32::d3d::device_context;
-    if (effect.shader->backdrop) {
+    if (effect.shader->uses & celosia::effects::uses_backdrop) {
         if (effect.copy.GetWidth() > 0.f && effect.copy.GetHeight() > 0.f)
             copy_frame(effect.copy);
         context->PSSetSamplers(0, 1, &clamp_sampler); // ImGui puts its own sampler and blending back when the effect ends
@@ -105,11 +105,20 @@ static void bind(const celosia::effects::t_command& effect) {
 
     D3D11_MAPPED_SUBRESOURCE mapped;
     if (SUCCEEDED(context->Map(constant_buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
-        memcpy(mapped.pData, &effect.constants, sizeof(effect.constants));
+        memcpy(mapped.pData, &celosia::effects::constants[effect.first], effect.floats * sizeof(float));
         context->Unmap(constant_buffer, 0);
     }
     context->PSSetConstantBuffers(0, 1, &constant_buffer);
     context->PSSetShader(shaders[effect.shader->index], nullptr, 0);
+}
+
+bool celosia::platform::replace_shader(const effects::t_shader& shader, const void* code, size_t size) {
+    ID3D11PixelShader* made = nullptr;
+    if (!celosia_win32::d3d::device || (size_t)shader.index >= shaders.size() || FAILED(celosia_win32::d3d::device->CreatePixelShader(code, size, nullptr, &made)))
+        return false;
+    shaders[shader.index]->Release();
+    shaders[shader.index] = made;
+    return true;
 }
 
 void celosia::platform::draw_effect(const ImDrawList*, const ImDrawCmd* command) {

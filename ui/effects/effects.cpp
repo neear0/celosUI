@@ -13,8 +13,8 @@ static std::vector<const celosia::effects::t_shader*>& registered() { // shaders
     return list;
 }
 
-celosia::effects::t_shader::t_shader(const char* name, const void* code, size_t size, bool backdrop)
-    : name(name), code(code), size(size), backdrop(backdrop), index((int)registered().size()) {
+celosia::effects::t_shader::t_shader(const char* name, const void* code, size_t size, int uses, t_fill (*make)(), const t_reload* reload)
+    : name(name), code(code), size(size), uses(uses), make(make), reload(reload), index((int)registered().size()) {
     registered().push_back(this);
 }
 
@@ -31,30 +31,49 @@ static ImVec2 to_framebuffer(ImVec2 p) { // the shaders work in framebuffer pixe
     return ImVec2(p.x * celosia::ui::framebuffer_scale.x, p.y * celosia::ui::framebuffer_scale.y);
 }
 
-static float to_pixels(float size) {
+float celosia::effects::to_pixels(float size) {
     return size * celosia::ui::framebuffer_scale.x;
 }
 
-static celosia::effects::t_constants constants(ImVec2 min, ImVec2 max, float rounding) {
+ImColor celosia::effects::theme::accent() { return style::general::accent; }
+ImColor celosia::effects::theme::accent_end() { return style::themes::rgb_accent(style::general::accent); }
+ImColor celosia::effects::theme::background() { return style::themes::active.background; }
+ImColor celosia::effects::theme::panel() { return style::themes::active.background_darker; }
+ImColor celosia::effects::theme::text() { return style::themes::active.text; }
+
+static celosia::effects::t_constants look(ImVec2 min, ImVec2 max, float rounding) {
     celosia::effects::t_constants c = {};
     const ImVec2 a = to_framebuffer(min), b = to_framebuffer(max);
     c.rect = ImVec4(a.x, a.y, b.x, b.y);
-    c.params.x = to_pixels(rounding);
+    c.params.x = celosia::effects::to_pixels(rounding);
     return c;
 }
 
-static void add(ImDrawList* drawlist, const celosia::effects::t_shader& shader, const celosia::effects::t_constants& c, ImVec2 min, ImVec2 max, ImTextureID texture = nullptr, float reach = 0.f) {
-    celosia::effects::commands.push_back({ &shader, c, reach });
-    drawlist->AddCallback(celosia::platform::draw_effect, (void*)(intptr_t)(celosia::effects::commands.size() - 1));
+static float* add(ImDrawList* drawlist, const celosia::effects::t_shader& shader, int floats, ImVec2 min, ImVec2 max, ImTextureID texture, float reach, float alpha = 1.f) { // returns where its constants go
+    using namespace celosia::effects;
+    const size_t first = constants.size();
+    constants.resize(first + floats, 0.f);
+    commands.push_back({ &shader, (int)first, floats, reach });
+    drawlist->AddCallback(celosia::platform::draw_effect, (void*)(intptr_t)(commands.size() - 1));
+    const ImU32 color = ImColor(1.f, 1.f, 1.f, alpha);
     if (texture)
-        drawlist->AddImage(texture, min, max); // the renderer binds the texture of the draw, so the blur gets its backdrop
+        drawlist->AddImage(texture, min, max, ImVec2(0.f, 0.f), ImVec2(1.f, 1.f), color); // the renderer binds the texture of the draw, so the blur gets its backdrop
     else
-        drawlist->AddRectFilled(min, max, IM_COL32_WHITE);
+        drawlist->AddRectFilled(min, max, color);
     drawlist->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
+    return &constants[first];
+}
+
+static void add(ImDrawList* drawlist, const celosia::effects::t_shader& shader, const celosia::effects::t_constants& c, ImVec2 min, ImVec2 max, ImTextureID texture = nullptr, float reach = 0.f) {
+    memcpy(add(drawlist, shader, sizeof(c) / sizeof(float), min, max, texture, reach), &c, sizeof(c));
 }
 
 void celosia::effects::new_frame() {
     commands.clear();
+    constants.clear();
+#ifdef CELOSUI_SHADER_RELOAD
+    reload_changed();
+#endif
     if (input::focused())
         time += ui::delta_time;
 }
@@ -75,7 +94,7 @@ void celosia::effects::prepare(const ImDrawData* data) {
     bool any = false;
     for (t_command& command : commands) {
         command.copy = ImRect();
-        any |= command.shader->backdrop;
+        any |= (command.shader->uses & uses_backdrop) != 0;
     }
     if (!any)
         return;
@@ -100,7 +119,7 @@ void celosia::effects::prepare(const ImDrawData* data) {
             if (command.UserCallback != platform::draw_effect || i + 1 >= list->CmdBuffer.Size)
                 continue;
             t_command& effect = commands[(size_t)(intptr_t)command.UserCallbackData];
-            if (!effect.shader->backdrop)
+            if (!(effect.shader->uses & uses_backdrop))
                 continue;
 
             const ImRect area = drawn_area(list, list->CmdBuffer[i + 1]); // the shape, it's the next draw
@@ -128,17 +147,49 @@ void celosia::effects::prepare(const ImDrawData* data) {
     }
 }
 
+bool celosia::effects::draw(ImDrawList* drawlist, ImVec2 min, ImVec2 max, const t_fill& fill, const t_shape& shape) {
+    if (!fill)
+        return false;
+    ImTextureID texture = nullptr;
+    if (fill.shader->uses & (uses_backdrop | uses_image)) {
+        texture = fill.shader->uses & uses_backdrop ? platform::backdrop_texture() : fill.image;
+        if (!texture)
+            return false;
+    }
+
+    t_inputs in = {};
+    const ImVec2 a = to_framebuffer(min), b = to_framebuffer(max);
+    in.rect = ImVec4(a.x, a.y, b.x, b.y);
+    in.size = b - a;
+    if (fill.shader->uses & uses_time) // only when it's used, a frame with nothing new isn't drawn
+        in.time = (float)fmod(time, 2.0 * 3.14159265358979 * 2000.0); // a float gets too coarse after a few hours. sin(time * speed) goes on where it was for a speed in steps of 0.0005
+    if (fill.shader->uses & uses_mouse) {
+        const ImVec2 mouse = input::mouse_pos();
+        in.mouse = mouse.x == -FLT_MAX ? ImVec2(-10.f, -10.f) : (mouse - min) / ImMax(max - min, ImVec2(1.f, 1.f));
+    }
+    in.rounding = to_pixels(shape.rounding);
+    in.hovered = shape.hovered;
+    in.held = shape.held;
+    in.scale = to_pixels(style::scale);
+
+    float* out = add(drawlist, *fill.shader, fill.floats, min, max, texture, fill.reach < FLT_MAX ? to_pixels(fill.reach * style::scale) : FLT_MAX, shape.alpha);
+    memcpy(out, &in, sizeof(in));
+    fill.write(fill.look, out);
+    return true;
+}
+
 void celosia::effects::draw(ImDrawList* drawlist, const t_shader& shader, ImVec2 min, ImVec2 max, t_constants c) {
-    c.rect = constants(min, max, 0.f).rect;
+    c.rect = look(min, max, 0.f).rect;
     c.params.x = to_pixels(c.params.x);
-    const ImTextureID backdrop = shader.backdrop ? platform::backdrop_texture() : nullptr;
-    if (shader.backdrop && !backdrop) // the renderer can't copy the frame
+    const bool backdrop = (shader.uses & uses_backdrop) != 0;
+    const ImTextureID texture = backdrop ? platform::backdrop_texture() : nullptr;
+    if (backdrop && !texture) // the renderer can't copy the frame
         return;
-    add(drawlist, shader, c, min, max, backdrop, FLT_MAX); // it may read anywhere
+    add(drawlist, shader, c, min, max, texture, FLT_MAX); // it may read anywhere
 }
 
 void celosia::effects::gradient(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColor a, ImColor b, float rounding, float angle, float speed) {
-    t_constants c = constants(min, max, rounding);
+    t_constants c = look(min, max, rounding);
     c.color_a = a;
     c.color_b = b;
     c.params.y = angle;
@@ -148,7 +199,7 @@ void celosia::effects::gradient(ImDrawList* drawlist, ImVec2 min, ImVec2 max, Im
 }
 
 void celosia::effects::glow(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColor color, float rounding, float radius) {
-    t_constants c = constants(min, max, rounding);
+    t_constants c = look(min, max, rounding);
     c.color_a = color;
     c.params.y = to_pixels(radius);
 
@@ -165,7 +216,7 @@ void celosia::effects::blur(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColo
         return;
     }
 
-    t_constants c = constants(min, max, rounding);
+    t_constants c = look(min, max, rounding);
     const ImVec2 framebuffer = to_framebuffer(ui::display_size);
     c.color_a = tint;
     c.params.y = to_pixels(radius);
@@ -175,7 +226,7 @@ void celosia::effects::blur(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColo
 }
 
 void celosia::effects::background(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColor base, ImColor one, ImColor two, float rounding) {
-    t_constants c = constants(min, max, rounding);
+    t_constants c = look(min, max, rounding);
     c.color_a = base;
     c.color_b = one;
     c.color_c = two;
@@ -186,7 +237,7 @@ void celosia::effects::background(ImDrawList* drawlist, ImVec2 min, ImVec2 max, 
 void celosia::effects::noise(ImDrawList* drawlist, ImVec2 min, ImVec2 max, float strength, float rounding, float size, bool animated) {
     if (strength <= 0.f)
         return;
-    t_constants c = constants(min, max, rounding);
+    t_constants c = look(min, max, rounding);
     c.params.y = to_pixels(size);
     c.params.z = strength;
     c.params.w = animated ? (float)fmod(floor(time * 24.0), 65536.0) : 0.f; // a new pattern 24 times a second, like film

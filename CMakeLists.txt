@@ -19,6 +19,7 @@ else()
     set(celosui_top_level OFF)
 endif()
 option(CELOSUI_BUILD_EXAMPLES "Build the demo in examples/" ${celosui_top_level})
+option(CELOSUI_SHADER_RELOAD "Debug builds compile a shader again when its file is saved, release builds never do" ON)
 option(CELOSUI_BUILD_TESTS "Build the tests and the benchmark" ${celosui_top_level})
 
 if(MSVC)
@@ -84,6 +85,7 @@ set(celosui_sources
     ui/core/surfaces.cpp
     ui/debug/debug.cpp
     ui/effects/effects.cpp
+    ui/effects/reload.cpp
     ui/functions.cpp
     ui/idle.cpp
     ui/initialize.cpp
@@ -91,6 +93,7 @@ set(celosui_sources
     ui/inputsystem.cpp
     ui/ui.cpp
     ui/window_drag.cpp
+    ui/render/background.cpp
     ui/render/groupbox.cpp
     ui/render/panel.cpp
     ui/render/tabs.cpp
@@ -198,14 +201,17 @@ set_source_files_properties(${imgui_sources} ${backend_sources} ui/resources/fon
 
 include(cmake/celosui_add_shader.cmake)
 foreach(effect gradient glow background noise)
-    celosui_add_shader(celosui ui/shaders/${effect}.hlsl)
+    celosui_add_shader(celosui ui/shaders/${effect}.hlsl OWN_MAIN)
 endforeach()
-celosui_add_shader(celosui ui/shaders/blur.hlsl BACKDROP)
+celosui_add_shader(celosui ui/shaders/blur.hlsl OWN_MAIN BACKDROP)
+if(CELOSUI_SHADER_RELOAD)
+    target_compile_definitions(celosui PUBLIC $<$<CONFIG:Debug>:CELOSUI_SHADER_RELOAD>)
+endif()
 
 if(CELOSUI_PLATFORM STREQUAL "win32")
     foreach(stage vertex pixel)
         string(SUBSTRING ${stage} 0 1 letter)
-        celosui_compile_shader(external/imgui/dx11/imgui_impl_dx11_${letter}s.hlsl ${stage} header array)
+        celosui_compile_shader(imgui_impl_dx11_${letter}s external/imgui/dx11/imgui_impl_dx11_${letter}s.hlsl ${stage} header array)
         target_sources(celosui PRIVATE ${header})
     endforeach()
     target_include_directories(celosui PRIVATE ${CMAKE_CURRENT_BINARY_DIR}) # the backend includes them as shaders/<name>_dxbc.h
@@ -227,6 +233,7 @@ endif()
 
 if(CELOSUI_BUILD_EXAMPLES)
     add_subdirectory(examples/demo)
+    add_subdirectory(examples/shaders)
 endif()
 
 if(CELOSUI_BUILD_TESTS)

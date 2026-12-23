@@ -26,6 +26,7 @@
 #include "render/render.h"
 #include "debug/debug.h"
 #include "widgets/widgets.h"
+#include "effects/effects.h"
 
 namespace celosia {
 	namespace initialize {
@@ -218,56 +219,6 @@ namespace celosia {
 		};
 	}
 
-	namespace effects { // shader effects (shaders/*.hlsl). each one is a draw list callback that swaps in its shader, so it lands in order between the draw list's own draws
-		// a shader compiled into the binary. celosui_add_shader() (cmake/celosui_add_shader.cmake) makes one per .hlsl file, which
-		// registers itself before main() runs: effects::shaders::<file name>, or find("<file name>"). the renderers make theirs from the list
-		struct t_shader {
-			const char* name;
-			const void* code; // for the renderer it was built for, d3d11's or vulkan's
-			size_t size;
-			bool backdrop;    // it reads what's drawn under it, as its texture, and works out the final pixel itself instead of being blended
-			int index;        // in all()
-
-			t_shader(const char* name, const void* code, size_t size, bool backdrop = false);
-			t_shader(const t_shader&) = delete;
-		};
-		const std::vector<const t_shader*>& all();
-		const t_shader* find(std::string_view name); // null when there's none by that name
-
-		struct t_constants { // matches effect_constants in shaders/effect.hlsli
-			ImVec4 reserved; // vulkan: ImGui's vertex shader keeps its push constants here
-			ImVec4 rect;     // min x, min y, max x, max y in framebuffer pixels
-			ImVec4 color_a;
-			ImVec4 color_b;
-			ImVec4 color_c;
-			ImVec4 params;   // x is the corner rounding in pixels, the rest depends on the effect
-		};
-
-		struct t_command {
-			const t_shader* shader;
-			t_constants constants;
-			float reach = 0.f;  // for a shader reading the backdrop: how many framebuffer pixels past its shape it looks
-			ImRect copy;        // the part of the frame to copy into the backdrop before it, in framebuffer pixels. empty when it's there already, see prepare()
-		};
-		inline double time = 0.0; // seconds the shaders have been moving, it stands still while the window isn't focused
-		inline std::vector<t_command> commands; // this frame's effects, the callbacks refer to them by index
-
-		void new_frame(); // forgets last frame's effects, called by ui::begin()
-
-		void prepare(const ImDrawData* data); // works out which parts of the frame the backdrop needs and when, the renderers call it before drawing
-
-		// any shader over min-max. constants gets its rect filled in, colors and params are the shader's own. params.x is the rounding
-		// and it's in units of ui::size, the rest goes to the shader as it is
-		void draw(ImDrawList* drawlist, const t_shader& shader, ImVec2 min, ImVec2 max, t_constants constants = {});
-
-		// positions, rounding and radius are in units of ui::size like the rest of the draw list
-		void gradient(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColor a, ImColor b, float rounding = 0.f, float angle = 0.f, float speed = 0.f); // a to b along angle (radians), speed > 0 slides it back and forth
-		void glow(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColor color, float rounding = 0.f, float radius = 12.f); // around min-max, nothing inside it, draw it before the item
-		void blur(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColor tint, float rounding = 0.f, float radius = 10.f); // frosted glass over what's already drawn there, tint alpha is how much tint
-		void background(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColor base, ImColor one, ImColor two, float rounding = 0.f); // blobs of one and two drifting over base, their alpha is their strength
-		void noise(ImDrawList* drawlist, ImVec2 min, ImVec2 max, float strength = 0.05f, float rounding = 0.f, float size = 1.f, bool animated = false); // film grain over what's already drawn, size is how big a grain is, animated changes the pattern 24 times a second
-	}
-
 	namespace platform { // one implementation per backend: win32/ (Win32 + D3D11) and glfw/ (GLFW + Vulkan)
 		bool create(const char* title, ImVec2 pos, ImVec2 size); // window, device and ImGui's renderer, call after initialize::context(). size is at scale 1, it becomes ui::size times style::scale (the window and the layout), see style::set_scale()
 		bool create_offscreen(ImVec2 size); // the same without a window, for tests and benchmarks: frames are drawn into an image that capture() reads. there's no input but what's added to celosia::input
@@ -303,6 +254,7 @@ namespace celosia {
 		void destroy_texture(ImTextureID texture);
 
 		// renderer side of effects
+		bool replace_shader(const effects::t_shader& shader, const void* code, size_t size); // draws with this code from now on, false when it's not a shader the renderer can use and the old one stays
 		void draw_effect(const ImDrawList* drawlist, const ImDrawCmd* command); // ImDrawCallback, switches to the shader of effects::commands[command->UserCallbackData]
 		ImTextureID backdrop_texture(); // copy of the frame drawn so far, refreshed by every blur. null when the renderer can't copy the frame
 	}

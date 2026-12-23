@@ -157,7 +157,8 @@ bool celosia::popup::begin(ImGuiID id, const ImRect& anchor, ImVec2 padding, flo
     ImColor tint = style::themes::active.background_darker;
     tint.Value.w = 0.6f;
     drawlist->PushClipRect(surface->pos, surface->pos + surface->size);
-    effects::blur(drawlist, surface->pos, surface->pos + surface->size, tint, rounding, style::window::glass_blur);
+    if (!effects::draw(drawlist, surface->pos, surface->pos + surface->size, style::fills::popup, { rounding }))
+        effects::blur(drawlist, surface->pos, surface->pos + surface->size, tint, rounding, style::window::glass_blur);
     effects::noise(drawlist, surface->pos, surface->pos + surface->size, style::window::noise, rounding);
     drawlist->PopClipRect();
     return true;

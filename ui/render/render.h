@@ -10,6 +10,7 @@ namespace celosia::render {
 	void begin_tab_content(); // what's drawn from here to end_tab_content() is the open tab, ui::tab_current
 	void end_tab_content();
 
+	void background(); // of the whole window, call it first: style::fills::window, or what style::window::background says, and the film grain
 	void titlebar(); // variables::title across the top of the window, style::titlebar::height tall
 	void panel(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColor color, float rounding); // glass with the shader background, a flat fill otherwise
 

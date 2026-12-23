@@ -1,0 +1,153 @@
+#pragma once
+
+// shaders. each one is a draw list callback that swaps in its shader, so it lands in order between the draw list's own draws.
+// one of your own is a .hlsl file and a line of cmake, see cmake/celosui_add_shader.cmake and the README
+namespace celosia::effects {
+	enum e_uses { // what a shader reads, celosui_add_shader() finds out
+		uses_time = 1,     // it moves by itself
+		uses_mouse = 2,
+		uses_image = 4,    // a picture given to it
+		uses_backdrop = 8, // what's drawn under it, as its texture. it works out the final pixel itself instead of being blended
+	};
+
+	struct t_fill;
+	struct t_reload { // how to compile a shader again while running, only in debug builds
+		const char* const* files; // the shader's own and what it includes, they're watched
+		int count;
+		const char* command;      // compiles <output>.hlsl to <output>, with @output@ where that goes
+		const char* output;
+		const char* main;         // what goes into <output>.hlsl. null: the shader's own file is all of it
+	};
+
+	// a shader compiled into the binary, it registers itself before main() runs. the renderers make theirs from the list
+	struct t_shader {
+		const char* name;
+		const void* code;  // for the renderer it was built for, d3d11's or vulkan's
+		size_t size;
+		mutable int uses;  // e_uses. a reloaded shader may use more than it did
+		t_fill (*make)();  // with the default parameters, null for one with its own main()
+		const t_reload* reload;
+		int index;         // in all()
+
+		t_shader(const char* name, const void* code, size_t size, int uses = 0, t_fill (*make)() = nullptr, const t_reload* reload = nullptr);
+		t_shader(const t_shader&) = delete;
+	};
+	const std::vector<const t_shader*>& all();
+	const t_shader* find(std::string_view name); // null when there's none by that name
+
+	namespace theme { // the theme's colors for a shader's parameters. given as they are, effects::theme::accent, they follow the theme
+		ImColor accent();
+		ImColor accent_end(); // the other end of the accent's gradient, on the groupbox titles
+		ImColor background();
+		ImColor panel();
+		ImColor text();
+	}
+
+	struct t_color { // a color, or one of the theme's that's looked up when it's drawn
+		ImVec4 value;
+		ImColor (*from)() = nullptr;
+		t_color(const ImColor& color) : value(color.Value) {}
+		t_color(const ImVec4& color) : value(color) {}
+		t_color(ImU32 color) : value(ImColor(color).Value) {}
+		t_color(ImColor (*from)()) : from(from) {}
+		ImVec4 get() const { return from ? from().Value : value; }
+	};
+
+	// for the structs celosui_add_shader() makes, they put their parameters into the shader's constants with these
+	inline void put(float* out, float value) { *out = value; }
+	inline void put(float* out, int value) { memcpy(out, &value, sizeof(value)); }
+	inline void put(float* out, bool value) { put(out, value ? 1 : 0); }
+	inline void put(float* out, const ImVec2& value) { memcpy(out, &value, sizeof(value)); }
+	inline void put(float* out, const ImVec4& value) { memcpy(out, &value, sizeof(value)); }
+	inline void put(float* out, const t_color& value) { put(out, value.get()); }
+	float to_pixels(float size); // framebuffer pixels from units of the ui
+
+	// a shader with its parameters, any of the structs in celosia::shaders turns into one. an empty one draws nothing
+	struct t_fill {
+		static constexpr int max_floats = 256;  // of constants, for all of a shader's
+		static constexpr size_t max_look = 512; // bytes, of the struct
+
+		const t_shader* shader = nullptr;
+		int floats = 0;
+		ImTextureID image = nullptr;
+		float reach = FLT_MAX; // in pixels at scale 1
+		void (*write)(const void* look, float* out) = nullptr;
+		alignas(8) unsigned char look[max_look];
+
+		t_fill() {}
+		t_fill(const t_shader& shader) { if (shader.make) *this = shader.make(); } // with its default parameters
+		template<class T> requires std::is_same_v<decltype(T::shader), const t_shader>
+		t_fill(const T& from) : shader(&T::shader), floats(T::floats), write([](const void* look, float* out) { ((const T*)look)->write(out); }) {
+			static_assert(std::is_trivially_copyable_v<T> && sizeof(T) <= max_look && T::floats <= max_floats, "the shader has too many parameters");
+			memcpy(look, &from, sizeof(T));
+			if constexpr (requires { from.image; }) image = from.image;
+			if constexpr (requires { from.reach; }) reach = from.reach;
+		}
+		explicit operator bool() const { return shader != nullptr; }
+	};
+
+	struct t_shape { // what's drawn on, beside where
+		float rounding = 0.f; // in units of ui::size
+		float hovered = 0.f;  // for the shader, 0 to 1. widgets ease them
+		float held = 0.f;
+		float alpha = 1.f;
+	};
+
+	// any shader over min-max, false when it can't: there's none, it has no image, or the renderer can't give it what's behind it.
+	//   effects::draw(core::drawlist(), min, max, shaders::aurora{ .speed = 2.f }, { .rounding = 8.f });
+	bool draw(ImDrawList* drawlist, ImVec2 min, ImVec2 max, const t_fill& fill, const t_shape& shape = {});
+
+	// positions, rounding and radius are in units of ui::size like the rest of the draw list
+	void gradient(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColor a, ImColor b, float rounding = 0.f, float angle = 0.f, float speed = 0.f); // a to b along angle (radians), speed > 0 slides it back and forth
+	void glow(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColor color, float rounding = 0.f, float radius = 12.f); // around min-max, nothing inside it, draw it before the item
+	void blur(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColor tint, float rounding = 0.f, float radius = 10.f); // frosted glass over what's already drawn there, tint alpha is how much tint
+	void background(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColor base, ImColor one, ImColor two, float rounding = 0.f); // blobs of one and two drifting over base, their alpha is their strength
+	void noise(ImDrawList* drawlist, ImVec2 min, ImVec2 max, float strength = 0.05f, float rounding = 0.f, float size = 1.f, bool animated = false); // film grain over what's already drawn, size is how big a grain is, animated changes the pattern 24 times a second
+
+	// what a shader with its own main() gets, effect_constants in shaders/effect.hlsli
+	struct t_constants {
+		ImVec4 rect;     // min x, min y, max x, max y in framebuffer pixels
+		ImVec4 color_a;
+		ImVec4 color_b;
+		ImVec4 color_c;
+		ImVec4 params;   // x is the corner rounding in pixels, the rest depends on the effect
+	};
+	// constants gets its rect filled in, colors and params are the shader's own. params.x is the rounding and it's in units
+	// of ui::size, the rest goes to the shader as it is
+	void draw(ImDrawList* drawlist, const t_shader& shader, ImVec2 min, ImVec2 max, t_constants constants = {});
+
+	// and what one with an effect_main() gets, the parameters come after it
+	struct t_inputs {
+		ImVec4 rect;
+		ImVec2 size, mouse;
+		float time, rounding, hovered, held, scale;
+	};
+
+	struct t_command {
+		const t_shader* shader;
+		int first, floats;  // its constants in effects::constants
+		float reach = 0.f;  // for a shader reading the backdrop: how many framebuffer pixels past its shape it looks
+		ImRect copy;        // the part of the frame to copy into the backdrop before it, in framebuffer pixels. empty when it's there already, see prepare()
+	};
+	inline double time = 0.0; // seconds the shaders have been moving, it stands still while the window isn't focused
+	inline std::vector<t_command> commands; // this frame's effects, the callbacks refer to them by index
+	inline std::vector<float> constants;    // of all of them
+
+	void new_frame(); // forgets last frame's effects, called by ui::begin()
+	void prepare(const ImDrawData* data); // works out which parts of the frame the backdrop needs and when, the renderers call it before drawing
+	void reload_changed(); // compiles the shaders whose file was saved again and swaps them in, new_frame() calls it in debug builds (CELOSUI_SHADER_RELOAD)
+}
+
+// shaders in place of the colors the widgets fill themselves with. empty, the default, keeps the color.
+//   style::fills::button = shaders::aurora{};                         every button
+//   style::scoped look(style::fills::button, shaders::aurora{});      those up to the end of the scope
+namespace celosia::style::fills {
+	inline effects::t_fill window;   // render::background()
+	inline effects::t_fill panel;    // the groupboxes, the titlebar and render::panel()
+	inline effects::t_fill popup;
+	inline effects::t_fill title;    // of a groupbox, with the full title style
+	inline effects::t_fill button;
+	inline effects::t_fill tab;      // held is 1 for the active one
+	inline effects::t_fill frame;    // of combo() and segmented()
+	inline effects::t_fill accent;   // what's filled in the accent: a toggle that's on, a slider up to its knob, the picked segment
+}

@@ -1,7 +1,14 @@
 #include "../ui/ui.h"
 #include "png.h"
 
+#include <shaders/edited.h>
+#include <shaders/moving.h>
+#include <shaders/probe.h>
+#include <shaders/swapped.h>
+
+#include <fstream>
 #include <functional>
+#include <thread>
 
 // checks the ui off-screen, with input fed in and a fixed time step. each line says what should happen and what does, the
 // ones with a letter and a number are the findings of audit/AUDIT.md. run them with ctest, or celosui_checks <file.png> to
@@ -205,9 +212,94 @@ static void text() {
     report("", size(label, label_end(label)).x == size("Save").x, "what's after ## takes no room");
 }
 
-static void shaders() {
+static void find_shader() {
     const effects::t_shader* blur = effects::find("blur");
-    report("", blur && blur->backdrop && effects::find("gradient") && !effects::find("nothing"), "shaders are found by their file's name");
+    report("", blur && (blur->uses & effects::uses_backdrop) && effects::find("gradient") && !effects::find("nothing"), "shaders are found by their file's name");
+}
+
+static std::vector<unsigned char> picture(void (*items)()) {
+    static void (*drawn)();
+    drawn = items;
+    ui::redraw();
+    ui::render([] {
+        window::begin("checks", ImVec2(0, 0), ui::size);
+        core::drawlist()->AddRectFilled(ImVec2(0, 0), ui::size, IM_COL32(20, 20, 20, 255));
+        drawn();
+        window::end();
+    });
+    return platform::capture();
+}
+
+static bool is(const std::vector<unsigned char>& pixels, int x, int y, ImVec4 color) { // about, the renderer rounds and dithers
+    if (pixels.empty())
+        return false;
+    const unsigned char* at = &pixels[((size_t)y * (int)ui::size.x + x) * 4];
+    return abs(at[0] - color.x * 255.f) < 2.5f && abs(at[1] - color.y * 255.f) < 2.5f && abs(at[2] - color.z * 255.f) < 2.5f;
+}
+
+static void shader_parameters() {
+    const std::vector<unsigned char> first = picture([] {
+        effects::draw(core::drawlist(), ImVec2(100, 100), ImVec2(200, 200), shaders::probe{}, { 0.f, 0.4f, 0.6f });
+        effects::draw(core::drawlist(), ImVec2(300, 100), ImVec2(400, 200), shaders::probe{ .one = 0.9f, .two = ImVec2(0.8f, 0.7f), .yes = false, .count = 5, .tint = ImColor(0, 255, 0) }, { 50.f });
+    });
+    report("", is(first, 150, 105, ImVec4(0.25f, 0.5f, 0.75f, 1.f)) && is(first, 150, 115, ImVec4(1.f, 0.3f, 0.1f, 1.f)) && is(first, 150, 125, ImVec4(0.1f, 0.2f, 0.3f, 1.f)),
+        "a shader's parameters have the defaults its file gives them");
+    report("", is(first, 150, 135, style::general::accent.Value), "a color can default to one of the theme's");
+    report("", is(first, 150, 160, ImVec4(0.5f, 0.4f, 0.6f, 1.f)), "it knows where on the shape it is, and how far it's hovered and held");
+    report("", is(first, 350, 105, ImVec4(0.9f, 0.8f, 0.7f, 1.f)) && is(first, 350, 115, ImVec4(0.f, 0.5f, 0.1f, 1.f)) && is(first, 350, 135, ImVec4(0.f, 1.f, 0.f, 1.f)),
+        "and the ones the app sets");
+    report("", is(first, 303, 103, ImVec4(20 / 255.f, 20 / 255.f, 20 / 255.f, 1.f)), "its corners are cut off for it");
+
+    const effects::t_shader* probe = effects::find("probe");
+    report("", probe && probe->uses == 0 && shaders::moving::uses == (effects::uses_time | effects::uses_mouse) && shaders::swapped::uses == effects::uses_backdrop,
+        "what a shader uses is found in its code, comments aside");
+
+    const std::vector<unsigned char> behind = picture([] {
+        core::drawlist()->AddRectFilled(ImVec2(100, 100), ImVec2(200, 200), IM_COL32(255, 128, 0, 255));
+        report("", effects::draw(core::drawlist(), ImVec2(120, 120), ImVec2(180, 180), shaders::swapped{ .reach = 0.f }) && !effects::draw(core::drawlist(), ImVec2(0, 0), ImVec2(9, 9), {}),
+            "drawing says whether there was a shader to draw");
+    });
+    report("", is(behind, 150, 150, ImVec4(0.5f, 0.f, 1.f, 1.f)) && is(behind, 110, 110, ImVec4(1.f, 0.5f, 0.f, 1.f)), "a shader can change what's behind it");
+}
+
+static void shader_fills() {
+    const auto buttons = [] {
+        core::set_cursor(ImVec2(100, 100));
+        widgets::button("##plain", ImVec2(100, 40));
+        {
+            style::scoped look(style::fills::button, shaders::edited{ .tint = ImColor(0, 0, 255) });
+            core::set_cursor(ImVec2(100, 200));
+            widgets::button("##filled", ImVec2(100, 40));
+        }
+        core::set_cursor(ImVec2(100, 300));
+        widgets::button("##after", ImVec2(100, 40));
+    };
+    const std::vector<unsigned char> pixels = picture(buttons);
+    const ImVec4 blue(0.f, 0.f, 1.f, 1.f);
+    report("", is(pixels, 150, 220, blue) && !is(pixels, 150, 120, blue) && !is(pixels, 150, 320, blue), "a button takes a shader as its fill, only inside the scope");
+}
+
+static void shader_reload() {
+#ifdef CELOSUI_SHADER_RELOAD
+    const auto shows = [](ImVec4 color, int tries) { // looks at the file a few times a second
+        for (; tries > 0; tries--) {
+            if (is(picture([] { effects::draw(core::drawlist(), ImVec2(100, 100), ImVec2(200, 200), shaders::edited{}); }), 150, 150, color))
+                return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+        return false;
+    };
+    const auto save = [](const char* body) {
+        std::ofstream(EDITED_SHADER) << "parameter(color, tint, float4(1.0, 0.0, 0.0, 1.0))\nfloat4 effect_main(float2 uv, float2 pixel) { " << body << " }\n";
+    };
+    const bool before = shows(ImVec4(1.f, 0.f, 0.f, 1.f), 1);
+    save("return tint.gbra;");
+    report("", before && shows(ImVec4(0.f, 0.f, 1.f, 1.f), 200), "saving a shader's file shows the change");
+    save("return tint.nothing;");
+    report("", !shows(ImVec4(1.f, 0.f, 0.f, 1.f), 20) && shows(ImVec4(0.f, 0.f, 1.f, 1.f), 1), "a mistake in it keeps the last version that worked");
+    save("return tint;");
+    report("", shows(ImVec4(1.f, 0.f, 0.f, 1.f), 200), "and fixing it goes on");
+#endif
 }
 
 static void idling() {
@@ -222,6 +314,21 @@ static void idling() {
             widgets::text("new");
         window::end();
     };
+    // a shader that uses the time or the mouse counts as moving, one that doesn't leaves the window idle
+    static effects::t_fill fill;
+    const auto idles = [&](const effects::t_fill& with) {
+        fill = with;
+        for (int i = 0; i < 60; i++) {
+            input::add_mouse_pos(ImVec2(300.f + i, 300.f)); // over nothing else
+            ui::render([] {
+                window::begin("idle", ImVec2(0, 0), ui::size);
+                effects::draw(core::drawlist(), ImVec2(0, 0), ui::size, fill);
+                window::end();
+            });
+        }
+        return ui::idle();
+    };
+    report("", idles(shaders::probe{}) && !idles(shaders::moving{}), "only a shader that moves keeps the window from going idle");
     const auto frames_to_idle = [&](int most) {
         for (int i = 1; i <= most; i++) {
             ui::render(window);
@@ -299,8 +406,11 @@ int main(int argc, char** argv) {
     layout();
     keyboard();
     text();
-    shaders();
+    find_shader();
+    shader_parameters();
+    shader_fills();
     idling();
+    shader_reload();
     drawing(argc > 1 ? argv[1] : nullptr);
 
     printf("%d broken\n", broken);

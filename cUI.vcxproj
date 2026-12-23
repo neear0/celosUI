@@ -261,27 +261,28 @@
     </FxCompile>
     <FxCompile Include="ui\shaders\gradient.hlsl">
       <ShaderType>Pixel</ShaderType>
-      <Backdrop>false</Backdrop>
+      <Uses>0</Uses>
     </FxCompile>
     <FxCompile Include="ui\shaders\glow.hlsl">
       <ShaderType>Pixel</ShaderType>
-      <Backdrop>false</Backdrop>
+      <Uses>0</Uses>
     </FxCompile>
     <FxCompile Include="ui\shaders\blur.hlsl">
       <ShaderType>Pixel</ShaderType>
-      <Backdrop>true</Backdrop>
+      <Uses>uses_backdrop</Uses>
     </FxCompile>
     <FxCompile Include="ui\shaders\background.hlsl">
       <ShaderType>Pixel</ShaderType>
-      <Backdrop>false</Backdrop>
+      <Uses>0</Uses>
     </FxCompile>
     <FxCompile Include="ui\shaders\noise.hlsl">
       <ShaderType>Pixel</ShaderType>
-      <Backdrop>false</Backdrop>
+      <Uses>0</Uses>
     </FxCompile>
   </ItemGroup>
   <ItemGroup>
     <None Include="ui\shaders\effect.hlsli" />
+    <None Include="ui\shaders\effect_main.hlsli" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="external\imgui\dx11\imgui_impl_dx11.cpp">
@@ -323,6 +324,7 @@
     <ClCompile Include="ui\widgets\tab_button.cpp" />
     <ClCompile Include="ui\widgets\text_item.cpp" />
     <ClCompile Include="ui\widgets\toggle.cpp" />
+    <ClCompile Include="ui\render\background.cpp" />
     <ClCompile Include="ui\render\groupbox.cpp" />
     <ClCompile Include="ui\render\panel.cpp" />
     <ClCompile Include="examples\demo\sidebar.cpp" />
@@ -347,6 +349,7 @@
     <ClCompile Include="ui\ui.cpp" />
     <ClCompile Include="ui\widgets\button.cpp" />
     <ClCompile Include="ui\effects\effects.cpp" />
+    <ClCompile Include="ui\effects\reload.cpp" />
     <ClCompile Include="$(IntDir)shaders\register_shaders.cpp" /> <!-- written by the RegisterShaders target below -->
     <ClCompile Include="ui\win32\d3d_create.cpp" />
     <ClCompile Include="ui\win32\effects_d3d11.cpp" />
@@ -368,6 +371,7 @@
     <ClInclude Include="ui\debug\debug.h" />
     <ClInclude Include="ui\style\style.h" />
     <ClInclude Include="ui\pch.h" />
+    <ClInclude Include="ui\effects\effects.h" />
     <ClInclude Include="ui\ui.h" />
     <ClInclude Include="ui\win32\ui_win32.h" />
   </ItemGroup>
@@ -388,13 +392,13 @@
     <ClInclude Include="external\imgui\misc\freetype\imgui_freetype.h" />
     <ClInclude Include="external\freetype_config\freetype\config\ftmodule.h" />
   </ItemGroup>
-  <!-- registers every shader above that says whether it reads the backdrop, what celosui_add_shader() does in the cmake build -->
+  <!-- registers every shader above that says what it uses (effects::e_uses), what celosui_add_shader() does in the cmake build -->
   <Target Name="RegisterShaders" BeforeTargets="ClCompile">
     <ItemGroup>
-      <EffectShader Include="@(FxCompile)" Condition="'%(FxCompile.Backdrop)' != ''" />
+      <EffectShader Include="@(FxCompile)" Condition="'%(FxCompile.Uses)' != ''" />
     </ItemGroup>
     <WriteLinesToFile File="$(IntDir)shaders\register_shaders.cpp" Overwrite="true" WriteOnlyWhenDifferent="true"
-      Lines="#include &quot;$(ProjectDir)ui\ui.h&quot;;@(EffectShader->'#include &quot;shaders/%(Filename)_dxbc.h&quot;');namespace celosia::effects::shaders {;@(EffectShader->'extern const t_shader %(Filename)%3B const t_shader %(Filename)(&quot;%(Filename)&quot;, %(Filename)_dxbc, sizeof(%(Filename)_dxbc), %(Backdrop))%3B');}" />
+      Lines="#include &quot;$(ProjectDir)ui\ui.h&quot;;@(EffectShader->'#include &quot;shaders/%(Filename)_dxbc.h&quot;');namespace celosia::effects::shaders {;@(EffectShader->'extern const t_shader %(Filename)%3B const t_shader %(Filename)(&quot;%(Filename)&quot;, %(Filename)_dxbc, sizeof(%(Filename)_dxbc), %(Uses))%3B');}" />
   </Target>
   <Target Name="DownloadFreeType" BeforeTargets="PrepareForBuild" Condition="!Exists('$(FreeTypeDir)include\ft2build.h')">
     <DownloadFile SourceUrl="https://github.com/freetype/freetype/archive/refs/tags/VER-$(FreeTypeVersion).zip" DestinationFolder="$(MSBuildProjectDirectory)\.deps" DestinationFileName="freetype-VER-$(FreeTypeVersion).zip" />
