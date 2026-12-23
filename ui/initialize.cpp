@@ -1,19 +1,12 @@
 #include "ui.h"
 
 void celosia::initialize::context() {
-    ImGui::CreateContext(); // for its font atlas, and the renderers keep their state in it
+    ImGui::CreateContext(); // the renderers keep their state in it
 
     style::themes::initialize();
     style::themes::set(style::themes::dark, true);
 
     // platform::create() switches style::window::background to the shader when nothing can blur the desktop
-}
-
-void celosia::initialize::fonts() {
-    using namespace resources::font_data;
-    resources::fonts::add("default", { poppins_regular, poppins_regular_size, 16.f }); // the first one is ImGui's default font
-    resources::fonts::add("default_smaller", { poppins_regular, poppins_regular_size, 14.f });
-    resources::fonts::add("title", { poppins_bold, poppins_bold_size, 24.f });
 }
 
 void celosia::ui::begin() {
@@ -36,7 +29,8 @@ void celosia::ui::begin() {
     effects::new_frame();
     style::themes::update();
 
-    platform::new_frame(); // builds the font atlas the first time, core needs it
+    platform::new_frame();
+    resources::fonts::new_frame(); // core needs its texture
     core::new_frame();
     animations::new_frame();
 }

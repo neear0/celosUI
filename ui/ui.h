@@ -20,7 +20,6 @@
 
 #include "../external/imgui/imgui.h"
 #include "../external/imgui/imgui_internal.h"
-#include "../external/imgui/misc/freetype/imgui_freetype.h"
 
 #include "style/style.h"
 #include "core/core.h"
@@ -32,21 +31,40 @@
 namespace celosia {
 	namespace initialize {
 		void context();
-		void fonts(); // after platform::create(), the sizes follow style::scale
+		void fonts(); // the fonts the ui is drawn with: "default", "default_smaller", "title", "italic" and "mono", and the ones for characters those don't have
 	}
 
 	namespace resources {
+		// characters are drawn into one texture the first time something shows them, so a font costs nothing until it's used
+		// and text can have any character that one of the fonts has
 		namespace fonts {
+			enum e_hinting : unsigned int { // how characters are fitted to the pixels
+				hinting_light, // to whole pixels up and down only, close to their real shape
+				hinting_full,  // the way the font asks for
+				hinting_none,
+			};
 			struct t_font {
-				const unsigned char* data; // compiled in, see font_data
+				const unsigned char* data; // ttf or otf, compiled in, see font_data. it's read as long as the font is there
 				int data_size;
-				float size;                // in pixels at scale 1, add() scales it by style::scale
-				unsigned int hinting = ImGuiFreeTypeBuilderFlags_LightHinting; // how freetype fits glyphs to the pixel grid, ImGuiFreeTypeBuilderFlags
+				float size;                // the height of a line in pixels at scale 1, it follows style::scale
+				e_hinting hinting = hinting_light;
+				bool bold = false;         // thickens a font that has no bold of its own
+				bool italic = false;       // slants one that has no italic
+				bool pixelated = false;    // no smooth edges, for pixel fonts
 			};
 
-			ImFont* add(const std::string& name, const t_font& font); // before the first frame. null when the font couldn't be loaded
+			ImFont* add(const std::string& name, const t_font& font); // at any time. one by the same name is replaced, everything drawn with it changes. null when it isn't a font
 			ImFont* get(const std::string& name); // the first one added when there's none by that name
-			inline std::unordered_map<std::string, ImFont*> map;
+			ImFont* get(const std::string& name, float size); // the same font at another size (at scale 1)
+
+			// where characters a font doesn't have come from, the first one added is looked in first. it's drawn as big as the
+			// text around it, times scale. false when it isn't a font
+			bool add_fallback(const unsigned char* data, int data_size, float scale = 1.f, e_hinting hinting = hinting_light);
+
+			// for ui::begin() and the platform:
+			void new_frame(); // follows style::scale, and makes the texture bigger when it's full
+			void upload();    // what was drawn into the texture since the last time
+			void release();   // the texture, platform::destroy() calls it
 		}
 
 		namespace images {
@@ -61,11 +79,24 @@ namespace celosia {
 			inline std::unordered_map<std::string, t_image> map;
 		}
 
-		namespace font_data { // compiled into the binary, see resources/embed_resources.cmake
-			extern const unsigned char poppins_regular[];
+		namespace font_data { // compiled into the binary, see resources/embed_resources.cmake. an app that doesn't call initialize::fonts() only has the ones it uses
+			extern const unsigned char* const poppins_regular;
 			extern const int poppins_regular_size;
-			extern const unsigned char poppins_bold[];
+			extern const unsigned char* const poppins_italic;
+			extern const int poppins_italic_size;
+			extern const unsigned char* const poppins_bold;
 			extern const int poppins_bold_size;
+			extern const unsigned char* const jetbrains_mono;
+			extern const int jetbrains_mono_size;
+			// parts of the noto fonts
+			extern const unsigned char* const noto_sans;    // more latin, greek, cyrillic, punctuation
+			extern const int noto_sans_size;
+			extern const unsigned char* const noto_math;    // arrows and math
+			extern const int noto_math_size;
+			extern const unsigned char* const noto_symbols; // check marks, stars, shapes
+			extern const int noto_symbols_size;
+			extern const unsigned char* const noto_emoji;   // in one color, the text's
+			extern const int noto_emoji_size;
 		}
 	}
 
@@ -275,6 +306,7 @@ namespace celosia {
 
 		// textures for images, after create(). rgba is 4 bytes per pixel, row after row
 		ImTextureID create_texture(const unsigned char* rgba, int width, int height); // null when it couldn't be made
+		bool update_texture(ImTextureID texture, const unsigned char* rgba, int image_width, int x, int y, int width, int height); // changes a part of it. rgba is the whole image, image_width wide, false when it couldn't be done
 		void destroy_texture(ImTextureID texture);
 
 		// renderer side of effects

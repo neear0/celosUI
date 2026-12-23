@@ -20,6 +20,7 @@ else()
 endif()
 option(CELOSUI_BUILD_EXAMPLES "Build the demo in examples/" ${celosui_top_level})
 option(CELOSUI_SHADER_RELOAD "Debug builds compile a shader again when its file is saved, release builds never do" ON)
+set(CELOSUI_CJK "" CACHE STRING "Compile in Noto Sans for Japanese, Korean, simplified or traditional Chinese: a list of JP, KR, SC and TC, 4.5 to 8 MB each. A character more than one has is drawn like in the first")
 option(CELOSUI_BUILD_TESTS "Build the tests and the benchmark" ${celosui_top_level})
 
 if(MSVC)
@@ -52,7 +53,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_link_options(-Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack)
 endif()
 
-# freetype rasterizes the fonts (IMGUI_ENABLE_FREETYPE in imconfig.h). it's downloaded and only the modules CelosUI uses are
+# freetype draws the characters, see ui/resources/fonts.cpp. it's downloaded and only the modules CelosUI uses are
 # compiled, the same list as cUI.vcxproj. external/freetype_config/ holds the ftmodule.h that registers them
 include(FetchContent)
 FetchContent_Declare(freetype
@@ -77,7 +78,17 @@ target_compile_definitions(celos_freetype PRIVATE FT2_BUILD_LIBRARY $<$<C_COMPIL
 set(imgui_sources
     external/imgui/imgui.cpp
     external/imgui/imgui_draw.cpp
-    external/imgui/misc/freetype/imgui_freetype.cpp
+)
+
+set(font_sources # written by ui/resources/embed_resources.cmake
+    ui/resources/font_data/jetbrains_mono.cpp
+    ui/resources/font_data/noto_emoji.cpp
+    ui/resources/font_data/noto_math.cpp
+    ui/resources/font_data/noto_sans.cpp
+    ui/resources/font_data/noto_symbols.cpp
+    ui/resources/font_data/poppins_bold.cpp
+    ui/resources/font_data/poppins_italic.cpp
+    ui/resources/font_data/poppins_regular.cpp
 )
 
 set(celosui_sources
@@ -99,7 +110,7 @@ set(celosui_sources
     ui/render/tabs.cpp
     ui/render/text.cpp
     ui/render/titlebar.cpp
-    ui/resources/font_data.cpp
+    ui/resources/default_fonts.cpp
     ui/resources/fonts.cpp
     ui/resources/images.cpp
     ui/style/accents.cpp
@@ -192,7 +203,7 @@ else()
     message(FATAL_ERROR "unknown CELOSUI_PLATFORM '${CELOSUI_PLATFORM}', use win32 or glfw")
 endif()
 
-add_library(celosui STATIC ${celosui_sources} ${imgui_sources} ${backend_sources})
+add_library(celosui STATIC ${celosui_sources} ${font_sources} ${imgui_sources} ${backend_sources})
 add_library(celosui::celosui ALIAS celosui)
 target_compile_features(celosui PUBLIC cxx_std_20)
 target_include_directories(celosui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}) # #include <ui/ui.h>
@@ -200,7 +211,36 @@ target_link_libraries(celosui PRIVATE celos_freetype)
 
 # ui/pch.h is force-included into our sources (the vcxproj does the same), ImGui, the backends and the font data build without it
 target_precompile_headers(celosui PRIVATE ui/pch.h)
-set_source_files_properties(${imgui_sources} ${backend_sources} ui/resources/font_data.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+set_source_files_properties(${imgui_sources} ${backend_sources} ${font_sources} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+
+include(cmake/celosui_embed_font.cmake)
+set(cjk_JP_hash dff723ba59d57d136764a04b9b2d03205544f7cd785a711442d6d2d085ac5073)
+set(cjk_KR_hash 69975a0ac8472717870aefeab0a4d52739308d90856b9955313b2ad5e0148d68)
+set(cjk_SC_hash faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9)
+set(cjk_TC_hash 5bab0cb3c1cf89dde07c4a95a4054b195afbcfe784d69d75c340780712237537)
+set(cjk_includes "")
+set(cjk_calls "")
+foreach(language IN LISTS CELOSUI_CJK)
+    if(NOT cjk_${language}_hash)
+        message(FATAL_ERROR "CELOSUI_CJK has '${language}', it takes JP, KR, SC and TC")
+    endif()
+    set(cjk_file ${CMAKE_CURRENT_BINARY_DIR}/_deps/NotoSans${language}-Regular.otf)
+    file(DOWNLOAD https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/SubsetOTF/${language}/NotoSans${language}-Regular.otf
+        ${cjk_file} EXPECTED_HASH SHA256=${cjk_${language}_hash}) # not again when it's already there
+    string(TOLOWER noto_sans_${language} cjk_name)
+    celosui_embed_font(celosui ${cjk_name} ${cjk_file})
+    string(APPEND cjk_includes "#include <celosui_fonts/${cjk_name}.h>\n")
+    string(APPEND cjk_calls "    resources::fonts::add_fallback(resources::font_data::${cjk_name}, resources::font_data::${cjk_name}_size, cjk_scale);\n")
+endforeach()
+# what initialize::fonts() adds after its own
+file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/celosui_fonts/celosui_fonts/cjk.h CONTENT "#pragma once
+${cjk_includes}
+static void add_cjk_fonts() {
+    using namespace celosia;
+    [[maybe_unused]] const float cjk_scale = 1.15f; // they're drawn small for their size
+${cjk_calls}}
+")
+target_include_directories(celosui PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/celosui_fonts)
 
 include(cmake/celosui_add_shader.cmake)
 foreach(effect gradient glow background noise)

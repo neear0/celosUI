@@ -1,7 +1,8 @@
 #include "../glfw/ui_glfw.h"
 
 // vulkan side of platform::create_texture(): the pixels go through a staging buffer into a device local image,
-// uploaded with a one off command buffer and waited on, images are only made at startup. the ImTextureID is the
+// uploaded with a one off command buffer and waited on. that's rare: images are made at startup, and the fonts' texture
+// only changes when a character shows for the first time. the ImTextureID is the
 // descriptor set ImGui's vulkan backend binds for the image. they come from pools of our own, another one is made when
 // they're all full, so there can be as many images as fit in memory
 
@@ -118,7 +119,8 @@ static bool allocate(VkMemoryRequirements requirements, VkMemoryPropertyFlags pr
     return allocation.memoryTypeIndex != (uint32_t)-1 && vkAllocateMemory(celosia_glfw::vulkan::device, &allocation, nullptr, memory) == VK_SUCCESS;
 }
 
-static bool upload(const unsigned char* rgba, int width, int height, VkImage image) { // copies the pixels into the image and leaves it ready for sampling
+// copies a part of rgba, which is image_width wide, into the same place of the image and leaves it ready for sampling
+static bool upload(const unsigned char* rgba, int image_width, int x, int y, int width, int height, VkImage image, bool first) {
     struct t_staging { // freed however this returns
         VkBuffer buffer = VK_NULL_HANDLE;
         VkDeviceMemory memory = VK_NULL_HANDLE;
@@ -145,7 +147,8 @@ static bool upload(const unsigned char* rgba, int width, int height, VkImage ima
         vkBindBufferMemory(celosia_glfw::vulkan::device, staging.buffer, staging.memory, 0) != VK_SUCCESS ||
         vkMapMemory(celosia_glfw::vulkan::device, staging.memory, 0, size, 0, &mapped) != VK_SUCCESS)
         return false;
-    memcpy(mapped, rgba, (size_t)size);
+    for (int row = 0; row < height; row++)
+        memcpy((unsigned char*)mapped + (size_t)row * width * 4, rgba + ((size_t)(y + row) * image_width + x) * 4, (size_t)width * 4);
     vkUnmapMemory(celosia_glfw::vulkan::device, staging.memory);
 
     VkCommandBufferAllocateInfo allocation = {};
@@ -168,13 +171,14 @@ static bool upload(const unsigned char* rgba, int width, int height, VkImage ima
     barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     barrier.image = image;
     barrier.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
-    barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    barrier.oldLayout = first ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-    vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_HOST_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+    vkCmdPipelineBarrier(command_buffer, first ? VK_PIPELINE_STAGE_HOST_BIT : VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
 
     VkBufferImageCopy region = {};
     region.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+    region.imageOffset = { x, y, 0 };
     region.imageExtent = { (uint32_t)width, (uint32_t)height, 1 };
     vkCmdCopyBufferToImage(command_buffer, staging.buffer, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
 
@@ -238,7 +242,7 @@ ImTextureID celosia::platform::create_texture(const unsigned char* rgba, int wid
     view.format = image.format;
     view.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
     if (vkBindImageMemory(celosia_glfw::vulkan::device, t.image, t.memory, 0) != VK_SUCCESS ||
-        !upload(rgba, width, height, t.image) ||
+        !upload(rgba, width, 0, 0, width, height, t.image, true) ||
         vkCreateImageView(celosia_glfw::vulkan::device, &view, nullptr, &t.view) != VK_SUCCESS ||
         !create_set(t)) {
         release(t);
@@ -247,6 +251,13 @@ ImTextureID celosia::platform::create_texture(const unsigned char* rgba, int wid
 
     list.push_back(t);
     return (ImTextureID)t.set;
+}
+
+bool celosia::platform::update_texture(ImTextureID texture, const unsigned char* rgba, int image_width, int x, int y, int width, int height) {
+    for (const t_texture& t : list)
+        if ((ImTextureID)t.set == texture)
+            return upload(rgba, image_width, x, y, width, height, t.image, false); // after the frames before it, the barrier waits for them
+    return false;
 }
 
 void celosia::platform::destroy_texture(ImTextureID texture) {

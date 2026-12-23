@@ -1,5 +1,5 @@
 # CelosUI
-A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GLFW + Vulkan). CelosUI has its own core (input, ids, layout, and the window, scroll areas and popups items go on), widgets, themes, animations, shader effects, font and image handling, and the window itself. Dear ImGui's draw lists, font atlas and D3D11 and Vulkan renderers draw it.
+A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GLFW + Vulkan). CelosUI has its own core (input, ids, layout, and the window, scroll areas and popups items go on), widgets, themes, animations, shader effects, font and image handling, and the window itself. Dear ImGui's draw lists and D3D11 and Vulkan renderers draw it.
 
 | | |
 |---|---|
@@ -20,7 +20,8 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * Shader effects: gradients, glow, frosted glass blur, an animated background and film grain
 * Shaders of your own on any widget, from one function in one file, reloaded while the app runs in debug builds
 * Borderless, translucent window with the OS blur behind it (Windows, KDE Plasma on Linux) or the shader background
-* Fonts rendered with FreeType, fonts and images compiled into the executable
+* Text in any size with accents, Greek, Cyrillic, arrows, symbols and emoji, and Chinese, Japanese and Korean with a build setting. FreeType draws each character the first time it shows
+* Fonts and images compiled into the executable
 * Smooth scrolling
 * Idles when nothing moves: a frame that would look the same isn't drawn, and the window then waits for an event
 * Keyboard navigation: tab and shift+tab go through the items, the arrows to the nearest one that way, enter and space press it, escape closes a popup. A ring in the accent slides to the item the keyboard is on, what it moves to scrolls into view, and a slider takes left and right, the color picker all four (shift for bigger steps). `core::keyboard_nav` turns it off
@@ -95,7 +96,7 @@ int main() {
     celosia::initialize::context();
     if (!celosia::platform::create("My app", ImVec2(0, 0), celosia::ui::size))
         return 1;
-    celosia::initialize::fonts(); // sized for the monitor create() scaled the ui to
+    celosia::initialize::fonts(); // the default ones, or add your own (see Fonts and images)
 
     while (celosia::platform::poll())
         celosia::ui::render(window);
@@ -134,7 +135,7 @@ Where things are:
 * `ui/style/`: style values, themes, accents and animations
 * `ui/win32/` and `ui/glfw/`: the two platform layers (window, device, textures, effects)
 * `ui/shaders/`: the effect shaders
-* `ui/resources/`: fonts compiled into the binary, loading fonts and images
+* `ui/resources/`: fonts compiled into the binary, drawing their characters, loading images
 * `cmake/`: `celosui_add_shader()`
 * `examples/demo/`: the demo, `examples/shaders/`: the shader gallery, `examples/custom/`: a look of its own
 * `tests/` and `benchmark/`
@@ -170,9 +171,35 @@ style::drawing::toggle = [](const widgets::t_item& item) {
 That goes for buttons, tabs, checkboxes, toggles, sliders and combos, for all of them or in a scope. For a widget of your own, `widgets::item()` fills in the same struct. `examples/custom/` (`build/celos_custom`) does all of this, and `style::fills` puts shaders on widgets, see Effects.
 
 ## Fonts and images
-The fonts and images in `assets/` are compiled into the executable through `ui/resources/font_data.cpp` and `examples/demo/image_data.cpp`, so nothing is loaded from disk. After changing or adding one (the list is at the top of the script), regenerate those files with `cmake -P ui/resources/embed_resources.cmake`.
+Fonts are compiled into the executable, nothing is loaded from disk. `initialize::fonts()` adds the default ones:
 
-Each font is added with `resources::fonts::add(name, { data, size, pixels, hinting })` (pixels at 96 DPI, scaled by `style::scale`, so add fonts after `platform::create()` and before the first frame, which draws them all into one texture) and looked up with `resources::fonts::get(name)`, which falls back to the default font. Images are PNGs, decoded with [stb_image](https://github.com/nothings/stb) (`external/stb/`, built for PNG only and without file access) and uploaded as textures by `resources::images::add(name, data, size)` once the window exists. `widgets::image(name, size, rounding)` draws one as an item, `resources::images::get(name).texture` works with any draw list's `AddImage()`.
+| name | font | size |
+|---|---|---|
+| `default`, `default_smaller` | Poppins | 16, 14 |
+| `title` | Poppins Bold | 24 |
+| `italic` | Poppins Italic | 16 |
+| `mono` | JetBrains Mono | 14 |
+
+`resources::fonts::get(name)` looks one up, `get(name, size)` has the same font in any other size. Sizes are the height of a line in pixels at 96 DPI and follow `style::scale`. A font of your own takes a line of CMake and one of C++:
+```cmake
+celosui_embed_font(app inter fonts/Inter-Regular.ttf)
+```
+```cpp
+#include <celosui_fonts/inter.h>
+using namespace celosia::resources;
+
+fonts::add("heading", { font_data::inter, font_data::inter_size, 20.f });
+fonts::add("default", { font_data::inter, font_data::inter_size, 16.f }); // everything in the ui is in Inter now
+```
+They can be added at any time. The settings after the size are the hinting, `.bold`, `.italic` and `.pixelated`. An app that adds its own instead of calling `initialize::fonts()` only has those in its executable, the default ones take 1.8 MB.
+
+Characters a font doesn't have come from the fallbacks, `fonts::add_fallback()`, as big as the text around them. The default ones are parts of Noto Sans, Noto Sans Math, Noto Sans Symbols 2 and Noto Emoji (in the text's color). Chinese, Japanese and Korean need 4.5 to 8 MB each, so they're a setting: `-DCELOSUI_CJK="JP;KR"` downloads and compiles in Noto Sans for the ones it lists, `JP`, `KR`, `SC` and `TC` (simplified and traditional Chinese). The first one decides how a character more than one has is written. With Visual Studio, add a font with `fonts::add_fallback()` for them. Text from right to left and scripts whose letters join (Arabic, Hindi) aren't supported yet.
+
+A character is drawn into the fonts' texture the first time it shows, and the texture grows when it's full.
+
+The files in `assets/` are in the repository as `ui/resources/font_data/` and `examples/demo/image_data.cpp`. After changing one, write those again with `cmake -P ui/resources/embed_resources.cmake`.
+
+Images are PNGs, decoded with [stb_image](https://github.com/nothings/stb) (`external/stb/`, built for PNG only and without file access) and uploaded as textures by `resources::images::add(name, data, size)` once the window exists. `widgets::image(name, size, rounding)` draws one as an item, `resources::images::get(name).texture` works with any draw list's `AddImage()`.
 
 Text goes through `render::text` (`ui/render/text.cpp`): `size()` measures it with the width rounded up to whole pixels, `draw()` puts it in any draw list in any font, `draw_aligned()` places it in a box and cuts it off where it doesn't fit, and `label_end()` is where a label's shown part ends (what's after "##" only makes its id). `widgets::text()` is a line of text as an item.
 
@@ -253,7 +280,7 @@ Debug builds log items that share an id, which get in each other's way (`core::r
 ## Using it in other software
 Licenses of what gets compiled in:
 * FreeType: the FreeType License, which asks for a credit in the documentation of software that ships it, e.g. "Portions of this software are copyright (c) 2026 The FreeType Project (https://freetype.org). All rights reserved."
-* Poppins (the fonts in `assets/`): SIL Open Font License 1.1, its license text has to be shipped with the software
+* Poppins, JetBrains Mono and Noto (the fonts in `assets/`, and what `CELOSUI_CJK` downloads): SIL Open Font License 1.1, its text (`assets/OFL.txt`) has to be shipped with the software
 * stb_image: public domain or MIT
 
 The demo's Windows release build doesn't load DLLs from next to the executable, so a DLL someone places there (e.g. in Downloads) can't run inside it. Software using the UI should do the same:

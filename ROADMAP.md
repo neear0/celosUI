@@ -27,7 +27,7 @@ The rules that follow from it:
 - **Options cost nothing until they're used.** A shader or an override an app doesn't use adds no work to its frames.
 - **Pay only for what's on screen.** Work follows what's visible and what changed, not how much the app holds.
 - **Never wait on the system in a frame.** What the window can tell us through an event isn't asked for every frame.
-- **Dear ImGui keeps shrinking.** What's left of it is the drawing layer: basic types, draw lists, fonts and the two renderers. Parts get replaced where that makes CelosUI faster or its API cleaner, not for its own sake. FreeType and stb stay.
+- **Dear ImGui keeps shrinking.** What's left of it is the drawing layer: basic types, draw lists, text layout and the two renderers. Parts get replaced where that makes CelosUI faster or its API cleaner, not for its own sake. FreeType and stb stay.
 
 ## Done
 
@@ -140,7 +140,7 @@ Overrides are looked up by index in flat arrays, not by name in a map, so a cust
 
 - **The Linux demo stops at startup** *(fixed)* when it's built the way the README says, or as Debug. `initialize::context()` watches the left mouse button before there's a window, and GLFW asserts. `key_held()` should say no until there is one, and the README's command should set `CMAKE_BUILD_TYPE=Release`.
 - **A minimized window loops as fast as it can** *(fixed)* on Linux, see Performance.
-- **Licenses.** `LICENSE.txt` is only Dear ImGui's. CelosUI's own code needs one, and Poppins needs its license text next to it.
+- **Licenses.** `LICENSE.txt` is only Dear ImGui's. CelosUI's own code needs one, and the fonts' license text is in `assets/OFL.txt`.
 
 ## Do first
 
@@ -150,15 +150,15 @@ Merope already had to work around each of these.
    - Add a `celosui` library target and move the demo into `examples/`.
    - Add a `celosui_add_shader()` CMake function, so apps can build their own shaders, like Merope's five backgrounds. It's the first step of Shaders.
 2. **A text box of its own.** *Done:* `text_box()`, `text_area()` and `number()`, written new instead of taken from Merope. What's left:
-   - characters the font doesn't have still show as missing, also while typing, that's the text work below
    - on Linux an input method shows what it's putting together in a window of its own, not where it's typed
    - typing in a megabyte of text lays out all of it again for each key (about 2.5 ms), only the paragraph that changed would do
    - text from right to left
-3. **Text that covers real text.**
-   - CelosUI only includes the basic Latin-1 characters by default, so č, ž, ł, curly quotes, em dashes and "…" show as missing characters. Model replies in Merope are full of them. Merope adds the missing ranges by hand.
-   - Merope's copy of `text.cpp` draws characters Poppins doesn't have (Greek, Cyrillic, Japanese, emoji, arrows) through DirectWrite, Windows' own text renderer. That belongs in CelosUI's `render::text`. It still keeps the rule that fonts only come from memory compiled into the binary. On Linux, embed a fallback font instead.
-   - Embed a monospace font: an open-licensed one such as JetBrains Mono or IBM Plex Mono, taken from its own release. Also embed Poppins Italic. Poppins does come in italic, but CelosUI only embeds Regular and Bold. That ends the slanted fake italics and the code blocks that don't line up.
-   - Draw each character the first time it's needed instead of all of them at startup, with one font for any size. That also makes DPI changes cheap and startup faster. Dear ImGui 1.92's font system does this, but moving to it is real work, because CelosUI's copy of ImGui is heavily trimmed. A glyph cache of our own on FreeType fits the direction better. Decide before the rest of the text work.
+3. **Text that covers real text.** *Done.* Each character is drawn the first time it shows, in any size, by a glyph cache of our own on FreeType, so ImGui's font code is gone. Characters Poppins doesn't have come from embedded fallback fonts (Greek, Cyrillic, arrows, math, symbols, emoji), Chinese, Japanese and Korean with `CELOSUI_CJK`. Poppins Italic and JetBrains Mono are embedded, and `celosui_embed_font()` adds an app's own. What's left:
+   - on Windows, DirectWrite for what no embedded font has, like in Merope's copy of `text.cpp`. It keeps the rule that fonts only come from memory compiled into the binary, Windows reads its own
+   - emoji in color, and ones put together from several (a family, flags, skin tones)
+   - text from right to left, and scripts whose letters join (Arabic, Hindi), which need text shaping
+   - Merope's own copy of the missing ranges and its `text.cpp` can go
+
 4. **A proper window.** Move Merope's window code into CelosUI's `platform::`:
    - resizable edges on the borderless window
    - maximize and full screen
@@ -200,7 +200,7 @@ What the codebase needs to grow in that direction:
   - CelosUI's own tests for layout, keyboard navigation and text (it has none yet)
 - **Swap chain.** CelosUI uses Direct3D's older presentation mode, which the debug layer warns about. The newer flip mode has lower lag and resizes more cleanly. Keeping the see-through window with it means going through DirectComposition.
 - **State in one object instead of globals** (`style::scale`, `ui::time`, `variables::config`). That's the step towards several windows and tests that don't affect each other.
-- **Embedded data.** `font_data.cpp` is 19,500 lines of byte arrays. A Windows resource file or `#embed` would build faster, and apps could choose which fonts they ship.
+- **Embedded data.** *Done.* The fonts are eight bytes to a number instead of one, which takes less than half the text and compiles faster, and an app only links the ones it uses.
 
 ## Keep as it is
 

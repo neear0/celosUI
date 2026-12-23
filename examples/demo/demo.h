@@ -8,7 +8,7 @@ namespace demo {
 	void sidebar(); // the tabs on the left
 
 	namespace image_data { // compiled into the binary, see ui/resources/embed_resources.cmake
-		extern const unsigned char test[];
+		extern const unsigned char* const test;
 		extern const int test_size;
 	}
 }

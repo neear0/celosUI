@@ -165,7 +165,7 @@ namespace {
     const double keep = 600.0;       // seconds the state of one that isn't drawn stays
     const size_t most_edits = 1000;
 
-    float advance(ImFont* font, unsigned int c) { return font->GetCharAdvance(c <= IM_UNICODE_CODEPOINT_MAX ? (ImWchar)c : (ImWchar)IM_UNICODE_CODEPOINT_INVALID); } // like it's drawn, without kerning
+    float advance(ImFont* font, unsigned int c) { return font->GetCharAdvance(c <= IM_UNICODE_CODEPOINT_MAX ? c : IM_UNICODE_CODEPOINT_INVALID); } // like it's drawn, without kerning
 
     struct t_font {
         ImFont* font;
@@ -197,8 +197,6 @@ namespace {
     void wrap(const std::string& text, std::vector<t_line>& lines, const t_font& font, float width) {
         lines.clear();
         const char* const start = text.data(), * const end = start + text.size();
-        const float* const advances = font.font->IndexAdvanceX.Data;
-        const unsigned int known = (unsigned int)font.font->IndexAdvanceX.Size;
         int line = 0, broken_at = -1, word_end = 0; // where the line can break: the next one starts at broken_at, this one ends at word_end
         float x = 0.f, x_broken = 0.f;
         for (const char* at = start; at < end; ) {
@@ -213,7 +211,7 @@ namespace {
                 x = 0.f;
                 continue;
             }
-            const float w = (c < known ? advances[c] : advance(font.font, c)) * font.scale;
+            const float w = advance(font.font, c) * font.scale;
             if (c == ' ' || c == '\t') { // spaces hang over the end
                 if (broken_at != i)
                     word_end = i;
