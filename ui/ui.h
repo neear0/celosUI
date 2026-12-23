@@ -267,6 +267,7 @@ namespace celosia {
 			bool control, shift, alt; // held while it was pressed
 		};
 		const std::vector<t_typed>& typed();
+		bool take(int key);              // takes one press of it out of typed() and key_pressed(), unless shift, ctrl or alt was held. false when there's none
 		const std::string& composition(); // see add_composition()
 		int composition_cursor();
 		void end_composition();           // it's dropped, the platform's input method starts over

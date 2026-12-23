@@ -171,10 +171,10 @@ Merope already had to work around each of these.
 ## Then, polish
 
 - **Theme tokens.** The first step of Customization. Widgets should read named roles instead of each having its own colours: background levels, text (normal, dimmed, disabled), thin borders, accent, and warning and error colours. Ship the graphite theme from Merope's Nocturne interface as a built-in preset. Make glow, glass, gradients and grain optional. The default look stays as it is for now, a flat one is a later decision.
-- **Widgets Merope needed:**
+- **Widgets Merope needed.** *Done:*
   - tooltips, context menus, dialogs and toasts
-  - a list you pick from with the keyboard, like the slash menu
-  - a long list that only draws the rows on screen, like the chat transcript. *Done:* `widgets::list()`, with `follow` to stay at the end
+  - a list you pick from with the keyboard, like the slash menu: `widgets::suggestions()`
+  - a long list that only draws the rows on screen, like the chat transcript: `widgets::list()`, with `follow` to stay at the end
   - a scroll view with a proper scrollbar thumb
   - progress bars and spinners
   - underline tabs and icon buttons

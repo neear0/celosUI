@@ -833,6 +833,227 @@ static void fonts() {
     report("", !resources::fonts::add("nonsense", { nonsense, sizeof(nonsense), 16.f }) && !resources::fonts::add_fallback(nonsense, sizeof(nonsense)) && resources::fonts::get("nonsense") == font, "something that isn't a font is refused");
 }
 
+static void menus() {
+    static int saved = 0, opened = 0, off = 0;
+    ImRect file, save, recent, old, label;
+    bool menu_open = false, sub_open = false;
+    const t_ui items = [&] {
+        core::set_cursor(ImVec2(100, 100));
+        if (widgets::button("File"))
+            menu::open("file");
+        file = core::last.rect;
+        menu_open = menu::begin("file");
+        if (menu_open) {
+            saved += menu::item("Save", "Ctrl+S");
+            save = core::last.rect;
+            sub_open = menu::sub("Recent");
+            if (sub_open) {
+                opened += menu::item("Old");
+                old = core::last.rect;
+                menu::end();
+            }
+            recent = core::last.rect;
+            off += menu::item("Close", nullptr, false, false);
+            menu::end();
+        }
+        core::set_cursor(ImVec2(100, 300));
+        widgets::text("A row");
+        label = core::last.rect;
+        if (menu::context()) {
+            saved += menu::item("Save");
+            save = core::last.rect;
+            menu::end();
+        }
+    };
+    frame(items);
+    click(file.GetCenter(), items);
+    frame(items);
+    const bool opens = menu_open;
+    click(save.GetCenter(), items);
+    frame(items);
+    report("", opens && saved == 1 && !menu_open, "a menu opens under its button, picking from it closes it");
+
+    click(file.GetCenter(), items);
+    input::add_mouse_pos(recent.GetCenter());
+    for (int i = 0; i < 30; i++) frame(items);
+    const bool by_mouse = sub_open && old.Min.x >= recent.Max.x - 1.f;
+    click(old.GetCenter(), items);
+    frame(items);
+    report("", by_mouse && opened == 1 && !menu_open, "a sub menu opens next to the row the mouse is on, picking from it closes both");
+
+    click(file.GetCenter(), items);
+    input::add_mouse_pos(recent.GetCenter());
+    for (int i = 0; i < 30; i++) frame(items);
+    input::add_mouse_pos(save.GetCenter());
+    for (int i = 0; i < 30; i++) frame(items);
+    report("", menu_open && !sub_open, "it closes when the mouse goes on to another row");
+    press_key(keys::escape, items);
+    frame(items);
+
+    press_key(keys::tab, items); // from the keyboard: the button has it
+    press_key(keys::enter, items);
+    for (int i = 0; i < 3; i++) frame(items);
+    press_key(keys::down, items);
+    press_key(keys::right, items);
+    for (int i = 0; i < 3; i++) frame(items);
+    const bool right = sub_open;
+    press_key(keys::left, items);
+    frame(items);
+    const bool left = menu_open && !sub_open;
+    press_key(keys::right, items);
+    for (int i = 0; i < 3; i++) frame(items);
+    press_key(keys::enter, items);
+    frame(items);
+    report("", right && left && opened == 2 && !menu_open, "the arrows, enter and escape do the same");
+
+    input::add_mouse_pos(label.GetCenter());
+    frame(items);
+    frame(items);
+    input::add_mouse_button(input::right, true);
+    frame(items);
+    input::add_mouse_button(input::right, false);
+    frame(items);
+    frame(items);
+    const bool there = ImFabs(save.Min.x - label.GetCenter().x) < 12.f;
+    click(save.GetCenter(), items);
+    frame(items);
+    report("", there && saved == 2 && off == 0, "a right click opens a menu where the mouse is, on a line of text too");
+}
+
+static void dialogs() {
+    static int confirmed = 0, clicked = 0;
+    const t_ui items = [&] {
+        core::set_cursor(ImVec2(10, 10));
+        clicked += widgets::button("Under it");
+        if (dialog::confirm("Sure?", "A text that is long enough to be wrapped over a few lines, so the buttons go further down."))
+            confirmed++;
+    };
+    dialog::open("Sure?");
+    for (int i = 0; i < 4; i++) frame(items);
+    const bool opened = core::popup_count() == 1;
+    click(ImVec2(20, 20), items);
+    report("", opened && clicked == 0 && core::popup_count() == 1, "a dialog keeps the window under it from being used, a click there doesn't close it");
+    press_key(keys::escape, items);
+    report("", core::popup_count() == 0 && confirmed == 0, "escape does, without a yes");
+
+    dialog::open("Sure?");
+    for (int i = 0; i < 4; i++) frame(items);
+    press_key(keys::tab, items); // the first button is cancel
+    press_key(keys::tab, items);
+    press_key(keys::enter, items);
+    frame(items);
+    report("", confirmed == 1 && core::popup_count() == 0, "its buttons answer it, from the keyboard too");
+    click(ImVec2(20, 20), items);
+    report("", clicked == 1, "and the window can be used again");
+}
+
+static void tips_and_toasts() {
+    const auto floating = [](const char* name) { const core::t_surface* s = core::find(ImHashStr(name)); return s && s->frame == core::frame(); };
+    ImRect button;
+    const t_ui items = [&] {
+        core::set_cursor(ImVec2(100, 100));
+        widgets::disabled off;
+        widgets::button("What");
+        widgets::tooltip("Something about it");
+        button = core::last.rect;
+    };
+    input::add_mouse_pos(ImVec2(400, 400));
+    frame(items);
+    input::add_mouse_pos(button.GetCenter());
+    for (int i = 0; i < 10; i++) frame(items);
+    const bool early = floating("##tooltip");
+    for (int i = 0; i < 40; i++) frame(items);
+    const bool shows = floating("##tooltip");
+    input::add_mouse_pos(ImVec2(400, 400));
+    for (int i = 0; i < 3; i++) frame(items);
+    report("", !early && shows && !floating("##tooltip"), "a tooltip comes after a moment, on something disabled too, and goes with the mouse");
+
+    const auto count = [] {
+        int shown = 0;
+        for (int i = 0; i < 100; i++) {
+            const core::t_surface* s = core::find(ImHashData(&i, sizeof(i), ImHashStr("##toast")));
+            shown += s && s->frame == core::frame();
+        }
+        return shown;
+    };
+    int clicks = 0;
+    const t_ui under = [&] {
+        core::set_cursor(ImVec2(0, 0));
+        clicks += widgets::button("##everything", ui::size);
+    };
+    std::thread([] { widgets::toast("From a thread", widgets::toast_success, 60.f); }).join();
+    widgets::toast("Short", widgets::toast_info, 1.f);
+    for (int i = 0; i < 30; i++) frame(under);
+    const int both = count();
+    for (int i = 0; i < 120; i++) frame(under);
+    const int one = count();
+    click(ui::size - ImVec2(60.f, 25.f), under);
+    for (int i = 0; i < 90; i++) frame(under);
+    report("", both == 2 && one == 1 && count() == 0 && clicks == 0, "toasts come from any thread, go by themselves or by a click, which what's under them doesn't get");
+}
+
+static void suggesting() {
+    static std::string text;
+    static const char* const all[] = { "one", "two", "three" };
+    int picked = -1, submitted = 0;
+    ImRect box;
+    const t_ui items = [&] {
+        core::set_cursor(ImVec2(100, 100));
+        submitted += widgets::text_box("##box", &text).submitted;
+        box = core::last.rect;
+        if (const int now = widgets::suggestions("##list", all, text.empty() ? 0 : 3); now >= 0)
+            picked = now;
+        widgets::button("After");
+    };
+    const auto type = [&](char c) { input::add_char(c); frame(items); frame(items); };
+    text.clear();
+    frame(items);
+    click(box.GetCenter(), items);
+    type('t');
+    press_key(keys::down, items);
+    press_key(keys::down, items);
+    press_key(keys::enter, items);
+    report("", picked == 2 && submitted == 0, "up, down and enter go to the suggestions while they're there");
+    press_key(keys::enter, items);
+    report("", submitted == 1, "after one is picked enter is the text box's again");
+
+    picked = -1;
+    type('t');
+    press_key(keys::escape, items);
+    const bool still = core::typing();
+    press_key(keys::enter, items);
+    report("", still && picked == -1 && submitted == 2, "escape only hides them");
+    type('t');
+    click(ImVec2(box.Min.x + 30.f, box.Max.y + 4.f + style::frame::size_padding.y * 0.5f + (core::font_size() + style::general::spacing.y) * 1.5f), items);
+    report("", picked == 1 && core::typing(), "one can be clicked, the keyboard stays in the text box");
+    core::edit(0);
+    frame(items);
+}
+
+static void small_ones() {
+    int tab = 0;
+    ImRect tabs, icon;
+    float height = 0.f;
+    bool icon_pressed = false;
+    const char* const names[] = { "First", "Second" };
+    const t_ui items = [&] {
+        core::set_cursor(ImVec2(100, 100));
+        widgets::underline_tabs("##tabs", &tab, names, 2);
+        tabs = core::last.rect;
+        icon_pressed |= widgets::icon_button("x##icon");
+        icon = core::last.rect;
+        widgets::progress("Half", 0.5f);
+        widgets::progress("Unknown", -1.f);
+        widgets::spinner("Busy");
+        widgets::paragraph("Words that go on until they don't fit on one line anymore, which takes a while in a window that's this wide, and then a little more of them to be sure.");
+        height = core::last.rect.GetHeight();
+    };
+    frame(items);
+    click(ImVec2(tabs.Min.x + render::text::size("First").x + style::themes::active.underline_tabs.gap * style::scale + 5.f, tabs.GetCenter().y), items);
+    click(icon.GetCenter(), items);
+    report("", tab == 1 && icon_pressed && height >= core::font_size() * 2.f, "underlined tabs and icon buttons are clicked, a paragraph wraps");
+}
+
 int main(int argc, char** argv) {
     initialize::context();
     if (!platform::create_offscreen(ui::size))
@@ -861,6 +1082,11 @@ int main(int argc, char** argv) {
     customizing();
     typing();
     fonts();
+    menus();
+    dialogs();
+    tips_and_toasts();
+    suggesting();
+    small_ones();
     idling();
     shader_reload();
     drawing(argc > 1 ? argv[1] : nullptr);

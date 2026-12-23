@@ -22,6 +22,7 @@ bool celosia::widgets::swatches(const char* label, float col[4], const ImColor* 
     core::layout(total, style::frame::size_padding.y);
     if (!core::add(total, id, core::item_no_focus)) // the swatches take the keyboard
         return false;
+    const core::t_last whole = core::last; // a tooltip after it is about all of it
 
     ImDrawList* drawlist = core::drawlist();
     const style::t_look::t_swatch& look = style::themes::active.swatch;
@@ -58,5 +59,6 @@ bool celosia::widgets::swatches(const char* label, float col[4], const ImColor* 
     if (label_size.x > 0.f)
         celosia::render::text::draw(core::drawlist(), ImVec2(pos.x + row + gap, pos.y + (size - label_size.y) * 0.5f), look.text, label, celosia::render::text::label_end(label));
 
+    core::last = whole;
     return changed;
 }

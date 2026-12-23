@@ -150,6 +150,58 @@ namespace celosia::style {
 		struct t_popup {
 			t_tone tint = t(tones::panel).alpha(0.6f); // of its glass, the alpha is how much
 		} popup;
+		struct t_tooltip {
+			t_tone text = tones::text;
+			float delay = 0.5f;   // seconds the mouse is on it before
+			float width = 280.f;  // longer text wraps
+		} tooltip;
+		struct t_menu {
+			t_states row = { t(tones::hovered).alpha(0.f), tones::hovered, t(tones::accent).brightness(0.5f) };
+			t_tone text = tones::text;
+			t_tone shortcut = t(tones::text).alpha(0.5f); // and the arrow of a sub menu
+			t_tone check = tones::accent;
+			t_tone separator = t(tones::text).alpha(0.12f);
+			float delay = 0.2f; // seconds until a sub menu opens
+		} menu;
+		struct t_dialog {
+			t_tone behind = ImColor(0, 0, 0, 130); // over the rest of the window
+			t_tone title = tones::text;
+		} dialog;
+		struct t_toast {
+			t_tone text = tones::text;
+			t_tone kinds[4] = { tones::accent, ImColor(80, 180, 100), ImColor(230, 170, 50), ImColor(220, 70, 70) }; // the bar on the left, by e_toast
+			float width = 300.f;
+			float bar = 3.f;
+			float gap = 8.f; // between two
+			float speed = 12.f;
+		} toast;
+		struct t_progress {
+			t_tone track = t(tones::text).alpha(0.12f);
+			t_tone fill = tones::accent;
+			t_tone text = tones::text;
+			float height = 6.f;
+			float speed = 0.8f; // of the piece when it isn't known how far it is, trips a second
+		} progress;
+		struct t_spinner {
+			t_tone track = t(tones::text).alpha(0.12f);
+			t_tone arc = tones::accent;
+			t_tone text = tones::text;
+			float thickness = 2.f;
+			float speed = 1.f; // turns a second
+		} spinner;
+		struct t_underline_tabs {
+			t_states text = { t(tones::text).alpha(0.6f), t(tones::text).alpha(0.85f), tones::text };
+			t_tone text_active = tones::text;
+			t_tone line = tones::accent;
+			t_tone track = t(tones::text).alpha(0.12f); // under all of them
+			float thickness = 2.f;
+			float gap = 20.f; // between two names
+			float speed = 14.f;
+		} underline_tabs;
+		struct t_icon_button {
+			t_states fill = { t(tones::hovered).alpha(0.f), tones::hovered, tones::held };
+			t_states icon = { t(tones::text).alpha(0.7f), tones::text, tones::text };
+		} icon_button;
 		struct t_scrollbar {
 			t_tone track = tones::panel;
 			t_states grab = { tones::idle, ImVec4(0.41f, 0.41f, 0.41f, 1.f), ImVec4(0.51f, 0.51f, 0.51f, 1.f) };

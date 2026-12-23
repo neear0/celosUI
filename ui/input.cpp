@@ -134,6 +134,15 @@ bool celosia::input::key_down(int key) { return keys_down[key & 0xFF]; }
 bool celosia::input::key_pressed(int key, bool repeat) { return (repeat ? keys_pressed : keys_pressed_first)[key & 0xFF]; }
 bool celosia::input::focused() { return has_focus; }
 const std::vector<celosia::input::t_typed>& celosia::input::typed() { return typed_now; }
+bool celosia::input::take(int key) {
+    for (auto it = typed_now.begin(); it != typed_now.end(); ++it)
+        if (it->key == key && !it->control && !it->shift && !it->alt) {
+            typed_now.erase(it);
+            keys_pressed[key & 0xFF] = keys_pressed_first[key & 0xFF] = false;
+            return true;
+        }
+    return false;
+}
 const std::string& celosia::input::composition() { return composed; }
 int celosia::input::composition_cursor() { return composed_cursor; }
 

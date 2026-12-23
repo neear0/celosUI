@@ -130,6 +130,14 @@ set(celosui_sources
     ui/widgets/segmented.cpp
     ui/widgets/slider.cpp
     ui/widgets/swatches.cpp
+    ui/widgets/dialog.cpp
+    ui/widgets/icon_button.cpp
+    ui/widgets/menu.cpp
+    ui/widgets/progress.cpp
+    ui/widgets/suggestions.cpp
+    ui/widgets/toast.cpp
+    ui/widgets/tooltip.cpp
+    ui/widgets/underline_tabs.cpp
     ui/widgets/tab_button.cpp
     ui/widgets/list.cpp
     ui/widgets/text_box.cpp
@@ -288,6 +296,7 @@ if(CELOSUI_BUILD_EXAMPLES)
     add_subdirectory(examples/custom)
     add_subdirectory(examples/demo)
     add_subdirectory(examples/shaders)
+    add_subdirectory(examples/widgets)
 endif()
 
 if(CELOSUI_BUILD_TESTS)

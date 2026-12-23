@@ -128,6 +128,19 @@ widgets::text_box("Password", &password, { .password = true });
 widgets::text_area("Notes", &notes, 6);          // 6 lines, it wraps and scrolls
 widgets::number("Port", &port, 1, 65535);        // int or float, typed or stepped with the up and down arrows
 ```
+What opens over the window goes with the widget before it, or by its name:
+```cpp
+if (widgets::button("File")) menu::open("file");
+widgets::tooltip("Open and save");                // after the mouse was on the button for a moment
+if (menu::begin("file")) {                        // menu::context() instead opens it with a right click on the widget before it
+    if (menu::item("Save", "Ctrl+S")) save();
+    if (menu::sub("Recent")) { recent_files(); menu::end(); }
+    if (menu::item("Delete")) dialog::open("Delete the file?");
+    menu::end();
+}
+if (dialog::confirm("Delete the file?", "There's no way back.", "Delete")) widgets::toast("It's gone"); // dialog::begin() for one with anything in it
+```
+`widgets::toast()` can be called from any thread. There's also `widgets::suggestions()` (a list under a text box that up, down and enter go through while it's typed into), `progress()`, `spinner()`, `underline_tabs()`, `icon_button()` and `paragraph()`. `examples/widgets/` (`build/celos_widgets`) has all of them.
 `widgets::t_text_options` has the rest: a limit, which characters are allowed, read only. `core::edit(core::id("Search"))` puts the keyboard in one, and while `core::typing()` is true an app's own shortcuts are best left alone. On Windows an input method's text shows where it's typed, on Linux in the input method's own window.
 
 Where things are:
@@ -140,7 +153,7 @@ Where things are:
 * `ui/shaders/`: the effect shaders
 * `ui/resources/`: fonts compiled into the binary, drawing their characters, loading images
 * `cmake/`: `celosui_add_shader()`
-* `examples/demo/`: the demo, `examples/shaders/`: the shader gallery, `examples/custom/`: a look of its own
+* `examples/demo/`: the demo, `examples/shaders/`: the shader gallery, `examples/custom/`: a look of its own, `examples/widgets/`: menus, dialogs, toasts and the like
 * `tests/` and `benchmark/`
 * `external/`: ImGui and its D3D11 and Vulkan renderers, stb_image, the FreeType config
 
