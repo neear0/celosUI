@@ -137,8 +137,11 @@ static void scale_round_trip() {
 
 static void picked_row_contrast() {
     float worst = 21.f;
-    for (const ImColor& accent : style::presets::accents)
-        worst = ImMin(worst, style::themes::contrast(style::themes::dark.text, style::themes::readable(accent, style::themes::dark.background, style::limits::accent_contrast_min)));
+    for (const style::themes::t_theme* theme : { &style::themes::dark, &style::themes::light })
+        for (const ImColor& preset : style::presets::accents) {
+            const ImColor accent = style::themes::readable(preset, theme->background, style::limits::accent_contrast_min);
+            worst = ImMin(worst, ImMax(style::themes::contrast(style::themes::text_on(accent), accent), style::themes::contrast(theme->text, accent))); // selectable() in combo.cpp takes the better one
+        }
     char text[128];
     ImFormatString(text, IM_ARRAYSIZE(text), "text on a combo's picked row has a contrast of 4.5 with every preset accent: %.1f at worst", worst);
     report("A10", worst >= 4.5f, text);
