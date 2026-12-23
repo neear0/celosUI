@@ -246,11 +246,15 @@ namespace celosia {
 		struct t_command {
 			const t_shader* shader;
 			t_constants constants;
+			float reach = 0.f;  // for a shader reading the backdrop: how many framebuffer pixels past its shape it looks
+			ImRect copy;        // the part of the frame to copy into the backdrop before it, in framebuffer pixels. empty when it's there already, see prepare()
 		};
 		inline double time = 0.0; // seconds the shaders have been moving, it stands still while the window isn't focused
 		inline std::vector<t_command> commands; // this frame's effects, the callbacks refer to them by index
 
 		void new_frame(); // forgets last frame's effects, called by ui::begin()
+
+		void prepare(const ImDrawData* data); // works out which parts of the frame the backdrop needs and when, the renderers call it before drawing
 
 		// any shader over min-max. constants gets its rect filled in, colors and params are the shader's own. params.x is the rounding
 		// and it's in units of ui::size, the rest goes to the shader as it is

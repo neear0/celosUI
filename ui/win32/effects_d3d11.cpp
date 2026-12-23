@@ -85,20 +85,20 @@ void celosia_win32::effect_renderer::destroy() {
     if (backdrop) { backdrop->Release(); backdrop = nullptr; }
 }
 
-static void copy_frame() { // what's been drawn so far, for the blur to read
+static void copy_frame(const ImRect& area) { // what's been drawn so far, for the blur to read
+    const D3D11_BOX box = { (UINT)area.Min.x, (UINT)area.Min.y, 0, (UINT)area.Max.x, (UINT)area.Max.y, 1 };
     ID3D11Resource* back_buffer = nullptr;
     celosia_win32::d3d::render_target_view->GetResource(&back_buffer);
-    celosia_win32::d3d::device_context->CopyResource(backdrop, back_buffer);
+    celosia_win32::d3d::device_context->CopySubresourceRegion(backdrop, 0, box.left, box.top, 0, back_buffer, 0, &box);
     back_buffer->Release();
-    D3D11_TEXTURE2D_DESC desc;
-    backdrop->GetDesc(&desc);
-    celosia::platform::frame_stats.copied_pixels += (int)(desc.Width * desc.Height);
+    celosia::platform::frame_stats.copied_pixels += (int)((box.right - box.left) * (box.bottom - box.top));
 }
 
 static void bind(const celosia::effects::t_command& effect) {
     ID3D11DeviceContext* context = celosia_win32::d3d::device_context;
     if (effect.shader->backdrop) {
-        copy_frame();
+        if (effect.copy.GetWidth() > 0.f && effect.copy.GetHeight() > 0.f)
+            copy_frame(effect.copy);
         context->PSSetSamplers(0, 1, &clamp_sampler); // ImGui puts its own sampler and blending back when the effect ends
         context->OMSetBlendState(no_blend, nullptr, 0xffffffff);
     }
