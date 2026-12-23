@@ -3,7 +3,7 @@
 void celosia::render::titlebar() {
 	ImDrawList* drawlist_window = core::drawlist();
 	const style::t_look::t_titlebar& look = style::themes::active.titlebar;
-	render::panel(drawlist_window, ImVec2(0, 0), ImVec2(ui::size.x, style::titlebar::height), look.fill, (float)style::general::rounding_window);
+	render::panel(drawlist_window, ImVec2(0, 0), ImVec2(ui::size.x, style::titlebar::height), look.fill, style::window::rounding());
 
 	ImFont* font = resources::fonts::get("title");
 	const ImVec2 title_size = render::text::size(variables::title.name, nullptr, font);

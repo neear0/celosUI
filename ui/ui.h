@@ -12,6 +12,8 @@
 #include <cstdint>
 #include <cmath>
 #include <climits>
+#include <functional>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -158,7 +160,7 @@ namespace celosia {
 	}
 
 	namespace ui {
-		inline ImVec2 size = { 800, 600 };
+		inline ImVec2 size = { 800, 600 }; // the window's, it follows when this is changed and this follows when the user resizes it
 		inline bool active = true;
 
 		inline double time = 0.0;          // seconds since the first frame, begin() moves it on
@@ -167,7 +169,7 @@ namespace celosia {
 		inline ImVec2 display_size;        // the window's drawable area, 0 while it's minimized. begin() asks the platform
 		inline ImVec2 framebuffer_scale = { 1.f, 1.f }; // framebuffer pixels per unit of ui::size
 
-		enum e_cursor { cursor_arrow, cursor_text };
+		enum e_cursor { cursor_arrow, cursor_text, cursor_resize_x, cursor_resize_y, cursor_resize_down, cursor_resize_up }; // the last two are diagonal, falling and rising to the right
 		inline e_cursor cursor = cursor_arrow; // the mouse's this frame, an arrow unless something under it asks for another
 
 		inline std::string tab_active;  // last tab button pressed
@@ -292,6 +294,26 @@ namespace celosia {
 		ImRect window_rect();    // screen coordinates
 		ImVec2 screen_size();
 		void move(ImVec2 pos);
+		void resize(ImVec2 size);          // changing ui::size does the same. not while it's maximized or full screen
+		void set_window_rect(ImRect rect); // both at once
+
+		// set these before create()
+		inline bool resizable = false;             // from its edges, and by a double click on the titlebar. see style::window::resize_edge
+		inline ImVec2 min_size = { 320.f, 200.f }; // the user can't make it smaller, at scale 1
+
+		enum e_window_state { window_normal, window_maximized, window_fullscreen };
+		e_window_state window_state();
+		void maximize();   // the screen without the taskbar
+		void fullscreen(); // all of the screen the window is on
+		void restore();    // from full screen to what it was before, from maximized to its own size
+		void minimize();   // while it is display_size() is 0
+		void close();      // poll() returns false, like when the user closes it
+
+		void* native_window(); // the HWND, or x11's Window. null off-screen
+		// windows only: every message the window gets, before celosui handles it. for hotkeys, the tray and the like. true when it's
+		// handled, result is what windows gets back then
+		inline std::function<bool(unsigned int message, uintptr_t w_param, intptr_t l_param, intptr_t& result)> on_message;
+
 		inline bool topmost = true; // the window stays above others, set it before create()
 		void bring_to_top();        // above other topmost windows that opened since. on windows that happens by itself when another window comes to the front
 
@@ -316,6 +338,7 @@ namespace celosia {
 	}
 
 	namespace window {
-		void drag(); // moves the window while the titlebar is held
+		void drag(); // moves the window by its titlebar and resizes it by its edges, ui::build() calls it
+		bool over_edge(bool enabled); // the mouse is where it would resize the window, or already does. items there don't get it, core asks at the start of a frame
 	}
 }

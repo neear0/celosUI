@@ -3,7 +3,7 @@
 void celosia::render::background() {
 	ImDrawList* drawlist = core::drawlist();
 	const ImVec2 min = ImVec2(0.f, 0.f), max = ui::size;
-	const float rounding = (float)style::general::rounding_window;
+	const float rounding = style::window::rounding();
 	if (!effects::draw(drawlist, min, max, style::fills::window, { rounding }) && style::window::background == style::window::shader) {
 		const ImVec4 main = style::general::accent.Value;
 		const ImVec4 accent = style::themes::rgb_accent(style::general::accent).Value;

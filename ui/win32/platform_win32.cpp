@@ -5,10 +5,34 @@
 static HWND hwnd = nullptr;
 static bool backends = false; // ImGui's dx11 backend is initialized
 static ImVec2 client_size; // from the window's events, 0 while it's minimized. the frame's off-screen
+static celosia::platform::e_window_state state = celosia::platform::window_normal;
+static celosia::platform::e_window_state before_full = celosia::platform::window_normal;
+static ImRect normal_rect; // while it's maximized or full screen, the size is at scale 1
+static UINT window_dpi = USER_DEFAULT_SCREEN_DPI;
+static bool closing = false; // close()
 static float frame_time = 1.f / 60.f; // of the monitor the window opened on
 static HWINEVENTHOOK foreground_hook = nullptr;
 
 void celosia_win32::window::resized(ImVec2 size) { client_size = size; }
+
+void celosia_win32::window::rescaled(UINT dpi, ImVec2 pos) {
+    if (dpi == window_dpi)
+        return;
+    celosia::style::set_scale(celosia::style::scale * dpi / window_dpi);
+    window_dpi = dpi;
+    if (state == celosia::platform::window_normal)
+        celosia::platform::set_window_rect(ImRect(pos, pos + celosia::ui::size));
+    else
+        refit();
+}
+
+void celosia_win32::window::refit() { // the monitor it's on, without the taskbar unless it's full screen
+    MONITORINFO monitor = { sizeof(monitor) };
+    if (state == celosia::platform::window_normal || !GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor))
+        return;
+    const RECT& r = state == celosia::platform::window_fullscreen ? monitor.rcMonitor : monitor.rcWork;
+    celosia::platform::set_window_rect(ImRect((float)r.left, (float)r.top, (float)r.right, (float)r.bottom));
+}
 
 static bool create_renderer() { // ImGui's and the effects', on the device
     ImGui_ImplDX11_Init(celosia_win32::d3d::device, celosia_win32::d3d::device_context);
@@ -27,7 +51,10 @@ bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
     // the scale of the monitor it opened on, 1 unless the process is dpi aware (main.cpp makes it so). set_scale() takes
     // ui::size along with the other sizes, the window and the swapchain follow it
     ui::size = size * style::scale;
-    style::set_scale((float)GetDpiForWindow(hwnd) / USER_DEFAULT_SCREEN_DPI);
+    window_dpi = GetDpiForWindow(hwnd);
+    style::set_scale((float)window_dpi / USER_DEFAULT_SCREEN_DPI);
+    state = window_normal;
+    closing = false;
     SetWindowPos(hwnd, nullptr, 0, 0, (int)ui::size.x, (int)ui::size.y, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
     MONITORINFOEXW monitor = {};
     monitor.cbSize = sizeof(monitor);
@@ -108,7 +135,8 @@ void celosia::platform::set_clipboard(const std::string& text) {
 void celosia::platform::set_cursor(ui::e_cursor cursor) {
     if (!hwnd)
         return;
-    celosia_win32::window::cursor = cursor == ui::cursor_text ? IDC_IBEAM : IDC_ARROW;
+    const LPCTSTR shapes[] = { IDC_ARROW, IDC_IBEAM, IDC_SIZEWE, IDC_SIZENS, IDC_SIZENWSE, IDC_SIZENESW };
+    celosia_win32::window::cursor = shapes[cursor];
     if (POINT pos; GetCursorPos(&pos) && WindowFromPoint(pos) == hwnd)
         SetCursor(LoadCursor(nullptr, celosia_win32::window::cursor));
 }
@@ -161,7 +189,7 @@ bool celosia::platform::poll() {
         if (msg.message == WM_QUIT)
             running = false;
     }
-    return running;
+    return running && !closing;
 }
 
 void celosia::platform::wake() {
@@ -170,6 +198,7 @@ void celosia::platform::wake() {
 }
 
 void celosia::platform::new_frame() {
+    celosia_win32::d3d::resize(client_size);
     celosia_win32::effect_renderer::update_backdrop();
     ImGui_ImplDX11_NewFrame();
 }
@@ -236,6 +265,7 @@ void celosia::platform::destroy() {
     celosia_win32::d3d::destroy_device();
     celosia_win32::window::destroy();
     hwnd = nullptr;
+    state = window_normal;
 }
 
 bool celosia::platform::key_held(int key) {
@@ -279,6 +309,65 @@ void celosia::platform::move(ImVec2 pos) {
     if (hwnd)
         celosia_win32::window::move(hwnd, pos);
 }
+
+void celosia::platform::resize(ImVec2 size) {
+    if (hwnd && state == window_normal && client_size.x > 0.f && (size.x != client_size.x || size.y != client_size.y))
+        SetWindowPos(hwnd, nullptr, 0, 0, (int)size.x, (int)size.y, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+void celosia::platform::set_window_rect(ImRect rect) {
+    if (hwnd)
+        SetWindowPos(hwnd, nullptr, (int)rect.Min.x, (int)rect.Min.y, (int)rect.GetWidth(), (int)rect.GetHeight(), SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+celosia::platform::e_window_state celosia::platform::window_state() { return state; }
+
+// windows would maximize a window without a frame over the taskbar, so it's given its place here
+static void change_state(celosia::platform::e_window_state to) {
+    using namespace celosia;
+    if (!hwnd || state == to)
+        return;
+    if (IsIconic(hwnd))
+        ShowWindow(hwnd, SW_RESTORE);
+    if (state == platform::window_normal) {
+        const ImRect rect = platform::window_rect();
+        normal_rect = ImRect(rect.Min, rect.Min + rect.GetSize() / style::scale);
+    }
+    state = to;
+    if (state != platform::window_normal)
+        celosia_win32::window::refit();
+    else {
+        const ImVec2 size = normal_rect.GetSize() * style::scale;
+        platform::set_window_rect(ImRect(normal_rect.Min, normal_rect.Min + ImVec2(IM_ROUND(size.x), IM_ROUND(size.y))));
+    }
+}
+
+void celosia::platform::maximize() {
+    if (resizable && state == window_normal)
+        change_state(window_maximized);
+}
+
+void celosia::platform::fullscreen() {
+    if (state != window_fullscreen)
+        before_full = state;
+    change_state(window_fullscreen);
+}
+
+void celosia::platform::restore() {
+    if (hwnd && IsIconic(hwnd))
+        ShowWindow(hwnd, SW_RESTORE);
+    else
+        change_state(state == window_fullscreen ? before_full : window_normal);
+}
+
+void celosia::platform::minimize() {
+    if (hwnd)
+        ShowWindow(hwnd, SW_MINIMIZE);
+}
+
+void celosia::platform::close() { closing = true; }
+
+void* celosia::platform::native_window() { return hwnd; }
 
 void celosia::platform::bring_to_top() { // back above other topmost windows that opened since, without taking the focus
     if (hwnd && topmost)

@@ -1,6 +1,6 @@
 #include "../glfw/ui_glfw.h"
 
-// the desktop blurred behind the window on x11, done by the compositor. kwin blurs the parts of a window listed in its
+// what glfw can't do on x11: placing the window in one go, and the desktop blurred behind it by the compositor. kwin blurs the parts of a window listed in its
 // _KDE_NET_WM_BLUR_BEHIND_REGION property (x, y, width, height per rectangle, none at all = the whole window) and shows
 // it can by putting the same property on the root window. the window needs an alpha channel for any of it to show,
 // see external/glfw_patch/argb_visual.cmake
@@ -11,10 +11,24 @@ bool celosia_glfw::x11::blur_supported(GLFWwindow*) {
 }
 
 void celosia_glfw::x11::set_blur(GLFWwindow*, bool, float) {}
+void* celosia_glfw::x11::handle(GLFWwindow*) { return nullptr; }
+bool celosia_glfw::x11::place(GLFWwindow*, ImRect) { return false; }
 #else
 #define GLFW_EXPOSE_NATIVE_X11
 #include <GLFW/glfw3native.h>
 #include <X11/Xatom.h>
+
+void* celosia_glfw::x11::handle(GLFWwindow* window) {
+    return glfwGetPlatform() == GLFW_PLATFORM_X11 ? (void*)(uintptr_t)glfwGetX11Window(window) : nullptr;
+}
+
+bool celosia_glfw::x11::place(GLFWwindow* window, ImRect rect) { // glfw can only do one after the other, the window would jump when its left or top edge is pulled
+    if (glfwGetPlatform() != GLFW_PLATFORM_X11)
+        return false;
+    XMoveResizeWindow(glfwGetX11Display(), glfwGetX11Window(window), (int)rect.Min.x, (int)rect.Min.y, (unsigned int)rect.GetWidth(), (unsigned int)rect.GetHeight());
+    XFlush(glfwGetX11Display());
+    return true;
+}
 
 static Atom blur_atom(Display* display, bool create) {
     return XInternAtom(display, "_KDE_NET_WM_BLUR_BEHIND_REGION", create ? False : True);

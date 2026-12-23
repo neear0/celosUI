@@ -43,6 +43,8 @@ namespace celosia_glfw {
 
 	namespace x11 { // the compositor blurring the desktop behind the window (kwin), see blur_x11.cpp
 		bool blur_supported(GLFWwindow* window);
+		void* handle(GLFWwindow* window); // x11's Window, null on another platform
+		bool place(GLFWwindow* window, ImRect rect); // moves and resizes it at once, false on another platform
 		void set_blur(GLFWwindow* window, bool enabled, float rounding); // rounding: the window's corners, the blur stays inside them
 	}
 

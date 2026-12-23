@@ -106,6 +106,30 @@ void celosia_win32::d3d::end_timer() {
     device_context->End(t.disjoint);
 }
 
+static bool create_view() { // of the swapchain's image
+    using namespace celosia_win32;
+    ID3D11Texture2D* back_buffer = nullptr;
+    if (FAILED(d3d::swapchain->GetBuffer(0, IID_PPV_ARGS(&back_buffer))))
+        return false;
+    const HRESULT res = d3d::device->CreateRenderTargetView(back_buffer, nullptr, &d3d::render_target_view);
+    back_buffer->Release();
+    return SUCCEEDED(res);
+}
+
+void celosia_win32::d3d::resize(ImVec2 size) {
+    DXGI_SWAP_CHAIN_DESC desc;
+    if (!swapchain || size.x <= 0.f || size.y <= 0.f || FAILED(swapchain->GetDesc(&desc)) || (desc.BufferDesc.Width == (UINT)size.x && desc.BufferDesc.Height == (UINT)size.y))
+        return;
+    device_context->OMSetRenderTargets(0, nullptr, nullptr); // nothing may hold on to the old one
+    render_target_view->Release();
+    render_target_view = nullptr;
+    if (FAILED(swapchain->ResizeBuffers(0, (UINT)size.x, (UINT)size.y, DXGI_FORMAT_UNKNOWN, desc.Flags)))
+        std::cerr << "[d3d11] the swapchain couldn't be resized to " << size.x << "x" << size.y << std::endl;
+    if (!create_view())
+        std::abort(); // the device is gone, nothing can be drawn anymore
+    celosia::ui::redraw();
+}
+
 bool celosia_win32::d3d::create_device(HWND hwnd) {
     DXGI_SWAP_CHAIN_DESC sd;
     ZeroMemory(&sd, sizeof(sd));
@@ -125,12 +149,7 @@ bool celosia_win32::d3d::create_device(HWND hwnd) {
 
     if (!create(&sd))
         return false;
-    ID3D11Texture2D* back_buffer = nullptr;
-    if (FAILED(d3d::swapchain->GetBuffer(0, IID_PPV_ARGS(&back_buffer))))
-        return false;
-    const HRESULT res = d3d::device->CreateRenderTargetView(back_buffer, nullptr, &d3d::render_target_view);
-    back_buffer->Release();
-    return SUCCEEDED(res);
+    return create_view();
 }
 
 void celosia_win32::d3d::destroy_device() {

@@ -1,0 +1,165 @@
+#include "../ui/ui.h"
+
+#include <cstdlib>
+#ifdef _WIN32
+#include <Windows.h>
+#endif
+
+// checks a real window: its size, maximized and full screen, and moving and resizing it with the real mouse. it takes the
+// mouse for a few seconds, so it's only built with CELOSUI_WINDOW_TESTS. on linux it needs xdotool and a window manager
+
+using namespace celosia;
+
+static int broken = 0;
+
+static void report(bool ok, const std::string& what) {
+    const ImRect rect = platform::window_rect();
+    printf("%-8s %s (%.0f,%.0f %.0fx%.0f)\n", ok ? "ok" : "BROKEN", what.c_str(), rect.Min.x, rect.Min.y, rect.GetWidth(), rect.GetHeight());
+    fflush(stdout);
+    broken += !ok;
+}
+
+static void draw() {
+    window::begin("window checks", ImVec2(0.f, 0.f), ui::size);
+    render::background();
+    render::titlebar();
+    window::end();
+}
+
+static bool run(const std::function<bool()>& until, float seconds = 3.f) { // frames until it's true, false when it never is
+    const auto start = std::chrono::steady_clock::now();
+    while (std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count() < seconds) {
+        if (!platform::poll())
+            return false;
+        ui::render(draw);
+        if (until())
+            return true;
+    }
+    return false;
+}
+
+static void settle() { run([] { return false; }, 0.3f); }
+
+static bool close_to(ImVec2 a, ImVec2 b) { return fabsf(a.x - b.x) <= 1.f && fabsf(a.y - b.y) <= 1.f; }
+static bool close_to(ImRect a, ImRect b) { return close_to(a.Min, b.Min) && close_to(a.Max, b.Max); }
+static bool is(platform::e_window_state state) { return platform::window_state() == state && close_to(platform::window_rect().GetSize(), ui::size) && close_to(ui::size, ui::display_size); }
+
+static void mouse_to(ImVec2 pos) { // on the screen
+#ifdef _WIN32
+    SetCursorPos((int)pos.x, (int)pos.y);
+    mouse_event(MOUSEEVENTF_MOVE, 0, 0, 0, 0);
+#else
+    if (std::system(("xdotool mousemove " + std::to_string((int)pos.x) + " " + std::to_string((int)pos.y)).c_str()))
+        printf("xdotool didn't work\n");
+#endif
+    run([] { return false; }, 0.1f);
+}
+
+static void mouse_button(bool down) {
+#ifdef _WIN32
+    mouse_event(down ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
+#else
+    if (std::system(down ? "xdotool mousedown 1" : "xdotool mouseup 1"))
+        printf("xdotool didn't work\n");
+#endif
+    run([] { return false; }, 0.05f);
+}
+
+static void pull(ImVec2 from, ImVec2 by) {
+    mouse_to(from);
+    mouse_button(true);
+    for (int i = 1; i <= 4; i++)
+        mouse_to(from + by * (i / 4.f));
+    mouse_button(false);
+    settle();
+}
+
+int main() {
+#ifdef _WIN32
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+#endif
+    initialize::context();
+    platform::resizable = true;
+    int messages = 0;
+    platform::on_message = [&](unsigned int, uintptr_t, intptr_t, intptr_t&) { messages++; return false; };
+    if (!platform::create("CelosUI window checks", ImVec2(100.f, 100.f), ImVec2(500.f, 400.f))) {
+        printf("there's no window to check, skipped\n");
+        return 77;
+    }
+    initialize::fonts();
+    settle();
+    report(is(platform::window_normal) && close_to(ui::size, ImVec2(500.f, 400.f) * style::scale), "a window opens at its size");
+#ifdef _WIN32
+    report(messages > 0, "on_message sees windows' messages");
+#endif
+
+    ui::size = ImVec2(600.f, 450.f);
+    report(run([] { return close_to(platform::window_rect().GetSize(), ImVec2(600.f, 450.f)); }) && is(platform::window_normal), "changing ui::size resizes the window");
+    platform::set_window_rect(ImRect(150.f, 120.f, 700.f, 520.f));
+    report(run([] { return close_to(platform::window_rect(), ImRect(150.f, 120.f, 700.f, 520.f)); }), "it can be placed");
+    settle();
+    const ImRect rect = platform::window_rect();
+
+    platform::maximize();
+    report(run([&] { return is(platform::window_maximized) && ui::size.x > rect.GetWidth() && ui::size.y > rect.GetHeight(); }), "it's maximized");
+    settle();
+    const ImRect maximized = platform::window_rect();
+    platform::fullscreen();
+    report(run([] { return is(platform::window_fullscreen) && close_to(ui::size, platform::screen_size()); }), "full screen is all of the screen");
+    settle();
+    platform::restore();
+    report(run([&] { return is(platform::window_maximized) && close_to(platform::window_rect(), maximized); }), "and goes back to maximized");
+    settle();
+    platform::restore();
+    report(run([&] { return is(platform::window_normal) && close_to(platform::window_rect(), rect); }), "which goes back to its own size and place");
+    settle();
+    platform::minimize();
+    report(run([] { return ui::display_size.x == 0.f; }), "a minimized window has no size");
+    report(close_to(ui::size, rect.GetSize()), "but the ui keeps its own");
+    platform::restore();
+    report(run([&] { return is(platform::window_normal) && close_to(platform::window_rect(), rect); }), "and it comes back");
+    settle();
+
+    const float scale = style::scale;
+    style::set_scale(scale * 1.25f);
+    report(run([&] { return close_to(platform::window_rect().GetSize(), rect.GetSize() * 1.25f); }), "it follows the scale");
+    style::set_scale(scale);
+    report(run([&] { return close_to(platform::window_rect().GetSize(), rect.GetSize()); }), "both ways");
+    settle();
+
+    // the mouse
+    platform::set_window_rect(rect);
+    settle();
+    const auto expect = [&](ImRect goal, const char* what) {
+        report(close_to(platform::window_rect(), goal) && close_to(ui::size, goal.GetSize()), what);
+        platform::set_window_rect(rect);
+        settle();
+    };
+    pull(rect.Min + ImVec2(200.f, 20.f), ImVec2(40.f, 60.f));
+    expect(ImRect(rect.Min + ImVec2(40.f, 60.f), rect.Max + ImVec2(40.f, 60.f)), "the titlebar moves it");
+    pull(ImVec2(rect.Max.x - 2.f, rect.Min.y + 200.f), ImVec2(80.f, 30.f));
+    expect(ImRect(rect.Min, rect.Max + ImVec2(80.f, 0.f)), "the right edge makes it wider");
+    pull(rect.Min + ImVec2(2.f, 2.f), ImVec2(-60.f, -40.f));
+    expect(ImRect(rect.Min - ImVec2(60.f, 40.f), rect.Max), "the top left corner pulls both, the others stay");
+    pull(rect.Max - ImVec2(2.f, 2.f), ImVec2(-500.f, -500.f));
+    expect(ImRect(rect.Min, rect.Min + platform::min_size * style::scale), "not smaller than its smallest size");
+
+    mouse_to(rect.Min + ImVec2(200.f, 20.f));
+    for (int i = 0; i < 2; i++) {
+        mouse_button(true);
+        mouse_button(false);
+    }
+    report(run([] { return is(platform::window_maximized); }), "a double click on the titlebar maximizes it");
+    settle();
+    const ImVec2 held(maximized.Min.x + maximized.GetWidth() * 0.5f, maximized.Min.y + 20.f);
+    pull(held, ImVec2(30.f, 100.f));
+    const ImRect now = platform::window_rect();
+    report(is(platform::window_normal) && close_to(now.GetSize(), rect.GetSize()) && fabsf(now.GetCenter().x - held.x - 30.f) <= 2.f && fabsf(now.Min.y - maximized.Min.y - 100.f) <= 2.f, "pulling it down brings its own size back, under the mouse");
+
+    platform::close();
+    report(!platform::poll(), "close() ends the loop");
+    printf("%d broken\n", broken);
+    platform::destroy();
+    ImGui::DestroyContext();
+    return broken ? 1 : 0;
+}

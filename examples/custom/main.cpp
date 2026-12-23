@@ -94,6 +94,8 @@ int main() {
 	style::general::main_color = ImColor(255, 176, 64);
 	style::themes::set(amber_theme(), true); // without true the window eases into it
 	style::drawing::toggle = draw_toggle;
+	platform::resizable = true;
+	platform::min_size = ImVec2(600.f, 420.f);
 	if (!platform::create("CelosUI with a look of its own", ImVec2(0, 0), ui::size))
 		return 1;
 	initialize::fonts();

@@ -111,7 +111,7 @@ void celosia::core::new_frame() {
 	active_alive = false;
 	hovered_id = 0;
 
-	hovered = surface_under(input::mouse_pos());
+	hovered = window::over_edge(popups.empty()) ? nullptr : surface_under(input::mouse_pos());
 	wheel_target = 0;
 	if (input::wheel() != 0.f) // the innermost one under the mouse that can scroll, the window doesn't
 		for (t_surface* s = hovered; s && !wheel_target; s = s->parent)
@@ -584,7 +584,7 @@ t_surface* celosia::core::begin_surface(ImGuiID id, t_surface::e_kind kind, ImVe
 	dl.PushTextureID(font()->ContainerAtlas->TexID);
 	dl.PushClipRect(host.Min, host.Max, false);
 	if (kind == t_surface::window)
-		dl.AddRectFilled(s->pos, s->pos + size, style::window::background_color(), (float)style::general::rounding_window);
+		dl.AddRectFilled(s->pos, s->pos + size, style::window::background_color(), style::window::rounding());
 
 	stack.push_back(s);
 	s->clip = host; // the scrollbar is outside of where the content goes
