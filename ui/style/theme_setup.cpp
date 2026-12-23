@@ -146,6 +146,7 @@ void celosia::style::set_scale(float new_scale) {
 	trunc(scrollbar::grab_min);
 	window::glass_blur *= factor;
 	titlebar::height *= factor;
+	titlebar::button_size *= factor;
 	round(titlebar::padding);
 	sidebar::width *= factor;
 	frame::size_padding *= factor;

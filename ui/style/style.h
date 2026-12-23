@@ -70,6 +70,8 @@ namespace celosia::style {
 	}
 	namespace titlebar {
 		inline float height = 45;
+		inline float button_size = 30;
+		inline bool buttons = false; // minimize, maximize (when platform::resizable is on) and close on the right, set by the app
 		inline int padding = 2;
 	}
 	namespace sidebar {

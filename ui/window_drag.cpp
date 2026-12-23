@@ -12,6 +12,9 @@ static int resizing = 0;   // the ones being pulled
 static ImRect start;       // the window when that began, and the mouse on the screen
 static ImVec2 start_mouse;
 
+static bool moved = false;  // since it was grabbed
+static ImVec2 own_size;     // what a snapped window goes back to when it's pulled away, at scale 1. 0 when it isn't
+
 static bool same(ImVec2 a, ImVec2 b) { return a.x == b.x && a.y == b.y; }
 
 bool celosia::window::over_edge(bool enabled) {
@@ -42,10 +45,41 @@ static void resize() {
     if (resizing & edge_right) rect.Max.x = ImMax(start.Max.x + moved.x, start.Min.x + smallest.x);
     if (resizing & edge_top) rect.Min.y = ImMin(start.Min.y + moved.y, start.Max.y - smallest.y);
     if (resizing & edge_bottom) rect.Max.y = ImMax(start.Max.y + moved.y, start.Min.y + smallest.y);
+    own_size = ImVec2(0.f, 0.f);
     static ImRect last;
     if (!same(rect.Min, last.Min) || !same(rect.Max, last.Max))
         platform::set_window_rect(rect);
     last = rect;
+}
+
+static ImVec2 size_before_snap() {
+    using namespace celosia;
+    const ImVec2 size = platform::size_before_snap();
+    return size.x > 0.f ? size : ImVec2(IM_ROUND(own_size.x * style::scale), IM_ROUND(own_size.y * style::scale));
+}
+
+static void snap() { // it was let go at the edge of the screen. the system does this itself only when it's the one moving the window
+    using namespace celosia;
+    if (!platform::resizable || !platform::snapping || platform::window_state() != platform::window_normal)
+        return;
+    const ImVec2 mouse = platform::cursor_pos();
+    const platform::t_screen screen = platform::screen_at(mouse);
+    const bool left = mouse.x <= screen.all.Min.x, right = mouse.x >= screen.all.Max.x - 1.f, top = mouse.y <= screen.all.Min.y;
+    if (!screen.snaps || !left && !right && !top)
+        return;
+    const float corner = screen.all.GetHeight() * 0.1f;
+    const bool upper = mouse.y < screen.all.Min.y + corner, lower = mouse.y >= screen.all.Max.y - corner;
+    if (!left && !right) {
+        platform::maximize();
+        return;
+    }
+    ImRect rect = screen.work;
+    const ImVec2 center(IM_TRUNC(rect.GetCenter().x), IM_TRUNC(rect.GetCenter().y));
+    (left ? rect.Max.x : rect.Min.x) = center.x;
+    if (upper) rect.Max.y = center.y;
+    if (lower) rect.Min.y = center.y;
+    own_size = platform::window_rect().GetSize() / style::scale;
+    platform::set_window_rect(rect);
 }
 
 static void move() {
@@ -57,7 +91,7 @@ static void move() {
     if (input::mouse_clicked(input::left)) {
         scale = style::scale;
         last = platform::window_rect().Min; // the mouse may have gone on since it clicked
-        pulled = false;
+        pulled = moved = false;
         return;
     }
     if (platform::window_state() == platform::window_maximized) { // it comes back to its own size once it's pulled away, under the mouse
@@ -74,20 +108,36 @@ static void move() {
         grabbed.x = IM_ROUND(grabbed.x * platform::window_rect().GetWidth());
         last = ImVec2(-FLT_MAX, -FLT_MAX);
     }
+    if (const ImVec2 size = size_before_snap(); size.x > 0.f) { // the same for one that's snapped
+        if (ImLengthSqr(mouse - grabbed - last) < 25.f * style::scale * style::scale)
+            return;
+        grabbed.x = IM_ROUND(grabbed.x / ui::size.x * size.x);
+        own_size = ImVec2(0.f, 0.f);
+        moved = true;
+        last = mouse - grabbed;
+        platform::set_window_rect(ImRect(last, last + size));
+        return;
+    }
     if (scale != style::scale) {
         grabbed *= style::scale / scale;
         scale = style::scale;
     }
     const ImVec2 pos = mouse - grabbed; // on the screen, the window moves under the mouse
-    if (!same(pos, last))
+    if (!same(pos, last)) {
         platform::move(pos);
+        moved = true;
+    }
     last = pos;
 }
 
 void celosia::window::drag() { // once the window is drawn
     const bool clicked = input::mouse_clicked(input::left) && core::active() == 0; // the window's own click, so one on another window over this one doesn't move it. not one that landed on an item
-    if (!input::mouse_down(input::left)) // the window stays where it is then, even if the cursor moved since the last frame
-        dragging = resizing = 0;
+    if (!input::mouse_down(input::left)) { // the window stays where it is then, even if the cursor moved since the last frame
+        if (dragging && moved)
+            snap();
+        dragging = moved = false;
+        resizing = 0;
+    }
     else if (clicked && over) {
         resizing = over;
         start = platform::window_rect();

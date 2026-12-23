@@ -162,9 +162,8 @@ Merope already had to work around each of these.
    - text from right to left, and scripts whose letters join (Arabic, Hindi), which need text shaping
    - Merope's own copy of the missing ranges and its `text.cpp` can go
 
-4. **A proper window.** *Done.* `platform::resizable` lets the user pull its edges, double-click the titlebar to maximize it, and pull it back down from there. There's `maximize()`, `fullscreen()`, `minimize()`, `restore()` and `close()`, the UI rescales when it moves to a monitor with another DPI, and `on_message` sees every Windows message. GitHub tests it with a real window and mouse on both systems (`tests/window.cpp`). What's left:
-   - Windows' snapping to the screen's edges and its Win+arrow keys, which only work for windows with a system frame
-   - minimize, maximize and close buttons for the titlebar
+4. **A proper window.** *Done.* `platform::resizable` lets the user pull its edges, double-click the titlebar to maximize it, and pull it back down from there. There's `maximize()`, `fullscreen()`, `minimize()`, `restore()` and `close()`, the UI rescales when it moves to a monitor with another DPI, and `on_message` sees every Windows message. GitHub tests it with a real window and mouse on both systems (`tests/window.cpp`). A window dropped at the edge of the screen snaps to it, on Linux too, and Win+arrow works on Windows. `style::titlebar::buttons` puts minimize, maximize and close in the titlebar. What's left:
+   - a preview of where the window will go before it's dropped, and Windows 11's layouts over the maximize button
 
 5. **Idle should mean idle.** *Done.* CelosUI draws a new frame at every screen refresh, forever. Merope only pauses while minimized or covered. Draw only when there's input or a running animation, so an app sitting in the tray uses almost no GPU.
    - The shader background and the sliding groupbox titles never stop moving, so a window with them is never idle. Without changing the design, they pause while the window is minimized, covered or not focused, and pick up where they stopped. In a focused window they keep moving.

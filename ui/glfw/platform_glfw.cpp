@@ -327,6 +327,22 @@ ImVec2 celosia::platform::screen_size() {
     return mode ? ImVec2((float)mode->width, (float)mode->height) : ImVec2(0, 0);
 }
 
+celosia::platform::t_screen celosia::platform::screen_at(ImVec2 pos) {
+    t_screen screen;
+    GLFWmonitor* monitor = monitor_at(pos);
+    const GLFWvidmode* mode = monitor ? glfwGetVideoMode(monitor) : nullptr;
+    if (!mode)
+        return screen;
+    int x, y, width, height;
+    glfwGetMonitorPos(monitor, &x, &y);
+    screen.all = ImRect((float)x, (float)y, (float)(x + mode->width), (float)(y + mode->height));
+    glfwGetMonitorWorkarea(monitor, &x, &y, &width, &height);
+    screen.work = ImRect((float)x, (float)y, (float)(x + width), (float)(y + height));
+    return screen;
+}
+
+ImVec2 celosia::platform::size_before_snap() { return ImVec2(0.f, 0.f); } // the window manager gives it back itself
+
 void celosia::platform::move(ImVec2 pos) {
     if (glfw_window)
         glfwSetWindowPos(glfw_window, (int)pos.x, (int)pos.y);
