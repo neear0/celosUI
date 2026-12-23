@@ -17,6 +17,31 @@ namespace celosia::widgets {
 	bool toggle(const char* label, bool* v); // an on/off switch, true when it was flipped
 	void text(const char* text); // a line of text as an item
 
+	// widgets can't be used and are faded (t_look::disabled) up to the end of the scope:
+	//   widgets::disabled off(!connected);
+	struct disabled {
+		disabled(bool when = true);
+		~disabled();
+		disabled(const disabled&) = delete;
+		bool before;
+		float opacity_before;
+	};
+
+	// what there is to draw of a widget, for an app that draws its own (style::drawing). where it is, the mouse, the keyboard
+	// and the value are taken care of already
+	struct t_item {
+		ImDrawList* drawlist;
+		ImGuiID id;          // for animations::key() of its own
+		const char* label;   // up to render::text::label_end()
+		ImRect rect;         // all of the item, with its label
+		ImRect frame;        // the part without the label: a checkbox's box, a slider's track from its lowest value to its highest
+		float hovered, held; // 0 to 1, eased
+		float amount = 0.f;  // 0 to 1. how far a toggle or checkbox is on, a tab is active or a combo is open, eased. where a slider is, as it is
+		const char* value = nullptr; // a slider's text, a combo's picked item, null when there's none
+		bool focused, disabled;      // the keyboard is on it, it can't be used. fade what isn't drawn with a t_tone by style::opacity
+	};
+	t_item item(ImGuiID id, const char* label, const ImRect& rect, const ImRect& frame, bool hovered, bool held); // fills one in, for widgets of your own as well
+
 	// drawing
 	void add_rect_filled_half_rounded(ImDrawList* drawlist, const ImVec2& min, const ImVec2& max, const ImColor& clr, float rounding);
 
@@ -24,6 +49,19 @@ namespace celosia::widgets {
 	void render_frame_border_color(ImVec2 p_min, ImVec2 p_max, ImColor clr, float rounding = 0.0f);
 	void render_frame_border_animated(ImGuiID id, ImVec2 p_min, ImVec2 p_max, ImColor fill_col, float rounding = 0.0f);
 	void render_frame_animated(ImGuiID id, ImVec2 p_min, ImVec2 p_max, ImColor fill_col, float rounding = 0.0f);
+}
+
+// functions that draw a widget in place of CelosUI, null keeps its look. for all of a kind, or for a scope:
+//   style::drawing::button = [](const widgets::t_item& item) { ... };
+//   style::scoped mine(style::drawing::toggle, draw_my_toggle);
+namespace celosia::style::drawing {
+	using t_draw = void (*)(const widgets::t_item& item);
+	inline t_draw button = nullptr;
+	inline t_draw tab = nullptr;
+	inline t_draw checkbox = nullptr;
+	inline t_draw toggle = nullptr;
+	inline t_draw slider = nullptr;
+	inline t_draw combo = nullptr; // not its popup
 }
 
 // the surfaces widgets go on, core's surfaces (core/surfaces.cpp)

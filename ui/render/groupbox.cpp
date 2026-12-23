@@ -45,25 +45,25 @@ float celosia::render::groupbox::title_height(const char* description) { // fits
 
 void celosia::render::groupbox::body(ImDrawList* drawlist, const ImVec2 offset, const ImVec2 offset_max, const char* title, const char* description) {
 	const float height = title_height(description);
-	ImColor a = style::general::accent;
-	ImColor b = style::themes::rgb_accent(a);
-	ImColor text_color = style::themes::active.text;
+	const style::t_look::t_groupbox& look = style::themes::active.groupbox;
+	const ImColor a = look.title_start, b = look.title_end;
+	ImColor text_color = look.text;
 
-	render::panel(drawlist, ImVec2(offset.x, offset.y + height / 2), offset_max, style::themes::active.background_darker, (float)style::general::rounding);
+	render::panel(drawlist, ImVec2(offset.x, offset.y + height / 2), offset_max, look.fill, (float)style::general::rounding);
 
 	switch (style::groupbox::title_style) {
 	case style::groupbox::minimal:
-		celosia::widgets::add_rect_filled_half_rounded(drawlist, offset, ImVec2(offset_max.x, offset.y + height), style::themes::active.frame_fill, (float)style::general::rounding);
+		celosia::widgets::add_rect_filled_half_rounded(drawlist, offset, ImVec2(offset_max.x, offset.y + height), look.title_minimal, (float)style::general::rounding);
 		effects::gradient(drawlist, ImVec2(offset.x, offset.y + height - 2.f * style::scale), ImVec2(offset_max.x, offset.y + height), a, b); // underline
 		break;
 	case style::groupbox::full:
 		if (!effects::draw(drawlist, offset, ImVec2(offset_max.x, offset.y + height), style::fills::title, { (float)style::general::rounding }))
-			effects::gradient(drawlist, offset, ImVec2(offset_max.x, offset.y + height), a, b, (float)style::general::rounding, 0.f, 0.15f); // slowly slides back and forth
+			effects::gradient(drawlist, offset, ImVec2(offset_max.x, offset.y + height), a, b, (float)style::general::rounding, 0.f, look.slide); // slowly slides back and forth
 
 		const float text_color_goal = style::themes::text_on(ImLerp(a.Value, b.Value, 0.5f)).Value.x; // against the middle of the bar's gradient
 
 		const float text_color_fl = animations::set(text_color_key, text_color_goal, 1.f);
-		text_color = ImColor(text_color_fl, text_color_fl, text_color_fl, style::themes::active.text.Value.w);
+		text_color = ImColor(text_color_fl, text_color_fl, text_color_fl, text_color.Value.w);
 
 		break;
 	}

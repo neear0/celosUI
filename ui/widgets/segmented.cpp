@@ -19,19 +19,16 @@ bool celosia::widgets::segmented(const char* label, int* current, const char* co
         return false;
 
     ImDrawList* drawlist = core::drawlist();
-    const ImVec4 text = celosia::style::themes::active.text.Value;
-    const ImVec4 accent = celosia::style::general::accent.Value;
+    const style::t_look::t_segmented& look = style::themes::active.segmented;
+    const ImVec4 text = look.text.get();
     const float segment = frame.GetWidth() / (float)count;
     const float scale = celosia::style::scale;
     const float rounding = (float)style::general::rounding;
 
     // the frame like a button's: the idle color with an outline a little towards the text color
-    const ImVec4 fill = style::themes::active.idle.Value;
-    ImVec4 border = ImLerp(fill, text, 0.12f);
-    border.w = fill.w;
     if (!celosia::effects::draw(drawlist, frame.Min, frame.Max, celosia::style::fills::frame, { rounding }))
-        drawlist->AddRectFilled(frame.Min, frame.Max, ImColor(fill), rounding);
-    drawlist->AddRect(frame.Min, frame.Max, ImColor(border), rounding, 0, celosia::style::frame::border_size);
+        drawlist->AddRectFilled(frame.Min, frame.Max, look.fill, rounding);
+    drawlist->AddRect(frame.Min, frame.Max, look.border, rounding, 0, celosia::style::frame::border_size);
 
     bool changed = false;
     for (int i = 0; i < count; i++) {
@@ -44,9 +41,12 @@ bool celosia::widgets::segmented(const char* label, int* current, const char* co
             *current = i;
             changed = true;
         }
-        const float hover = celosia::animations::set(celosia::animations::key("segmented_hover", item), hovered && *current != i ? 1.f : 0.f, celosia::animations::color_speed);
-        if (hover > 0.01f)
-            drawlist->AddRectFilled(rect.Min, rect.Max, ImColor(text.x, text.y, text.z, 0.08f * hover), rounding);
+        const float hover = celosia::animations::set(celosia::animations::key("segmented_hover", item), hovered && *current != i ? 1.f : 0.f, celosia::style::themes::active.color_speed);
+        if (hover > 0.01f) {
+            ImVec4 color = look.hover.get();
+            color.w *= hover;
+            drawlist->AddRectFilled(rect.Min, rect.Max, ImColor(color), rounding);
+        }
     }
 
     // the pill keeps its place while nothing is picked, so it fades out where it was. a hidden one appears where it's
@@ -55,18 +55,21 @@ bool celosia::widgets::segmented(const char* label, int* current, const char* co
     const float pill_goal = segment * *current; // from the frame's left edge, so it doesn't trail behind when the groupbox scrolls
     if (*current >= 0 && celosia::animations::get(alpha_key) < 0.01f)
         celosia::animations::snap(pill_key, pill_goal);
-    const float pill_x = celosia::animations::set(pill_key, *current >= 0 ? pill_goal : celosia::animations::get(pill_key), 14.f);
-    const float pill_alpha = celosia::animations::set(alpha_key, *current >= 0 ? 1.f : 0.f, celosia::animations::color_speed);
-    const float inset = 3.f * scale;
+    const float pill_x = celosia::animations::set(pill_key, *current >= 0 ? pill_goal : celosia::animations::get(pill_key), look.speed);
+    const float pill_alpha = celosia::animations::set(alpha_key, *current >= 0 ? 1.f : 0.f, celosia::style::themes::active.color_speed);
+    const float inset = look.pill_gap * scale;
     if (pill_alpha > 0.01f) {
         const ImVec2 pill_min(frame.Min.x + pill_x + inset, frame.Min.y + inset), pill_max(frame.Min.x + pill_x + segment - inset, frame.Max.y - inset);
-        celosia::effects::glow(drawlist, pill_min, pill_max, ImColor(accent.x, accent.y, accent.z, 0.35f * pill_alpha), rounding, 6.f * scale);
+        ImVec4 glow = look.glow.get(), pill = look.pill.get();
+        glow.w *= pill_alpha;
+        pill.w *= pill_alpha;
+        celosia::effects::glow(drawlist, pill_min, pill_max, ImColor(glow), rounding, look.glow_size * scale);
         const float pill_rounding = ImMax(rounding - inset * 0.5f, 0.f);
         if (!celosia::effects::draw(drawlist, pill_min, pill_max, celosia::style::fills::accent, { pill_rounding, 0.f, 0.f, pill_alpha }))
-            drawlist->AddRectFilled(pill_min, pill_max, ImColor(accent.x, accent.y, accent.z, pill_alpha), pill_rounding);
+            drawlist->AddRectFilled(pill_min, pill_max, ImColor(pill), pill_rounding);
     }
 
-    const ImVec4 on_accent = celosia::style::themes::text_on(accent).Value;
+    const ImVec4 on_accent = look.text_on.get();
     for (int i = 0; i < count; i++) { // each label turns to the text on the accent as far as the pill covers its segment
         const float x = frame.Min.x + segment * i;
         const float covered = ImSaturate(1.f - fabsf(pill_x - segment * i) / segment) * pill_alpha;
@@ -77,7 +80,7 @@ bool celosia::widgets::segmented(const char* label, int* current, const char* co
         drawlist->PopClipRect();
     }
     if (label_size.x > 0.f)
-        celosia::render::text::draw(core::drawlist(), ImVec2(frame.Max.x + inner.x, frame.GetCenter().y - label_size.y * 0.5f), celosia::style::themes::active.text, label, celosia::render::text::label_end(label));
+        celosia::render::text::draw(core::drawlist(), ImVec2(frame.Max.x + inner.x, frame.GetCenter().y - label_size.y * 0.5f), look.text, label, celosia::render::text::label_end(label));
 
     return changed;
 }

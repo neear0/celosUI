@@ -279,6 +279,79 @@ static void shader_fills() {
     report("", is(pixels, 150, 220, blue) && !is(pixels, 150, 120, blue) && !is(pixels, 150, 320, blue), "a button takes a shader as its fill, only inside the scope");
 }
 
+static void customizing() {
+    using style::t_tone, style::scoped;
+    namespace themes = style::themes;
+    namespace tones = style::tones;
+    namespace drawing = style::drawing;
+    const auto near = [](const ImVec4& a, const ImVec4& b) { return fabsf(a.x - b.x) + fabsf(a.y - b.y) + fabsf(a.z - b.z) + fabsf(a.w - b.w) < 0.002f; };
+    const ImVec4 text = themes::active.text.Value, idle = themes::active.idle.Value;
+    ImVec4 mixed = ImLerp(idle, text, 0.25f);
+    mixed.w = 0.5f;
+    report("", near(t_tone(tones::idle).mix(tones::text, 0.25f).alpha(0.5f).get(), mixed) && near(t_tone(ImColor(255, 0, 0)).brightness(0.5f).get(), ImVec4(0.5f, 0.f, 0.f, 1.f)), "a tone mixes the theme's colors");
+
+    // a theme of the app's own: everything eases over, a tone made of the theme's colors follows them
+    const themes::t_theme before = themes::active;
+    themes::t_theme mine = themes::light;
+    mine.name = "mine";
+    mine.button.glow_size = 20.f;
+    mine.button.fill.idle = ImColor(255, 0, 0);
+    themes::set(mine);
+    frame([] {});
+    const float part = themes::active.button.glow_size;
+    for (int i = 0; i < 300; i++)
+        frame([] {});
+    report("", part > 8.f && part < 20.f && themes::active.button.glow_size == 20.f && near(themes::active.button.fill.idle.get(), ImVec4(1.f, 0.f, 0.f, 1.f)), "a theme eases over with its sizes and tones");
+    report("", near(themes::active.slider.text.get(), themes::light.text.Value), "what it leaves alone follows its palette");
+    themes::set(before, true);
+    frame([] {});
+
+    // one widget, by scope, and drawn by the app
+    static int drawn;
+    static float amount;
+    static bool on;
+    static int clicks, toggled;
+    const std::vector<unsigned char> pixels = picture([] {
+        core::set_cursor(ImVec2(100, 100));
+        {
+            scoped red(themes::active.button.fill.idle, t_tone(ImColor(255, 0, 0)));
+            widgets::button("##red", ImVec2(100, 40));
+        }
+        core::set_cursor(ImVec2(100, 200));
+        widgets::button("##plain", ImVec2(100, 40));
+    });
+    report("", is(pixels, 150, 120, ImVec4(1.f, 0.f, 0.f, 1.f)) && !is(pixels, 150, 220, ImVec4(1.f, 0.f, 0.f, 1.f)), "a scope changes one widget");
+    const t_ui items = [] {
+        core::set_cursor(ImVec2(10, 10));
+        scoped custom(drawing::toggle, [](const widgets::t_item& item) {
+            drawn++;
+            amount = item.amount;
+            item.drawlist->AddRectFilled(item.frame.Min, item.frame.Max, t_tone(tones::accent));
+        });
+        toggled += widgets::toggle("Mine", &on);
+    };
+    click(ImVec2(20, 30), items);
+    for (int i = 0; i < 120; i++)
+        frame(items);
+    report("", drawn > 100 && toggled == 1 && on && amount == 1.f, "a toggle the app draws still works as one");
+
+    // disabled
+    static bool off;
+    const t_ui buttons = [] {
+        core::set_cursor(ImVec2(10, 10));
+        widgets::disabled disabled(off);
+        clicks += widgets::button("Button");
+    };
+    off = true;
+    click(ImVec2(20, 30), buttons);
+    press_key(keys::tab, buttons);
+    press_key(keys::enter, buttons);
+    const int while_off = clicks;
+    off = false;
+    click(ImVec2(20, 30), buttons);
+    report("", while_off == 0 && clicks == 1 && style::opacity == 1.f, "a disabled button can't be pressed with the mouse or the keyboard");
+}
+
 static void shader_reload() {
 #ifdef CELOSUI_SHADER_RELOAD
     const auto shows = [](ImVec4 color, int tries) { // looks at the file a few times a second
@@ -409,6 +482,7 @@ int main(int argc, char** argv) {
     find_shader();
     shader_parameters();
     shader_fills();
+    customizing();
     idling();
     shader_reload();
     drawing(argc > 1 ? argv[1] : nullptr);

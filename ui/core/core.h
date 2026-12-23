@@ -51,6 +51,7 @@ namespace celosia::core {
 	bool hoverable(const ImRect& bb, ImGuiID id);
 	bool button(const ImRect& bb, ImGuiID id, bool* hovered = nullptr, bool* held = nullptr, int flags = item_none);
 	ImGuiID active();       // the item being held, 0 when there's none
+	inline bool disabled = false; // items being added can't be used, see widgets::disabled
 	bool activated(ImGuiID id); // it was clicked this frame
 	void hover(ImGuiID id); // hovered whatever button() said, for one dragged outside of itself (the scrollbar)
 	ImGuiStorage* storage(); // values items keep between frames, by id

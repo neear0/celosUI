@@ -1,0 +1,177 @@
+#pragma once
+#include <type_traits>
+
+// the look of every widget: its colors for each state, sizes and speeds. a theme (style::themes::t_theme) has one of each,
+// so they can be changed in a theme, or for a scope:
+//   style::themes::dark.button.fill.hovered = tones::accent;             in the theme, before it's set
+//   style::scoped look(style::themes::active.button.glow_size, 16.f);    up to the end of the scope
+// sizes are in pixels at scale 1. everything in here is a float, themes ease from one to the other number by number
+namespace celosia::style {
+	namespace tones {
+		enum e_role { // the theme's own colors, and the ones worked out from the accent
+			accent,
+			accent_end,        // the other end of the accent's gradient
+			on_accent,         // dark or white, whichever stands out more from the accent
+			text,
+			idle, hovered, held, active, // of the frames
+			panel,             // t_theme::background_darker
+			frame,             // t_theme::frame_fill
+			background,
+			window,            // the background as the window draws it, see window::background_color()
+			role_count
+		};
+		inline ImVec4 colors[role_count]; // what they are this frame, style::apply() fills it in
+	}
+
+	// a color made of the theme's: it follows when they change, also while a theme eases into another.
+	//   t_tone(tones::text).alpha(0.25f), t_tone(tones::idle).mix(tones::text, 0.12f), or any ImColor
+	struct t_tone {
+		float color[tones::role_count] = {};   // how much of each of the theme's colors is in it
+		float opacity[tones::role_count] = {}; // and of their alphas
+		float add[4] = {};                     // a color of its own
+
+		t_tone() {}
+		t_tone(tones::e_role role) { color[role] = opacity[role] = 1.f; }
+		t_tone(const ImVec4& own) { add[0] = own.x; add[1] = own.y; add[2] = own.z; add[3] = own.w; }
+		t_tone(const ImColor& own) : t_tone(own.Value) {}
+		t_tone alpha(float alpha) const;                   // the same color with this alpha
+		t_tone mix(const t_tone& other, float amount) const; // some of the way to other, with its own alpha
+		t_tone brightness(float factor) const;
+		ImVec4 get() const; // what it is this frame, faded by style::opacity
+		operator ImColor() const { return get(); }
+		operator ImU32() const { return ImGui::ColorConvertFloat4ToU32(get()); }
+	};
+	inline float opacity = 1.f; // of what's drawn with tones, widgets::disabled lowers it
+
+	struct t_states {
+		t_tone idle, hovered, held;
+		const t_tone& get(bool is_hovered, bool is_held) const { return is_held ? held : is_hovered ? hovered : idle; }
+	};
+
+	struct t_look {
+		using t = t_tone;
+		struct t_button {
+			t_states fill = { t(tones::idle).mix(tones::panel, 0.25f), t(tones::hovered).mix(tones::panel, 0.25f), t(tones::held).mix(tones::panel, 0.25f) }; // a bit towards the panel color, darker than the border on dark themes and lighter on light ones
+			t_states border = { t(tones::idle).mix(tones::text, 0.12f), t(tones::hovered).mix(tones::text, 0.12f), t(tones::held).mix(tones::text, 0.12f) }; // a little towards the text color, so the button shows over a dark desktop through the os blur
+			t_tone text = tones::text;
+			t_tone glow = t(tones::accent).alpha(0.35f); // around it while it's hovered
+			float glow_size = 8.f;
+		} button;
+		struct t_tab {
+			t_states border = { tones::idle, tones::hovered, tones::held };
+			t_tone border_active = tones::accent;
+			t_tone text = tones::text;
+			t_tone glow = t(tones::accent).alpha(0.5f); // around the active one
+			float glow_size = 10.f;
+		} tab;
+		struct t_checkbox {
+			t_states border = { t(tones::text).alpha(0.25f), t(tones::text).alpha(0.45f), t(tones::text).alpha(0.3f) }; // faint, so an unchecked box shows over the os blur and on both themes
+			t_tone border_on = tones::accent;
+			t_tone mark = tones::accent;
+			t_tone text = tones::text;
+			float size = 1.15f; // of the box, in heights of the text
+		} checkbox;
+		struct t_toggle {
+			t_states track = { t(tones::text).alpha(0.12f), t(tones::text).alpha(0.22f), t(tones::text).alpha(0.22f) };
+			t_tone track_on = t(tones::accent).alpha(1.f);
+			t_tone knob = t(tones::text).alpha(0.9f);
+			t_tone knob_on = tones::on_accent;
+			t_tone text = tones::text;
+			t_tone glow = t(tones::accent).alpha(0.25f); // while it's on
+			t_tone glow_hovered = t(tones::accent).alpha(0.4f);
+			float glow_size = 8.f;
+			float height = 0.6f;     // of a frame's
+			float width = 1.8f;      // in heights of the track
+			float knob_gap = 3.f;    // around the knob
+			float knob_held = 0.85f; // how big the knob is while it's held
+			float speed = 12.f;
+		} toggle;
+		struct t_slider {
+			t_states track = { t(tones::text).alpha(0.12f), t(tones::text).alpha(0.22f), t(tones::text).alpha(0.22f) };
+			t_tone fill = tones::accent; // up to the knob
+			t_tone knob = tones::accent;
+			t_tone knob_border = t(tones::text).alpha(0.9f);
+			t_tone text = tones::text;
+			t_tone value = tones::text;
+			t_tone glow = t(tones::accent).alpha(0.5f);
+			float glow_size = 8.f;
+			float track_height = 4.f;
+			float knob_size = 5.f;       // its radius
+			float knob_size_held = 7.f;
+			float knob_border_size = 2.f;
+		} slider;
+		struct t_segmented {
+			t_tone fill = tones::idle;
+			t_tone border = t(tones::idle).mix(tones::text, 0.12f);
+			t_tone hover = t(tones::text).alpha(0.08f); // over the segment the mouse is on
+			t_tone pill = t(tones::accent).alpha(1.f);  // on the picked one
+			t_tone text = tones::text;
+			t_tone text_on = tones::on_accent;          // over the pill
+			t_tone glow = t(tones::accent).alpha(0.35f);
+			float glow_size = 6.f;
+			float pill_gap = 3.f;
+			float speed = 14.f; // of the pill
+		} segmented;
+		struct t_combo {
+			t_tone fill = tones::idle;
+			t_states border = { t(tones::idle).mix(tones::text, 0.12f), t(tones::hovered).mix(tones::text, 0.12f), tones::held };
+			t_tone border_open = tones::accent;
+			t_tone arrow = t(tones::text).alpha(0.7f);
+			t_tone arrow_open = tones::accent;
+			t_tone text = tones::text;
+			t_states row = { tones::window, tones::hovered, t(tones::accent).brightness(0.5f) }; // in the popup
+			t_tone row_picked = tones::accent;
+		} combo;
+		struct t_swatch { // swatches() and color_edit()
+			t_tone ring = t(tones::text).alpha(0.9f); // around the picked one
+			t_tone text = tones::text;
+			float ring_size = 2.f;
+			float ring_gap = 4.f; // how much smaller the picked one gets
+			float glow = 0.5f;    // how strong a hovered one glows in its own color
+			float glow_size = 8.f;
+		} swatch;
+		struct t_picker {
+			float square = 160.f;
+			float bar = 14.f;
+			float gap = 8.f;
+		} picker;
+		struct t_popup {
+			t_tone tint = t(tones::panel).alpha(0.6f); // of its glass, the alpha is how much
+		} popup;
+		struct t_scrollbar {
+			t_tone track = tones::panel;
+			t_states grab = { tones::idle, ImVec4(0.41f, 0.41f, 0.41f, 1.f), ImVec4(0.51f, 0.51f, 0.51f, 1.f) };
+		} scrollbar;
+		struct t_ring { // around the item the keyboard is on
+			t_tone color = tones::accent;
+			float gap = 3.f;
+			float thickness = 2.f;
+			float speed = 18.f;
+		} focus;
+		struct t_groupbox {
+			t_tone fill = tones::panel;
+			t_tone title_start = tones::accent; // the title's gradient, or the line under it with the minimal style
+			t_tone title_end = tones::accent_end;
+			t_tone title_minimal = tones::frame; // the title's bar with the minimal style
+			t_tone text = tones::text;           // with the minimal style, over the gradient it's dark or white
+			float slide = 0.15f; // how fast the gradient slides back and forth, 0 for still
+		} groupbox;
+		struct t_titlebar {
+			t_tone fill = tones::panel;
+			t_tone text = tones::text;
+			t_tone accent = tones::accent; // variables::title::accent
+		} titlebar;
+		float disabled = 0.4f;    // how much of a disabled widget shows
+		float color_speed = 10.f; // hover and press colors ease by this, most of the way in about a quarter second
+	};
+	static_assert(std::is_trivially_copyable_v<t_look> && sizeof(t_look) % sizeof(float) == 0);
+
+	// a value that's different until the end of the scope, for a part of the window or one widget
+	template<class T> struct scoped {
+		T& value;
+		T before;
+		scoped(T& value, std::type_identity_t<T> with) : value(value), before(value) { value = with; }
+		~scoped() { value = before; }
+		scoped(const scoped&) = delete;
+	};
+}

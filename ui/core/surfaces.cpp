@@ -88,14 +88,14 @@ void celosia::core::scrollbar(t_surface* s) {
         s->scroll_target = scroll_norm * scroll_max;
     }
 
-    // ImGui's dark style greys for hovered and held, on both themes
+    const style::t_look::t_scrollbar& look = style::themes::active.scrollbar;
     ImDrawList* drawlist = s->parent ? &s->parent->drawlist : &s->drawlist; // a scroll area's goes into what it's in, before its content
     const float rounding = s->kind == t_surface::popup ? (float)style::general::rounding_popup : 0.f;
-    drawlist->AddRectFilled(frame.Min, frame.Max, style::themes::active.background_darker, rounding, ImDrawFlags_RoundCornersTopRight | ImDrawFlags_RoundCornersBottomRight);
-    ImVec4 grab = held ? ImVec4(0.51f, 0.51f, 0.51f, 1.f) : hovered ? ImVec4(0.41f, 0.41f, 0.41f, 1.f) : style::themes::active.idle.Value;
+    drawlist->AddRectFilled(frame.Min, frame.Max, look.track, rounding, ImDrawFlags_RoundCornersTopRight | ImDrawFlags_RoundCornersBottomRight);
+    ImVec4 grab = look.grab.get(hovered, held).get();
     grab.w *= alpha;
     const ImRect grab_rect(bb.Min.x, ImLerp(bb.Min.y, bb.Max.y, grab_v), bb.Max.x, ImLerp(bb.Min.y, bb.Max.y, grab_v) + grab_height);
-    drawlist->AddRectFilled(grab_rect.Min, grab_rect.Max, ImColor(animations::set(animations::key("scrollbar_grab", s->id), grab, animations::color_speed)), style::scrollbar::rounding);
+    drawlist->AddRectFilled(grab_rect.Min, grab_rect.Max, ImColor(animations::set(animations::key("scrollbar_grab", s->id), grab, style::themes::active.color_speed)), style::scrollbar::rounding);
 }
 
 void celosia::popup::open(ImGuiID id) {
@@ -154,8 +154,7 @@ bool celosia::popup::begin(ImGuiID id, const ImRect& anchor, ImVec2 padding, flo
     // frosted glass over whatever is behind the popup, all the way to its edges
     ImDrawList* drawlist = &surface->drawlist;
     const float rounding = (float)style::general::rounding_popup;
-    ImColor tint = style::themes::active.background_darker;
-    tint.Value.w = 0.6f;
+    const ImColor tint = style::themes::active.popup.tint;
     drawlist->PushClipRect(surface->pos, surface->pos + surface->size);
     if (!effects::draw(drawlist, surface->pos, surface->pos + surface->size, style::fills::popup, { rounding }))
         effects::blur(drawlist, surface->pos, surface->pos + surface->size, tint, rounding, style::window::glass_blur);

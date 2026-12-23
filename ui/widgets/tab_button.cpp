@@ -1,24 +1,23 @@
 #include "../ui.h"
 
-static void tab_style(ImGuiID id, const ImRect bb, const char* label, ImVec2 label_size, ImColor col, bool hovered) {
+static void tab_style(ImGuiID id, const ImRect bb, const char* label, ImVec2 label_size, bool hovered, bool held) {
+    const celosia::style::t_look::t_tab& look = celosia::style::themes::active.tab;
     const float rounding = (float)celosia::style::general::rounding;
     const ImVec2 padding = celosia::style::frame::size_padding;
     const bool active = celosia::ui::tab_active == label;
-    if (active)
-        col = celosia::style::general::accent;
-
     const float glow = celosia::animations::set(celosia::animations::key("tab_glow", id), active ? 1.f : 0.f);
     if (glow > 0.01f) { // the active tab glows in the accent, fading in and out
-        const ImVec4 main = celosia::style::general::accent.Value;
-        celosia::effects::glow(celosia::core::drawlist(), bb.Min, bb.Max, ImColor(main.x, main.y, main.z, 0.5f * glow), rounding, 10.f * celosia::style::scale);
+        ImVec4 color = look.glow.get();
+        color.w *= glow;
+        celosia::effects::glow(celosia::core::drawlist(), bb.Min, bb.Max, ImColor(color), rounding, look.glow_size * celosia::style::scale);
     }
 
     if (celosia::style::fills::tab) {
-        const float hover = celosia::animations::set(celosia::animations::key("tab_hover", id), hovered ? 1.f : 0.f, celosia::animations::color_speed);
+        const float hover = celosia::animations::set(celosia::animations::key("tab_hover", id), hovered ? 1.f : 0.f, celosia::style::themes::active.color_speed);
         celosia::effects::draw(celosia::core::drawlist(), bb.Min, bb.Max, celosia::style::fills::tab, { rounding, hover, glow });
     }
-    celosia::widgets::render_frame_border_animated(id, bb.Min, bb.Max, col, rounding);
-    celosia::render::text::draw_aligned(celosia::core::drawlist(), bb.Min + padding, bb.Max - padding, ImVec2(0.5f, 0.5f), celosia::style::themes::active.text, label, celosia::render::text::label_end(label), &label_size, &bb);
+    celosia::widgets::render_frame_border_animated(id, bb.Min, bb.Max, active ? look.border_active : look.border.get(hovered, held && hovered), rounding);
+    celosia::render::text::draw_aligned(celosia::core::drawlist(), bb.Min + padding, bb.Max - padding, ImVec2(0.5f, 0.5f), look.text, label, celosia::render::text::label_end(label), &label_size, &bb);
 }
 
 bool celosia::widgets::tab_button(const char* label, const ImVec2& size_arg) {
@@ -41,8 +40,12 @@ bool celosia::widgets::tab_button(const char* label, const ImVec2& size_arg) {
     if(pressed) 
         celosia::ui::tab_active = label; // change tab
 
-    const style::themes::t_theme& theme = style::themes::active;
-    const ImColor col = (held && hovered) ? theme.held : hovered ? theme.hovered : theme.idle;
-    tab_style(id, bb, label, label_size, col, hovered);
+    if (style::drawing::tab) {
+        t_item tab = item(id, label, bb, bb, hovered, held);
+        tab.amount = animations::set(animations::key("tab_active", id), ui::tab_active == label ? 1.f : 0.f, style::themes::active.color_speed);
+        style::drawing::tab(tab);
+    }
+    else
+        tab_style(id, bb, label, label_size, hovered, held);
     return pressed;
 }

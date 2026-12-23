@@ -8,5 +8,5 @@ void celosia::widgets::text(const char* text) {
     core::layout(size, 0.f);
     if (!core::add(ImRect(pos, pos + size), 0))
         return;
-    celosia::render::text::draw(core::drawlist(), pos, celosia::style::themes::active.text, text);
+    celosia::render::text::draw(core::drawlist(), pos, celosia::style::t_tone(celosia::style::tones::text), text);
 }

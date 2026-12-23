@@ -7,8 +7,9 @@ bool celosia::widgets::toggle(const char* label, bool* v) {
     const ImVec2 padding = style::frame::size_padding, inner = style::general::inner_spacing;
     const ImGuiID id = core::id(label);
     const ImVec2 label_size = celosia::render::text::size(label, celosia::render::text::label_end(label));
+    const style::t_look::t_toggle& look = style::themes::active.toggle;
     const float frame_height = core::frame_height();
-    const float height = IM_TRUNC(frame_height * 0.6f), width = IM_TRUNC(height * 1.8f);
+    const float height = IM_TRUNC(frame_height * look.height), width = IM_TRUNC(height * look.width);
     const ImVec2 pos = core::cursor();
     const ImRect total(pos, pos + ImVec2(width + (label_size.x > 0.f ? inner.x + label_size.x : 0.f), frame_height));
     core::layout(total, padding.y);
@@ -21,32 +22,39 @@ bool celosia::widgets::toggle(const char* label, bool* v) {
         *v = !*v;
 
     ImDrawList* drawlist = core::drawlist();
-    const ImVec4 text = celosia::style::themes::active.text.Value;
-    const ImVec4 accent = celosia::style::general::accent.Value;
     const float scale = celosia::style::scale;
     const ImRect track(ImVec2(pos.x, pos.y + (frame_height - height) * 0.5f), ImVec2(pos.x + width, pos.y + (frame_height + height) * 0.5f));
     const float radius = height * 0.5f;
 
-    const float on = celosia::animations::set(celosia::animations::key("toggle_on", id), *v ? 1.f : 0.f, 12.f);
-    const float hover = celosia::animations::set(celosia::animations::key("toggle_hover", id), hovered ? 1.f : 0.f, celosia::animations::color_speed);
-    const ImVec4 off_track(text.x, text.y, text.z, 0.12f + 0.1f * hover);
-    if (on > 0.01f) // glows in the accent while it's on, a little more when hovered
-        celosia::effects::glow(drawlist, track.Min, track.Max, ImColor(accent.x, accent.y, accent.z, (0.25f + 0.15f * hover) * on), radius, 8.f * scale);
+    const float on = celosia::animations::set(celosia::animations::key("toggle_on", id), *v ? 1.f : 0.f, look.speed);
+    if (style::drawing::toggle) {
+        t_item custom = item(id, label, total, track, hovered, held);
+        custom.amount = on;
+        style::drawing::toggle(custom);
+        return pressed;
+    }
+    const float hover = celosia::animations::set(celosia::animations::key("toggle_hover", id), hovered ? 1.f : 0.f, celosia::style::themes::active.color_speed);
+    const ImVec4 off_track = ImLerp(look.track.idle.get(), look.track.get(true, held).get(), hover);
+    if (on > 0.01f) { // glows in the accent while it's on, a little more when hovered
+        ImVec4 glow = ImLerp(look.glow.get(), look.glow_hovered.get(), hover);
+        glow.w *= on;
+        celosia::effects::glow(drawlist, track.Min, track.Max, ImColor(glow), radius, look.glow_size * scale);
+    }
     if (celosia::style::fills::accent) { // fades in over the faint track
         drawlist->AddRectFilled(track.Min, track.Max, ImColor(off_track), radius);
         if (on > 0.01f)
             celosia::effects::draw(drawlist, track.Min, track.Max, celosia::style::fills::accent, { radius, hover, held ? 1.f : 0.f, on });
     }
     else
-        drawlist->AddRectFilled(track.Min, track.Max, ImColor(ImLerp(off_track, ImVec4(accent.x, accent.y, accent.z, 1.f), on)), radius);
+        drawlist->AddRectFilled(track.Min, track.Max, ImColor(ImLerp(off_track, look.track_on.get(), on)), radius);
 
-    const float knob_radius = radius - 3.f * scale;
+    const float knob_radius = radius - look.knob_gap * scale;
     const ImVec2 knob(ImLerp(track.Min.x + radius, track.Max.x - radius, on), track.GetCenter().y);
-    const ImVec4 knob_color = ImLerp(ImVec4(text.x, text.y, text.z, 0.9f), celosia::style::themes::text_on(accent).Value, on);
-    drawlist->AddCircleFilled(knob, knob_radius * (held ? 0.85f : 1.f), ImColor(knob_color));
+    const ImVec4 knob_color = ImLerp(look.knob.get(), look.knob_on.get(), on);
+    drawlist->AddCircleFilled(knob, knob_radius * (held ? look.knob_held : 1.f), ImColor(knob_color));
 
     if (label_size.x > 0.f)
-        celosia::render::text::draw(core::drawlist(), ImVec2(track.Max.x + inner.x, pos.y + (frame_height - label_size.y) * 0.5f), celosia::style::themes::active.text, label, celosia::render::text::label_end(label));
+        celosia::render::text::draw(core::drawlist(), ImVec2(track.Max.x + inner.x, pos.y + (frame_height - label_size.y) * 0.5f), look.text, label, celosia::render::text::label_end(label));
 
     return pressed;
 }

@@ -1,16 +1,22 @@
 #include "../ui.h"
 
-static void style1(ImGuiID id, const ImRect bb, const char* label, ImVec2 label_size, ImColor col, float hovered, float held) {
+static void draw(ImGuiID id, const ImRect bb, const char* label, ImVec2 label_size, bool hovered, bool held) {
+    const celosia::style::t_look::t_button& look = celosia::style::themes::active.button;
     const float rounding = (float)celosia::style::general::rounding;
     const ImVec2 padding = celosia::style::frame::size_padding;
-    ImVec4 fill = ImLerp(col.Value, celosia::style::themes::active.background_darker.Value, 0.25f); // a bit towards the panel color, darker than the border on dark themes and lighter on light ones
-    fill.w = col.Value.w;
-    if (!celosia::effects::draw(celosia::core::drawlist(), bb.Min, bb.Max, celosia::style::fills::button, { rounding, hovered, held }))
-        celosia::widgets::render_frame_animated(id, bb.Min, bb.Max, fill, rounding);
-    ImVec4 border = ImLerp(col.Value, celosia::style::themes::active.text.Value, 0.12f); // a little towards the text color, so the button shows over a dark desktop through the os blur
-    border.w = col.Value.w;
-    celosia::widgets::render_frame_border_animated(id, bb.Min, bb.Max, border, rounding);
-    celosia::render::text::draw_aligned(celosia::core::drawlist(), bb.Min + padding, bb.Max - padding, ImVec2(0.5f, 0.5f), celosia::style::themes::active.text, label, celosia::render::text::label_end(label), &label_size, &bb);
+    const float glow = celosia::animations::set(celosia::animations::key("button_glow", id), hovered ? 1.f : 0.f);
+    if (glow > 0.01f) { // hovered buttons glow faintly in the accent
+        ImVec4 color = look.glow.get();
+        color.w *= glow;
+        celosia::effects::glow(celosia::core::drawlist(), bb.Min, bb.Max, ImColor(color), rounding, look.glow_size * celosia::style::scale);
+    }
+
+    const bool pushed = held && hovered;
+    const float press = celosia::style::fills::button ? celosia::animations::set(celosia::animations::key("button_held", id), held ? 1.f : 0.f, celosia::style::themes::active.color_speed) : 0.f;
+    if (!celosia::effects::draw(celosia::core::drawlist(), bb.Min, bb.Max, celosia::style::fills::button, { rounding, glow, press }))
+        celosia::widgets::render_frame_animated(id, bb.Min, bb.Max, look.fill.get(hovered, pushed), rounding);
+    celosia::widgets::render_frame_border_animated(id, bb.Min, bb.Max, look.border.get(hovered, pushed), rounding);
+    celosia::render::text::draw_aligned(celosia::core::drawlist(), bb.Min + padding, bb.Max - padding, ImVec2(0.5f, 0.5f), look.text, label, celosia::render::text::label_end(label), &label_size, &bb);
 }
 
 bool celosia::widgets::button(const char* label, const ImVec2& size_arg) {
@@ -29,16 +35,9 @@ bool celosia::widgets::button(const char* label, const ImVec2& size_arg) {
     bool hovered, held;
     const bool pressed = core::button(bb, id, &hovered, &held);
 
-    const float glow = celosia::animations::set(celosia::animations::key("button_glow", id), hovered ? 1.f : 0.f);
-    if (glow > 0.01f) { // hovered buttons glow faintly in the accent
-        const ImVec4 main = celosia::style::general::accent.Value;
-        celosia::effects::glow(core::drawlist(), bb.Min, bb.Max, ImColor(main.x, main.y, main.z, 0.35f * glow), (float)style::general::rounding, 8.f * celosia::style::scale);
-    }
-
-    const style::themes::t_theme& theme = style::themes::active;
-    const ImColor col = (held && hovered) ? theme.held : hovered ? theme.hovered : theme.idle;
-    const float press = style::fills::button ? animations::set(animations::key("button_held", id), held ? 1.f : 0.f, animations::color_speed) : 0.f;
-    style1(id, bb, label, label_size, col, glow, press);
-
+    if (style::drawing::button)
+        style::drawing::button(item(id, label, bb, bb, hovered, held));
+    else
+        draw(id, bb, label, label_size, hovered, held);
     return pressed;
 }

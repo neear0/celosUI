@@ -24,7 +24,7 @@ bool celosia::widgets::swatches(const char* label, float col[4], const ImColor* 
         return false;
 
     ImDrawList* drawlist = core::drawlist();
-    const ImVec4 text = celosia::style::themes::active.text.Value;
+    const style::t_look::t_swatch& look = style::themes::active.swatch;
     const float scale = celosia::style::scale;
     bool changed = false;
     for (int i = 0; i < count; i++) {
@@ -43,17 +43,20 @@ bool celosia::widgets::swatches(const char* label, float col[4], const ImColor* 
 
         const ImVec4 color = colors[i].Value;
         const ImVec2 center = rect.GetCenter();
-        const float picked = celosia::animations::set(celosia::animations::key("swatch_picked", item), same_color(col, colors[i]) ? 1.f : 0.f, celosia::animations::color_speed);
+        const float picked = celosia::animations::set(celosia::animations::key("swatch_picked", item), same_color(col, colors[i]) ? 1.f : 0.f, celosia::style::themes::active.color_speed);
         const float glow = celosia::animations::set(celosia::animations::key("swatch_glow", item), hovered ? 1.f : 0.f);
-        const float radius = size * 0.5f - 4.f * scale * picked; // shrinks inside the ring once it's picked
+        const float radius = size * 0.5f - look.ring_gap * scale * picked; // shrinks inside the ring once it's picked
         if (glow > 0.01f)
-            celosia::effects::glow(drawlist, center - ImVec2(radius, radius), center + ImVec2(radius, radius), ImColor(color.x, color.y, color.z, 0.5f * glow), radius, 8.f * scale);
-        drawlist->AddCircleFilled(center, radius, ImColor(color.x, color.y, color.z, 1.f));
-        if (picked > 0.01f)
-            drawlist->AddCircle(center, size * 0.5f - 1.f * scale, ImColor(text.x, text.y, text.z, 0.9f * picked), 0, 2.f * scale);
+            celosia::effects::glow(drawlist, center - ImVec2(radius, radius), center + ImVec2(radius, radius), ImColor(color.x, color.y, color.z, look.glow * glow * style::opacity), radius, look.glow_size * scale);
+        drawlist->AddCircleFilled(center, radius, ImColor(color.x, color.y, color.z, style::opacity));
+        if (picked > 0.01f) {
+            ImVec4 ring = look.ring.get();
+            ring.w *= picked;
+            drawlist->AddCircle(center, size * 0.5f - look.ring_size * 0.5f * scale, ImColor(ring), 0, look.ring_size * scale);
+        }
     }
     if (label_size.x > 0.f)
-        celosia::render::text::draw(core::drawlist(), ImVec2(pos.x + row + gap, pos.y + (size - label_size.y) * 0.5f), celosia::style::themes::active.text, label, celosia::render::text::label_end(label));
+        celosia::render::text::draw(core::drawlist(), ImVec2(pos.x + row + gap, pos.y + (size - label_size.y) * 0.5f), look.text, label, celosia::render::text::label_end(label));
 
     return changed;
 }
