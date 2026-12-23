@@ -39,7 +39,7 @@ namespace celosia {
 				unsigned int hinting = ImGuiFreeTypeBuilderFlags_LightHinting; // how freetype fits glyphs to the pixel grid, ImGuiFreeTypeBuilderFlags
 			};
 
-			ImFont* add(const std::string& name, const t_font& font); // null when the font couldn't be loaded
+			ImFont* add(const std::string& name, const t_font& font); // before the first frame. null when the font couldn't be loaded
 			ImFont* get(const std::string& name); // the first one added when there's none by that name
 			inline std::unordered_map<std::string, ImFont*> map;
 		}

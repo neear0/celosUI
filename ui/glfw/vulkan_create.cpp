@@ -132,11 +132,11 @@ static bool create_logical_device() {
     volkLoadDevice(celosia_glfw::vulkan::device);
     vkGetDeviceQueue(celosia_glfw::vulkan::device, celosia_glfw::vulkan::queue_family, 0, &celosia_glfw::vulkan::queue);
 
-    VkDescriptorPoolSize pool_sizes[] = { { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 64 } }; // the font texture, the effects' backdrop and the images
+    VkDescriptorPoolSize pool_sizes[] = { { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 8 } }; // the font texture and the effects' backdrop, images have their own (textures_vulkan.cpp)
     VkDescriptorPoolCreateInfo pool_info = {};
     pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     pool_info.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
-    pool_info.maxSets = 64;
+    pool_info.maxSets = 8;
     pool_info.poolSizeCount = (uint32_t)IM_ARRAYSIZE(pool_sizes);
     pool_info.pPoolSizes = pool_sizes;
     return vkCreateDescriptorPool(celosia_glfw::vulkan::device, &pool_info, nullptr, &celosia_glfw::vulkan::descriptor_pool) == VK_SUCCESS;

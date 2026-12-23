@@ -3,6 +3,7 @@
 // celosia::platform on top of a glfw window and the vulkan renderer in this folder
 
 static GLFWwindow* glfw_window = nullptr;
+static bool iconified = false; // from the window's events, asking for it waits for the x server
 static bool blur = false; // the compositor can blur the desktop behind the window
 static bool backends = false; // ImGui's vulkan backend is initialized
 
@@ -94,7 +95,10 @@ bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
 }
 
 bool celosia::platform::poll() {
-    glfwPollEvents();
+    if (iconified) // nothing is presented, so there's no vsync to wait for. the loop still comes around for the app's own work
+        glfwWaitEventsTimeout(0.1);
+    else
+        glfwPollEvents();
     if (celosia_glfw::vulkan::swapchain_rebuild)
         celosia_glfw::vulkan::resize_swapchain(glfw_window);
     return !glfwWindowShouldClose(glfw_window);
@@ -105,7 +109,7 @@ void celosia::platform::new_frame() {
 }
 
 ImVec2 celosia::platform::display_size() {
-    if (glfwGetWindowAttrib(glfw_window, GLFW_ICONIFIED))
+    if (iconified)
         return ImVec2(0, 0);
     int w, h;
     glfwGetWindowSize(glfw_window, &w, &h);
@@ -144,6 +148,7 @@ void celosia::platform::destroy() { // also cleans up after a create() that fail
     if (glfw_window) {
         glfwDestroyWindow(glfw_window);
         glfw_window = nullptr;
+        iconified = false;
     }
     glfwTerminate();
 }
@@ -207,10 +212,20 @@ static void input_callbacks(GLFWwindow* window) {
         if (ours != -1)
             celosia::input::add_key(ours, action != GLFW_RELEASE);
     });
-    glfwSetWindowFocusCallback(window, [](GLFWwindow*, int focused) { celosia::input::add_focus(focused != 0); });
+    glfwSetWindowIconifyCallback(window, [](GLFWwindow*, int now) { iconified = now != 0; });
+    glfwSetWindowFocusCallback(window, [](GLFWwindow* w, int focused) {
+        celosia::input::add_focus(focused != 0);
+        if (focused && glfwGetWindowAttrib(w, GLFW_HOVERED)) { // losing it forgot where the mouse is, a click may come before it moves
+            double x, y;
+            glfwGetCursorPos(w, &x, &y);
+            celosia::input::add_mouse_pos(ImVec2((float)x, (float)y));
+        }
+    });
 }
 
 bool celosia::platform::key_held(int key) { // glfw only sees input aimed at its own window
+    if (!glfw_window) // initialize::context() watches the mouse before create()
+        return false;
     switch (key) {
     case keys::mouse_left: return glfwGetMouseButton(glfw_window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
     case keys::mouse_right: return glfwGetMouseButton(glfw_window, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS;

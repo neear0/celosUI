@@ -1,4 +1,5 @@
 #include "../ui.h"
+#include <unordered_set>
 
 // the state behind core.h. the layout follows the rules ImGui's had (where a line ends, how text on a line lines up,
 // what gets rounded to whole pixels) so items land where they did
@@ -48,6 +49,12 @@ static ImGuiID activate_id = 0;    // enter or space was pressed on it, its butt
 static ImGuiID pressed_id = 0;     // what button() said was pressed this frame
 static bool pressed_by_key = false;
 static std::array<bool, 4> arrows_taken{}; // focus_key() took them this frame, they don't move the keyboard
+
+#ifdef CELOSUI_DEBUG
+static std::unordered_set<ImGuiID> ids_added;                // this frame's items
+static std::unordered_map<ImGuiID, std::string> id_labels;   // what ids were made from, to name them in the log
+static std::unordered_set<ImGuiID> ids_logged;
+#endif
 
 celosia::core::t_surface::t_surface() : drawlist(&shared) {}
 
@@ -107,6 +114,9 @@ void celosia::core::new_frame() {
 			if (s->kind != t_surface::window && s->scroll_max > 0.f)
 				wheel_target = s->id;
 
+#ifdef CELOSUI_DEBUG
+	ids_added.clear();
+#endif
 	focusables.clear();
 	focus_default = 0;
 	pressed_id = 0;
@@ -312,11 +322,35 @@ ImDrawData* celosia::core::draw_data() { return &data; }
 int celosia::core::frame() { return frame_count; }
 
 static ImGuiID seed() { return stack.empty() ? 0 : stack.back()->id_stack.back(); }
-ImGuiID celosia::core::id(const char* label) { return ImHashStr(label, 0, seed()); }
+ImGuiID celosia::core::id(const char* label) {
+	const ImGuiID id = ImHashStr(label, 0, seed());
+#ifdef CELOSUI_DEBUG
+	if (!id_labels.contains(id))
+		id_labels[id] = label;
+#endif
+	return id;
+}
 ImGuiID celosia::core::id(int n) { return ImHashData(&n, sizeof(n), seed()); }
 void celosia::core::push_id(const char* label) { stack.back()->id_stack.push_back(id(label)); }
 void celosia::core::push_id(int n) { stack.back()->id_stack.push_back(id(n)); }
 void celosia::core::pop_id() { stack.back()->id_stack.pop_back(); }
+
+void celosia::core::repeated_id([[maybe_unused]] ImGuiID id) {
+#ifdef CELOSUI_DEBUG
+	if (!ids_logged.insert(id).second)
+		return;
+	const auto label = id_labels.find(id);
+	debug::log("two items share the id of \"" + (label != id_labels.end() ? label->second : std::to_string(id)) + "\", give one of them another label (\"label##2\" shows the same text) or push_id() around it");
+#endif
+}
+
+int celosia::core::repeated_ids() {
+#ifdef CELOSUI_DEBUG
+	return (int)ids_logged.size();
+#else
+	return 0;
+#endif
+}
 
 ImFont* celosia::core::font() { return default_font ? default_font : resources::fonts::get("default"); }
 float celosia::core::font_size() { return ImMax(1.f, font()->FontSize * font()->Scale); }
@@ -383,6 +417,10 @@ void celosia::core::layout(const ImVec2& size, float text_baseline) {
 void celosia::core::layout(const ImRect& bb, float text_baseline) { layout(bb.GetSize(), text_baseline); }
 
 bool celosia::core::add(const ImRect& bb, ImGuiID id, int flags) {
+#ifdef CELOSUI_DEBUG
+	if (id != 0 && !ids_added.insert(id).second)
+		repeated_id(id);
+#endif
 	if (id != 0 && id == active_id)
 		active_alive = true;
 	if (id != 0 && !(flags & item_no_focus)) // clipped ones too, the keyboard scrolls to them
