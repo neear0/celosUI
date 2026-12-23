@@ -49,6 +49,16 @@ void celosia::style::themes::update() {
 		(active.*color).Value = left < close ? to : ImLerp(from, to, t);
 		ui::animate();
 	}
+	// what the widgets make of it, a struct of floats
+	t_look& look = active;
+	const t_look& goal = target;
+	if (memcmp(&look, &goal, sizeof(t_look)) != 0) {
+		float* from = (float*)&look;
+		const float* to = (const float*)&goal;
+		for (size_t i = 0; i < sizeof(t_look) / sizeof(float); i++)
+			from[i] = fabsf(to[i] - from[i]) < close ? to[i] : ImLerp(from[i], to[i], t);
+		ui::animate();
+	}
 	active.glass_floor = fabsf(target.glass_floor - active.glass_floor) < close ? target.glass_floor : ImLerp(active.glass_floor, target.glass_floor, t);
 	apply();
 }
@@ -80,6 +90,20 @@ void celosia::style::keep_in_limits() {
 void celosia::style::apply() {
 	keep_in_limits();
 	general::accent = themes::readable(general::main_color, themes::active.background, limits::accent_contrast_min); // follows the theme as it eases
+
+	const themes::t_theme& theme = themes::active;
+	tones::colors[tones::accent] = general::accent;
+	tones::colors[tones::accent_end] = themes::rgb_accent(general::accent);
+	tones::colors[tones::on_accent] = themes::text_on(general::accent);
+	tones::colors[tones::text] = theme.text;
+	tones::colors[tones::idle] = theme.idle;
+	tones::colors[tones::hovered] = theme.hovered;
+	tones::colors[tones::held] = theme.held;
+	tones::colors[tones::active] = theme.active;
+	tones::colors[tones::panel] = theme.background_darker;
+	tones::colors[tones::frame] = theme.frame_fill;
+	tones::colors[tones::background] = theme.background;
+	tones::colors[tones::window] = window::background_color();
 }
 
 // scales a size that is kept in whole pixels. it remembers the size before rounding, so going to another scale and back

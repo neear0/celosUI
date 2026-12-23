@@ -244,24 +244,25 @@ static void draw_ring() { // around the item the keyboard is on, sliding from th
 	static float alpha = 0.f;
 	const int i = focus_id ? find_focusable(focus_id) : -1;
 	const bool show = core::keyboard_nav && focus_visible && i >= 0;
-	alpha = animations::functions::calc_smooth(alpha, show ? 1.f : 0.f, animations::color_speed);
+	alpha = animations::functions::calc_smooth(alpha, show ? 1.f : 0.f, style::themes::active.color_speed);
 	if (i < 0 || alpha < 0.01f || !focusables[i].surface->shown)
 		return;
 
 	const t_focusable& f = focusables[i];
-	const float margin = 3.f * style::scale, thickness = 2.f * style::scale;
+	const style::t_look::t_ring& look = style::themes::active.focus;
+	const float margin = look.gap * style::scale, thickness = look.thickness * style::scale;
 	ImRect goal = f.rect;
 	goal.Expand(margin);
 	if (alpha < 0.05f) // coming in, it starts where it goes
 		ring = goal;
-	const float speed = 18.f;
+	const float speed = look.speed;
 	ring = ImRect(animations::functions::calc_smooth(ring.Min.x, goal.Min.x, speed), animations::functions::calc_smooth(ring.Min.y, goal.Min.y, speed),
 		animations::functions::calc_smooth(ring.Max.x, goal.Max.x, speed), animations::functions::calc_smooth(ring.Max.y, goal.Max.y, speed));
 
 	ImDrawList* drawlist = &f.surface->drawlist; // over everything in its surface, a little past its edges
 	ImRect clip = f.surface->clip;
 	clip.Expand(margin + thickness);
-	ImVec4 color = style::general::accent.Value;
+	ImVec4 color = look.color.get();
 	color.w *= alpha;
 	drawlist->PushClipRect(clip.Min, clip.Max);
 	drawlist->AddRect(ring.Min, ring.Max, ImColor(color), (float)style::general::rounding + margin, 0, thickness);
@@ -423,7 +424,7 @@ bool celosia::core::add(const ImRect& bb, ImGuiID id, int flags) {
 #endif
 	if (id != 0 && id == active_id)
 		active_alive = true;
-	if (id != 0 && !(flags & item_no_focus)) // clipped ones too, the keyboard scrolls to them
+	if (id != 0 && !disabled && !(flags & item_no_focus)) // clipped ones too, the keyboard scrolls to them
 		focusables.push_back({ id, bb, stack.back(), popup_depth });
 	// clipped away it's left out, unless it's held: a slider dragged out of view keeps following the mouse
 	return bb.Overlaps(stack.back()->clip) || (id != 0 && id == active_id);
@@ -445,6 +446,13 @@ bool celosia::core::hoverable(const ImRect& bb, ImGuiID id) {
 }
 
 bool celosia::core::button(const ImRect& bb, ImGuiID id, bool* out_hovered, bool* out_held, int flags) {
+	if (disabled) {
+		if (active_id == id) // it was disabled while held
+			active_id = 0;
+		if (out_hovered) *out_hovered = false;
+		if (out_held) *out_held = false;
+		return false;
+	}
 	const bool is_hovered = hoverable(bb, id);
 	if (is_hovered && input::mouse_clicked(input::left)) {
 		active_id = id;
@@ -473,7 +481,7 @@ bool celosia::core::button(const ImRect& bb, ImGuiID id, bool* out_hovered, bool
 	return pressed;
 }
 
-bool celosia::core::focused(ImGuiID id) { return keyboard_nav && focus_visible && focus_id == id; }
+bool celosia::core::focused(ImGuiID id) { return keyboard_nav && focus_visible && focus_id == id && !disabled; }
 
 bool celosia::core::focus_key(ImGuiID id, int key) {
 	if (!focused(id) || !input::focused() || !input::key_pressed(key))

@@ -313,6 +313,7 @@
     <ClCompile Include="ui\widgets\add_rect_filled_half_rounded.cpp" />
     <ClCompile Include="ui\widgets\checkbox.cpp" />
     <ClCompile Include="ui\widgets\combo.cpp" />
+    <ClCompile Include="ui\widgets\disabled.cpp" />
     <ClCompile Include="ui\widgets\image.cpp" />
     <ClCompile Include="ui\widgets\color_edit.cpp" />
     <ClCompile Include="ui\widgets\functions\render_frame_animated.cpp" />
@@ -346,6 +347,7 @@
     <ClCompile Include="ui\functions.cpp" />
     <ClCompile Include="ui\style\tab_switch.cpp" />
     <ClCompile Include="ui\style\theme_setup.cpp" />
+    <ClCompile Include="ui\style\tokens.cpp" />
     <ClCompile Include="ui\ui.cpp" />
     <ClCompile Include="ui\widgets\button.cpp" />
     <ClCompile Include="ui\effects\effects.cpp" />
@@ -370,6 +372,7 @@
     <ClInclude Include="ui\render\render.h" />
     <ClInclude Include="ui\debug\debug.h" />
     <ClInclude Include="ui\style\style.h" />
+    <ClInclude Include="ui\style\tokens.h" />
     <ClInclude Include="ui\pch.h" />
     <ClInclude Include="ui\effects\effects.h" />
     <ClInclude Include="ui\ui.h" />

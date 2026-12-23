@@ -113,6 +113,9 @@
     <ClCompile Include="ui\style\theme_setup.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\style\tokens.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\debug\debug.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -194,6 +197,9 @@
     <ClCompile Include="ui\widgets\combo.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\widgets\disabled.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\widgets\image.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -248,6 +254,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\style\style.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\style\tokens.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\render\render.h">

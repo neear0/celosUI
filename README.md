@@ -15,6 +15,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * Tabs that lay themselves out (`render::tabs`, vertical or horizontal)
 * Map variables: widgets that keep their value in `variables::config` by label (`widgets::checkbox_map`)
 * Themes: dark and light, eased between when switched
+* Every color, size and speed of the widgets can be changed, in a theme, for a part of the window or for one widget, and an app can draw a widget itself
 * Shader effects: gradients, glow, frosted glass blur, an animated background and film grain
 * Shaders of your own on any widget, from one function in one file, reloaded while the app runs in debug builds
 * Borderless, translucent window with the OS blur behind it (Windows, KDE Plasma on Linux) or the shader background
@@ -125,9 +126,38 @@ Where things are:
 * `ui/shaders/`: the effect shaders
 * `ui/resources/`: fonts compiled into the binary, loading fonts and images
 * `cmake/`: `celosui_add_shader()`
-* `examples/demo/`: the demo, `examples/shaders/`: the shader gallery
+* `examples/demo/`: the demo, `examples/shaders/`: the shader gallery, `examples/custom/`: a look of its own
 * `tests/` and `benchmark/`
 * `external/`: ImGui and its D3D11 and Vulkan renderers, stb_image, the FreeType config
+
+## Your own look
+A theme is one struct: a palette, and what each widget makes of it (`style::t_look` in `ui/style/tokens.h` lists all of it). Copy one, change it and set it, everything eases over:
+```cpp
+style::themes::t_theme mine = style::themes::dark;
+mine.background = ImColor(24, 18, 12);
+mine.button.fill.hovered = style::tones::accent;
+mine.slider.track_height = 8.f; // sizes are in pixels at scale 1
+style::themes::set(mine);
+```
+Colors are tones, made of the theme's own so they follow them: `t_tone(tones::text).alpha(0.25f)`, `t_tone(tones::idle).mix(tones::accent, 0.2f)`, `t_tone(tones::accent).brightness(0.5f)`, or any `ImColor`. What reacts to the mouse has an `idle`, a `hovered` and a `held` one.
+
+For a part of the window or one widget, `style::scoped` changes any value up to the end of the scope:
+```cpp
+{
+    style::scoped red(style::themes::active.button.fill.idle, ImColor(150, 40, 30));
+    widgets::button("Delete");
+}
+widgets::disabled off(!connected); // and these can't be used, faded, up to the end of theirs
+widgets::button("Send");
+```
+An app can draw a widget itself. The mouse, the keyboard, the value and the layout stay CelosUI's:
+```cpp
+style::drawing::toggle = [](const widgets::t_item& item) {
+    // item.frame is where it goes, item.amount how far it's on, eased, item.hovered and item.held too
+    item.drawlist->AddRect(item.frame.Min, item.frame.Max, style::t_tone(style::tones::accent).alpha(0.4f + 0.6f * item.amount));
+};
+```
+That goes for buttons, tabs, checkboxes, toggles, sliders and combos, for all of them or in a scope. For a widget of your own, `widgets::item()` fills in the same struct. `examples/custom/` (`build/celos_custom`) does all of this, and `style::fills` puts shaders on widgets, see Effects.
 
 ## Fonts and images
 The fonts and images in `assets/` are compiled into the executable through `ui/resources/font_data.cpp` and `examples/demo/image_data.cpp`, so nothing is loaded from disk. After changing or adding one (the list is at the top of the script), regenerate those files with `cmake -P ui/resources/embed_resources.cmake`.

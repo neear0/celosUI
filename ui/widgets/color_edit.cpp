@@ -69,7 +69,8 @@ bool celosia::widgets::color_picker(const char* label, float col[4], bool alpha,
     }
 
     const float scale = celosia::style::scale;
-    const float square = 160.f * scale, bar = 14.f * scale, gap = 8.f * scale;
+    const style::t_look::t_picker& look = style::themes::active.picker;
+    const float square = look.square * scale, bar = look.bar * scale, gap = look.gap * scale;
     const ImVec2 pos = core::cursor();
     const ImRect sv_rect(pos, pos + ImVec2(square, square));
     const ImRect hue_rect(ImVec2(sv_rect.Max.x + gap, pos.y), ImVec2(sv_rect.Max.x + gap + bar, sv_rect.Max.y));
@@ -154,14 +155,15 @@ bool celosia::widgets::color_edit(const char* label, float col[4], bool alpha, f
     bool hovered, held;
     const bool pressed = core::button(total, id, &hovered, &held);
 
-    const ImVec4 color(col[0], col[1], col[2], alpha ? col[3] : 1.f);
+    const style::t_look::t_swatch& look = style::themes::active.swatch;
+    const ImVec4 color(col[0], col[1], col[2], (alpha ? col[3] : 1.f) * style::opacity);
     const float glow = celosia::animations::set(celosia::animations::key("color_edit_glow", id), hovered ? 1.f : 0.f);
     if (glow > 0.01f) // glows in its own color while hovered
-        celosia::effects::glow(core::drawlist(), swatch.Min, swatch.Max, ImColor(color.x, color.y, color.z, 0.5f * glow), rounding, 8.f * celosia::style::scale);
+        celosia::effects::glow(core::drawlist(), swatch.Min, swatch.Max, ImColor(color.x, color.y, color.z, look.glow * glow * style::opacity), rounding, look.glow_size * celosia::style::scale);
     ImGui::RenderColorRectWithAlphaCheckerboard(core::drawlist(), swatch.Min, swatch.Max, ImGui::ColorConvertFloat4ToU32(color), size / 4.f, ImVec2(0, 0), rounding);
-    core::drawlist()->AddRect(swatch.Min, swatch.Max, IM_COL32(255, 255, 255, (int)(40 + 60 * glow)), rounding);
+    core::drawlist()->AddRect(swatch.Min, swatch.Max, IM_COL32(255, 255, 255, (int)((40 + 60 * glow) * style::opacity)), rounding);
     if (label_size.x > 0.f)
-        celosia::render::text::draw(core::drawlist(), ImVec2(swatch.Max.x + inner.x, pos.y + (size - label_size.y) * 0.5f), celosia::style::themes::active.text, label, celosia::render::text::label_end(label));
+        celosia::render::text::draw(core::drawlist(), ImVec2(swatch.Max.x + inner.x, pos.y + (size - label_size.y) * 0.5f), look.text, label, celosia::render::text::label_end(label));
 
     core::push_id(label);
     const ImGuiID popup_id = core::id("##picker");

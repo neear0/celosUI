@@ -36,6 +36,7 @@ The rules that follow from it:
 - **The window isn't asked for its size and position every frame.** Building a frame in a real window went from 1.3 to 0.07 ms, and from 40 memory allocations to none (Linux, virtual display).
 - **Idle means idle.** A frame that would look the same isn't drawn, and the window waits for events once nothing moves. The animated background and sliding titles pause while the window isn't focused: the demo then takes about 0% of a core.
 - **A shader is one function in one file**, with named parameters that become a C++ struct, on any widget, reloaded while a debug build runs. See Shaders.
+- **The look can be changed all the way down:** in a theme, for a scope or for one widget, and an app can draw a widget itself. See Customization.
 - **Glass only copies what it looks at**, and shares a copy where the picture stays exactly the same: 0.67 million pixels a frame instead of 2.88 million on the Widgets tab.
 
 ## Performance
@@ -122,13 +123,13 @@ What's left: shaders that reach past their shape like the glow does, a picture a
 
 The default look stays as it is. What changes is how far an app can go from it:
 
-1. **Tokens first.** Every color, size, rounding, spacing and duration a widget uses has a name in the theme. Today some are written into the widgets themselves, like the slider's track and knob and the checkbox's border.
+1. **Tokens first.** *Done for colors, the sizes that belong to one widget and speeds (`style::t_look`).* Every color, size, rounding, spacing and duration a widget uses has a name in the theme. The spacing and rounding shared by all of them are still in `style::general` and `style::frame`.
 2. **Change it at any level:** *`style::scoped` does this for every value in `style`.* the whole app, one part of the window, or one widget. Closest wins, and it goes back by itself at the end of the scope.
-3. **Per state.** Idle, hovered, held, focused and disabled each have their own values, with the easing between them.
-4. **Swap the drawing, keep the behavior.** An app can draw its own button or slider while CelosUI still handles the mouse, the keyboard, layout and accessibility.
-5. **Building blocks.** What the built-in widgets are made of is public and documented, so an app's own widgets are first class.
-6. **Themes as data.** A theme is one struct an app can copy, change and switch to at runtime with everything easing over. Loading one from a file can be added on top.
-7. **Fonts, icons and layout sizes** belong to the theme too, not only colors.
+3. **Per state.** *Done.* Idle, hovered and held each have their own values, with the easing between them. Focus is the ring, disabled fades the widget.
+4. **Swap the drawing, keep the behavior.** *Done for buttons, tabs, checkboxes, toggles, sliders and combos (`style::drawing`).* An app can draw its own button or slider while CelosUI still handles the mouse, the keyboard, layout and accessibility.
+5. **Building blocks.** *`widgets::item()` and tones are there, a guide to writing a widget isn't.* What the built-in widgets are made of is public and documented, so an app's own widgets are first class.
+6. **Themes as data.** *Done, apart from files.* A theme is one struct an app can copy, change and switch to at runtime with everything easing over. Loading one from a file can be added on top.
+7. **Fonts, icons and layout sizes** (*open*) belong to the theme too, not only colors.
 
 `style::limits` stays as the guard for what an app lets its *users* change. The app's developer can go past it.
 

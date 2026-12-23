@@ -172,7 +172,7 @@ bool celosia::effects::draw(ImDrawList* drawlist, ImVec2 min, ImVec2 max, const 
     in.held = shape.held;
     in.scale = to_pixels(style::scale);
 
-    float* out = add(drawlist, *fill.shader, fill.floats, min, max, texture, fill.reach < FLT_MAX ? to_pixels(fill.reach * style::scale) : FLT_MAX, shape.alpha);
+    float* out = add(drawlist, *fill.shader, fill.floats, min, max, texture, fill.reach < FLT_MAX ? to_pixels(fill.reach * style::scale) : FLT_MAX, shape.alpha * style::opacity);
     memcpy(out, &in, sizeof(in));
     fill.write(fill.look, out);
     return true;

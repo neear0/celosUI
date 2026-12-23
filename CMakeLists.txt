@@ -107,11 +107,13 @@ set(celosui_sources
     ui/style/presets.cpp
     ui/style/tab_switch.cpp
     ui/style/theme_setup.cpp
+    ui/style/tokens.cpp
     ui/widgets/add_rect_filled_half_rounded.cpp
     ui/widgets/button.cpp
     ui/widgets/checkbox.cpp
     ui/widgets/color_edit.cpp
     ui/widgets/combo.cpp
+    ui/widgets/disabled.cpp
     ui/widgets/image.cpp
     ui/widgets/segmented.cpp
     ui/widgets/slider.cpp
@@ -232,6 +234,7 @@ if(MSVC)
 endif()
 
 if(CELOSUI_BUILD_EXAMPLES)
+    add_subdirectory(examples/custom)
     add_subdirectory(examples/demo)
     add_subdirectory(examples/shaders)
 endif()

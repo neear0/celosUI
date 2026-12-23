@@ -28,15 +28,14 @@ static bool selectable(const char* label, bool selected) { // an item in the pop
     bool hovered, held;
     const bool pressed = core::button(bb, id, &hovered, &held);
 
-    ImColor col = celosia::style::window::background_color(), text = celosia::style::themes::active.text;
-    if (selected) col = celosia::style::general::accent;
-    if (hovered) col = celosia::style::themes::active.hovered;
-    if (pressed || held) col = celosia::style::themes::rgb_intensity(celosia::style::general::accent, 0.5f);
+    const style::t_look::t_combo& look = style::themes::active.combo;
+    const ImColor col = selected && !hovered && !pressed && !held ? look.row_picked : look.row.get(hovered, pressed || held);
+    ImColor text = look.text;
     if ((selected && !hovered) || pressed || held) { // on the accent, the theme's text stays unless dark or white is easier to read
         const ImColor on_accent = celosia::style::themes::text_on(col);
         if (celosia::style::themes::contrast(on_accent, col) > celosia::style::themes::contrast(text, col)) text = on_accent;
     }
-    text = ImColor(celosia::animations::set(celosia::animations::key("selectable_text", id), ImVec4(text), celosia::animations::color_speed)); // eases along with the box
+    text = ImColor(celosia::animations::set(celosia::animations::key("selectable_text", id), ImVec4(text), celosia::style::themes::active.color_speed)); // eases along with the box
     celosia::widgets::render_frame_animated(id, bb.Min, bb.Max, col);
     celosia::render::text::draw_aligned(core::drawlist(), text_min, text_max, ImVec2(0.f, 0.f), text, label, celosia::render::text::label_end(label), &label_size, &bb);
 
@@ -67,26 +66,30 @@ bool celosia::widgets::combo(const char* label, int* current, const char* const 
     }
 
     // outlined like a button, the outline and the arrow in the accent while it's open
-    const style::themes::t_theme& theme = style::themes::active;
-    const ImVec4 text = theme.text.Value;
-    ImVec4 border = ImLerp(hovered ? theme.hovered.Value : theme.idle.Value, text, 0.12f);
-    border.w = theme.idle.Value.w;
-    ImVec4 arrow = ImVec4(text.x, text.y, text.z, 0.7f);
-    if (popup_open) border = arrow = style::general::accent.Value;
-    if (held) border = theme.held.Value;
+    const style::t_look::t_combo& look = style::themes::active.combo;
+    const ImColor border = held ? look.border.held : popup_open ? look.border_open : look.border.get(hovered, false);
+    const ImColor arrow = popup_open ? look.arrow_open : look.arrow;
 
-    const float value_x2 = ImMax(frame.Min.x, frame.Max.x - arrow_size);
-    const float hover = style::fills::frame ? animations::set(animations::key("combo_hover", id), hovered ? 1.f : 0.f, animations::color_speed) : 0.f;
-    if (!effects::draw(core::drawlist(), frame.Min, frame.Max, style::fills::frame, { rounding, hover, held ? 1.f : 0.f }))
-        core::drawlist()->AddRectFilled(frame.Min, ImVec2(value_x2, frame.Max.y), theme.idle, rounding, ImDrawFlags_RoundCornersLeft);
-    if (value_x2 + arrow_size - padding.x <= frame.Max.x)
-        ImGui::RenderArrow(core::drawlist(), ImVec2(value_x2 + padding.y, frame.Min.y + padding.y), ImColor(arrow), ImGuiDir_Down, 1.f);
-    render_frame_border_animated(id, frame.Min, frame.Max, ImColor(border), rounding);
+    if (style::drawing::combo) {
+        t_item custom = item(id, label, total, frame, hovered, held);
+        custom.amount = animations::set(animations::key("combo_open", id), popup_open ? 1.f : 0.f, style::themes::active.color_speed);
+        custom.value = *current >= 0 && *current < count ? items[*current] : nullptr;
+        style::drawing::combo(custom);
+    }
+    else {
+        const float value_x2 = ImMax(frame.Min.x, frame.Max.x - arrow_size);
+        const float hover = style::fills::frame ? animations::set(animations::key("combo_hover", id), hovered ? 1.f : 0.f, style::themes::active.color_speed) : 0.f;
+        if (!effects::draw(core::drawlist(), frame.Min, frame.Max, style::fills::frame, { rounding, hover, held ? 1.f : 0.f }))
+            core::drawlist()->AddRectFilled(frame.Min, ImVec2(value_x2, frame.Max.y), look.fill, rounding, ImDrawFlags_RoundCornersLeft);
+        if (value_x2 + arrow_size - padding.x <= frame.Max.x)
+            ImGui::RenderArrow(core::drawlist(), ImVec2(value_x2 + padding.y, frame.Min.y + padding.y), arrow, ImGuiDir_Down, 1.f);
+        render_frame_border_animated(id, frame.Min, frame.Max, border, rounding);
 
-    if (*current >= 0 && *current < count)
-        render::text::draw_aligned(core::drawlist(), frame.Min + padding, ImVec2(value_x2, frame.Max.y), ImVec2(0.f, 0.f), style::themes::active.text, items[*current], render::text::label_end(items[*current]));
-    if (label_size.x > 0.f)
-        render::text::draw(core::drawlist(), ImVec2(frame.Max.x + inner.x, frame.Min.y + padding.y), style::themes::active.text, label, render::text::label_end(label));
+        if (*current >= 0 && *current < count)
+            render::text::draw_aligned(core::drawlist(), frame.Min + padding, ImVec2(value_x2, frame.Max.y), ImVec2(0.f, 0.f), look.text, items[*current], render::text::label_end(items[*current]));
+        if (label_size.x > 0.f)
+            render::text::draw(core::drawlist(), ImVec2(frame.Max.x + inner.x, frame.Min.y + padding.y), look.text, label, render::text::label_end(label));
+    }
 
     // at least as wide as the frame, with the items' text lined up with the frame's
     const ImVec2 popup_padding(padding.x, 0.f);

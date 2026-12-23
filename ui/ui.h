@@ -101,7 +101,6 @@ namespace celosia {
 		inline double forget_after = 10.0; // seconds a value can go unused before it's dropped, it starts at its goal again when it's back
 		inline float base_speed = 2.f;
 		inline float delta_time = 0.f; // the frame time animations step by, ui::delta_time evened out, see new_frame()
-		inline float color_speed = 10.f; // hover and press colors ease by this, most of the way in about a quarter second
 
 		enum e_method{ smooth, linear };
 
