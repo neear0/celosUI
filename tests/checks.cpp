@@ -1175,6 +1175,149 @@ static void measuring() {
     frame(typing);
 }
 
+static const accessibility::t_node* described(accessibility::e_role role, std::string_view name) {
+    const accessibility::t_tree& tree = accessibility::tree();
+    for (int i = 0; i < tree.count; i++)
+        if (tree.nodes[i].role == role && tree.nodes[i].name == name)
+            return &tree.nodes[i];
+    return nullptr;
+}
+
+static void accessible() {
+    using namespace accessibility;
+    static bool on, box;
+    static float amount;
+    static int picked, side, tab, pressed;
+    static std::string name, secret;
+    on = false, box = true, amount = 25.f, picked = 1, side = 0, tab = 0, pressed = 0, name = "Ada", secret = "hunter2";
+    static const char* const fruit[] = { "Apple", "Pear", "Plum" };
+    const t_ui items = [] {
+        render::groupbox::area(ImRect(ImVec2(0.f, 0.f), ui::size));
+        render::groupbox::begin("Settings", "All of them");
+        pressed += widgets::button("Save##1");
+        widgets::tooltip("Writes it down");
+        widgets::toggle("Wifi", &on);
+        widgets::checkbox("Loud", &box);
+        widgets::slider_float("Volume", &amount, 0.f, 100.f, "%.0f dB");
+        widgets::combo("Fruit", &picked, fruit, IM_ARRAYSIZE(fruit));
+        widgets::segmented("Side", &side, fruit, 2);
+        layout::row({ layout::fit(), layout::grow() }, [] { widgets::text("Name"); }, [] { widgets::text_box("##name", &name); });
+        widgets::text_box("Password", &secret, { .password = true });
+        {
+            const widgets::disabled no;
+            pressed += widgets::button("Never");
+        }
+        for (int i = 0; i < 40; i++)
+            widgets::text("a line");
+        widgets::underline_tabs("Pages", &tab, fruit, IM_ARRAYSIZE(fruit));
+        static int far_down;
+        widgets::number("Far down", &far_down, 0, 10);
+        widgets::list("Log", 1000, [](int i) { widgets::text(("entry " + std::to_string(i)).c_str()); });
+        render::groupbox::end();
+    };
+    const auto frames = [&](int count) { for (int i = 0; i < count; i++) frame(items); };
+    const auto act = [&](const t_node* node, t_action action) {
+        if (!node) {
+            report("", false, "there's no such node");
+            return;
+        }
+        action.id = node->id;
+        perform(std::move(action));
+        frames(70); // it may scroll there first
+    };
+    frames(2);
+    report("", !active && tree().count == 0, "nothing is described until something asks for it");
+    listen(true);
+    frames(2);
+
+    const t_node* node = described(e_role::group, "Settings");
+    report("", node && node->help == "All of them" && node->rect.GetWidth() > 100.f, "a groupbox is a group with its title and description");
+    node = described(e_role::button, "Save");
+    report("", node && node->help == "Writes it down" && node->state & state_focusable && tree().nodes[node->parent].name == "Settings", "a button is in it, with its tooltip");
+    const t_node* wifi = described(e_role::toggle, "Wifi"), * loud = described(e_role::checkbox, "Loud");
+    report("", wifi && !(wifi->state & state_on) && loud && loud->state & state_on, "a toggle and a checkbox say whether they're on");
+    node = described(e_role::slider, "Volume");
+    report("", node && node->value == "25 dB" && node->amount == 25.f && node->max == 100.f, "a slider says its value like it shows it");
+    node = described(e_role::text_box, "Name");
+    report("", node && node->value == "Ada", "a text box without a label is named after the text before it");
+    node = described(e_role::text_box, "Password");
+    report("", node && node->value.empty() && node->state & state_password, "a password isn't said");
+    node = described(e_role::button, "Never");
+    report("", node && node->state & state_disabled, "a disabled button says so");
+    node = described(e_role::tab, "Plum");
+    report("", node && node->state & state_hidden && described(e_role::number, "Far down"), "what's scrolled out of view is there too");
+    node = described(e_role::row, "entry 0");
+    report("", node && node->position == 1 && node->count == 1000 && tree().count < 200, "a list says how long it is, without all of its rows: " + std::to_string(tree().count) + " nodes");
+
+    act(described(e_role::button, "Save"), { .what = e_action::press });
+    act(described(e_role::toggle, "Wifi"), { .what = e_action::press });
+    act(described(e_role::button, "Never"), { .what = e_action::press });
+    report("", pressed == 1 && on && described(e_role::toggle, "Wifi")->state & state_on, "a reader can press things, but not a disabled one");
+    act(described(e_role::slider, "Volume"), { .what = e_action::set_number, .number = 80.0 });
+    act(described(e_role::number, "Far down"), { .what = e_action::set_number, .number = 7.0 });
+    node = described(e_role::number, "Far down");
+    report("", amount == 80.f && node && node->value == "7", "and set numbers, also far down");
+    act(described(e_role::text_box, "Name"), { .what = e_action::set_text, .text = "Grace" });
+    act(described(e_role::text_box, "Name"), { .what = e_action::select, .from = 1, .to = 3 });
+    node = described(e_role::text_box, "Name");
+    report("", name == "Grace" && node && node->anchor == 1 && node->cursor == 3 && node->state & state_focused && node == tree().focused(), "and write text and select in it, which the keyboard goes to");
+    core::edit(0);
+
+    act(described(e_role::combo, "Fruit"), { .what = e_action::open });
+    node = described(e_role::option, "Pear");
+    report("", node && node->state & state_picked && node->state & state_focused && tree().nodes[tree().nodes[node->parent].parent].role == e_role::combo, "an open combo has its list, the keyboard is on the picked one");
+    act(described(e_role::option, "Plum"), { .what = e_action::press });
+    node = described(e_role::combo, "Fruit");
+    report("", picked == 2 && node && node->value == "Plum" && !(node->state & state_open), "picking from it closes it");
+    act(described(e_role::choice, "Pear"), { .what = e_action::press });
+    act(described(e_role::tab, "Plum"), { .what = e_action::focus });
+    node = described(e_role::tab, "Plum");
+    report("", side == 1 && node && !(node->state & state_hidden) && node->state & state_focused, "the keyboard can be sent to something, which scrolls it into view");
+    announce("Hello");
+    report("", announced == "Hello", "messages are announced");
+    listen(false);
+    frames(2);
+}
+
+static void preferences() {
+    using namespace accessibility;
+    static bool on;
+    static float widest;
+    on = false;
+    style::drawing::toggle = [](const widgets::t_item& item) { widest = item.amount; };
+    const t_ui items = [] { widgets::toggle("Moves", &on); };
+    frame(items);
+    on = true;
+    frame(items);
+    const float eased = widest;
+    on = false;
+    reduced_motion = accessibility::on;
+    frame(items);
+    report("", eased > 0.f && eased < 1.f && widest == 0.f, "with less motion things are where they go at once");
+    const double before = effects::time;
+    frame(items);
+    report("", effects::time == before, "and what moves by itself stands still");
+    reduced_motion = follow_system;
+    style::drawing::toggle = nullptr;
+
+    high_contrast = accessibility::on;
+    float worst = 100.f;
+    for (const style::themes::t_theme* theme : { &style::themes::light, &style::themes::dark })
+        for (const ImColor& accent : style::presets::accents) {
+            const style::scoped look(style::general::main_color, accent);
+            style::themes::set(*theme, true);
+            frame(items);
+            worst = ImMin(worst, ImMin(style::themes::contrast(style::themes::active.text, style::themes::active.background), style::themes::contrast(style::general::accent, style::themes::active.background)));
+            worst = ImMin(worst, style::themes::contrast(style::tones::colors[style::tones::on_accent], style::general::accent));
+        }
+    report("", worst >= 6.9f && style::window::background_color().Value.w == 1.f, "high contrast has at least 7 with every accent in both themes: " + std::to_string(worst).substr(0, 4));
+    high_contrast = follow_system;
+    frame(items);
+    for (int i = 0; i < 200; i++)
+        frame(items);
+    report("", memcmp((const style::t_look*)&style::themes::active, (const style::t_look*)&style::themes::dark, sizeof(style::t_look)) == 0, "off again, the theme is what it was");
+}
+
 int main(int argc, char** argv) {
     initialize::context();
     if (!platform::create_offscreen(ui::size))
@@ -1210,6 +1353,8 @@ int main(int argc, char** argv) {
     tips_and_toasts();
     suggesting();
     small_ones();
+    accessible();
+    preferences();
     idling();
     shader_reload();
     drawing(argc > 1 ? argv[1] : nullptr);

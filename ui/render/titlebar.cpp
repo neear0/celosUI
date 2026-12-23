@@ -34,7 +34,10 @@ static void buttons() {
 		const ImRect bb(pos, pos + ImVec2(size, size));
 		pos.x -= size + IM_TRUNC(gap * 0.5f);
 		const ImGuiID id = core::id(names[(int)button]);
-		if (!core::add(bb, id, core::item_no_focus))
+		const bool visible = core::add(bb, id, core::item_no_focus);
+		const accessibility::t_words& words = accessibility::words;
+		accessibility::item(accessibility::e_role::button, button == e_button::minimize ? words.minimize : button == e_button::close ? words.close : platform::window_state() == platform::window_normal ? words.maximize : words.restore);
+		if (!visible)
 			continue;
 		bool hovered, held;
 		const bool pressed = core::button(bb, id, &hovered, &held, core::item_no_focus);

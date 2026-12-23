@@ -13,6 +13,7 @@ static struct {
 static double shown_last = -1.0; // when one was on screen, going from item to item the next comes at once
 
 void celosia::widgets::tooltip(const char* text) {
+    accessibility::help(text);
     const core::t_last& item = core::last;
     const bool keyboard = item.id != 0 && core::focused(item.id);
     if (!keyboard && !core::over_last())

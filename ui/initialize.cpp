@@ -31,6 +31,7 @@ void celosia::ui::begin() {
     cursor = cursor_arrow;
     inputsystem::refresh();
     input::new_frame();
+    accessibility::new_frame();
     effects::new_frame();
     style::themes::update();
 

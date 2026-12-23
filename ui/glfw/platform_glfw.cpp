@@ -445,6 +445,13 @@ void celosia::platform::set_cursor(ui::e_cursor cursor) {
 void celosia::platform::set_text_input(const ImRect*) {}
 void celosia::platform::end_composition() {}
 
+const celosia::platform::t_preferences& celosia::platform::preferences() {
+    static const t_preferences none;
+    return none;
+}
+void celosia::platform::describe(const accessibility::t_tree&, const accessibility::t_tree&) {}
+void celosia::platform::announce(const char*, bool) {}
+
 bool celosia::platform::blur_supported() { // only known after create(), the compositor is asked once
     return blur;
 }

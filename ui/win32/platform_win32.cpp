@@ -89,6 +89,7 @@ bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
     }
     // the scale of the monitor it opened on, 1 unless the process is dpi aware (main.cpp makes it so). set_scale() takes
     // ui::size along with the other sizes, the window and the swapchain follow it
+    celosia_win32::ui_automation::refresh_preferences();
     ui::size = size * style::scale;
     window_dpi = GetDpiForWindow(hwnd);
     style::set_scale((float)window_dpi / USER_DEFAULT_SCREEN_DPI);
@@ -300,6 +301,8 @@ std::vector<unsigned char> celosia::platform::capture() {
 }
 
 void celosia::platform::destroy() {
+    if (hwnd)
+        celosia_win32::ui_automation::destroy(hwnd);
     if (foreground_hook) {
         UnhookWinEvent(foreground_hook);
         foreground_hook = nullptr;

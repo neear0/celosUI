@@ -13,7 +13,9 @@ bool celosia::widgets::toggle(const char* label, bool* v) {
     const ImVec2 pos = core::cursor();
     const ImRect total(pos, pos + ImVec2(width + (label_size.x > 0.f ? inner.x + label_size.x : 0.f), frame_height));
     core::layout(total, padding.y);
-    if (!core::add(total, id))
+    const bool visible = core::add(total, id);
+    accessibility::item(accessibility::e_role::toggle, label, { .state = *v ? accessibility::state_on : 0u });
+    if (!visible)
         return false;
 
     bool hovered, held;

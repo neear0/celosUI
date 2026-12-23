@@ -387,8 +387,10 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
     const bool visible = core::add(total, id, core::item_text);
     if (core::measuring())
         return {};
+    accessibility::item(accessibility::e_role::text_box, label, { .value = options.password ? nullptr : text->c_str(), .help = options.hint,
+        .state = (options.password ? accessibility::state_password : 0u) | (options.read_only ? accessibility::state_read_only : 0u) | (area ? accessibility::state_lines : 0u) });
     const auto found = states.find(id);
-    if (!visible && !core::editing(id) && (found == states.end() || !found->second.editing))
+    if (!visible && core::reached != id && !core::editing(id) && (found == states.end() || !found->second.editing))
         return {};
 
     const style::t_look::t_text_box& look = style::themes::active.text_box;
@@ -417,7 +419,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
     // one that was never typed in has nothing to keep, but for where the lines of an area break
     static t_state nothing;
     nothing.scroll = 0.f;
-    t_state& state = area || editing || found != states.end() ? states[id] : nothing;
+    t_state& state = area || editing || found != states.end() || core::reached == id ? states[id] : nothing;
     state.last_used = ui::time;
     forget();
     t_editor editor{ state, *text, options, area };
@@ -475,6 +477,14 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         state.moved = ui::time;
         if (!clicked && !area) // the keyboard came here, typing replaces what's there
             editor.move((int)text->size(), false), state.anchor = 0;
+    }
+    if (std::string given, kept; !from_number && !options.read_only && accessibility::given_text(id, &given)) {
+        clean(kept, given, area, options);
+        editor.replace(0, (int)text->size(), std::move(kept));
+    }
+    if (int first, last; editing && accessibility::given_selection(id, &first, &last)) {
+        editor.move(first, false);
+        editor.move(last, true);
     }
     if (clicked && !state.composition.empty()) { // it stays where it was put together
         editor.insert(state.composition);
@@ -639,6 +649,8 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         state.text = *text;
     const bool left_now = state.editing && !editing;
     state.editing = editing;
+    if (accessibility::active && editing && !options.password)
+        accessibility::text_state(*text, state.cursor, state.anchor);
 
     // the text as it shows, with what's being put together in it
     static std::string composed;
@@ -776,6 +788,7 @@ widgets::t_text_result celosia::widgets::text_area(const char* label, std::strin
 // a text box that holds the value as text while it's typed in. parse gives false when it isn't a number, the value stays then
 template <typename T, typename P, typename F>
 static bool number_box(const char* label, T* v, T min, T max, T step, bool (*allow)(unsigned int), const P& parse, const F& format) {
+    static std::string formatted_given;
     static std::string typing, showing, formatted; // only one is typed in at a time. formatted: what the value looks like, it only changes when typing is something else
     static ImGuiID typing_in = 0;
     static int typing_frame = 0;
@@ -825,7 +838,24 @@ static bool number_box(const char* label, T* v, T min, T max, T step, bool (*all
         }
     if (reverted)
         show();
+    double given_value = 0.0;
+    bool is_given = accessibility::given_number(id, &given_value);
+    if (T parsed; accessibility::given_text(id, &formatted_given) && parse(formatted_given, &parsed)) {
+        given_value = (double)parsed;
+        is_given = true;
+    }
+    if (is_given) {
+        *v = given_value <= (double)min ? min : given_value >= (double)max ? max : (T)given_value;
+        if (typing_in == id)
+            show();
+        else {
+            showing.clear();
+            format(showing, *v);
+        }
+    }
     const widgets::t_text_result result = edit_text(label, typing_in == id ? &typing : &showing, 0, options, true);
+    if (accessibility::active)
+        accessibility::number((float)*v, (float)min, (float)max, (float)step);
     if (typing_in == id && (result.submitted || !editing)) {
         given();
         show();

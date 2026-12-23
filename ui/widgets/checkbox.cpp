@@ -26,7 +26,9 @@ bool celosia::widgets::checkbox(const char* label, bool* v) {
     const ImVec2 pos = core::cursor();
     const ImRect total_bb(pos, pos + ImVec2(square_sz + (label_size.x > 0.0f ? inner.x + label_size.x : 0.0f), row_height + padding.y));
     core::layout(total_bb, padding.y);
-    if (!core::add(total_bb, id))
+    const bool visible = core::add(total_bb, id);
+    accessibility::item(accessibility::e_role::checkbox, label, { .state = *v ? accessibility::state_on : 0u });
+    if (!visible)
         return false;
 
     bool hovered, held;

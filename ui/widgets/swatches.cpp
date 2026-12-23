@@ -8,6 +8,13 @@ static bool same_color(const float col[4], ImColor color) { // to an 8 bit step
     return fabsf(col[0] - c.x) < 0.5f / 255.f && fabsf(col[1] - c.y) < 0.5f / 255.f && fabsf(col[2] - c.z) < 0.5f / 255.f;
 }
 
+static std::array<char, 8> hex(ImColor color) { // what it's called
+    std::array<char, 8> out;
+    const ImU32 rgba = color;
+    ImFormatString(out.data(), out.size(), "#%02X%02X%02X", rgba & 0xFF, (rgba >> 8) & 0xFF, (rgba >> 16) & 0xFF);
+    return out;
+}
+
 bool celosia::widgets::swatches(const char* label, float col[4], const ImColor* colors, int count) {
     if (count <= 0)
         return false;
@@ -20,9 +27,11 @@ bool celosia::widgets::swatches(const char* label, float col[4], const ImColor* 
     const float row = size * count + gap * (count - 1);
     const ImRect total(pos, pos + ImVec2(row + (label_size.x > 0.f ? gap + label_size.x : 0.f), size));
     core::layout(total, style::frame::size_padding.y);
-    if (!core::add(total, id, core::item_no_focus)) // the swatches take the keyboard
+    core::add(total, id, core::item_no_focus); // the swatches take the keyboard, also when they don't show
+    if (core::measuring())
         return false;
     const core::t_last whole = core::last; // a tooltip after it is about all of it
+    accessibility::begin(id, accessibility::e_role::choices, label);
 
     ImDrawList* drawlist = core::drawlist();
     const style::t_look::t_swatch& look = style::themes::active.swatch;
@@ -31,7 +40,10 @@ bool celosia::widgets::swatches(const char* label, float col[4], const ImColor* 
     for (int i = 0; i < count; i++) {
         const ImRect rect(ImVec2(pos.x + (size + gap) * i, pos.y), ImVec2(pos.x + (size + gap) * i + size, pos.y + size));
         const ImGuiID item = ImHashData(&i, sizeof(i), id); // from the row's id, two rows in one window don't share their swatches
-        if (!core::add(rect, item))
+        const bool visible = core::add(rect, item);
+        if (accessibility::active)
+            accessibility::item(accessibility::e_role::choice, hex(colors[i]).data(), { .state = same_color(col, colors[i]) ? accessibility::state_picked : 0u });
+        if (!visible)
             continue;
         bool hovered, held;
         if (core::button(rect, item, &hovered, &held) && !same_color(col, colors[i])) {
@@ -56,6 +68,7 @@ bool celosia::widgets::swatches(const char* label, float col[4], const ImColor* 
             drawlist->AddCircle(center, size * 0.5f - look.ring_size * 0.5f * scale, ImColor(ring), 0, look.ring_size * scale);
         }
     }
+    accessibility::end();
     if (label_size.x > 0.f)
         celosia::render::text::draw(core::drawlist(), ImVec2(pos.x + row + gap, pos.y + (size - label_size.y) * 0.5f), look.text, label, celosia::render::text::label_end(label));
 

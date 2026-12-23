@@ -118,7 +118,7 @@ void celosia::effects::new_frame() {
 #ifdef CELOSUI_SHADER_RELOAD
     reload_changed();
 #endif
-    if (input::focused())
+    if (input::focused() && !accessibility::less_motion)
         time += ui::delta_time;
 }
 
@@ -308,7 +308,7 @@ void celosia::effects::background(ImDrawList* drawlist, ImVec2 min, ImVec2 max, 
 }
 
 void celosia::effects::noise(ImDrawList* drawlist, ImVec2 min, ImVec2 max, float strength, float rounding, float size, bool animated) {
-    if (strength <= 0.f)
+    if (strength <= 0.f || accessibility::more_contrast)
         return;
     t_constants c = look(min, max, rounding);
     c.params.y = to_pixels(size);

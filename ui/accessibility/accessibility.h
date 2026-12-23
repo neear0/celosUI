@@ -1,0 +1,112 @@
+#pragma once
+#include <atomic>
+#include <mutex>
+
+// for people who can't look at the ui or use it the way it's meant to: less movement, more contrast, and a description of
+// what's on screen that screen readers get from the system (windows' ui automation, see win32/ui_automation.cpp).
+// the widgets describe themselves, one of your own does it like this, with its name read out loud in mind:
+//   const bool visible = core::add(rect, id);
+//   if (accessibility::active) accessibility::item(accessibility::e_role::button, "Play");
+//   if (!visible) return false;
+namespace celosia::accessibility {
+	enum e_setting { follow_system, off, on };
+	inline e_setting reduced_motion = follow_system; // things are where they go at once, and what moves by itself stands still
+	inline e_setting high_contrast = follow_system;  // only a few strong colors, nothing see-through and an outline around everything. the system's colors when it has some for this
+	inline bool less_motion = false;   // what the two came to this frame, for what an app draws itself
+	inline bool more_contrast = false;
+
+	// the description. it's only made once something asks for it, active is false until then and none of it costs anything
+	inline bool active = false;
+	void listen(bool always); // makes it whether it's asked for or not, for tests and other readers
+
+	enum class e_role {
+		window, group, text, image, button, checkbox, toggle, slider, number, text_box, progress,
+		combo, color,       // open something
+		list, option, row,  // option: one of a list to pick from, row: of a list that only shows something
+		choices, choice,    // side by side
+		tabs, tab,
+		menu, menu_item, dialog, message,
+	};
+	enum e_state : unsigned int {
+		state_disabled = 1 << 0, state_focusable = 1 << 1, state_focused = 1 << 2,
+		state_hidden = 1 << 3,    // scrolled out of view
+		state_on = 1 << 4,        // a checkbox, a toggle, a checked menu item
+		state_picked = 1 << 5,    // the option, choice or tab that is
+		state_opens = 1 << 6, state_open = 1 << 7,
+		state_read_only = 1 << 8, state_password = 1 << 9, state_lines = 1 << 10, // of text
+		state_checkable = 1 << 11, // a menu item
+		state_repeats = 1 << 12,   // what it says is in the name of what it's in, reading it again is of no use
+	};
+
+	struct t_about { // all of it optional
+		const char* value = nullptr;  // as text
+		const char* help = nullptr;   // more about it, tooltip() sets it too
+		unsigned int state = 0;       // on, picked, opens and open, read_only, password, lines, checkable. the rest is known
+		float amount = 0.f, min = 0.f, max = 0.f, step = 0.f; // when max is over min
+		int position = 0, count = 0;  // in a list that isn't all there, position from 1
+	};
+	void item(e_role role, const char* label, const t_about& about = {}); // the last one core::add() got. without a label it's named after the text before it
+	void name(const char* text); // of the last item, when what's on it doesn't say it
+	void help(const char* text);
+	void number(float amount, float min, float max, float step); // the last item is one
+	void text_state(const std::string& text, int cursor, int anchor); // of the text box that's typed into, in bytes
+
+	// what's described up to end() is in it
+	enum e_place { place_here, place_in_last, place_on_top }; // in what's being filled, in the last item (a combo's list), or in the window whatever it's drawn in
+	void begin(ImGuiID id, e_role role, const char* label, const t_about& about = {}, e_place place = place_here);
+	void end();
+
+	void announce(const char* text, bool now = false); // read out loud once, now: over what's being read
+	inline std::string announced; // the last one
+
+	// the words for things that don't show any, for apps in another language
+	inline struct t_words {
+		const char* minimize = "Minimize", * maximize = "Maximize", * restore = "Restore", * close = "Close";
+		const char* shade = "Saturation and brightness", * hue = "Hue", * alpha = "Opacity";
+	} words;
+
+	// the reader's side
+	struct t_node {
+		ImGuiID id = 0;       // unique, and the same from frame to frame. an item's own
+		e_role role = e_role::text;
+		unsigned int state = 0;
+		std::string name, value, help;
+		float amount = 0.f, min = 0.f, max = 0.f, step = 0.f;
+		int position = 0, count = 0;
+		int cursor = -1, anchor = -1; // of a text box, in bytes
+		ImRect rect;          // in the window, all of it whether it shows or not
+		int parent = -1, first = -1, last = -1, next = -1, previous = -1; // in t_tree::nodes
+		bool is_item = false; // it can be used
+		ImGuiID surface = 0;
+		int level = 0;        // the popup level it's in
+		bool floating = false;
+		int unnamed = 0;      // how many of its children have no id of their own
+	};
+	struct t_tree {
+		std::vector<t_node> nodes; // the first count of them are in use, the first is the window. what something is in comes before it
+		int count = 0;
+		std::vector<std::pair<ImGuiID, int>> ids; // sorted
+		const t_node* find(ImGuiID id) const;
+		const t_node* focused() const;
+	};
+	inline std::mutex tree_mutex;  // for threads other than the ui's
+	const t_tree& tree();          // of the last frame
+
+	enum class e_action { none, press, open, close, focus, show, set_number, set_text, select };
+	struct t_action {
+		e_action what = e_action::none;
+		ImGuiID id = 0;
+		std::string text = {};
+		double number = 0.0;
+		int from = 0, to = 0; // select, in bytes
+	};
+	void perform(t_action action); // from any thread, in one of the next frames
+
+	// the widgets' side of the last three, asked every frame. true when it's for them
+	bool given_number(ImGuiID id, double* number);
+	bool given_text(ImGuiID id, std::string* text);
+	bool given_selection(ImGuiID id, int* from, int* to);
+
+	void new_frame(); // for ui::begin()
+	void end_frame(); // for core::end_frame()
+}

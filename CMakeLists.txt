@@ -93,6 +93,7 @@ set(font_sources # written by ui/resources/embed_resources.cmake
 )
 
 set(celosui_sources
+    ui/accessibility/accessibility.cpp
     ui/core/core.cpp
     ui/core/surfaces.cpp
     ui/debug/debug.cpp
@@ -158,6 +159,7 @@ if(CELOSUI_PLATFORM STREQUAL "win32")
         ui/win32/d3d_create.cpp
         ui/win32/effects_d3d11.cpp
         ui/win32/platform_win32.cpp
+        ui/win32/ui_automation.cpp
         ui/win32/window_effects.cpp
         ui/win32/window_functions.cpp
     )
@@ -278,7 +280,7 @@ if(CELOSUI_PLATFORM STREQUAL "win32")
     celosui_compile_shader(imgui_impl_dx11_vs external/imgui/dx11/imgui_impl_dx11_vs.hlsl vertex header array)
     target_sources(celosui PRIVATE ${header})
     target_compile_definitions(celosui PRIVATE UNICODE _UNICODE) # same character set as the vcxproj
-    target_link_libraries(celosui PRIVATE d3d11 dcomp dwmapi imm32)
+    target_link_libraries(celosui PRIVATE d3d11 dcomp dwmapi imm32 uiautomationcore)
 else()
     target_include_directories(celosui PRIVATE ${vulkan_headers_SOURCE_DIR}/include ${volk_SOURCE_DIR})
     target_compile_definitions(celosui PRIVATE IMGUI_IMPL_VULKAN_NO_PROTOTYPES)

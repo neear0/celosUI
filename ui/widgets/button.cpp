@@ -29,7 +29,9 @@ bool celosia::widgets::button(const char* label, const ImVec2& size_arg) {
 
     const ImRect bb(pos, ImVec2(pos.x + size.x, pos.y + size.y));
     core::layout(size, padding.y);
-    if (!core::add(bb, id))
+    const bool visible = core::add(bb, id);
+    accessibility::item(accessibility::e_role::button, label);
+    if (!visible)
         return false;
 
     bool hovered, held;

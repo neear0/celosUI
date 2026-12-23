@@ -47,6 +47,7 @@ static int focus_level = 0;        // the popup level it's in
 static bool focus_visible = false; // a key put it there, the ring shows
 static ImGuiID focus_default = 0;  // default_focus() this frame
 static int focus_default_level = 0;
+static ImGuiID focus_next = 0;     // focus()
 static ImGuiID activate_id = 0;    // enter or space was pressed on it, its button() is pressed this frame
 static ImGuiID pressed_id = 0;     // what button() said was pressed this frame
 static bool pressed_by_key = false;
@@ -194,16 +195,15 @@ static int nearest(int from, int arrow) { // the closest item that way, by the g
 	return best;
 }
 
-static void scroll_into_view(const t_focusable& f) { // with a little room around it
-	t_surface* s = f.surface;
+static void scroll_into_view(t_surface* s, const ImRect& rect) { // with a little room around it
 	if (s->kind == t_surface::window)
 		return;
 	const float room = celosia::style::general::spacing.y + 3.f * celosia::style::scale;
 	float delta = 0.f;
-	if (f.rect.Min.y - room < s->clip.Min.y)
-		delta = f.rect.Min.y - room - s->clip.Min.y;
-	else if (f.rect.Max.y + room > s->clip.Max.y)
-		delta = f.rect.Max.y + room - s->clip.Max.y;
+	if (rect.Min.y - room < s->clip.Min.y)
+		delta = rect.Min.y - room - s->clip.Min.y;
+	else if (rect.Max.y + room > s->clip.Max.y)
+		delta = rect.Max.y + room - s->clip.Max.y;
 	if (delta != 0.f)
 		s->scroll_target = ImClamp(s->scroll + delta, 0.f, s->scroll_max);
 }
@@ -216,6 +216,22 @@ static void navigate() {
 		focus_id = 0;
 	else
 		focus_level = focusables[current].level;
+
+	const int level = (int)popups.size();
+	const auto go_to = [&](int i) {
+		focus_id = focusables[i].id;
+		focus_level = level;
+		focus_visible = true;
+		core::edit(focusables[i].text ? focus_id : 0);
+		scroll_into_view(focusables[i].surface, focusables[i].rect);
+		current = i;
+	};
+	const int asked = focus_next ? find_focusable(focus_next) : -1;
+	focus_next = 0;
+	if (asked >= 0 && focusables[asked].level == level) {
+		go_to(asked);
+		return;
+	}
 
 	const bool window_focused = input::focused();
 	const bool typing = core::typing();
@@ -236,7 +252,6 @@ static void navigate() {
 		return;
 	}
 
-	const int level = (int)popups.size();
 	int next = -1;
 	if (level > 0 && popups.back().keyboard && focus_level != level) { // a popup opened with the keyboard starts on its default item, or its first
 		const int fallback = focus_default && focus_default_level == level ? find_focusable(focus_default) : -1;
@@ -255,14 +270,8 @@ static void navigate() {
 			const int found = here && focus_visible ? nearest(current, arrow) : -1;
 			next = !here ? step(-1, level, 1) : found >= 0 ? found : current;
 		}
-	if (next >= 0) {
-		focus_id = focusables[next].id;
-		focus_level = level;
-		focus_visible = true;
-		core::edit(focusables[next].text ? focus_id : 0);
-		scroll_into_view(focusables[next]);
-		current = next;
-	}
+	if (next >= 0)
+		go_to(next);
 
 	if (focus_visible && !core::typing() && current >= 0 && focusables[current].level == level && (input::key_pressed(keys::enter, false) || input::key_pressed(keys::space, false)))
 		activate_id = focus_id;
@@ -337,6 +346,7 @@ void celosia::core::end_frame() {
 		edit(0);
 	platform::set_text_input(edit_cursor_set && input::focused() ? &edit_cursor : nullptr);
 	draw_ring();
+	accessibility::end_frame();
 
 	data.Clear();
 	data.Valid = true;
@@ -549,17 +559,18 @@ ImVec2 celosia::core::end_cell(const t_cell_before& before) {
 bool celosia::core::add(const ImRect& bb, ImGuiID id, int flags) {
 	if (measuring())
 		return false;
-	last = { id, bb, stack.back() };
+	const bool takes_focus = id != 0 && !disabled && !(flags & item_no_focus);
+	last = { id, bb, stack.back(), takes_focus };
 #ifdef CELOSUI_DEBUG
 	if (id != 0 && !ids_added.insert(id).second)
 		repeated_id(id);
 #endif
 	if (id != 0 && id == active_id)
 		active_alive = true;
-	if (id != 0 && !disabled && !(flags & item_no_focus)) // clipped ones too, the keyboard scrolls to them
+	if (takes_focus) // clipped ones too, the keyboard scrolls to them
 		focusables.push_back({ id, bb, stack.back(), popup_depth, (flags & item_text) != 0 });
 	// clipped away it's left out, unless it's held: a slider dragged out of view keeps following the mouse
-	return bb.Overlaps(stack.back()->clip) || (id != 0 && id == active_id);
+	return bb.Overlaps(stack.back()->clip) || (id != 0 && (id == active_id || id == reached));
 }
 
 bool celosia::core::hoverable(const ImRect& bb, ImGuiID id) {
@@ -659,6 +670,14 @@ void celosia::core::text_cursor(const ImRect& rect) {
 	edit_cursor = rect;
 	edit_cursor_set = true;
 }
+
+void celosia::core::press(ImGuiID id) { activate_id = id; }
+void celosia::core::focus(ImGuiID id) { focus_next = id; }
+void celosia::core::show(ImGuiID surface, const ImRect& rect) {
+	if (t_surface* s = find(surface))
+		scroll_into_view(s, rect);
+}
+ImGuiID celosia::core::keyboard_item() { return focus_level == (int)popups.size() && find_focusable(focus_id) >= 0 ? focus_id : 0; }
 
 int celosia::core::item_count() { return (int)focusables.size(); }
 
@@ -806,6 +825,12 @@ void celosia::core::close_popups(int level) {
 	popups.resize(level);
 }
 void celosia::core::close_popup() { close_popups(popup_depth - 1); }
+int celosia::core::modal_level() {
+	for (int i = (int)popups.size(); i > 0; i--)
+		if (popups[i - 1].modal)
+			return i;
+	return 0;
+}
 int celosia::core::popup_count() { return (int)popups.size(); }
 bool celosia::core::pressed_by_keyboard() { return pressed_id != 0 && pressed_by_key; }
 int celosia::core::popup_level() { return popup_depth; }

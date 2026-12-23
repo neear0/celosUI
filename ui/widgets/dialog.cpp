@@ -28,6 +28,7 @@ bool celosia::dialog::begin(const char* title, float width) {
     const ImVec2 padding = style::frame::size_padding * 2.f;
     if (!popup::begin_centered(id, padding, IM_TRUNC(ImMin(width * style::scale, ui::display_size.x - padding.x * 2.f))))
         return false;
+    accessibility::begin(id, accessibility::e_role::dialog, title, {}, accessibility::place_on_top);
     ImFont* font = resources::fonts::get("title");
     const char* end = render::text::label_end(title);
     const ImVec2 pos = core::cursor(), size = render::text::size(title, end, font);
@@ -37,7 +38,10 @@ bool celosia::dialog::begin(const char* title, float width) {
 }
 
 void celosia::dialog::close() { popup::close_current(); }
-void celosia::dialog::end() { popup::end(); }
+void celosia::dialog::end() {
+    accessibility::end();
+    popup::end();
+}
 
 bool celosia::dialog::confirm(const char* title, const char* text, const char* yes, const char* no) {
     if (!begin(title))

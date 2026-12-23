@@ -16,18 +16,19 @@ static bool rested(ImGuiID row) { // the mouse was on it for long enough to mean
     return left <= 0.0;
 }
 
-static bool begin(ImGuiID id, const ImRect& anchor) {
+static bool begin(ImGuiID id, const char* label, const ImRect& anchor) {
     using namespace celosia;
     const ImVec2 padding = style::frame::size_padding;
     if (!popup::begin(id, anchor, ImVec2(padding.x, IM_TRUNC(padding.y * 0.8f)), IM_TRUNC(core::font_size() * 10.f)))
         return false;
     depth++;
+    accessibility::begin(id, accessibility::e_role::menu, label, {}, accessibility::place_on_top);
     return true;
 }
 
 struct t_row { bool pressed, hovered; ImRect rect; ImGuiID id; };
 
-static t_row row(const char* label, const char* right, bool checked, bool arrow, bool open) {
+static t_row row(const char* label, const char* right, bool checked, bool arrow, bool open) { // arrow: it opens a sub menu
     using namespace celosia;
     const style::t_look::t_menu& look = style::themes::active.menu;
     const ImGuiID id = core::id(label);
@@ -45,7 +46,9 @@ static t_row row(const char* label, const char* right, bool checked, bool arrow,
     rect.Min.y -= IM_TRUNC(spacing.y * 0.5f);
     rect.Max.y += spacing.y - IM_TRUNC(spacing.y * 0.5f);
     t_row out = { false, false, rect, id };
-    if (!core::add(rect, id))
+    const bool visible = core::add(rect, id);
+    accessibility::item(accessibility::e_role::menu_item, label, { .help = right, .state = (checked ? accessibility::state_on | accessibility::state_checkable : 0u) | (arrow ? accessibility::state_opens : 0u) | (open ? accessibility::state_open : 0u) });
+    if (!visible)
         return out;
     bool held;
     out.pressed = core::button(rect, id, &out.hovered, &held);
@@ -67,7 +70,7 @@ void celosia::menu::open(const char* label) { core::open_popup(core::id(label));
 bool celosia::menu::begin(const char* label) {
     ImRect anchor = core::last.rect;
     anchor.Expand(ImVec2(0.f, IM_TRUNC(4.f * style::scale)));
-    return ::begin(core::id(label), anchor);
+    return ::begin(core::id(label), label, anchor);
 }
 
 bool celosia::menu::context(const char* label) {
@@ -83,7 +86,7 @@ bool celosia::menu::context(const char* label) {
     if (!core::popup_open(id))
         return false;
     const ImVec2 pos(storage->GetFloat(at), storage->GetFloat(at + 1));
-    return ::begin(id, ImRect(pos, pos));
+    return ::begin(id, label, ImRect(pos, pos));
 }
 
 bool celosia::menu::item(const char* label, const char* shortcut, bool checked, bool enabled) {
@@ -111,7 +114,7 @@ bool celosia::menu::sub(const char* label) {
     const float width = existing ? existing->size.x : 0.f, top = r.rect.Min.y - IM_TRUNC(style::frame::size_padding.y * 0.8f);
     const bool fits = parent->pos.x + parent->size.x + width <= ui::display_size.x - style::general::popup_margin;
     const float x = fits ? parent->pos.x + parent->size.x : parent->pos.x - width;
-    if (!::begin(id, ImRect(x, top, x, top)))
+    if (!::begin(id, label, ImRect(x, top, x, top)))
         return false;
     if (core::popup_count() == core::popup_level() && input::key_pressed(keys::left, false) && input::focused())
         popup::close_current();
@@ -127,5 +130,6 @@ void celosia::menu::separator() {
 
 void celosia::menu::end() {
     depth--;
+    accessibility::end();
     popup::end();
 }

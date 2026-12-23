@@ -65,6 +65,10 @@ static void working() {
 		widgets::progress("Nobody knows", -1.f);
 		widgets::spinner("Waiting for the others");
 	}
+	// both follow windows' settings until they're set here
+	bool calm = accessibility::less_motion, contrast = accessibility::more_contrast;
+	if (widgets::toggle("Reduced motion", &calm)) accessibility::reduced_motion = calm ? accessibility::on : accessibility::off;
+	if (widgets::toggle("High contrast", &contrast)) accessibility::high_contrast = contrast ? accessibility::on : accessibility::off;
 	render::groupbox::end();
 }
 

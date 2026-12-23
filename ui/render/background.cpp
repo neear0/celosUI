@@ -1,6 +1,8 @@
 #include "../ui.h"
 
 void celosia::render::background() {
+	if (accessibility::more_contrast) // the window's own color
+		return;
 	ImDrawList* drawlist = core::drawlist();
 	const ImVec2 min = ImVec2(0.f, 0.f), max = ui::size;
 	const float rounding = style::window::rounding();

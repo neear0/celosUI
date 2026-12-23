@@ -331,6 +331,8 @@
     <ClCompile Include="ui\widgets\functions\render_frame_border_color.cpp" />
     <ClCompile Include="ui\widgets\slider.cpp" />
     <ClCompile Include="ui\widgets\segmented.cpp" />
+    <ClCompile Include="ui\accessibility\accessibility.cpp" />
+    <ClCompile Include="ui\win32\ui_automation.cpp" />
     <ClCompile Include="ui\layout\layout.cpp" />
     <ClCompile Include="ui\widgets\swatches.cpp" />
     <ClCompile Include="ui\widgets\dialog.cpp" />
@@ -391,6 +393,7 @@
     <ClInclude Include="external\imgui\imgui_internal.h" />
     <ClInclude Include="ui\core\core.h" />
     <ClInclude Include="examples\demo\demo.h" />
+    <ClInclude Include="ui\accessibility\accessibility.h" />
     <ClInclude Include="ui\layout\layout.h" />
     <ClInclude Include="ui\widgets\widgets.h" />
     <ClInclude Include="ui\render\render.h" />
