@@ -7,6 +7,9 @@
 #include <fstream>
 #include <functional>
 #include <sstream>
+#ifdef _WIN32
+#include <Windows.h>
+#endif
 
 // what a frame of the demo costs, in a few situations, always the same way: a fixed time step and scripted input, drawn
 // off-screen. draw calls, copied pixels and allocations don't depend on the machine, CI checks them against limits.txt.
