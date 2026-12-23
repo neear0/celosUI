@@ -8,7 +8,7 @@ bool celosia::widgets::slider_float(const char* label, float* v, float min, floa
     const ImGuiID id = core::id(label);
     const ImVec2 label_size = celosia::render::text::size(label, celosia::render::text::label_end(label));
     const ImVec2 pos = core::cursor();
-    const ImRect frame(pos, pos + ImVec2(core::item_width(), core::frame_height())); // as wide and tall as a combo
+    const ImRect frame(pos, pos + ImVec2(core::item_width(label_size.x), core::frame_height())); // as wide and tall as a combo
     const ImRect total(pos, frame.Max + ImVec2(label_size.x > 0.f ? inner.x + label_size.x : 0.f, 0.f));
     core::layout(total, padding.y);
     if (!core::add(total, id))

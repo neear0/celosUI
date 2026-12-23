@@ -138,6 +138,7 @@ void celosia::style::set_scale(float new_scale) {
 	round(general::rounding_popup);
 	general::padding *= factor;
 	general::spacing *= factor;
+	layout::gap *= factor;
 	trunc(general::inner_spacing.x);
 	trunc(general::inner_spacing.y);
 	trunc(general::popup_margin);

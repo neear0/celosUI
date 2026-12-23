@@ -28,6 +28,7 @@
 #include "render/render.h"
 #include "debug/debug.h"
 #include "widgets/widgets.h"
+#include "layout/layout.h"
 #include "effects/effects.h"
 
 namespace celosia {

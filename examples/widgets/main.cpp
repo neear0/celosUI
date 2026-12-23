@@ -5,7 +5,7 @@
 #endif
 
 // what opens over the window and what shows that something is going on: menus, dialogs, tooltips, toasts, suggestions,
-// progress bars, tabs and icon buttons
+// progress bars, tabs and icon buttons, and laying widgets out in rows
 
 using namespace celosia;
 
@@ -84,6 +84,20 @@ static void commands() {
 	render::groupbox::end();
 }
 
+static void contact() {
+	static std::string name, mail;
+	static const char* const tags[] = { "Friends", "Family", "Work", "Music", "Sports", "Neighbours" };
+
+	render::groupbox::begin("Contact", "Laid out in rows, resize the window");
+	layout::row({ layout::fixed(50.f), layout::grow() }, [] { widgets::text("Name"); }, [] { widgets::text_box("##name", &name); });
+	layout::row({ layout::fixed(50.f), layout::grow(), layout::fit() },
+		[] { widgets::text("Mail"); },
+		[] { widgets::text_box("##mail", &mail); },
+		[] { if (widgets::button("Send")) widgets::toast("Sent, or so it says", widgets::toast_success); });
+	layout::grid(90.f, IM_ARRAYSIZE(tags), [](int i) { widgets::button(tags[i]); });
+	render::groupbox::end();
+}
+
 static void draw_window() {
 	window::begin("widgets", ImVec2(0.f, 0.f), ui::size);
 	render::background();
@@ -94,6 +108,7 @@ static void draw_window() {
 	working();
 	render::groupbox::area(ImRect(ImVec2(half, style::titlebar::height), ui::size));
 	commands();
+	contact();
 	window::end();
 }
 

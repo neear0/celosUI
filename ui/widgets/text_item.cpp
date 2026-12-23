@@ -13,7 +13,7 @@ void celosia::widgets::text(const char* text) {
 
 void celosia::widgets::paragraph(const char* text) {
     const ImVec2 pos = core::cursor();
-    const float width = ImMax(core::available().x, core::font_size() * 4.f);
+    const float width = ImMax(core::room().x, core::font_size() * 4.f);
     const ImVec2 size = ImTrunc(core::font()->CalcTextSizeA(core::font_size(), FLT_MAX, width, text) + ImVec2(0.99f, 0.99f));
     core::layout(size, 0.f);
     if (core::add(ImRect(pos, pos + size), 0))

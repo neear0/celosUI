@@ -10,7 +10,7 @@ void celosia::dialog::open(const char* title) { asked = { dialog_id(title), core
 
 bool celosia::dialog::begin(const char* title, float width) {
     const ImGuiID id = dialog_id(title), dim_id = ImHashStr("##behind", 0, id);
-    if (asked.id == id) {
+    if (asked.id == id && !core::measuring()) {
         core::open_popup(id, asked.keyboard, true);
         asked = {};
         animations::snap(dim_id, 0.f);

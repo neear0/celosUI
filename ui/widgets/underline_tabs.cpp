@@ -11,7 +11,7 @@ bool celosia::widgets::underline_tabs(const char* label, int* current, const cha
     float width = 0.f;
     for (int i = 0; i < count; i++)
         width += render::text::size(items[i], render::text::label_end(items[i])).x + (i > 0 ? gap : 0.f);
-    const ImRect total(pos, pos + ImVec2(ImMax(width, core::available().x), height));
+    const ImRect total(pos, pos + ImVec2(ImMax(width, core::room().x), height));
     core::layout(ImVec2(width, height), below);
     if (!core::add(total, id, core::item_no_focus)) // the names take the keyboard
         return false;

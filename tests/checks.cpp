@@ -164,7 +164,7 @@ static void picked_row_contrast() {
     report("A10", worst >= 4.5f, text);
 }
 
-static void layout() {
+static void layout_rules() {
     ImVec2 first, second, right, wrapped;
     frame([&] {
         core::set_cursor(ImVec2(10.f, 20.f));
@@ -1054,6 +1054,127 @@ static void small_ones() {
     report("", tab == 1 && icon_pressed && height >= core::font_size() * 2.f, "underlined tabs and icon buttons are clicked, a paragraph wraps");
 }
 
+static bool close_to(float a, float b) { return ImFabs(a - b) <= 1.f; }
+
+static void cells() {
+    using namespace layout;
+    const float gap = style::layout::gap;
+    ImRect a, b, c, after;
+    std::string text = "text";
+    float value = 0.5f;
+    const auto last = [] { return core::last.rect; };
+    frame([&] {
+        core::set_cursor(ImVec2(100, 100));
+        const ImVec2 room = core::available();
+        layout::row({ fixed(90.f), grow(), fit() },
+            [&] { widgets::button("One"); a = last(); },
+            [&] { widgets::text_box("##two", &text); b = last(); },
+            [&] { widgets::button("Three"); c = last(); });
+        widgets::button("After");
+        after = last();
+        report("", close_to(a.Min.x, 100.f) && close_to(a.GetWidth(), 90.f) && close_to(b.Min.x, a.Max.x + gap) && close_to(c.Max.x, 100.f + room.x) && close_to(c.Min.x, b.Max.x + gap)
+            && close_to(c.GetWidth(), render::text::size("Three").x + style::frame::size_padding.x * 2.f), "a row has fixed, growing and fitting cells, together as wide as there's room");
+        report("", after.Min.x < 100.f && after.Min.y >= a.Max.y, "what comes after a row is under it");
+    });
+
+    ImRect narrow[3];
+    frame([&] {
+        core::set_cursor(ImVec2(0, 100));
+        layout::row({ grow(1.f), grow(3.f), grow(1.f, 300.f) },
+            [&] { widgets::button("1"); narrow[0] = last(); }, [&] { widgets::button("2"); narrow[1] = last(); }, [&] { widgets::button("3"); narrow[2] = last(); });
+        report("", close_to(narrow[2].GetWidth(), 300.f) && ImFabs(narrow[1].GetWidth() - narrow[0].GetWidth() * 3.f) <= 3.f && close_to(narrow[2].Max.x, core::available().x), "cells grow by their share, one at its least leaves the rest to the others");
+        core::set_cursor(ImVec2(0, 200));
+        layout::row({ grow(1.f, 0.f, 100.f), grow() }, [&] { widgets::button("1"); narrow[0] = last(); }, [&] { widgets::button("2"); narrow[1] = last(); });
+        report("", close_to(narrow[0].GetWidth(), 100.f) && close_to(narrow[1].Max.x, core::available().x), "and one at its most");
+    });
+
+    ImRect slider, label, tall;
+    frame([&] {
+        core::set_cursor(ImVec2(0, 100));
+        layout::row({ grow(), fit(), fixed(100.f) },
+            [&] { widgets::slider_float("Volume", &value, 0.f, 1.f); slider = last(); },
+            [&] { widgets::text("Middle"); label = last(); },
+            [&] { widgets::button("A"); tall = last(); widgets::button("B"); tall.Add(last()); });
+    });
+    report("", close_to(slider.Max.x + gap, label.Min.x), "a widget fills its cell together with its label");
+    report("", close_to(label.GetCenter().y, tall.GetCenter().y) && close_to(slider.GetCenter().y, tall.GetCenter().y), "lower cells are in the middle of the row");
+
+    ImRect header, middle, footer, inner;
+    frame([&] {
+        core::set_cursor(ImVec2(0, 0));
+        const float bottom = core::available().y;
+        layout::column({ fit(), grow(), fixed(40.f) },
+            [&] { widgets::text("Header"); header = last(); },
+            [&] {
+                middle = ImRect(core::cursor(), core::cursor() + core::available());
+                layout::row({ fixed(50.f), grow() }, [] {}, [&] { inner = ImRect(core::cursor(), core::cursor() + core::available()); });
+            },
+            [&] { footer = ImRect(core::cursor(), core::cursor() + core::available()); });
+        report("", close_to(middle.Min.y, header.Max.y + gap) && close_to(footer.Min.y, middle.Max.y + gap) && close_to(footer.GetHeight(), 40.f) && close_to(footer.Max.y, bottom), "a column shares the height the same way");
+        report("", close_to(inner.Min.x, 50.f + gap) && close_to(inner.Max.x, middle.Max.x) && close_to(inner.Max.y, middle.Max.y), "a row goes in a column");
+    });
+
+    ImRect tiles[7];
+    frame([&] {
+        core::set_cursor(ImVec2(0, 0));
+        layout::grid(180.f, 7, [&](int i) { widgets::button("Tile"); tiles[i] = last(); });
+    });
+    const int columns = (int)((ui::size.x + gap) / (180.f + gap));
+    report("", close_to(tiles[columns - 1].Max.x, ui::size.x) && close_to(tiles[columns].Min.x, 0.f) && tiles[columns].Min.y > tiles[0].Max.y && tiles[0].GetWidth() >= 180.f, "a grid has as many columns as fit");
+}
+
+static void measuring() {
+    int pressed = 0, runs = 0;
+    std::string text = "abc";
+    float number = 1.f;
+    ImVec2 measured, real;
+    ImRect button;
+    const auto content = [&] {
+        runs++;
+        widgets::paragraph("Some text that has to wrap a few times when there isn't a lot of room for it, like in this card.");
+        pressed += widgets::button("Press");
+        button = core::last.surface ? core::last.rect : button;
+        widgets::text_box("Box", &text);
+        widgets::number("Number", &number);
+        scroll_area::begin("area", ImVec2(100, 50));
+        widgets::text("Inside");
+        scroll_area::end();
+    };
+    int repeated = 0;
+    const t_ui items = [&] {
+        core::set_cursor(ImVec2(50, 50));
+        const int before = core::item_count();
+        measured = layout::measure(content, 200.f);
+        repeated += core::item_count() - before;
+        const ImVec2 pos = core::cursor();
+        const core::t_cell_before cell = core::begin_cell(ImRect(pos, pos + ImVec2(200.f, 500.f)), false);
+        content();
+        real = core::end_cell(cell);
+    };
+    const int logged = core::repeated_ids();
+    frame(items);
+    report("", measured.x > 0.f && close_to(measured.x, real.x) && close_to(measured.y, real.y), "measuring says how big something is going to be");
+    click(button.GetCenter(), items);
+    report("", pressed == 1 && repeated == 0 && core::repeated_ids() == logged, "what's measured can't be used, what's drawn can once");
+
+    input::add_mouse_pos(ImVec2(-10, -10));
+    ImRect box;
+    const t_ui typing = [&] {
+        core::set_cursor(ImVec2(0, 100));
+        layout::row({ layout::grow(), layout::fit() }, [&] { widgets::text_box("##typed", &text); box = core::last.surface ? core::last.rect : box; }, [&] { widgets::number("##number", &number); });
+    };
+    text.clear();
+    frame(typing);
+    click(box.GetCenter(), typing);
+    for (const char c : { 'h', 'i' }) {
+        input::add_char(c);
+        frame(typing);
+    }
+    report("", text == "hi" && core::typing(), "typing into a cell adds each character once");
+    core::edit(0);
+    frame(typing);
+}
+
 int main(int argc, char** argv) {
     initialize::context();
     if (!platform::create_offscreen(ui::size))
@@ -1071,7 +1192,9 @@ int main(int argc, char** argv) {
     picker_keyboard();
     scale_round_trip();
     picked_row_contrast();
-    layout();
+    layout_rules();
+    cells();
+    measuring();
     keyboard();
     long_lists();
     names();

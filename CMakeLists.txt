@@ -120,6 +120,7 @@ set(celosui_sources
     ui/style/tab_switch.cpp
     ui/style/theme_setup.cpp
     ui/style/tokens.cpp
+    ui/layout/layout.cpp
     ui/widgets/add_rect_filled_half_rounded.cpp
     ui/widgets/button.cpp
     ui/widgets/checkbox.cpp

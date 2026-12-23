@@ -50,7 +50,7 @@ bool celosia::widgets::combo(const char* label, int* current, const char* const 
     const ImGuiID id = core::id(label);
     const float arrow_size = core::frame_height();
     const ImVec2 label_size = render::text::size(label, render::text::label_end(label));
-    const ImRect frame(core::cursor(), core::cursor() + ImVec2(core::item_width(), label_size.y + padding.y * 2.f));
+    const ImRect frame(core::cursor(), core::cursor() + ImVec2(core::item_width(label_size.x), label_size.y + padding.y * 2.f));
     const ImRect total(frame.Min, frame.Max + ImVec2(label_size.x > 0.f ? inner.x + label_size.x : 0.f, 0.f));
     core::layout(total, padding.y);
     if (!core::add(total, id))

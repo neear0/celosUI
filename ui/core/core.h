@@ -34,7 +34,10 @@ namespace celosia::core {
 	void set_cursor(ImVec2 local); // from the surface's top left, scrolled along with its content
 	void same_line(float spacing = -1.f); // spacing -1 is style::general::spacing.x
 	ImVec2 available();  // from the cursor to the right and bottom of the surface's content
+	ImVec2 room();       // the same without the margin a groupbox keeps on its right, for what's as wide as it can be
 	float item_width();  // how wide a frame is by default, 65% of the surface's width
+	float item_width(float label); // the same with a label that wide next to it: in a cell of layout::row() both together fill the cell
+	float fill_width(float width); // how wide something is that fills a cell, width outside of one or in one that fits what's in it
 	float line_end();    // where the surface's content ends on the right
 	float text_offset(); // how far under the cursor the text of the items on this line sits, text after them lines up with it
 	ImVec2 item_size(ImVec2 size, float default_w, float default_h); // a 0 takes the default, a negative is that far from the content's right or bottom
@@ -113,6 +116,9 @@ namespace celosia::core {
 		float line_height = 0.f, line_height_last = 0.f;
 		float line_text_offset = 0.f, line_text_offset_last = 0.f;
 		bool same_line = false;
+		float margin = 0.f;  // kept free on the right by what's as wide as there's room, the scrollbar goes in it
+		bool in_cell = false, cell_fills = false; // see layout::row(). fills: widgets are as wide as the cell
+		ImRect cell;         // where its content goes, scrolled along with it
 
 		t_surface();
 	};
@@ -120,6 +126,19 @@ namespace celosia::core {
 	t_surface* find(ImGuiID id);   // a surface by id, null when there's none
 	t_surface* begin_surface(ImGuiID id, t_surface::e_kind kind, ImVec2 pos, ImVec2 size, ImVec2 padding);
 	void end_surface();
+	// what's added up to end_measure() only takes up room, on a surface like the one being filled: nothing is drawn, nothing
+	// can be used and nothing is remembered of it. see layout::measure()
+	void begin_measure();
+	ImVec2 end_measure(); // how big it was
+	bool measuring();
+	struct t_cell_before { // the surface's layout, end_cell() puts it back
+		ImVec2 cursor, cursor_max, cursor_line_end;
+		float line_height, line_height_last, line_text_offset, line_text_offset_last;
+		bool same_line, in_cell, cell_fills;
+		ImRect cell, work;
+	};
+	t_cell_before begin_cell(const ImRect& cell, bool fills); // content goes in there from here on
+	ImVec2 end_cell(const t_cell_before& before);             // how big it was
 	void scroll_by(t_surface* surface, float notches); // the mouse wheel, eased, see surfaces.cpp
 	void scrollbar(t_surface* surface);                 // draws it and lets it be dragged, see surfaces.cpp
 
