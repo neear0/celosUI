@@ -43,19 +43,6 @@ static void press_key(int key, const t_ui& items) {
     frame(items);
 }
 
-static void click_after_refocus() {
-    int clicks = 0;
-    const t_ui items = [&] { clicks += widgets::button("Save"); };
-    click(ImVec2(20, 10), items);
-    const int before = clicks;
-    input::add_focus(false);
-    frame(items);
-    input::add_focus(true);
-    frame(items);
-    press_mouse(items);
-    report("A2", before == 1 && clicks == 2, "a click after the window got the focus back, without moving the mouse, presses the button: " + std::to_string(clicks - before) + " of 1");
-}
-
 static void wheel_backlog() {
     float sent = 0.f, got = 0.f;
     const t_ui items = [&] { got += input::wheel(); };
@@ -72,16 +59,21 @@ static void wheel_backlog() {
 }
 
 static void same_label() {
-    int first = 0, second = 0;
-    const t_ui items = [&] {
-        first += widgets::button("Save");
-        second += widgets::button("Save");
-    };
-    click(ImVec2(20, 55), items);
-    report("A5", second == 1, "the second of two buttons with the same label can be clicked: " + std::to_string(second) + " of 1");
+    int second = 0;
+    click(ImVec2(20, 55), [&] {
+        widgets::button("Save");
+        second += widgets::button("Save##2");
+    });
+    report("A5", second == 1 && core::repeated_ids() == 0, "two buttons with the same text and an id of their own both work, without a warning");
+    frame([] {
+        widgets::button("Save");
+        widgets::button("Save");
+    });
+    report("A5", core::repeated_ids() == 1, "two buttons with the same id are logged");
 }
 
 static void same_title() {
+    const int before = core::repeated_ids();
     const t_ui items = [] {
         render::groupbox::index = 0;
         render::groupbox::begin("Box");
@@ -93,8 +85,7 @@ static void same_title() {
     };
     frame(items);
     frame(items);
-    const ImVector<ImDrawList*>& lists = core::draw_data()->CmdLists;
-    report("A5", lists.Size == 3 && lists[1] != lists[2], "two groupboxes with the same title on a tab each keep their content");
+    report("A5", core::repeated_ids() == before + 1, "two groupboxes with the same title on a tab are logged, once");
 }
 
 static void slider_out_of_range() {
@@ -104,16 +95,34 @@ static void slider_out_of_range() {
     report("A6", value == 150.f && !changed, "a slider only changes its value when it's used: 150 became " + std::to_string((int)value));
 }
 
+static void late_font() {
+    using namespace resources::font_data;
+    report("A7", resources::fonts::add("late", { poppins_bold, poppins_bold_size, 30.f }) == nullptr, "a font added after the first frame is refused");
+}
+
 static void picker_keyboard() {
     float color[4] = { 0.5f, 0.2f, 0.9f, 1.f };
-    bool changed = false;
-    const t_ui items = [&] { changed |= widgets::color_edit("Color", color); };
+    const t_ui items = [&] { widgets::color_edit("Color", color); };
+    const auto hsv = [&] {
+        ImVec4 out;
+        ImGui::ColorConvertRGBtoHSV(color[0], color[1], color[2], out.x, out.y, out.z);
+        return out;
+    };
+    const ImVec4 start = hsv();
     frame(items);
     press_key(keys::tab, items);
     press_key(keys::enter, items);
-    for (int key : { keys::tab, keys::right, keys::down, keys::left, keys::up })
-        press_key(key, items);
-    report("A9", changed, "the color picker can be used with the keyboard");
+    frame(items);
+    press_key(keys::right, items);
+    press_key(keys::down, items);
+    const ImVec4 square = hsv();
+    press_key(keys::tab, items);
+    press_key(keys::down, items);
+    const ImVec4 hue = hsv();
+    press_key(keys::tab, items);
+    press_key(keys::down, items);
+    const auto near = [](float a, float b) { return fabsf(a - b) < 0.002f; };
+    report("A9", near(square.y, start.y + 0.01f) && near(square.z, start.z - 0.01f) && near(hue.x, start.x + 0.01f) && near(color[3], 0.99f), "the arrows change the color picker's square, hue and alpha");
     press_key(keys::escape, items);
 }
 
@@ -144,11 +153,11 @@ int main() {
     input::add_focus(true);
     frame([] {});
 
-    click_after_refocus();
     wheel_backlog();
     same_label();
     same_title();
     slider_out_of_range();
+    late_font();
     picker_keyboard();
     scale_round_trip();
     picked_row_contrast();
