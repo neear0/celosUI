@@ -310,6 +310,41 @@ static void long_lists() {
     core::edit(0);
 }
 
+static void names() {
+    variables::config::ints["a name that is too long to fit into a std::string by itself"] = 3;
+    const std::string made = "a name that is too long to fit into a std::string by itself";
+    const std::string_view part = std::string_view("demo_combo, and more").substr(0, 10);
+    variables::config::ints[part]++;
+    report("", variables::config::ints[made] == 3 && variables::config::ints["demo_combo"] == 1, "a value is found by its name, whatever text that's in");
+    variables::config::ints.clear();
+}
+
+static void many_effects() {
+    static int gradients;
+    const auto picture = [](int count, bool alone) { // alone: every effect with its own shader
+        gradients = count;
+        for (const char* name : { "gradient", "glow", "noise" })
+            effects::find(name)->reloaded = alone;
+        ui::render([] {
+            window::begin("checks", ImVec2(0, 0), ui::size);
+            for (int i = 0; i < gradients; i++) {
+                const ImVec2 pos((float)(i % 40) * 15.f, (float)(i / 40) * 15.f);
+                effects::gradient(core::drawlist(), pos, pos + ImVec2(13.f, 13.f), ImColor(255, i % 200, 0), ImColor(0, 0, 255, 100), 4.f, i * 0.1f);
+            }
+            effects::glow(core::drawlist(), ImVec2(150, 50), ImVec2(200, 80), ImColor(0, 255, 0), 5.f, 10.f);
+            effects::noise(core::drawlist(), ImVec2(0, 0), ui::size, 0.2f, 20.f);
+            effects::noise(core::drawlist(), ImVec2(0, 0), ImVec2(200, 200), 0.2f, 20.f, 3.f);
+            window::end();
+        });
+        return std::pair(platform::capture(), effects::commands.size());
+    };
+    const auto [few, few_alone] = picture(100, false);
+    const auto [many, many_alone] = picture(1000, false);
+    report("", few_alone == 0 && many_alone == 1003 - effects::max_batched, "gradients, glows and grain don't interrupt a draw until there are more than fit");
+    report("", !few.empty() && few == picture(100, true).first && many == picture(1000, true).first, "they look the same with their own shaders");
+    picture(0, false);
+}
+
 static void text() {
     using namespace render::text;
     const ImVec2 one = size("a"), two = size("aa");
@@ -818,6 +853,7 @@ int main(int argc, char** argv) {
     layout();
     keyboard();
     long_lists();
+    names();
     text();
     find_shader();
     shader_parameters();
@@ -828,6 +864,7 @@ int main(int argc, char** argv) {
     idling();
     shader_reload();
     drawing(argc > 1 ? argv[1] : nullptr);
+    many_effects();
 
     printf("%d broken\n", broken);
     platform::destroy();

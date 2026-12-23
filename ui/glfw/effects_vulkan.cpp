@@ -6,7 +6,7 @@
 
 // vulkan side of celosia::effects: every effect is a pipeline made from ImGui's own (same vertex shader, layout and blending,
 // except those reading the backdrop, which don't blend) with the effect's fragment shader, which the draw list callback binds. the constants of all of a frame's effects
-// go into one buffer, each effect binds it where its own start.
+// go into one buffer, each effect binds it where its own start. the batch, for the effects drawn without a pipeline of their own, is at the front.
 // the blur needs what's been drawn so far: copies can't happen inside a render pass, so the pass is ended, the frame
 // is copied into the backdrop image, and drawing resumes in a render pass that keeps what's there. in between the copy is
 // blurred, in render passes of their own into the backdrop's smaller levels.
@@ -36,8 +36,9 @@ static std::vector<t_constant_buffer> constant_buffers; // one per frame in flig
 static VkDescriptorPool constant_pool = VK_NULL_HANDLE;
 static VkDeviceSize alignment = 256;                    // of an effect's constants in the buffer
 static std::vector<uint32_t> offsets;                   // of each effect's this frame
-static VkDescriptorSet current_constants = VK_NULL_HANDLE; // the frame's, null when they couldn't be uploaded
-static constexpr VkDeviceSize constants_range = celosia::effects::t_fill::max_floats * sizeof(float); // what a shader can see
+static VkDescriptorSet current_constants = VK_NULL_HANDLE; // the frame's
+static constexpr VkDeviceSize constants_range = celosia::effects::max_batched * sizeof(celosia::effects::t_batched); // what a shader can see, 16 kb is as much as every device has to allow
+static_assert(constants_range <= 16384 && celosia::effects::t_fill::max_floats * sizeof(float) <= constants_range);
 
 static VkDescriptorSet backdrop_set = VK_NULL_HANDLE; // the ImTextureID the blur is drawn with, null when the frame can't be copied
 
@@ -167,19 +168,17 @@ static bool make_buffer(t_constant_buffer& b, VkDeviceSize size) {
     return true;
 }
 
-void celosia_glfw::effect_renderer::upload_constants(uint32_t slot, uint32_t slots) {
+bool celosia_glfw::effect_renderer::upload_constants(uint32_t slot, uint32_t slots) {
     using namespace celosia::effects;
     current_constants = VK_NULL_HANDLE;
-    if (commands.empty())
-        return;
     if (constant_buffers.size() != slots) {
         vkDeviceWaitIdle(vulkan::device);
         if (!create_constants(slots))
-            return;
+            return false;
     }
 
     offsets.resize(commands.size());
-    VkDeviceSize needed = 0;
+    VkDeviceSize needed = constants_range; // the batch
     for (size_t i = 0; i < commands.size(); i++) {
         offsets[i] = (uint32_t)needed;
         needed += (commands[i].floats * sizeof(float) + alignment - 1) / alignment * alignment;
@@ -191,12 +190,15 @@ void celosia_glfw::effect_renderer::upload_constants(uint32_t slot, uint32_t slo
         free_buffer(b); // the slot's last frame is finished
         if (!make_buffer(b, needed * 2)) {
             free_buffer(b);
-            return;
+            return false;
         }
     }
+    memcpy(b.mapped, batch.data(), batch.size() * sizeof(t_batched));
     for (size_t i = 0; i < commands.size(); i++)
         memcpy(b.mapped + offsets[i], &constants[commands[i].first], commands[i].floats * sizeof(float));
     current_constants = b.set;
+    ImGui_ImplVulkan_SetConstants(b.set, 0);
+    return true;
 }
 
 bool celosia_glfw::effect_renderer::create() {
@@ -336,7 +338,7 @@ void celosia_glfw::effect_renderer::destroy() { // the device has to be idle
 static void blur_backdrop(const celosia::effects::t_command& effect) { // after the copy, into the smaller levels. outside of a render pass
     const ImGui_ImplVulkanH_Window* wd = &celosia_glfw::vulkan::window_data;
     celosia::effects::t_pass passes[4];
-    const int count = current_constants ? celosia::effects::passes(effect, wd->Width, wd->Height, passes) : 0;
+    const int count = celosia::effects::passes(effect, wd->Width, wd->Height, passes);
     if (count == 0)
         return;
     const VkCommandBuffer commands = celosia_glfw::effect_renderer::command_buffer;
@@ -416,8 +418,6 @@ void celosia::platform::draw_effect(const ImDrawList*, const ImDrawCmd* command)
     const effects::t_command& effect = effects::commands[index];
     if (effect.copy.GetWidth() > 0.f && effect.copy.GetHeight() > 0.f)
         copy_frame(effect);
-    if (!current_constants) // out of memory, its shape is drawn without the shader
-        return;
     const VkCommandBuffer commands = celosia_glfw::effect_renderer::command_buffer;
     vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines[effect.shader->index]);
     vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, ImGui_ImplVulkan_GetPipelineLayout(), 1, 1, &current_constants, 1, &offsets[index]);

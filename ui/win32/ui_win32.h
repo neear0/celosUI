@@ -32,6 +32,7 @@ namespace celosia_win32 {
 	namespace effect_renderer { // d3d11 side of celosia::effects, see effects_d3d11.cpp
 		bool create();
 		void update_backdrop(); // before each frame, keeps the backdrop the size of the back buffer
+		void upload_batch(); // before drawing a frame
 		void destroy();
 	}
 

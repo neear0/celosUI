@@ -31,6 +31,18 @@
 #include "effects/effects.h"
 
 namespace celosia {
+	// values by their names. looking one up with text that isn't a std::string, a literal or a widget's label, doesn't make one
+	struct t_name_hash {
+		using is_transparent = void;
+		size_t operator()(std::string_view name) const { return std::hash<std::string_view>()(name); }
+	};
+	template<class T> struct t_by_name : std::unordered_map<std::string, T, t_name_hash, std::equal_to<>> {
+		T& operator[](std::string_view name) { // makes one when there's none
+			const auto it = this->find(name);
+			return it != this->end() ? it->second : this->try_emplace(std::string(name)).first->second;
+		}
+	};
+
 	namespace initialize {
 		void context();
 		void fonts(); // the fonts the ui is drawn with: "default", "default_smaller", "title", "italic" and "mono", and the ones for characters those don't have
@@ -56,8 +68,8 @@ namespace celosia {
 			};
 
 			ImFont* add(const std::string& name, const t_font& font); // at any time. one by the same name is replaced, everything drawn with it changes. null when it isn't a font
-			ImFont* get(const std::string& name); // the first one added when there's none by that name
-			ImFont* get(const std::string& name, float size); // the same font at another size (at scale 1)
+			ImFont* get(std::string_view name); // the first one added when there's none by that name
+			ImFont* get(std::string_view name, float size); // the same font at another size (at scale 1)
 
 			// where characters a font doesn't have come from, the first one added is looked in first. it's drawn as big as the
 			// text around it, times scale. false when it isn't a font
@@ -76,9 +88,9 @@ namespace celosia {
 			};
 
 			bool add(const std::string& name, const unsigned char* png, int png_size); // decodes a compiled in png and uploads it, after platform::create()
-			const t_image& get(const std::string& name); // one with a null texture when there's none by that name
+			const t_image& get(std::string_view name); // one with a null texture when there's none by that name
 			void clear();  // frees every texture, platform::destroy() calls it
-			inline std::unordered_map<std::string, t_image> map;
+			inline t_by_name<t_image> map;
 		}
 
 		namespace font_data { // compiled into the binary, see resources/embed_resources.cmake. an app that doesn't call initialize::fonts() only has the ones it uses
@@ -110,19 +122,19 @@ namespace celosia {
 		inline t_title title = { "celos", "UI" }; // shown in the titlebar
 		
 		namespace config {
-			inline std::unordered_map<std::string, int> ints;
-			inline std::unordered_map<std::string, float> floats;
-			inline std::unordered_map<std::string, bool> bools;
-			inline std::unordered_map<std::string, ImVec2> vec2;
-			inline std::unordered_map<std::string, std::string> strings;
+			inline t_by_name<int> ints;
+			inline t_by_name<float> floats;
+			inline t_by_name<bool> bools;
+			inline t_by_name<ImVec2> vec2;
+			inline t_by_name<std::string> strings;
 		}
 
 		namespace temporary {
-			inline std::unordered_map<std::string, int> ints;
-			inline std::unordered_map<std::string, float> floats;
-			inline std::unordered_map<std::string, bool> bools;
-			inline std::unordered_map<std::string, ImVec2> vec2;
-			inline std::unordered_map<std::string, std::string> strings;
+			inline t_by_name<int> ints;
+			inline t_by_name<float> floats;
+			inline t_by_name<bool> bools;
+			inline t_by_name<ImVec2> vec2;
+			inline t_by_name<std::string> strings;
 		}
 	}
 

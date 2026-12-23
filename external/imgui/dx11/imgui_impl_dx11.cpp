@@ -41,9 +41,9 @@
 #include <stdio.h>
 #include <d3d11.h>
 
-// the shaders are compiled at build time from imgui_impl_dx11_vs.hlsl / imgui_impl_dx11_ps.hlsl, so there's no runtime dependency on d3dcompiler_XX.dll
+// the shaders are compiled at build time from imgui_impl_dx11_vs.hlsl and ui/shaders/drawing.hlsl, so there's no runtime dependency on d3dcompiler_XX.dll
 #include "shaders/imgui_impl_dx11_vs_dxbc.h"
-#include "shaders/imgui_impl_dx11_ps_dxbc.h"
+#include "shaders/drawing_dxbc.h"
 
 // DirectX11 data
 struct ImGui_ImplDX11_Data
@@ -364,7 +364,7 @@ bool    ImGui_ImplDX11_CreateDeviceObjects()
 
     // Create the pixel shader
     {
-        if (bd->pd3dDevice->CreatePixelShader(imgui_impl_dx11_ps_dxbc, sizeof(imgui_impl_dx11_ps_dxbc), nullptr, &bd->pPixelShader) != S_OK)
+        if (bd->pd3dDevice->CreatePixelShader(drawing_dxbc, sizeof(drawing_dxbc), nullptr, &bd->pPixelShader) != S_OK)
             return false;
     }
 

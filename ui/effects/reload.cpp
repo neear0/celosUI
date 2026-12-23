@@ -96,6 +96,7 @@ void celosia::effects::reload_changed() {
             continue;
         w.compiled = saved;
         if (compile(*shader)) {
+            shader->reloaded = true;
             if (shader->make)
                 shader->uses |= uses_time | uses_mouse; // it may have started to, the window just doesn't go idle with it
             std::cerr << "[shaders] reloaded " << shader->name << std::endl;

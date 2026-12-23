@@ -8,6 +8,7 @@
 
 static std::vector<ID3D11PixelShader*> shaders; // by t_shader::index
 static ID3D11Buffer* constant_buffer = nullptr;
+static ID3D11Buffer* batch_buffer = nullptr;       // for the effects drawn along with everything else, see effects::batch
 static ID3D11SamplerState* clamp_sampler = nullptr; // the blur reads near the frame's edges, ImGui's sampler wraps around
 static ID3D11BlendState* no_blend = nullptr;        // the blur works out the final pixel itself, see blur.hlsl
 static ID3D11Texture2D* backdrop = nullptr;           // copy of the back buffer the blur reads from
@@ -50,6 +51,10 @@ bool celosia_win32::effect_renderer::create() {
     buffer.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
     buffer.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
     if (FAILED(d3d::device->CreateBuffer(&buffer, nullptr, &constant_buffer)))
+        return false;
+
+    buffer.ByteWidth = celosia::effects::max_batched * sizeof(celosia::effects::t_batched);
+    if (FAILED(d3d::device->CreateBuffer(&buffer, nullptr, &batch_buffer)))
         return false;
 
     D3D11_SAMPLER_DESC sampler = {};
@@ -123,12 +128,23 @@ void celosia_win32::effect_renderer::destroy() {
         shader->Release();
     shaders.clear();
     if (constant_buffer) { constant_buffer->Release(); constant_buffer = nullptr; }
+    if (batch_buffer) { batch_buffer->Release(); batch_buffer = nullptr; }
     if (clamp_sampler) { clamp_sampler->Release(); clamp_sampler = nullptr; }
     if (no_blend) { no_blend->Release(); no_blend = nullptr; }
     if (cover) { cover->Release(); cover = nullptr; }
     if (halve) { halve->Release(); halve = nullptr; }
     if (soften) { soften->Release(); soften = nullptr; }
     destroy_backdrop();
+}
+
+void celosia_win32::effect_renderer::upload_batch() {
+    using celosia::effects::batch;
+    D3D11_MAPPED_SUBRESOURCE mapped;
+    if (!batch.empty() && SUCCEEDED(d3d::device_context->Map(batch_buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
+        memcpy(mapped.pData, batch.data(), batch.size() * sizeof(batch[0]));
+        d3d::device_context->Unmap(batch_buffer, 0);
+    }
+    d3d::device_context->PSSetConstantBuffers(1, 1, &batch_buffer); // nothing else uses 1, it stays
 }
 
 static void copy_frame(const ImRect& area) { // what's been drawn so far, for the blur to read
