@@ -12,16 +12,20 @@ static void mouse_button(HWND hwnd, int button, bool down) { // the window keeps
     celosia::input::add_mouse_button(button, down);
 }
 
+static void mouse_moved(HWND hwnd, POINT pos) { // in the window
+    if (!mouse_tracked) {
+        TRACKMOUSEEVENT track = { sizeof(track), TME_LEAVE, hwnd, 0 };
+        mouse_tracked = TrackMouseEvent(&track) != FALSE;
+    }
+    celosia::input::add_mouse_pos(ImVec2((float)pos.x, (float)pos.y));
+}
+
 LRESULT WINAPI celosia_win32::window::wnd_proc(HWND hwnd, UINT msg, WPARAM w_param, LPARAM l_param)
 {
     switch (msg)
     {
     case WM_MOUSEMOVE:
-        if (!mouse_tracked) {
-            TRACKMOUSEEVENT track = { sizeof(track), TME_LEAVE, hwnd, 0 };
-            mouse_tracked = TrackMouseEvent(&track) != FALSE;
-        }
-        celosia::input::add_mouse_pos(ImVec2((float)GET_X_LPARAM(l_param), (float)GET_Y_LPARAM(l_param)));
+        mouse_moved(hwnd, { GET_X_LPARAM(l_param), GET_Y_LPARAM(l_param) });
         return 0;
     case WM_MOUSELEAVE:
         mouse_tracked = false;
@@ -40,7 +44,11 @@ LRESULT WINAPI celosia_win32::window::wnd_proc(HWND hwnd, UINT msg, WPARAM w_par
         if (w_param < 256) // celosia::keys are the virtual key codes
             celosia::input::add_key((int)w_param, msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN);
         break; // alt+f4 and the like still work
-    case WM_SETFOCUS: celosia::input::add_focus(true); return 0;
+    case WM_SETFOCUS:
+        celosia::input::add_focus(true);
+        if (POINT pos; GetCursorPos(&pos) && WindowFromPoint(pos) == hwnd && ScreenToClient(hwnd, &pos)) // losing it forgot where the mouse is, a click may come before it moves
+            mouse_moved(hwnd, pos);
+        return 0;
     case WM_KILLFOCUS:
         buttons_down = 0; // input lets go of them
         if (GetCapture() == hwnd)

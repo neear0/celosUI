@@ -37,6 +37,9 @@ bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
 }
 
 bool celosia::platform::poll() {
+    if (IsIconic(hwnd)) // nothing to see and present() may not wait then. the loop still comes around for the app's own work
+        MsgWaitForMultipleObjects(0, nullptr, FALSE, 100, QS_ALLINPUT);
+
     MSG msg;
     bool running = true;
     while (PeekMessage(&msg, nullptr, 0U, 0U, PM_REMOVE)) {

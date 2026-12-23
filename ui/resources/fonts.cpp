@@ -2,6 +2,10 @@
 
 ImFont* celosia::resources::fonts::add(const std::string& name, const t_font& font) {
     // fonts only come from memory compiled into the binary, the font parser isn't safe to run on files someone else could have placed
+    if (ImGui::GetIO().Fonts->IsBuilt()) { // the first frame draws every font into one texture, one added later has no glyphs
+        std::cerr << "[fonts] \"" << name << "\" was added after the first frame, add fonts before it" << std::endl;
+        return nullptr;
+    }
     ImFontConfig config;
     config.FontDataOwnedByAtlas = false; // static data, the atlas only reads it and must not free it
     config.FontBuilderFlags = font.hinting;

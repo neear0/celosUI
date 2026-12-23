@@ -2,7 +2,8 @@
 
 // the window's input: the platform adds events as they arrive and new_frame() applies them in order. a mouse button
 // changing a second time, or the mouse moving after a button changed, waits for the next frame, so a click that went down
-// and up between two frames is still seen, where it happened
+// and up between two frames is still seen, where it happened. moving and scrolling share a frame however often they take
+// turns, or a device that sends both at once would fill the queue faster than the frames empty it
 
 struct t_event {
     enum e_kind { mouse_pos, mouse_button, wheel, key, focus } kind;
@@ -37,16 +38,15 @@ void celosia::input::new_frame() {
     keys_pressed_first.fill(false);
     wheel_notches = 0.f;
 
-    bool button_changed = false, moved = false, wheeled = false;
+    bool button_changed = false, wheeled = false;
     std::array<bool, button_count> changed{};
     size_t applied = 0;
     for (; applied < events.size(); applied++) {
         const t_event& e = events[applied];
         if (e.kind == t_event::mouse_pos) {
-            if (button_changed || wheeled) // the click lands where the mouse was when it happened
+            if (button_changed) // the click lands where the mouse was when it happened
                 break;
             mouse = e.pos;
-            moved = true;
         }
         else if (e.kind == t_event::mouse_button) {
             if (changed[e.code] || wheeled)
@@ -58,7 +58,7 @@ void celosia::input::new_frame() {
             }
         }
         else if (e.kind == t_event::wheel) {
-            if (moved || button_changed)
+            if (button_changed)
                 break;
             wheel_notches += e.amount;
             wheeled = true;

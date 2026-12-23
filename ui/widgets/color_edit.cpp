@@ -21,15 +21,25 @@ static void gradient_rect(ImDrawList* drawlist, const ImRect& rect, ImVec2 p0, I
     shade(drawlist, start, p0, p1, c0, c1);
 }
 
-static bool drag_area(const char* id, const ImRect& rect, ImVec2* position) { // position is 0 to 1 across the rect while it's held
-    const ImGuiID item = celosia::core::id(id);
-    if (!celosia::core::add(rect, item, celosia::core::item_no_focus))
+// position is where it's set to, 0 to 1 across the rect. the mouse moves it there while it's held, the arrows step it by a
+// hundredth, a tenth with shift. a bar only takes up and down, left and right go on to what's next to it
+static bool drag_area(const char* id, const ImRect& rect, ImVec2* position, bool bar) {
+    using namespace celosia;
+    const ImGuiID item = core::id(id);
+    if (!core::add(rect, item))
         return false;
     bool hovered, held;
-    celosia::core::button(rect, item, &hovered, &held, celosia::core::item_no_focus);
-    if (!held)
-        return false;
-    const ImVec2 mouse = celosia::input::mouse_pos();
+    core::button(rect, item, &hovered, &held);
+    if (!held) {
+        const auto pressed = [item](int key) { return core::focus_key(item, key) ? 1.f : 0.f; };
+        const float step = input::key_down(keys::shift) ? 0.1f : 0.01f;
+        const ImVec2 steps(bar ? 0.f : pressed(keys::right) - pressed(keys::left), pressed(keys::down) - pressed(keys::up));
+        if (steps.x == 0.f && steps.y == 0.f)
+            return false;
+        *position = ImVec2(ImSaturate(position->x + steps.x * step), ImSaturate(position->y + steps.y * step));
+        return true;
+    }
+    const ImVec2 mouse = input::mouse_pos();
     *position = ImVec2(ImSaturate((mouse.x - rect.Min.x) / rect.GetWidth()), ImSaturate((mouse.y - rect.Min.y) / rect.GetHeight()));
     return true;
 }
@@ -67,18 +77,23 @@ bool celosia::widgets::color_picker(const char* label, float col[4], bool alpha,
     const ImRect total(pos, alpha ? alpha_rect.Max : hue_rect.Max);
     core::layout(total);
 
+    const auto sv_position = [&] { // of s and v in the square, 0 to 1
+        return ImVec2(saturation_min < 1.f ? ImSaturate((s - saturation_min) / (1.f - saturation_min)) : 0.f, value_min < 1.f ? ImSaturate((1.f - v) / (1.f - value_min)) : 0.f);
+    };
     bool changed = false;
-    ImVec2 p;
-    if (drag_area("##sv", sv_rect, &p)) {
+    ImVec2 p = sv_position();
+    if (drag_area("##sv", sv_rect, &p, false)) {
         s = ImLerp(saturation_min, 1.f, p.x);
         v = ImLerp(1.f, value_min, p.y);
         changed = true;
     }
-    if (drag_area("##hue", hue_rect, &p)) {
+    p = ImVec2(0.f, h);
+    if (drag_area("##hue", hue_rect, &p, true)) {
         h = ImMin(p.y, 0.9999f); // 1 would wrap around to red at the top
         changed = true;
     }
-    if (alpha && drag_area("##alpha", alpha_rect, &p)) {
+    p = ImVec2(0.f, 1.f - col[3]);
+    if (alpha && drag_area("##alpha", alpha_rect, &p, true)) {
         col[3] = 1.f - p.y;
         changed = true;
     }
@@ -99,9 +114,7 @@ bool celosia::widgets::color_picker(const char* label, float col[4], bool alpha,
     const ImVec4 least_saturated = ImLerp(ImVec4(1, 1, 1, 1), hue_color, saturation_min);
     gradient_rect(drawlist, sv_rect, sv_rect.Min, ImVec2(sv_rect.Max.x, sv_rect.Min.y), least_saturated, hue_color, rounding);
     gradient_rect(drawlist, sv_rect, sv_rect.Min, ImVec2(sv_rect.Min.x, sv_rect.Max.y), ImVec4(0, 0, 0, 0), ImVec4(0, 0, 0, 1.f - value_min), rounding);
-    const float marker_s = saturation_min < 1.f ? ImSaturate((s - saturation_min) / (1.f - saturation_min)) : 0.f;
-    const float marker_v = value_min < 1.f ? ImSaturate((1.f - v) / (1.f - value_min)) : 0.f;
-    const ImVec2 marker(ImLerp(sv_rect.Min.x, sv_rect.Max.x, marker_s), ImLerp(sv_rect.Min.y, sv_rect.Max.y, marker_v));
+    const ImVec2 marker = sv_rect.Min + sv_position() * sv_rect.GetSize();
     drawlist->AddCircleFilled(marker, 6.f * scale, ImGui::ColorConvertFloat4ToU32(opaque));
     drawlist->AddCircle(marker, 7.f * scale, IM_COL32(0, 0, 0, 90), 0, 1.f);
     drawlist->AddCircle(marker, 6.f * scale, IM_COL32_WHITE, 0, 2.f * scale);

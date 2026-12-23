@@ -2,29 +2,43 @@
 
 // vulkan side of platform::create_texture(): the pixels go through a staging buffer into a device local image,
 // uploaded with a one off command buffer and waited on, images are only made at startup. the ImTextureID is the
-// descriptor set ImGui's vulkan backend binds for the image
+// descriptor set ImGui's vulkan backend binds for the image. they come from pools of our own, another one is made when
+// they're all full, so there can be as many images as fit in memory
+
+struct t_pool {
+    VkDescriptorPool pool = VK_NULL_HANDLE;
+    uint32_t used = 0;
+};
+static constexpr uint32_t pool_size = 64; // textures per pool
 
 struct t_texture {
     VkImage image = VK_NULL_HANDLE;
     VkDeviceMemory memory = VK_NULL_HANDLE;
     VkImageView view = VK_NULL_HANDLE;
     VkDescriptorSet set = VK_NULL_HANDLE;
+    size_t pool = 0; // the one in pools set is from
 };
 static std::vector<t_texture> list;
+static std::vector<t_pool> pools;
+static VkDescriptorSetLayout set_layout = VK_NULL_HANDLE; // the same as the backend's own, which makes its sets fit the pipelines
 static VkSampler sampler = VK_NULL_HANDLE;
 static VkCommandPool command_pool = VK_NULL_HANDLE;
 
 static void release(t_texture& t) {
-    if (t.set) ImGui_ImplVulkan_RemoveTexture(t.set);
+    if (t.set) {
+        vkFreeDescriptorSets(celosia_glfw::vulkan::device, pools[t.pool].pool, 1, &t.set);
+        pools[t.pool].used--;
+    }
     if (t.view) vkDestroyImageView(celosia_glfw::vulkan::device, t.view, nullptr);
     if (t.image) vkDestroyImage(celosia_glfw::vulkan::device, t.image, nullptr);
     if (t.memory) vkFreeMemory(celosia_glfw::vulkan::device, t.memory, nullptr);
     t = {};
 }
 
-static bool create_shared() { // the sampler and command pool every texture uses, made with the first one
-    if (sampler)
+static bool create_shared() { // the sampler, set layout and command pool every texture uses, made with the first one
+    if (command_pool) // the last one made
         return true;
+    celosia_glfw::textures::destroy(); // what an attempt that failed partway left
 
     VkSamplerCreateInfo info = {};
     info.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
@@ -37,11 +51,63 @@ static bool create_shared() { // the sampler and command pool every texture uses
     if (vkCreateSampler(celosia_glfw::vulkan::device, &info, nullptr, &sampler) != VK_SUCCESS)
         return false;
 
+    VkDescriptorSetLayoutBinding binding = {};
+    binding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    binding.descriptorCount = 1;
+    binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    VkDescriptorSetLayoutCreateInfo layout = {};
+    layout.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    layout.bindingCount = 1;
+    layout.pBindings = &binding;
+    if (vkCreateDescriptorSetLayout(celosia_glfw::vulkan::device, &layout, nullptr, &set_layout) != VK_SUCCESS)
+        return false;
+
     VkCommandPoolCreateInfo pool = {};
     pool.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
     pool.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
     pool.queueFamilyIndex = celosia_glfw::vulkan::queue_family;
     return vkCreateCommandPool(celosia_glfw::vulkan::device, &pool, nullptr, &command_pool) == VK_SUCCESS;
+}
+
+static bool create_set(t_texture& t) { // from a pool with room, or a new one
+    size_t index = 0;
+    while (index < pools.size() && pools[index].used == pool_size)
+        index++;
+    if (index == pools.size()) {
+        const VkDescriptorPoolSize size = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, pool_size };
+        VkDescriptorPoolCreateInfo info = {};
+        info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+        info.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
+        info.maxSets = pool_size;
+        info.poolSizeCount = 1;
+        info.pPoolSizes = &size;
+        t_pool pool;
+        if (vkCreateDescriptorPool(celosia_glfw::vulkan::device, &info, nullptr, &pool.pool) != VK_SUCCESS)
+            return false;
+        pools.push_back(pool);
+    }
+
+    VkDescriptorSetAllocateInfo allocation = {};
+    allocation.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    allocation.descriptorPool = pools[index].pool;
+    allocation.descriptorSetCount = 1;
+    allocation.pSetLayouts = &set_layout;
+    if (vkAllocateDescriptorSets(celosia_glfw::vulkan::device, &allocation, &t.set) != VK_SUCCESS) {
+        t.set = VK_NULL_HANDLE;
+        return false;
+    }
+    t.pool = index;
+    pools[index].used++;
+
+    const VkDescriptorImageInfo image = { sampler, t.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+    VkWriteDescriptorSet write = {};
+    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    write.dstSet = t.set;
+    write.descriptorCount = 1;
+    write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    write.pImageInfo = &image;
+    vkUpdateDescriptorSets(celosia_glfw::vulkan::device, 1, &write, 0, nullptr);
+    return true;
 }
 
 static bool allocate(VkMemoryRequirements requirements, VkMemoryPropertyFlags properties, VkDeviceMemory* memory) {
@@ -131,6 +197,10 @@ void celosia_glfw::textures::destroy() {
     for (t_texture& t : list)
         release(t);
     list.clear();
+    for (const t_pool& pool : pools)
+        vkDestroyDescriptorPool(celosia_glfw::vulkan::device, pool.pool, nullptr);
+    pools.clear();
+    if (set_layout) { vkDestroyDescriptorSetLayout(celosia_glfw::vulkan::device, set_layout, nullptr); set_layout = VK_NULL_HANDLE; }
     if (sampler) { vkDestroySampler(celosia_glfw::vulkan::device, sampler, nullptr); sampler = VK_NULL_HANDLE; }
     if (command_pool) { vkDestroyCommandPool(celosia_glfw::vulkan::device, command_pool, nullptr); command_pool = VK_NULL_HANDLE; }
 }
@@ -169,12 +239,12 @@ ImTextureID celosia::platform::create_texture(const unsigned char* rgba, int wid
     view.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
     if (vkBindImageMemory(celosia_glfw::vulkan::device, t.image, t.memory, 0) != VK_SUCCESS ||
         !upload(rgba, width, height, t.image) ||
-        vkCreateImageView(celosia_glfw::vulkan::device, &view, nullptr, &t.view) != VK_SUCCESS) {
+        vkCreateImageView(celosia_glfw::vulkan::device, &view, nullptr, &t.view) != VK_SUCCESS ||
+        !create_set(t)) {
         release(t);
         return nullptr;
     }
 
-    t.set = ImGui_ImplVulkan_AddTexture(sampler, t.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     list.push_back(t);
     return (ImTextureID)t.set;
 }

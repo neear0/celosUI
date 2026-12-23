@@ -18,6 +18,11 @@ namespace celosia::core {
 	void push_id(int n);
 	void pop_id();
 
+	// two items with the same id in a frame get in each other's way: only the first can be clicked, and two scroll areas
+	// overwrite each other's content. debug builds log each such id once, tell them apart with "##" or push_id()
+	void repeated_id(ImGuiID id);
+	int repeated_ids(); // how many were logged so far, always 0 in release builds
+
 	ImFont* font();       // what text is drawn in when no font is given, the "default" font
 	float font_size();
 	float frame_height(); // font_size() with the frame padding above and below it, how tall a frame is
@@ -81,7 +86,7 @@ namespace celosia::core {
 		// scrolling, vertical only. content is what last frame's items took up
 		ImVec2 content;
 		float scroll = 0.f, scroll_max = 0.f;
-		float scroll_target = 0.f, scroll_eased = 0.f; // where it's heading and where it is on the way, see scroll_area.cpp
+		float scroll_target = 0.f, scroll_eased = 0.f; // where it's heading and where it is on the way, see surfaces.cpp
 		bool scrollbar = false;
 
 		// the layout's cursor
@@ -96,8 +101,8 @@ namespace celosia::core {
 	t_surface* find(ImGuiID id);   // a surface by id, null when there's none
 	t_surface* begin_surface(ImGuiID id, t_surface::e_kind kind, ImVec2 pos, ImVec2 size, ImVec2 padding);
 	void end_surface();
-	void scroll_by(t_surface* surface, float notches); // the mouse wheel, eased, see scroll_area.cpp
-	void scrollbar(t_surface* surface);                 // draws it and lets it be dragged, see scroll_area.cpp
+	void scroll_by(t_surface* surface, float notches); // the mouse wheel, eased, see surfaces.cpp
+	void scrollbar(t_surface* surface);                 // draws it and lets it be dragged, see surfaces.cpp
 
 	// popups open over the window in a stack, a popup opened from inside another one goes over it
 	void open_popup(ImGuiID id);

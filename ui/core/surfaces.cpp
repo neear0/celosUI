@@ -16,8 +16,11 @@ void celosia::window::end() {
 
 void celosia::scroll_area::begin(ImGuiID id, ImVec2 size) {
     t_surface* parent = core::surface();
+    const ImGuiID area_id = ImHashData(&id, sizeof(id), parent->id);
+    if (const t_surface* existing = core::find(area_id); existing && existing->frame == core::frame())
+        core::repeated_id(id);
     // on whole pixels, end() lays it out from where it ends up
-    t_surface* area = core::begin_surface(ImHashData(&id, sizeof(id), parent->id), t_surface::scroll_area, parent->cursor, ImTrunc(size), ImVec2(0.f, 0.f));
+    t_surface* area = core::begin_surface(area_id, t_surface::scroll_area, parent->cursor, ImTrunc(size), ImVec2(0.f, 0.f));
     parent->cursor = area->pos;
 }
 
