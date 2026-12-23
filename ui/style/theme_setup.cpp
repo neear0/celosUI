@@ -77,32 +77,50 @@ void celosia::style::apply() {
 	general::accent = themes::readable(general::main_color, themes::active.background, limits::accent_contrast_min); // follows the theme as it eases
 }
 
+// scales a size that is kept in whole pixels. it remembers the size before rounding, so going to another scale and back
+// ends where it started. a size that was changed since the last time is taken as it is now
+template <typename T>
+static void scale_whole(T& value, float factor, float (*to_whole)(float)) {
+	struct t_exact { float size, whole; };
+	static std::unordered_map<const T*, t_exact> sizes;
+	t_exact& exact = sizes.try_emplace(&value, t_exact{ (float)value, (float)value }).first->second;
+	if (exact.whole != (float)value)
+		exact.size = (float)value;
+	exact.size *= factor;
+	exact.whole = to_whole(exact.size);
+	value = (T)exact.whole;
+}
+
 void celosia::style::set_scale(float new_scale) {
 	if (new_scale <= 0.f || new_scale == scale)
 		return;
 	const float factor = new_scale / scale;
 	scale = new_scale;
-	const auto scale_int = [factor](int& value) { value = (int)IM_ROUND(value * factor); };
+	// a thousandth more before cutting off, or 3 can come back as 2.9999 and be cut to 2
+	const auto round = [factor](auto& value) { scale_whole(value, factor, [](float size) { return (float)IM_ROUND(size); }); };
+	const auto trunc = [factor](float& value) { scale_whole(value, factor, [](float size) { return ImTrunc(size + 0.001f); }); };
 
-	scale_int(general::rounding);
-	scale_int(general::rounding_window);
-	scale_int(general::rounding_popup);
+	round(general::rounding);
+	round(general::rounding_window);
+	round(general::rounding_popup);
 	general::padding *= factor;
 	general::spacing *= factor;
-	general::inner_spacing = ImTrunc(general::inner_spacing * factor);
-	general::popup_margin = ImTrunc(general::popup_margin * factor);
+	trunc(general::inner_spacing.x);
+	trunc(general::inner_spacing.y);
+	trunc(general::popup_margin);
 	scrollbar::width *= factor;
-	scrollbar::rounding = ImTrunc(scrollbar::rounding * factor);
-	scrollbar::grab_min = ImTrunc(scrollbar::grab_min * factor);
+	trunc(scrollbar::rounding);
+	trunc(scrollbar::grab_min);
 	window::glass_blur *= factor;
 	titlebar::height *= factor;
-	scale_int(titlebar::padding);
+	round(titlebar::padding);
 	sidebar::width *= factor;
 	frame::size_padding *= factor;
 	frame::border_size *= factor;
 	frame::tab_switch_animation_max *= factor;
 	groupbox::height *= factor;
-	scale_int(groupbox::padding);
-	ui::size = ImVec2(IM_ROUND(ui::size.x * factor), IM_ROUND(ui::size.y * factor));
+	round(groupbox::padding);
+	round(ui::size.x);
+	round(ui::size.y);
 	apply();
 }

@@ -28,12 +28,17 @@ static bool selectable(const char* label, bool selected) { // an item in the pop
     bool hovered, held;
     const bool pressed = core::button(bb, id, &hovered, &held);
 
-    ImColor col = celosia::style::window::background_color();
+    ImColor col = celosia::style::window::background_color(), text = celosia::style::themes::active.text;
     if (selected) col = celosia::style::general::accent;
     if (hovered) col = celosia::style::themes::active.hovered;
     if (pressed || held) col = celosia::style::themes::rgb_intensity(celosia::style::general::accent, 0.5f);
+    if ((selected && !hovered) || pressed || held) { // on the accent, the theme's text stays unless dark or white is easier to read
+        const ImColor on_accent = celosia::style::themes::text_on(col);
+        if (celosia::style::themes::contrast(on_accent, col) > celosia::style::themes::contrast(text, col)) text = on_accent;
+    }
+    text = ImColor(celosia::animations::set(celosia::animations::key("selectable_text", id), ImVec4(text), celosia::animations::color_speed)); // eases along with the box
     celosia::widgets::render_frame_animated(id, bb.Min, bb.Max, col);
-    celosia::render::text::draw_aligned(core::drawlist(), text_min, text_max, ImVec2(0.f, 0.f), celosia::style::themes::active.text, label, celosia::render::text::label_end(label), &label_size, &bb);
+    celosia::render::text::draw_aligned(core::drawlist(), text_min, text_max, ImVec2(0.f, 0.f), text, label, celosia::render::text::label_end(label), &label_size, &bb);
 
     if (pressed && core::popup_level() > 0)
         popup::close_current();
