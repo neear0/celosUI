@@ -1,13 +1,21 @@
-#include "ui/ui.h"
+#include "../ui/ui.h"
+#include "png.h"
+
 #include <functional>
 
-// reproduces the findings of audit/AUDIT.md that don't need a window. each line says what should happen and what does.
-// run it with audit/repro/run.sh
+// checks the ui off-screen, with input fed in and a fixed time step. each line says what should happen and what does, the
+// ones with a letter and a number are the findings of audit/AUDIT.md. run them with ctest, or celosui_checks <file.png> to
+// also save the last picture drawn
 
 using namespace celosia;
 using t_ui = std::function<void()>;
 
 static int broken = 0;
+#ifdef CELOSUI_DEBUG
+static const int logged = 1; // repeated ids are only looked for in debug builds
+#else
+static const int logged = 0;
+#endif
 
 static void report(const char* finding, bool ok, const std::string& what) {
     printf("%-4s %-8s %s\n", finding, ok ? "ok" : "BROKEN", what.c_str());
@@ -19,7 +27,7 @@ static void frame(const t_ui& items) {
     window::begin("checks", ImVec2(0, 0), ui::size);
     items();
     window::end();
-    ui::end();
+    core::end_frame(); // not shown, drawing() is about that
 }
 
 static void press_mouse(const t_ui& items) {
@@ -69,13 +77,13 @@ static void same_label() {
         widgets::button("Save");
         widgets::button("Save");
     });
-    report("A5", core::repeated_ids() == 1, "two buttons with the same id are logged");
+    report("A5", core::repeated_ids() == logged, "two buttons with the same id are logged, in debug builds");
 }
 
 static void same_title() {
     const int before = core::repeated_ids();
     const t_ui items = [] {
-        render::groupbox::index = 0;
+        render::groupbox::area(ImRect(ImVec2(0.f, 0.f), ui::size));
         render::groupbox::begin("Box");
         widgets::text("a long line in the first groupbox");
         render::groupbox::end();
@@ -85,7 +93,7 @@ static void same_title() {
     };
     frame(items);
     frame(items);
-    report("A5", core::repeated_ids() == before + 1, "two groupboxes with the same title on a tab are logged, once");
+    report("A5", core::repeated_ids() == before + logged, "two groupboxes with the same title on a tab are logged, once");
 }
 
 static void slider_out_of_range() {
@@ -147,12 +155,93 @@ static void picked_row_contrast() {
     report("A10", worst >= 4.5f, text);
 }
 
-int main() {
-    ImGui::CreateContext();
-    style::themes::initialize();
-    style::themes::set(style::themes::dark, true);
-    style::window::background = style::window::shader;
+static void layout() {
+    ImVec2 first, second, right, wrapped;
+    frame([&] {
+        core::set_cursor(ImVec2(10.f, 20.f));
+        first = core::cursor();
+        core::layout(ImVec2(50.f, 30.f));
+        second = core::cursor();
+        core::layout(ImVec2(40.f, 10.f));
+        core::same_line(7.f);
+        right = core::cursor();
+        core::layout(ImVec2(5.f, 25.f));
+        wrapped = core::cursor();
+    });
+    const float spacing = style::general::spacing.y;
+    report("", first.x == 10.f && first.y == 20.f, "the first item goes where the cursor was set");
+    report("", second.y == first.y + 30.f + spacing, "the next one goes under it, a spacing further");
+    report("", right.x == second.x + 40.f + 7.f && right.y == second.y, "same_line() puts one to the right");
+    report("", wrapped.y == second.y + 25.f + spacing, "the tallest item on a line sets where the next line starts");
+}
+
+static void keyboard() {
+    int pressed[3] = {};
+    const t_ui items = [&] {
+        pressed[0] += widgets::button("One");
+        pressed[1] += widgets::button("Two");
+        pressed[2] += widgets::button("Three");
+    };
+    frame(items);
+    press_key(keys::tab, items);
+    press_key(keys::tab, items);
+    press_key(keys::enter, items);
+    report("", pressed[0] == 0 && pressed[1] == 1, "tab twice and enter press the second button");
+    press_key(keys::down, items);
+    press_key(keys::space, items);
+    report("", pressed[2] == 1, "down and space press the one under it");
+    input::add_key(keys::shift, true);
+    press_key(keys::tab, items);
+    input::add_key(keys::shift, false);
+    press_key(keys::enter, items);
+    report("", pressed[1] == 2, "shift+tab goes back");
+}
+
+static void text() {
+    using namespace render::text;
+    const ImVec2 one = size("a"), two = size("aa");
+    report("", one.x > 0.f && two.x > one.x && one.y == two.y, "longer text is wider and as tall");
+    report("", size("Save##2", label_end("Save##2")).x == size("Save").x, "what's after ## takes no room");
+}
+
+static void shaders() {
+    const effects::t_shader* blur = effects::find("blur");
+    report("", blur && blur->backdrop && effects::find("gradient") && !effects::find("nothing"), "shaders are found by their file's name");
+}
+
+static void drawing(const char* save_to) { // through the renderer and back
+    const auto picture = [] {
+        ui::render([] {
+            window::begin("checks", ImVec2(0, 0), ui::size);
+            core::drawlist()->AddRectFilled(ImVec2(0, 0), ui::size, IM_COL32(20, 20, 20, 255));
+            core::drawlist()->AddRectFilled(ImVec2(100, 100), ImVec2(200, 200), IM_COL32(255, 0, 0, 255));
+            effects::gradient(core::drawlist(), ImVec2(300, 100), ImVec2(400, 200), ImColor(0, 0, 255), ImColor(0, 255, 0));
+            effects::blur(core::drawlist(), ImVec2(150, 100), ImVec2(250, 200), ImColor(0, 0, 0, 0), 0.f, 20.f);
+            window::end();
+        });
+        return platform::capture();
+    };
+    const std::vector<unsigned char> pixels = picture();
+    const int width = (int)ui::size.x, height = (int)ui::size.y;
+    if (pixels.size() != (size_t)width * height * 4) {
+        report("", false, "capture() has every pixel of the frame");
+        return;
+    }
+    const auto at = [&](int x, int y) { return &pixels[((size_t)y * width + x) * 4]; };
+    report("", at(120, 150)[0] == 255 && at(120, 150)[1] == 0 && at(120, 150)[2] == 0, "a red rect is red");
+    report("", at(50, 50)[0] == 20 && at(50, 50)[3] == 255, "what's around it isn't");
+    report("", at(303, 150)[2] > 240 && at(396, 150)[1] > 240, "a gradient goes from its first color to its second");
+    report("", at(200, 150)[0] > 60 && at(200, 150)[0] < 200, "the blur smooths the red rect's edge");
+    if (save_to)
+        report("", save_png(save_to, pixels, width, height), std::string("saved ") + save_to);
+}
+
+int main(int argc, char** argv) {
+    initialize::context();
+    if (!platform::create_offscreen(ui::size))
+        return 1;
     initialize::fonts();
+    ui::fixed_step = 1.f / 60.f;
     input::add_focus(true);
     frame([] {});
 
@@ -164,8 +253,14 @@ int main() {
     picker_keyboard();
     scale_round_trip();
     picked_row_contrast();
+    layout();
+    keyboard();
+    text();
+    shaders();
+    drawing(argc > 1 ? argv[1] : nullptr);
 
     printf("%d broken\n", broken);
+    platform::destroy();
     ImGui::DestroyContext();
     return broken ? 1 : 0;
 }

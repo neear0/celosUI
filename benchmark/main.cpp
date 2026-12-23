@@ -1,0 +1,250 @@
+#include "../examples/demo/demo.h"
+#include "../tests/png.h"
+#include "allocations.h"
+
+#include <algorithm>
+#include <cstring>
+#include <fstream>
+#include <functional>
+#include <sstream>
+
+// what a frame of the demo costs, in a few situations, always the same way: a fixed time step and scripted input, drawn
+// off-screen. draw calls, copied pixels and allocations don't depend on the machine, CI checks them against limits.txt.
+//
+//   celosui_benchmark                    a table
+//   celosui_benchmark --window           the same in a real window, with what asking the window system costs. leave the mouse alone
+//   celosui_benchmark --check limits.txt fails when a count went over its limit
+//   celosui_benchmark --save limits.txt  writes the counts as the new limits
+//   celosui_benchmark --capture dir      saves a picture of each scene, to compare before and after a change
+//   celosui_benchmark --frames n         how many frames to measure, 60 without it
+//   celosui_benchmark --cpu              leaves out drawing, for machines without a gpu
+
+using namespace celosia;
+using t_clock = std::chrono::steady_clock;
+
+static double ms(t_clock::time_point from, t_clock::time_point to) {
+	return std::chrono::duration<double, std::milli>(to - from).count();
+}
+
+static double median(std::vector<double> values) {
+	if (values.empty())
+		return 0.0;
+	std::nth_element(values.begin(), values.begin() + values.size() / 2, values.end());
+	return values[values.size() / 2];
+}
+
+static void long_list() { // the window with one groupbox of 20,000 items, nearly all of them scrolled out of view
+	window::begin("long list", ImVec2(0.f, 0.f), ui::size);
+	render::titlebar();
+	render::groupbox::area(ImRect(ImVec2(0.f, style::titlebar::height), ui::size));
+	render::groupbox::begin("20,000 rows", "", render::groupbox::fullscreen);
+	static bool on = false;
+	for (int i = 0; i < 20000; i++) {
+		core::push_id(i);
+		widgets::checkbox("Row", &on);
+		core::pop_id();
+	}
+	render::groupbox::end();
+	window::end();
+}
+
+struct t_scene {
+	const char* name;
+	void (*window)();
+	const char* tab;                 // of the demo
+	std::function<void(int)> input;  // before frame n, counted from the scene's first
+};
+
+static void click(int frame, int at, ImVec2 pos) { // moves there and clicks, over a few frames
+	if (frame == at) input::add_mouse_pos(pos);
+	if (frame == at + 2) input::add_mouse_button(input::left, true);
+	if (frame == at + 3) input::add_mouse_button(input::left, false);
+}
+
+static const std::vector<t_scene> scenes = {
+	{ "widgets", demo::window, "Widgets", [](int) {} },
+	{ "appearance", demo::window, "Appearance", [](int) {} },
+	{ "moving", demo::window, "Widgets", [](int frame) { // the mouse goes up and down the buttons while they scroll
+		input::add_mouse_pos(ImVec2(215.f, 200.f + 80.f * sinf(frame * 0.2f)));
+		if (frame % 10 == 0)
+			input::add_wheel(frame % 80 < 40 ? -1.f : 1.f);
+	} },
+	{ "combo open", demo::window, "Widgets", [](int frame) { click(frame, 5, ImVec2(260.f, 390.f)); } },
+	{ "20,000 rows", long_list, "", [](int) {} },
+};
+
+struct t_result {
+	std::string name;
+	double poll = 0.0, build = 0.0, submit = 0.0, gpu = 0.0; // medians in ms
+	int draws = 0, switches = 0, copied = 0, allocations = 0; // the most in a frame, copied in thousands of pixels
+};
+
+static void reset_input() { // nothing held, the mouse nowhere, no popup open
+	input::add_focus(false);
+	input::add_focus(true);
+	core::close_popups(0);
+}
+
+static t_result run(const t_scene& scene, int frames, bool draw, const std::string& capture_dir) {
+	t_result result;
+	result.name = scene.name;
+	std::vector<double> poll, build, submit, gpu;
+	ui::tab_active = ui::tab_current = scene.tab;
+	reset_input();
+
+	const int settle = 240; // animations end, buffers reach the size they need
+	for (int frame = 0; frame < settle + frames; frame++) {
+		const bool measured = frame >= settle;
+		scene.input(frame);
+
+		allocations::start();
+		const t_clock::time_point start = t_clock::now();
+		platform::poll();
+		const t_clock::time_point polled = t_clock::now();
+		ui::build(scene.window);
+		const t_clock::time_point built = t_clock::now();
+		const int allocated = allocations::stop();
+		if (draw && (measured || frame > settle - 5)) // the gpu's time comes in a few frames late
+			platform::present();
+		const t_clock::time_point presented = t_clock::now();
+		if (!measured)
+			continue;
+
+		poll.push_back(ms(start, polled));
+		build.push_back(ms(polled, built));
+		submit.push_back(ms(built, presented));
+		gpu.push_back(platform::frame_stats.gpu_ms);
+		int draws = 0, switches = 0;
+		const ImDrawData* data = core::draw_data();
+		for (int n = 0; n < data->CmdListsCount; n++)
+			for (const ImDrawCmd& command : data->CmdLists[n]->CmdBuffer)
+				(command.UserCallback ? switches : draws) += command.UserCallback || command.ElemCount > 0;
+		result.draws = ImMax(result.draws, draws);
+		result.switches = ImMax(result.switches, switches);
+		result.copied = ImMax(result.copied, platform::frame_stats.copied_pixels / 1000);
+		result.allocations = ImMax(result.allocations, allocated);
+	}
+	result.poll = median(poll);
+	result.build = median(build);
+	result.submit = median(submit);
+	result.gpu = median(gpu);
+	if (!capture_dir.empty()) {
+		std::string file = scene.name;
+		std::replace(file.begin(), file.end(), ' ', '_');
+		std::erase(file, ',');
+		if (!save_png(capture_dir + "/" + file + ".png", platform::capture(), (int)ui::size.x, (int)ui::size.y))
+			fprintf(stderr, "couldn't save %s/%s.png\n", capture_dir.c_str(), file.c_str());
+	}
+	return result;
+}
+
+static bool check(const std::vector<t_result>& results, const std::string& path) { // a line per scene: draws switches copied allocations name
+	std::ifstream file(path);
+	if (!file) {
+		fprintf(stderr, "couldn't read %s\n", path.c_str());
+		return false;
+	}
+	bool ok = true;
+	size_t found = 0;
+	std::string line;
+	while (std::getline(file, line)) {
+		if (line.empty() || line[0] == '#')
+			continue;
+		std::istringstream in(line);
+		int limits[4];
+		std::string name;
+		in >> limits[0] >> limits[1] >> limits[2] >> limits[3];
+		std::getline(in >> std::ws, name);
+		const auto result = std::find_if(results.begin(), results.end(), [&](const t_result& r) { return r.name == name; });
+		if (!in || result == results.end()) {
+			fprintf(stderr, "%s: there's no scene for \"%s\"\n", path.c_str(), line.c_str());
+			ok = false;
+			continue;
+		}
+		found++;
+		const int counts[4] = { result->draws, result->switches, result->copied, result->allocations };
+		const char* const what[4] = { "draw calls", "shader switches", "thousand copied pixels", "allocations" };
+		for (int i = 0; i < 4; i++) {
+			if (counts[i] > limits[i]) {
+				printf("%s: %d %s a frame, the limit is %d\n", name.c_str(), counts[i], what[i], limits[i]);
+				ok = false;
+			}
+			else if (counts[i] < limits[i])
+				printf("%s: %d %s a frame, down from %d. --save makes it the new limit\n", name.c_str(), counts[i], what[i], limits[i]);
+		}
+	}
+	if (found != results.size()) {
+		fprintf(stderr, "%s doesn't have every scene, --save writes them\n", path.c_str());
+		ok = false;
+	}
+	return ok;
+}
+
+static bool save(const std::vector<t_result>& results, const std::string& path) {
+	std::ofstream file(path);
+	file << "# the most a frame of each scene may take: draw calls, shader switches, thousands of pixels copied, allocations. see main.cpp\n";
+	for (const t_result& r : results)
+		file << r.draws << ' ' << r.switches << ' ' << r.copied << ' ' << r.allocations << ' ' << r.name << '\n';
+	return (bool)file;
+}
+
+int main(int argc, char** argv) {
+	const t_clock::time_point started = t_clock::now();
+	bool windowed = false, draw = true;
+	int frames = 60;
+	std::string check_path, save_path, capture_dir;
+	for (int i = 1; i < argc; i++) {
+		const std::string arg = argv[i];
+		const char* value = i + 1 < argc ? argv[i + 1] : nullptr;
+		if (arg == "--window") windowed = true;
+		else if (arg == "--cpu") draw = false;
+		else if (arg == "--frames" && value) { frames = ImMax(1, atoi(value)); i++; }
+		else if (arg == "--check" && value) { check_path = value; i++; }
+		else if (arg == "--save" && value) { save_path = value; i++; }
+		else if (arg == "--capture" && value) { capture_dir = value; i++; }
+		else {
+			fprintf(stderr, "celosui_benchmark [--window] [--cpu] [--frames n] [--check file] [--save file] [--capture dir]\n");
+			return 2;
+		}
+	}
+	if (!draw && (!check_path.empty() || !save_path.empty() || !capture_dir.empty())) {
+		fprintf(stderr, "--cpu draws nothing, there's nothing to check or capture\n");
+		return 2;
+	}
+
+#ifdef _WIN32
+	SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+#endif
+	initialize::context();
+	if (!(windowed ? platform::create("CelosUI benchmark", ImVec2(0, 0), ui::size) : platform::create_offscreen(ui::size)))
+		return 1;
+	const t_clock::time_point created = t_clock::now();
+	initialize::fonts();
+	demo::images();
+	ui::fixed_step = 1.f / 60.f;
+	platform::poll();
+	ui::render(demo::window);
+	const t_clock::time_point first = t_clock::now();
+	printf("startup      %.1f ms to the first frame, %.1f of it for the %s\n\n", ms(started, first), ms(started, created), windowed ? "window and the device" : "device");
+
+	platform::measure_gpu = draw;
+	std::vector<t_result> results;
+	printf("%-12s %9s %9s %9s %9s | %6s %8s %8s %7s\n", "", "poll ms", "build ms", "submit ms", "gpu ms", "draws", "switches", "copied k", "allocs");
+	for (const t_scene& scene : scenes) {
+		const t_result& r = results.emplace_back(run(scene, frames, draw, capture_dir));
+		printf("%-12s %9.3f %9.3f %9.3f %9.3f | %6d %8d %8d %7d\n", r.name.c_str(), r.poll, r.build, r.submit, r.gpu, r.draws, r.switches, r.copied, r.allocations);
+		fflush(stdout);
+	}
+	printf("\ntimes are medians of %d frames, counts the most in one. allocations are %s's, without drawing\n", frames, allocations::counted);
+
+	int code = 0;
+	if (!check_path.empty())
+		code = check(results, check_path) ? 0 : 1;
+	if (!save_path.empty() && !save(results, save_path)) {
+		fprintf(stderr, "couldn't write %s\n", save_path.c_str());
+		code = 1;
+	}
+	platform::destroy();
+	ImGui::DestroyContext();
+	return code;
+}

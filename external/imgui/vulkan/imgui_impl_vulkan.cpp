@@ -1066,7 +1066,8 @@ bool    ImGui_ImplVulkan_LoadFunctions(PFN_vkVoidFunction(*loader_func)(const ch
 #define IMGUI_VULKAN_FUNC_LOAD(func) \
     func = reinterpret_cast<decltype(func)>(loader_func(#func, user_data)); \
     if (func == nullptr)   \
-        return false;
+        all_loaded = false;
+    bool all_loaded = true; // celosia: goes on to the others, without a window the swapchain and surface ones aren't there and aren't used
     IMGUI_VULKAN_FUNC_MAP(IMGUI_VULKAN_FUNC_LOAD)
 #undef IMGUI_VULKAN_FUNC_LOAD
 
@@ -1081,7 +1082,11 @@ bool    ImGui_ImplVulkan_LoadFunctions(PFN_vkVoidFunction(*loader_func)(const ch
 #endif
 
     g_FunctionsLoaded = true;
+#ifdef VK_NO_PROTOTYPES
+    return all_loaded;
+#else
     return true;
+#endif
 }
 
 bool    ImGui_ImplVulkan_Init(ImGui_ImplVulkan_InitInfo* info, VkRenderPass render_pass)
@@ -1354,7 +1359,7 @@ int ImGui_ImplVulkanH_GetMinImageCountFromPresentMode(VkPresentModeKHR present_m
 
 // Also destroy old swap chain and in-flight frames data, if any.
 // celosia: see imgui_impl_vulkan.h. both kinds have to stay identical apart from the load op and layouts, or they stop being compatible
-VkRenderPass ImGui_ImplVulkanH_CreateRenderPass(VkDevice device, VkFormat format, bool clear, bool resume, const VkAllocationCallbacks* allocator)
+VkRenderPass ImGui_ImplVulkanH_CreateRenderPass(VkDevice device, VkFormat format, bool clear, bool resume, const VkAllocationCallbacks* allocator, VkImageLayout final_layout)
 {
     VkAttachmentDescription attachment = {};
     attachment.format = format;
@@ -1364,7 +1369,7 @@ VkRenderPass ImGui_ImplVulkanH_CreateRenderPass(VkDevice device, VkFormat format
     attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
     attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
     attachment.initialLayout = resume ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED;
-    attachment.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+    attachment.finalLayout = final_layout;
     VkAttachmentReference color_attachment = {};
     color_attachment.attachment = 0;
     color_attachment.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;

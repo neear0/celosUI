@@ -27,10 +27,10 @@ static bool has_extension(const ImVector<VkExtensionProperties>& properties, con
     return false;
 }
 
-static bool create_instance() {
+static bool create_instance(bool windowed) {
     uint32_t glfw_extension_count = 0;
-    const char** glfw_extensions = glfwGetRequiredInstanceExtensions(&glfw_extension_count);
-    if (!glfw_extensions)
+    const char** glfw_extensions = windowed ? glfwGetRequiredInstanceExtensions(&glfw_extension_count) : nullptr;
+    if (windowed && !glfw_extensions)
         return false;
 
     ImVector<const char*> extensions;
@@ -61,15 +61,16 @@ static bool create_instance() {
     return true;
 }
 
-static uint32_t draw_queue_family(VkPhysicalDevice gpu, VkSurfaceKHR surface) { // a queue that can both draw and present to the window, -1 if the gpu has none
+static uint32_t draw_queue_family(VkPhysicalDevice gpu, VkSurfaceKHR surface) { // a queue that can draw and present to the window (surface null: only draw), -1 if the gpu has none
     uint32_t count;
     vkGetPhysicalDeviceQueueFamilyProperties(gpu, &count, nullptr);
     ImVector<VkQueueFamilyProperties> queues;
     queues.resize(count);
     vkGetPhysicalDeviceQueueFamilyProperties(gpu, &count, queues.Data);
     for (uint32_t i = 0; i < count; i++) {
-        VkBool32 can_present = VK_FALSE;
-        vkGetPhysicalDeviceSurfaceSupportKHR(gpu, i, surface, &can_present);
+        VkBool32 can_present = surface == VK_NULL_HANDLE;
+        if (surface)
+            vkGetPhysicalDeviceSurfaceSupportKHR(gpu, i, surface, &can_present);
         if ((queues[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) && can_present)
             return i;
     }
@@ -102,9 +103,10 @@ static bool select_physical_device(VkSurfaceKHR surface) { // first discrete gpu
     return celosia_glfw::vulkan::physical_device != VK_NULL_HANDLE;
 }
 
-static bool create_logical_device() {
+static bool create_logical_device(bool windowed) {
     ImVector<const char*> device_extensions;
-    device_extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+    if (windowed)
+        device_extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
 
     uint32_t properties_count;
     ImVector<VkExtensionProperties> properties;
@@ -143,13 +145,13 @@ static bool create_logical_device() {
 }
 
 bool celosia_glfw::vulkan::create_device(GLFWwindow* window) {
-    if (!create_instance()) {
+    if (!create_instance(window != nullptr)) {
         std::cerr << "[vulkan] couldn't create an instance" << std::endl;
         return false;
     }
 
-    VkSurfaceKHR surface;
-    if (glfwCreateWindowSurface(instance, window, nullptr, &surface) != VK_SUCCESS) {
+    VkSurfaceKHR surface = VK_NULL_HANDLE;
+    if (window && glfwCreateWindowSurface(instance, window, nullptr, &surface) != VK_SUCCESS) {
         std::cerr << "[vulkan] couldn't create a surface for the window" << std::endl;
         return false;
     }
@@ -160,10 +162,12 @@ bool celosia_glfw::vulkan::create_device(GLFWwindow* window) {
         return false;
     }
 
-    if (!create_logical_device()) {
+    if (!create_logical_device(window != nullptr)) {
         std::cerr << "[vulkan] couldn't create the device" << std::endl;
         return false;
     }
+    if (!window)
+        return true;
 
     const VkFormat formats[] = { VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_B8G8R8_UNORM, VK_FORMAT_R8G8B8_UNORM };
     window_data.SurfaceFormat = ImGui_ImplVulkanH_SelectSurfaceFormat(physical_device, surface, formats, (size_t)IM_ARRAYSIZE(formats), VK_COLORSPACE_SRGB_NONLINEAR_KHR);
@@ -191,6 +195,46 @@ void celosia_glfw::vulkan::resize_swapchain(GLFWwindow* window) {
     effect_renderer::create_backdrop();
 }
 
+static VkQueryPool timestamps = VK_NULL_HANDLE; // where a frame starts and ends on the gpu, two per slot. only made once platform::measure_gpu is on
+static uint32_t timestamp_slots = 0;
+static uint32_t timestamps_written = 0; // a bit per slot
+
+static void destroy_timestamps() {
+    if (timestamps)
+        vkDestroyQueryPool(celosia_glfw::vulkan::device, timestamps, nullptr);
+    timestamps = VK_NULL_HANDLE;
+    timestamps_written = 0;
+}
+
+static void read_timestamps(uint32_t slot) { // of the frame that used the slot last, it's finished
+    uint64_t times[2];
+    if (!(timestamps_written & (1u << slot)) || vkGetQueryPoolResults(celosia_glfw::vulkan::device, timestamps, slot * 2, 2, sizeof(times), times, sizeof(times[0]), VK_QUERY_RESULT_64_BIT) != VK_SUCCESS)
+        return;
+    VkPhysicalDeviceProperties properties;
+    vkGetPhysicalDeviceProperties(celosia_glfw::vulkan::physical_device, &properties);
+    celosia::platform::frame_stats.gpu_ms = (float)((double)(times[1] - times[0]) * properties.limits.timestampPeriod / 1e6);
+}
+
+static bool begin_timestamps(VkCommandBuffer commands, uint32_t slot, uint32_t slots) {
+    if (timestamps && timestamp_slots != slots) { // the swapchain was rebuilt with another number of images, the device was idle then
+        vkDeviceWaitIdle(celosia_glfw::vulkan::device);
+        destroy_timestamps();
+    }
+    if (!timestamps) {
+        VkQueryPoolCreateInfo info = {};
+        info.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+        info.queryType = VK_QUERY_TYPE_TIMESTAMP;
+        info.queryCount = slots * 2;
+        if (vkCreateQueryPool(celosia_glfw::vulkan::device, &info, nullptr, &timestamps) != VK_SUCCESS)
+            return false;
+        timestamp_slots = slots;
+    }
+    vkCmdResetQueryPool(commands, timestamps, slot * 2, 2);
+    vkCmdWriteTimestamp(commands, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, timestamps, slot * 2);
+    timestamps_written |= 1u << slot;
+    return true;
+}
+
 static bool frame_pending = false; // render() submitted a frame that present() still has to show
 
 // frames in flight cycle through slots (wd->SemaphoreIndex), each with its own command buffer, fence and acquire semaphore,
@@ -202,7 +246,16 @@ void celosia_glfw::vulkan::render(ImDrawData* draw_data) {
     VkSemaphore image_acquired = wd->FrameSemaphores[wd->SemaphoreIndex].ImageAcquiredSemaphore;
     check_result(vkWaitForFences(device, 1, &fd->Fence, VK_TRUE, UINT64_MAX));
 
-    VkResult err = vkAcquireNextImageKHR(device, wd->Swapchain, UINT64_MAX, image_acquired, VK_NULL_HANDLE, &wd->FrameIndex);
+    celosia::platform::frame_stats.copied_pixels = 0;
+    if (celosia::platform::measure_gpu)
+        read_timestamps(wd->SemaphoreIndex);
+
+    const bool windowed = wd->Swapchain != VK_NULL_HANDLE;
+    VkResult err = VK_SUCCESS;
+    if (windowed)
+        err = vkAcquireNextImageKHR(device, wd->Swapchain, UINT64_MAX, image_acquired, VK_NULL_HANDLE, &wd->FrameIndex);
+    else
+        wd->FrameIndex = wd->SemaphoreIndex;
     if (err == VK_ERROR_OUT_OF_DATE_KHR) { // no image, nothing was signaled
         swapchain_rebuild = true;
         return;
@@ -220,6 +273,7 @@ void celosia_glfw::vulkan::render(ImDrawData* draw_data) {
     begin_info.flags |= VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     check_result(vkBeginCommandBuffer(fd->CommandBuffer, &begin_info));
     effect_renderer::command_buffer = fd->CommandBuffer;
+    const bool timed = celosia::platform::measure_gpu && begin_timestamps(fd->CommandBuffer, wd->SemaphoreIndex, wd->ImageCount);
 
     VkRenderPassBeginInfo pass_info = {};
     pass_info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
@@ -234,17 +288,19 @@ void celosia_glfw::vulkan::render(ImDrawData* draw_data) {
     ImGui_ImplVulkan_RenderDrawData(draw_data, fd->CommandBuffer);
 
     vkCmdEndRenderPass(fd->CommandBuffer);
+    if (timed)
+        vkCmdWriteTimestamp(fd->CommandBuffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, timestamps, wd->SemaphoreIndex * 2 + 1);
     check_result(vkEndCommandBuffer(fd->CommandBuffer));
 
     VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
     VkSubmitInfo submit_info = {};
     submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-    submit_info.waitSemaphoreCount = 1;
+    submit_info.waitSemaphoreCount = windowed ? 1 : 0; // off-screen nothing else touches the images
     submit_info.pWaitSemaphores = &image_acquired;
     submit_info.pWaitDstStageMask = &wait_stage;
     submit_info.commandBufferCount = 1;
     submit_info.pCommandBuffers = &fd->CommandBuffer;
-    submit_info.signalSemaphoreCount = 1;
+    submit_info.signalSemaphoreCount = windowed ? 1 : 0;
     submit_info.pSignalSemaphores = &render_complete;
     check_result(vkQueueSubmit(queue, 1, &submit_info, fd->Fence));
     frame_pending = true;
@@ -255,6 +311,10 @@ void celosia_glfw::vulkan::present() {
         return;
     frame_pending = false;
     ImGui_ImplVulkanH_Window* wd = &window_data;
+    if (!wd->Swapchain) {
+        offscreen::next_frame();
+        return;
+    }
     VkSemaphore render_complete = wd->FrameSemaphores[wd->FrameIndex].RenderCompleteSemaphore;
 
     VkPresentInfoKHR info = {};
@@ -275,7 +335,11 @@ void celosia_glfw::vulkan::present() {
 
 void celosia_glfw::vulkan::destroy() { // whatever create_device() got through
     if (device) {
-        ImGui_ImplVulkanH_DestroyWindow(instance, device, &window_data, nullptr); // the surface along with the swapchain
+        destroy_timestamps();
+        if (window_data.Surface)
+            ImGui_ImplVulkanH_DestroyWindow(instance, device, &window_data, nullptr); // the surface along with the swapchain
+        else
+            offscreen::destroy();
         vkDestroyDescriptorPool(device, descriptor_pool, nullptr);
         vkDestroyDevice(device, nullptr);
     }

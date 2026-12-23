@@ -131,6 +131,7 @@ namespace celosia {
 
 		inline double time = 0.0;          // seconds since the first frame, begin() moves it on
 		inline float delta_time = 0.f;     // seconds the last frame took
+		inline float fixed_step = 0.f;     // every frame takes this long whatever the clock says, for tests. 0 follows the clock
 		inline ImVec2 display_size;        // the window's drawable area, 0 while it's minimized. begin() asks the platform
 		inline ImVec2 framebuffer_scale = { 1.f, 1.f }; // framebuffer pixels per unit of ui::size
 
@@ -139,6 +140,7 @@ namespace celosia {
 
 		void begin();
 		void end();
+		void build(void (*window)());  // a frame without showing it, core::draw_data() has it
 		void render(void (*window)()); // a whole frame: window draws the app's window between begin() and end()
 	}
 
@@ -249,12 +251,21 @@ namespace celosia {
 
 	namespace platform { // one implementation per backend: win32/ (Win32 + D3D11) and glfw/ (GLFW + Vulkan)
 		bool create(const char* title, ImVec2 pos, ImVec2 size); // window, device and ImGui's renderer, call after initialize::context(). size is at scale 1, it becomes ui::size times style::scale (the window and the layout), see style::set_scale()
+		bool create_offscreen(ImVec2 size); // the same without a window, for tests and benchmarks: frames are drawn into an image that capture() reads. there's no input but what's added to celosia::input
 		bool poll();         // handles window events, false once the window has been closed
 		void new_frame();
 		void present();      // renders core::draw_data() and shows it
 		ImVec2 display_size();      // the window's drawable area in units of ui::size, 0 while it's minimized
 		ImVec2 framebuffer_scale(); // framebuffer pixels per unit
 		void destroy();
+
+		std::vector<unsigned char> capture(); // the last frame presented off-screen, 4 bytes per pixel (rgba, multiplied by the alpha), row after row. empty with a window
+		inline bool measure_gpu = false; // fills in frame_stats.gpu_ms, costs a little
+		struct t_frame_stats {
+			int copied_pixels = 0; // of the last frame, by effects that read what's under them
+			float gpu_ms = 0.f;    // how long the gpu took for the last frame it's known of, a few back
+		};
+		inline t_frame_stats frame_stats;
 
 		bool key_held(int key);  // celosia::keys code, works while the window isn't focused where the platform allows it
 		ImVec2 cursor_pos();     // screen coordinates

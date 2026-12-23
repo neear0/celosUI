@@ -19,6 +19,7 @@ else()
     set(celosui_top_level OFF)
 endif()
 option(CELOSUI_BUILD_EXAMPLES "Build the demo in examples/" ${celosui_top_level})
+option(CELOSUI_BUILD_TESTS "Build the tests and the benchmark" ${celosui_top_level})
 
 if(MSVC)
     # the c runtime is linked statically, so the only dlls left to load are windows' own. inside an app the app decides, they have to match
@@ -171,6 +172,7 @@ elseif(CELOSUI_PLATFORM STREQUAL "glfw")
     list(APPEND celosui_sources
         ui/glfw/blur_x11.cpp
         ui/glfw/effects_vulkan.cpp
+        ui/glfw/offscreen_vulkan.cpp
         ui/glfw/platform_glfw.cpp
         ui/glfw/textures_vulkan.cpp
         ui/glfw/vulkan_create.cpp
@@ -224,4 +226,10 @@ endif()
 
 if(CELOSUI_BUILD_EXAMPLES)
     add_subdirectory(examples/demo)
+endif()
+
+if(CELOSUI_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+    add_subdirectory(benchmark)
 endif()

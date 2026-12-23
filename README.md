@@ -48,6 +48,16 @@ GLFW is patched after it's downloaded (`external/glfw_patch/argb_visual.cmake`) 
 
 Shaders (`ui/shaders/*.hlsl`, and ImGui's D3D11 shaders next to its backend) are compiled at build time and embedded as well, nothing is compiled at runtime. Visual Studio and the Windows CMake build use `fxc` from the Windows SDK, the Linux build uses `glslangValidator` from `glslang-tools` (the GLFW build on Windows takes it from the Vulkan SDK).
 
+## Tests and the benchmark
+Both draw off-screen (`platform::create_offscreen()`), so they need a Vulkan or Direct3D 11 driver but no display. A software one will do, like Mesa's.
+```
+ctest --test-dir build -C Release
+build/celosui_benchmark
+```
+`tests/checks.cpp` feeds input into the UI and checks what it does. `celosui_benchmark` measures frames of the demo in a few situations: the time for building the UI, handing it to the GPU and drawing it, the draw calls, how much of the frame gets copied for the glass, and the memory allocations. `ctest` fails when one of those counts goes over `benchmark/limits.txt`. `--window` measures a real window, `--capture dir` saves a picture of each scene to compare before and after a change, `--save benchmark/limits.txt` sets new limits.
+
+In code of your own, `ui::fixed_step` makes every frame take the same time, `input::add_*()` feeds in input, `ui::build()` makes a frame without showing it and `platform::capture()` reads back the last one drawn.
+
 ## The demo
 The demo is in `examples/demo/`: the window is `demo::window()` in `main_window.cpp`, with the sidebar's tabs in `sidebar.cpp`:
 * **Widgets**: buttons, checkboxes, a combo, a slider and a toggle, and an image, in a 2x2 grid of groupboxes
@@ -111,6 +121,7 @@ Where things are:
 * `ui/resources/`: fonts compiled into the binary, loading fonts and images
 * `cmake/`: `celosui_add_shader()`
 * `examples/demo/`: the demo
+* `tests/` and `benchmark/`
 * `external/`: ImGui and its D3D11 and Vulkan renderers, stb_image, the FreeType config
 
 ## Fonts and images

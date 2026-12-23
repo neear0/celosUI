@@ -4,6 +4,13 @@
 
 static HWND hwnd = nullptr;
 static bool backends = false; // ImGui's dx11 backend is initialized
+static ImVec2 offscreen_size; // without a window
+
+static bool create_renderer() { // ImGui's and the effects', on the device
+    ImGui_ImplDX11_Init(celosia_win32::d3d::device, celosia_win32::d3d::device_context);
+    backends = true;
+    return celosia_win32::effect_renderer::create();
+}
 
 bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
     std::wstring title_wide;
@@ -18,15 +25,8 @@ bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
     ui::size = size * style::scale;
     style::set_scale((float)GetDpiForWindow(hwnd) / USER_DEFAULT_SCREEN_DPI);
     SetWindowPos(hwnd, nullptr, 0, 0, (int)ui::size.x, (int)ui::size.y, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
-    if (!celosia_win32::d3d::create_device(hwnd)) {
+    if (!celosia_win32::d3d::create_device(hwnd) || !create_renderer()) {
         destroy(); // undoes whatever got made so far
-        return false;
-    }
-
-    ImGui_ImplDX11_Init(celosia_win32::d3d::device, celosia_win32::d3d::device_context);
-    backends = true;
-    if (!celosia_win32::effect_renderer::create()) {
-        destroy();
         return false;
     }
 
@@ -36,7 +36,20 @@ bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
     return true;
 }
 
+bool celosia::platform::create_offscreen(ImVec2 size) {
+    offscreen_size = size;
+    ui::size = size;
+    style::window::background = style::window::shader;
+    if (!celosia_win32::d3d::create_offscreen_device((int)size.x, (int)size.y) || !create_renderer()) {
+        destroy();
+        return false;
+    }
+    return true;
+}
+
 bool celosia::platform::poll() {
+    if (!hwnd)
+        return true;
     if (IsIconic(hwnd)) // nothing to see and present() may not wait then. the loop still comes around for the app's own work
         MsgWaitForMultipleObjects(0, nullptr, FALSE, 100, QS_ALLINPUT);
 
@@ -58,12 +71,47 @@ void celosia::platform::new_frame() {
 
 void celosia::platform::present() {
     const float clear_color_with_alpha[4] = { 0,0,0,0 };
+    frame_stats.copied_pixels = 0;
+    if (measure_gpu)
+        celosia_win32::d3d::begin_timer();
     celosia_win32::d3d::device_context->OMSetRenderTargets(1, &celosia_win32::d3d::render_target_view, nullptr);
     celosia_win32::d3d::device_context->ClearRenderTargetView(celosia_win32::d3d::render_target_view, clear_color_with_alpha);
 
     ImGui_ImplDX11_RenderDrawData(core::draw_data());
-    celosia_win32::d3d::swapchain->Present(1, 0); // with vsync
+    if (measure_gpu)
+        celosia_win32::d3d::end_timer();
+    if (celosia_win32::d3d::swapchain)
+        celosia_win32::d3d::swapchain->Present(1, 0); // with vsync
+    else
+        celosia_win32::d3d::device_context->Flush();
     celosia_win32::d3d::report_debug_messages();
+}
+
+std::vector<unsigned char> celosia::platform::capture() {
+    if (celosia_win32::d3d::swapchain || !celosia_win32::d3d::render_target_view)
+        return {};
+    ID3D11Resource* frame = nullptr;
+    celosia_win32::d3d::render_target_view->GetResource(&frame);
+    D3D11_TEXTURE2D_DESC desc;
+    ((ID3D11Texture2D*)frame)->GetDesc(&desc);
+    desc.Usage = D3D11_USAGE_STAGING;
+    desc.BindFlags = 0;
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    ID3D11Texture2D* readable = nullptr;
+    std::vector<unsigned char> pixels;
+    D3D11_MAPPED_SUBRESOURCE mapped;
+    if (SUCCEEDED(celosia_win32::d3d::device->CreateTexture2D(&desc, nullptr, &readable))) {
+        celosia_win32::d3d::device_context->CopyResource(readable, frame);
+        if (SUCCEEDED(celosia_win32::d3d::device_context->Map(readable, 0, D3D11_MAP_READ, 0, &mapped))) {
+            pixels.resize((size_t)desc.Width * desc.Height * 4);
+            for (UINT y = 0; y < desc.Height; y++)
+                memcpy(&pixels[(size_t)y * desc.Width * 4], (const unsigned char*)mapped.pData + (size_t)y * mapped.RowPitch, (size_t)desc.Width * 4);
+            celosia_win32::d3d::device_context->Unmap(readable, 0);
+        }
+        readable->Release();
+    }
+    frame->Release();
+    return pixels;
 }
 
 void celosia::platform::destroy() {
@@ -79,12 +127,16 @@ void celosia::platform::destroy() {
 }
 
 bool celosia::platform::key_held(int key) {
+    if (!hwnd) // off-screen, the real keyboard isn't for it
+        return false;
     if ((key == keys::mouse_left || key == keys::mouse_right) && GetSystemMetrics(SM_SWAPBUTTON)) // GetAsyncKeyState() reads the physical buttons, keys are the logical ones
         key = key == keys::mouse_left ? keys::mouse_right : keys::mouse_left;
     return GetAsyncKeyState(key) & 0x8000;
 }
 
 ImVec2 celosia::platform::cursor_pos() {
+    if (!hwnd)
+        return ImVec2(-FLT_MAX, -FLT_MAX);
     POINT p;
     if (GetCursorPos(&p))
         return ImVec2((float)p.x, (float)p.y);
@@ -92,6 +144,8 @@ ImVec2 celosia::platform::cursor_pos() {
 }
 
 ImVec2 celosia::platform::display_size() {
+    if (!hwnd)
+        return offscreen_size;
     RECT r = {};
     if (IsIconic(hwnd) || !GetClientRect(hwnd, &r))
         return ImVec2(0, 0);
@@ -103,6 +157,8 @@ ImVec2 celosia::platform::framebuffer_scale() { // the window is dpi aware, a un
 }
 
 ImRect celosia::platform::window_rect() {
+    if (!hwnd)
+        return ImRect(ImVec2(0.f, 0.f), offscreen_size);
     RECT r;
     GetWindowRect(hwnd, &r);
     return ImRect((float)r.left, (float)r.top, (float)r.right, (float)r.bottom);
@@ -113,11 +169,13 @@ ImVec2 celosia::platform::screen_size() {
 }
 
 void celosia::platform::move(ImVec2 pos) {
-    celosia_win32::window::move(hwnd, pos);
+    if (hwnd)
+        celosia_win32::window::move(hwnd, pos);
 }
 
 void celosia::platform::bring_to_top() { // back above other topmost windows that opened since, without taking the focus
-    SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    if (hwnd)
+        SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 }
 
 bool celosia::platform::blur_supported() {
@@ -125,7 +183,8 @@ bool celosia::platform::blur_supported() {
 }
 
 void celosia::platform::set_blur(bool enabled) { // 4 is acrylic blur behind the window, 0 turns it off
-    celosia_win32::window::enable_blur(hwnd, enabled ? 4 : 0);
+    if (hwnd)
+        celosia_win32::window::enable_blur(hwnd, enabled ? 4 : 0);
 }
 
 ImTextureID celosia::platform::create_texture(const unsigned char* rgba, int width, int height) { // the ImTextureID is the shader resource view, as ImGui's dx11 backend expects
