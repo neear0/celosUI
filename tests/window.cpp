@@ -38,6 +38,34 @@ static bool run(const std::function<bool()>& until, float seconds = 3.f) { // fr
     return false;
 }
 
+#ifdef _WIN32
+static void draw_square() { // in the middle of nothing
+    window::begin("window checks", ImVec2(0.f, 0.f), ui::size);
+    core::drawlist()->AddRectFilled(ImVec2(100.f, 100.f), ImVec2(200.f, 200.f), IM_COL32(0, 255, 0, 255));
+    window::end();
+}
+
+static COLORREF on_screen(ImVec2 pos) {
+    const HDC screen = GetDC(nullptr);
+    const COLORREF color = GetPixel(screen, (int)pos.x, (int)pos.y);
+    ReleaseDC(nullptr, screen);
+    return color;
+}
+
+static bool shows(COLORREF inside, COLORREF outside) { // of the square, looked at on the screen
+    const auto start = std::chrono::steady_clock::now();
+    while (std::chrono::steady_clock::now() - start < std::chrono::seconds(3) && platform::poll()) {
+        ui::render(draw_square);
+        const ImVec2 corner = platform::window_rect().Min;
+        if (on_screen(corner + ImVec2(150.f, 150.f)) == inside && on_screen(corner + ImVec2(300.f, 300.f)) == outside)
+            return true;
+    }
+    const ImVec2 corner = platform::window_rect().Min;
+    printf("         on the screen: %06lx in the square, %06lx next to it\n", on_screen(corner + ImVec2(150.f, 150.f)), on_screen(corner + ImVec2(300.f, 300.f)));
+    return false;
+}
+#endif
+
 static void settle() { run([] { return false; }, 0.3f); }
 
 static bool close_to(ImVec2 a, ImVec2 b) { return fabsf(a.x - b.x) <= 1.f && fabsf(a.y - b.y) <= 1.f; }
@@ -91,6 +119,18 @@ int main() {
     report(is(platform::window_normal) && close_to(ui::size, ImVec2(500.f, 400.f) * style::scale), "a window opens at its size");
 #ifdef _WIN32
     report(messages > 0, "on_message sees windows' messages");
+    platform::set_blur(false);
+    const HWND behind = CreateWindowExW(WS_EX_TOPMOST, L"STATIC", L"", WS_POPUP, 50, 50, 700, 600, nullptr, nullptr, nullptr, nullptr);
+    SetWindowPos(behind, (HWND)platform::native_window(), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    const HDC paint = GetDC(behind);
+    const HBRUSH red = CreateSolidBrush(RGB(255, 0, 0));
+    const RECT all = { 0, 0, 700, 600 };
+    FillRect(paint, &all, red);
+    report(shows(RGB(0, 255, 0), RGB(255, 0, 0)), "what it draws is on the screen, and the desktop shows through the rest");
+    DeleteObject(red);
+    ReleaseDC(behind, paint);
+    DestroyWindow(behind);
+    platform::set_blur(true);
 #endif
 
     ui::size = ImVec2(600.f, 450.f);

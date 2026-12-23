@@ -5,11 +5,14 @@
 #include <windowsx.h>
 #include <imm.h>
 #include <d3d11.h>
+#include <dxgi1_3.h>
+#include <dcomp.h>
 #include <dwmapi.h>
 
 #include "../../external/imgui/dx11/imgui_impl_dx11.h"
 
 #pragma comment(lib, "d3d11.lib")
+#pragma comment(lib, "dcomp.lib")
 #pragma comment(lib, "dwmapi.lib")
 #pragma comment(lib, "imm32.lib")
 
@@ -20,7 +23,11 @@ namespace celosia_win32 {
 		inline IDXGISwapChain* swapchain;
 		inline ID3D11RenderTargetView* render_target_view;
 
-		bool create_device(HWND hwnd); // with a swapchain for the window
+		bool create_device(ImVec2 size); // for a window of that size, which comes after it
+		bool composed(); // its frames go through directcomposition, the window needs WS_EX_NOREDIRECTIONBITMAP then
+		bool create_swapchain(HWND hwnd);
+		void wait_until_ready(); // before input is read, until the last frame is on its way to the screen. see platform::low_latency
+		void present();
 		bool create_offscreen_device(int width, int height); // drawing into a texture, there's no swapchain
 		void resize(ImVec2 size); // the swapchain, when it's another size
 		void begin_timer(); // around a frame, for platform::frame_stats.gpu_ms

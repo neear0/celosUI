@@ -26,6 +26,7 @@ namespace celosia_glfw {
 		uint32_t memory_type(uint32_t type_bits, VkMemoryPropertyFlags properties); // index of a memory type with those properties, -1 if there's none
 		bool create_device(GLFWwindow* window); // instance, device and the window's swapchain, without a window only the first two
 		void resize_swapchain(GLFWwindow* window);
+		void wait_until_ready(); // before input is read, until the last frame shows and the next one can be drawn. see platform::low_latency
 		void render(ImDrawData* draw_data);
 		void present();
 		void destroy();
