@@ -259,6 +259,15 @@
     <FxCompile Include="external\imgui\dx11\imgui_impl_dx11_ps.hlsl">
       <ShaderType>Pixel</ShaderType>
     </FxCompile>
+    <FxCompile Include="ui\shaders\cover.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="ui\shaders\halve.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="ui\shaders\soften.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
     <FxCompile Include="ui\shaders\gradient.hlsl">
       <ShaderType>Pixel</ShaderType>
       <Uses>0</Uses>

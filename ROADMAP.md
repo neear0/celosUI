@@ -38,7 +38,8 @@ The rules that follow from it:
 - **A shader is one function in one file**, with named parameters that become a C++ struct, on any widget, reloaded while a debug build runs. See Shaders.
 - **Text boxes:** one line, many lines, passwords and numbers, with selection, undo, the clipboard and input methods.
 - **The look can be changed all the way down:** in a theme, for a scope or for one widget, and an app can draw a widget itself. See Customization.
-- **Glass only copies what it looks at**, and shares a copy where the picture stays exactly the same: 0.67 million pixels a frame instead of 2.88 million on the Widgets tab.
+- **Glass only copies what it looks at**, and shares a copy where the picture stays exactly the same: 0.72 million pixels a frame instead of 2.88 million on the Widgets tab.
+- **Glass is blurred at a lower resolution**, a fifth of the work for the same picture. With the software driver a frame of the Widgets tab went from about 48 to 30 ms.
 
 ## Performance
 
@@ -79,7 +80,7 @@ In this order, the cheapest wins first:
 1. **A benchmark.** *Done.* The demo with a fixed time step and scripted input, printing CPU and GPU time, draw calls, allocations and startup time. It shares the off-screen drawing with the tests (see Code work). CI fails when draw calls or allocations go up, since those don't depend on the machine.
 2. **Stop asking the window system.** *Done.* Keep the window's size, position, minimized state and scale from its events. `window::drag()` only needs the pointer's screen position while dragging. That also takes away the frame's memory allocations. On Windows, don't call `SetWindowPos()` every frame to stay on top.
 3. **Idle means idle.** *Done.* See Do first. While minimized, wait for events instead of looping.
-4. **Cheaper glass.** *Copying only the part of the frame under the glass is done.* Copying once for all the panels on a tab would be possible, but changes the edges of panels closer together than the blur's radius by a few color steps, so it isn't done. What's left: blur at a lower resolution where it can't be told apart, and keep the result while nothing behind it changes.
+4. **Cheaper glass.** *Done.* Only the part of the frame under the glass is copied, and it's blurred at a half to a sixteenth of the size, depending on the radius. That's a fifth of the work for the same picture, or a cleaner one: a big radius had speckles. Copying once for all the panels on a tab would be possible, but changes the edges of panels closer together than the blur's radius by a few color steps, so it isn't done. Keeping the blur while nothing behind it changes isn't either: an unchanged frame isn't drawn at all, and the shader background changes in every other one.
 5. **Skip what's out of view.** A list that only builds its visible rows (see Widgets), and measured text kept between frames.
 6. **Cheaper lookups.** Look values up by id instead of by `std::string` (`variables::config`, the font and image maps). They don't allocate with the demo's short names, but hash the text every time, and longer names would allocate.
 7. **Fewer draw calls.** One shader that draws rounded rectangles, borders, gradients and glows from data for each shape, so effects no longer break up the draw list.

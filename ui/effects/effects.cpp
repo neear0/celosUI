@@ -49,6 +49,35 @@ static celosia::effects::t_constants look(ImVec2 min, ImVec2 max, float rounding
     return c;
 }
 
+static constexpr int max_levels = 5; // the frame and up to a sixteenth of it
+
+int celosia::effects::backdrop_levels(int width, int height) {
+    int levels = 1;
+    while (levels < max_levels && (ImMin(width, height) >> levels) > 0)
+        levels++;
+    return levels;
+}
+
+int celosia::effects::passes(const t_command& command, int width, int height, t_pass (&out)[4]) {
+    if (command.soften < 0)
+        return 0;
+    const int last = ImMin(commands[command.soften].level, backdrop_levels(width, height) - 1);
+    for (int level = 1; level <= last; level++) {
+        const ImRect& area = level == last ? command.soft : command.copy;
+        const int size = 1 << level;
+        t_pass& pass = out[level - 1];
+        pass.level = level;
+        pass.soften = level == last;
+        pass.x = (int)area.Min.x / size;
+        pass.y = (int)area.Min.y / size;
+        pass.w = ImMin(((int)area.Max.x + size - 1) / size, width >> level) - pass.x;
+        pass.h = ImMin(((int)area.Max.y + size - 1) / size, height >> level) - pass.y;
+        if (pass.w <= 0 || pass.h <= 0) // nothing but the last odd row or column of the frame
+            return level - 1;
+    }
+    return last;
+}
+
 static float* add(ImDrawList* drawlist, const celosia::effects::t_shader& shader, int floats, ImVec2 min, ImVec2 max, ImTextureID texture, float reach, float alpha = 1.f) { // returns where its constants go
     using namespace celosia::effects;
     const size_t first = constants.size();
@@ -88,12 +117,19 @@ static ImRect drawn_area(const ImDrawList* list, const ImDrawCmd& command) { // 
     return area;
 }
 
+static bool same_blur(const celosia::effects::t_command& a, const celosia::effects::t_command& b) { // one blurred frame does for both
+    using celosia::effects::constants;
+    constexpr size_t radius = offsetof(celosia::effects::t_constants, params) / sizeof(float) + 1;
+    return a.level == b.level && constants[a.first + radius] == constants[b.first + radius];
+}
+
 // only the part of the frame a glass looks at is copied. a copy interrupts drawing, so glass shares one with the glass
 // before it when nothing was drawn since where it looks, the picture stays exactly the same
 void celosia::effects::prepare(const ImDrawData* data) {
     bool any = false;
     for (t_command& command : commands) {
-        command.copy = ImRect();
+        command.copy = command.soft = ImRect();
+        command.soften = -1;
         any |= (command.shader->uses & uses_backdrop) != 0;
     }
     if (!any)
@@ -133,15 +169,28 @@ void celosia::effects::prepare(const ImDrawData* data) {
                 needed.Max = ImFloor(needed.Max + ImVec2(1.f, 1.f));
                 needed.ClipWithFull(frame);
             }
-            bool share = copier != nullptr;
+            ImRect soft;
+            if (effect.level > 0) { // the shape and what sampling the level reaches past it
+                const float margin = (float)(2 << effect.level);
+                soft = ImRect(ImFloor(area.Min * data->FramebufferScale - ImVec2(margin, margin)), ImFloor(area.Max * data->FramebufferScale + ImVec2(margin, margin)));
+                soft.ClipWithFull(frame);
+            }
+            bool share = copier != nullptr && (effect.level == 0 || copier->soften < 0 || same_blur(commands[copier->soften], effect));
             for (int k = 0; share && k < drawn.Size; k++)
                 share = !drawn[k].Overlaps(needed);
-            if (share)
+            if (share) {
                 copier->copy.Add(needed);
+                if (effect.level > 0 && copier->soften >= 0)
+                    copier->soft.Add(soft);
+            }
             else {
                 effect.copy = needed;
                 copier = &effect;
                 drawn.resize(0);
+            }
+            if (effect.level > 0 && copier->soften < 0) {
+                copier->soften = (int)(&effect - commands.data());
+                copier->soft = soft;
             }
         }
     }
@@ -220,9 +269,18 @@ void celosia::effects::blur(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColo
     const ImVec2 framebuffer = to_framebuffer(ui::display_size);
     c.color_a = tint;
     c.params.y = to_pixels(radius);
-    c.params.z = 1.f / ImMax(framebuffer.x, 1.f);
-    c.params.w = 1.f / ImMax(framebuffer.y, 1.f);
-    add(drawlist, shaders::blur, c, min, max, backdrop, c.params.y);
+
+    // it's blurred at a lower resolution, as low as the radius leaves nothing to see of: 2.5 to 5 of its pixels
+    const int levels = backdrop_levels((int)framebuffer.x, (int)framebuffer.y);
+    int level = ImMin(1, levels - 1);
+    while (level + 1 < levels && 2.5f * (float)(2 << level) <= c.params.y)
+        level++;
+    const float size = (float)(1 << level);
+    const float own = ImSqrt(ImMax(c.params.y * c.params.y - 2.2f * size * size, 0.f)); // going down to the level and back up blurs too, the rest is left to do
+    c.params.z = (float)level;
+    c.params.w = own / (size * 0.5f); // read from the level above
+    add(drawlist, shaders::blur, c, min, max, backdrop, own + 3.f * size);
+    commands.back().level = level;
 }
 
 void celosia::effects::background(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColor base, ImColor one, ImColor two, float rounding) {

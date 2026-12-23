@@ -25,6 +25,15 @@
     <FxCompile Include="external\imgui\dx11\imgui_impl_dx11_ps.hlsl">
       <Filter>Shader Files</Filter>
     </FxCompile>
+    <FxCompile Include="ui\shaders\cover.hlsl">
+      <Filter>Shader Files</Filter>
+    </FxCompile>
+    <FxCompile Include="ui\shaders\halve.hlsl">
+      <Filter>Shader Files</Filter>
+    </FxCompile>
+    <FxCompile Include="ui\shaders\soften.hlsl">
+      <Filter>Shader Files</Filter>
+    </FxCompile>
     <FxCompile Include="ui\shaders\gradient.hlsl">
       <Filter>Shader Files</Filter>
     </FxCompile>
