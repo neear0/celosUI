@@ -45,9 +45,16 @@ bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
     title_wide.resize(MultiByteToWideChar(CP_UTF8, 0, title, -1, nullptr, 0));
     MultiByteToWideChar(CP_UTF8, 0, title, -1, title_wide.data(), (int)title_wide.size());
 
-    hwnd = celosia_win32::window::create(title_wide.c_str(), pos, size, (topmost ? WS_EX_TOPMOST : 0) | WS_EX_LAYERED);
-    if (!hwnd)
+    if (!celosia_win32::d3d::create_device(size)) {
+        destroy(); // undoes whatever got made so far
         return false;
+    }
+    const bool composed = celosia_win32::d3d::composed(); // the window has nothing of its own to show then
+    hwnd = celosia_win32::window::create(title_wide.c_str(), pos, size, (topmost ? WS_EX_TOPMOST : 0) | (composed ? WS_EX_NOREDIRECTIONBITMAP : WS_EX_LAYERED));
+    if (!hwnd) {
+        destroy();
+        return false;
+    }
     // the scale of the monitor it opened on, 1 unless the process is dpi aware (main.cpp makes it so). set_scale() takes
     // ui::size along with the other sizes, the window and the swapchain follow it
     ui::size = size * style::scale;
@@ -62,12 +69,13 @@ bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
     mode.dmSize = sizeof(mode);
     if (GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY), &monitor) && EnumDisplaySettingsW(monitor.szDevice, ENUM_CURRENT_SETTINGS, &mode) && mode.dmDisplayFrequency > 1)
         frame_time = 1.f / (float)mode.dmDisplayFrequency;
-    if (!celosia_win32::d3d::create_device(hwnd) || !create_renderer()) {
-        destroy(); // undoes whatever got made so far
+    if (!celosia_win32::d3d::create_swapchain(hwnd) || !create_renderer()) {
+        destroy();
         return false;
     }
 
-    celosia_win32::window::enable_transparency(hwnd);
+    if (!composed)
+        celosia_win32::window::enable_transparency(hwnd);
     celosia_win32::window::enable_blur(hwnd, style::window::background == style::window::blur ? 4 : 0);
     celosia_win32::window::show(hwnd);
     if (topmost) // another topmost window can only get above this one when a window comes to the front, windows says so between two poll()s
@@ -176,6 +184,7 @@ bool celosia::platform::poll() {
     if (!hwnd)
         return true;
     ui::pace(frame_time);
+    celosia_win32::d3d::wait_until_ready(); // presenting would wait for it, with input that's old by then
     if (const float wait = ui::wait_time(); wait > 0.f) {
         MsgWaitForMultipleObjectsEx(0, nullptr, (DWORD)(wait * 1000.f), QS_ALLINPUT, MWMO_INPUTAVAILABLE);
         ui::slept();
@@ -218,7 +227,7 @@ void celosia::platform::present() {
     if (measure_gpu)
         celosia_win32::d3d::end_timer();
     if (celosia_win32::d3d::swapchain)
-        celosia_win32::d3d::swapchain->Present(1, 0); // with vsync
+        celosia_win32::d3d::present();
     else
         celosia_win32::d3d::device_context->Flush();
     celosia_win32::d3d::report_debug_messages();

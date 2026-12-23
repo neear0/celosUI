@@ -326,6 +326,9 @@ namespace celosia {
 		// handled, result is what windows gets back then
 		inline std::function<bool(unsigned int message, uintptr_t w_param, intptr_t l_param, intptr_t& result)> on_message;
 
+		// input is read right after the last frame showed, so what it does is on screen a frame later. off, up to three frames are
+		// on their way at once, which only helps a graphics card that can't keep up with the display. set it before create()
+		inline bool low_latency = true;
 		inline bool topmost = true; // the window stays above others, set it before create()
 		void bring_to_top();        // above other topmost windows that opened since. on windows that happens by itself when another window comes to the front
 

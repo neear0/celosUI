@@ -86,7 +86,7 @@ In this order, the cheapest wins first:
 5. **Skip what's out of view.** *Done.* `widgets::list()` only builds its visible rows, of any height: scrolling through 100,000 of them takes about 0.04 ms a frame to build, 20,000 without it take 1.5. Keeping measured text between frames was measured and isn't worth it: measuring a label takes 20 to 160 ns, and looking it up by its text would take about as long.
 6. **Cheaper lookups.** *Done.* `variables::config`, the fonts and the images are found by any text without making a `std::string` of it: 13 to 16 ns instead of 32 to 57, and long names don't allocate. They're still found by name, an id would have to be made from the name first, which costs the same.
 7. **Fewer draw calls.** *Done for gradients, glows and film grain.* The shader that draws text and shapes draws them too (`ui/shaders/drawing.hlsl`), from data for each, so they don't break up the draw list: 21 draws and 14 shader switches on the Widgets tab instead of 30 and 38. With the software driver a frame takes as long as before, a real graphics card is still to be measured. What's left are the glass, the background and an app's own shaders. Rounded rectangles and borders could go the same way and need fewer vertices, but their edges would look slightly different.
-8. **Lower latency.** The flip-model swap chain on Windows (see Code work), and reading input as late as possible before drawing.
+8. **Lower latency.** *Done.* Input is read once the last frame is out of the way instead of before waiting for it, and frames no longer queue up. While something moves, input took 49 ms from being read to the screen on a simulated 60 Hz display. Now it's 17 with a Vulkan driver that can wait for a frame to show (`VK_KHR_present_wait`), and 33 with one that can't. On Windows at most one frame waits, with the flip-model swap chain (see Code work). That's still to be measured on a real display. `platform::low_latency` turns it off.
 
 ## Shaders
 
@@ -196,7 +196,7 @@ What the codebase needs to grow in that direction:
   - a way to feed in input directly, instead of sending messages to a real window
   - saving a frame as a PNG (Merope's capture code)
   - CelosUI's own tests for layout, keyboard navigation and text (it has none yet)
-- **Swap chain.** CelosUI uses Direct3D's older presentation mode, which the debug layer warns about. The newer flip mode has lower lag and resizes more cleanly. Keeping the see-through window with it means going through DirectComposition.
+- **Swap chain.** *Done.* CelosUI uses Direct3D's newer presentation mode (flip) through DirectComposition, which keeps the window see-through. Where there's no DirectComposition, like in Wine, it uses the older one.
 - **State in one object instead of globals** (`style::scale`, `ui::time`, `variables::config`). That's the step towards several windows and tests that don't affect each other.
 - **Embedded data.** *Done.* The fonts are eight bytes to a number instead of one, which takes less than half the text and compiles faster, and an app only links the ones it uses.
 

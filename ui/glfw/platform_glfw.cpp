@@ -130,6 +130,7 @@ bool celosia::platform::poll() {
     if (!glfw_window)
         return true;
     ui::pace(frame_time);
+    celosia_glfw::vulkan::wait_until_ready(); // drawing would wait for it, with input that's old by then
     if (const float wait = ui::wait_time(); wait > 0.f) {
         glfwWaitEventsTimeout(wait);
         ui::slept();

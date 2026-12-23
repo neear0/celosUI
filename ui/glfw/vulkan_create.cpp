@@ -20,6 +20,8 @@ uint32_t celosia_glfw::vulkan::memory_type(uint32_t type_bits, VkMemoryPropertyF
 }
 
 
+static bool can_wait = false; // for a frame to show, VK_KHR_present_wait
+
 static bool has_extension(const ImVector<VkExtensionProperties>& properties, const char* extension) {
     for (const VkExtensionProperties& p : properties)
         if (strcmp(p.extensionName, extension) == 0)
@@ -129,6 +131,21 @@ static bool create_logical_device(bool windowed) {
     create_info.pQueueCreateInfos = &queue_info;
     create_info.enabledExtensionCount = (uint32_t)device_extensions.Size;
     create_info.ppEnabledExtensionNames = device_extensions.Data;
+    VkPhysicalDevicePresentWaitFeaturesKHR present_wait = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR };
+    VkPhysicalDevicePresentIdFeaturesKHR present_id = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR, &present_wait };
+    can_wait = false;
+    if (windowed && celosia::platform::low_latency && vkGetPhysicalDeviceFeatures2KHR && has_extension(properties, VK_KHR_PRESENT_ID_EXTENSION_NAME) && has_extension(properties, VK_KHR_PRESENT_WAIT_EXTENSION_NAME)) {
+        VkPhysicalDeviceFeatures2 features = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &present_id };
+        vkGetPhysicalDeviceFeatures2KHR(celosia_glfw::vulkan::physical_device, &features);
+        can_wait = present_id.presentId && present_wait.presentWait;
+    }
+    if (can_wait) {
+        device_extensions.push_back(VK_KHR_PRESENT_ID_EXTENSION_NAME);
+        device_extensions.push_back(VK_KHR_PRESENT_WAIT_EXTENSION_NAME);
+        create_info.pNext = &present_id;
+        create_info.enabledExtensionCount = (uint32_t)device_extensions.Size;
+        create_info.ppEnabledExtensionNames = device_extensions.Data;
+    }
     if (vkCreateDevice(celosia_glfw::vulkan::physical_device, &create_info, nullptr, &celosia_glfw::vulkan::device) != VK_SUCCESS)
         return false;
     volkLoadDevice(celosia_glfw::vulkan::device);
@@ -181,6 +198,10 @@ bool celosia_glfw::vulkan::create_device(GLFWwindow* window) {
     return true;
 }
 
+static bool acquired = false;      // the image the next frame goes into
+static uint64_t presented = 0;     // the last frame's number
+static bool shown = true;          // it's on screen, or there's no telling
+
 void celosia_glfw::vulkan::resize_swapchain(GLFWwindow* window) {
     int width, height;
     glfwGetFramebufferSize(window, &width, &height);
@@ -191,6 +212,8 @@ void celosia_glfw::vulkan::resize_swapchain(GLFWwindow* window) {
     window_data.FrameIndex = 0;
     window_data.SemaphoreIndex = 0;
     swapchain_rebuild = false;
+    acquired = false; // along with its semaphore
+    shown = true;
     effect_renderer::destroy_backdrop(); // the device is idle after the rebuild
     effect_renderer::create_backdrop();
 }
@@ -235,6 +258,43 @@ static bool begin_timestamps(VkCommandBuffer commands, uint32_t slot, uint32_t s
     return true;
 }
 
+static bool acquire(uint64_t timeout) { // waits for the slot and an image to draw into, false when there's none in time or the swapchain has to be rebuilt first
+    using namespace celosia_glfw::vulkan;
+    if (acquired)
+        return true;
+    ImGui_ImplVulkanH_Window* wd = &window_data;
+    if (const VkResult err = vkWaitForFences(device, 1, &wd->Frames[wd->SemaphoreIndex].Fence, VK_TRUE, timeout); err == VK_TIMEOUT)
+        return false;
+    else
+        check_result(err);
+    if (wd->Swapchain == VK_NULL_HANDLE) {
+        wd->FrameIndex = wd->SemaphoreIndex;
+        return acquired = true;
+    }
+    const VkResult err = vkAcquireNextImageKHR(device, wd->Swapchain, timeout, wd->FrameSemaphores[wd->SemaphoreIndex].ImageAcquiredSemaphore, VK_NULL_HANDLE, &wd->FrameIndex);
+    if (err == VK_TIMEOUT)
+        return false;
+    if (err == VK_ERROR_OUT_OF_DATE_KHR) { // no image, nothing was signaled
+        swapchain_rebuild = true;
+        return false;
+    }
+    if (err == VK_SUBOPTIMAL_KHR) // an image was still acquired, draw and present it and rebuild afterwards
+        swapchain_rebuild = true;
+    else
+        check_result(err);
+    return acquired = true;
+}
+
+void celosia_glfw::vulkan::wait_until_ready() {
+    if (!celosia::platform::low_latency || swapchain_rebuild)
+        return;
+    const uint64_t longest = 100'000'000; // nanoseconds, a covered window's frames may never show and events still have to be handled
+    if (can_wait && !shown)
+        vkWaitForPresentKHR(device, window_data.Swapchain, presented, longest);
+    shown = true;
+    acquire(longest); // the image is there by now, without the extension this is what waits
+}
+
 static bool frame_pending = false; // render() submitted a frame that present() still has to show
 
 // frames in flight cycle through slots (wd->SemaphoreIndex), each with its own command buffer, fence and acquire semaphore,
@@ -244,26 +304,15 @@ void celosia_glfw::vulkan::render(ImDrawData* draw_data) {
     ImGui_ImplVulkanH_Window* wd = &window_data;
     ImGui_ImplVulkanH_Frame* fd = &wd->Frames[wd->SemaphoreIndex];
     VkSemaphore image_acquired = wd->FrameSemaphores[wd->SemaphoreIndex].ImageAcquiredSemaphore;
-    check_result(vkWaitForFences(device, 1, &fd->Fence, VK_TRUE, UINT64_MAX));
+    if (!acquire(UINT64_MAX))
+        return;
+    acquired = false;
 
     celosia::platform::frame_stats.copied_pixels = 0;
     if (celosia::platform::measure_gpu)
         read_timestamps(wd->SemaphoreIndex);
 
     const bool windowed = wd->Swapchain != VK_NULL_HANDLE;
-    VkResult err = VK_SUCCESS;
-    if (windowed)
-        err = vkAcquireNextImageKHR(device, wd->Swapchain, UINT64_MAX, image_acquired, VK_NULL_HANDLE, &wd->FrameIndex);
-    else
-        wd->FrameIndex = wd->SemaphoreIndex;
-    if (err == VK_ERROR_OUT_OF_DATE_KHR) { // no image, nothing was signaled
-        swapchain_rebuild = true;
-        return;
-    }
-    if (err == VK_SUBOPTIMAL_KHR) // an image was still acquired, draw and present it and rebuild afterwards
-        swapchain_rebuild = true;
-    else
-        check_result(err);
     check_result(vkResetFences(device, 1, &fd->Fence));
     VkSemaphore render_complete = wd->FrameSemaphores[wd->FrameIndex].RenderCompleteSemaphore;
 
@@ -326,6 +375,10 @@ void celosia_glfw::vulkan::present() {
     info.swapchainCount = 1;
     info.pSwapchains = &wd->Swapchain;
     info.pImageIndices = &wd->FrameIndex;
+    VkPresentIdKHR id = { VK_STRUCTURE_TYPE_PRESENT_ID_KHR, nullptr, 1, &presented };
+    presented++;
+    if (can_wait)
+        info.pNext = &id;
     VkResult err = vkQueuePresentKHR(queue, &info);
     wd->SemaphoreIndex = (wd->SemaphoreIndex + 1) % wd->ImageCount; // the slot was used either way
     if (err == VK_ERROR_OUT_OF_DATE_KHR || err == VK_SUBOPTIMAL_KHR) {
@@ -333,6 +386,7 @@ void celosia_glfw::vulkan::present() {
         return;
     }
     check_result(err);
+    shown = false;
 }
 
 void celosia_glfw::vulkan::destroy() { // whatever create_device() got through
@@ -350,6 +404,8 @@ void celosia_glfw::vulkan::destroy() { // whatever create_device() got through
     if (instance)
         vkDestroyInstance(instance, nullptr);
     window_data = ImGui_ImplVulkanH_Window();
+    acquired = false;
+    shown = true;
     descriptor_pool = VK_NULL_HANDLE;
     device = VK_NULL_HANDLE;
     physical_device = VK_NULL_HANDLE;
