@@ -45,11 +45,10 @@ bool celosia_win32::effect_renderer::create() {
 }
 
 void celosia_win32::effect_renderer::update_backdrop() {
-    ID3D11Texture2D* back_buffer = nullptr;
-    if (FAILED(d3d::swapchain->GetBuffer(0, IID_PPV_ARGS(&back_buffer))))
-        return;
+    ID3D11Resource* back_buffer = nullptr; // the swapchain's, or the texture drawn into off-screen
+    d3d::render_target_view->GetResource(&back_buffer);
     D3D11_TEXTURE2D_DESC desc;
-    back_buffer->GetDesc(&desc);
+    ((ID3D11Texture2D*)back_buffer)->GetDesc(&desc);
     back_buffer->Release();
 
     if (backdrop) {
@@ -91,6 +90,9 @@ static void copy_frame() { // what's been drawn so far, for the blur to read
     celosia_win32::d3d::render_target_view->GetResource(&back_buffer);
     celosia_win32::d3d::device_context->CopyResource(backdrop, back_buffer);
     back_buffer->Release();
+    D3D11_TEXTURE2D_DESC desc;
+    backdrop->GetDesc(&desc);
+    celosia::platform::frame_stats.copied_pixels += (int)(desc.Width * desc.Height);
 }
 
 static void bind(const celosia::effects::t_command& effect) {

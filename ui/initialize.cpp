@@ -20,8 +20,14 @@ void celosia::initialize::fonts() {
 void celosia::ui::begin() {
     static const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     const double now = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-    delta_time = now > time ? (float)(now - time) : 1.f / 60.f; // the first frame has nothing to measure against
-    time = now;
+    if (fixed_step > 0.f) {
+        delta_time = fixed_step;
+        time += fixed_step;
+    }
+    else {
+        delta_time = now > time ? (float)(now - time) : 1.f / 60.f; // the first frame has nothing to measure against
+        time = now;
+    }
     display_size = platform::display_size();
     framebuffer_scale = platform::framebuffer_scale();
 

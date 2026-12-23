@@ -4,6 +4,7 @@
 
 static GLFWwindow* glfw_window = nullptr;
 static bool iconified = false; // from the window's events, asking for it waits for the x server
+static ImVec2 offscreen_size; // without a window
 static bool blur = false; // the compositor can blur the desktop behind the window
 static bool backends = false; // ImGui's vulkan backend is initialized
 
@@ -24,6 +25,23 @@ static GLFWmonitor* monitor_at(ImVec2 pos) { // the monitor the window opens on,
             return monitors[i];
     }
     return glfwGetPrimaryMonitor();
+}
+
+static bool create_renderer() { // ImGui's and the effects', on the device and its frames
+    ImGui_ImplVulkan_InitInfo init_info = {};
+    init_info.Instance = celosia_glfw::vulkan::instance;
+    init_info.PhysicalDevice = celosia_glfw::vulkan::physical_device;
+    init_info.Device = celosia_glfw::vulkan::device;
+    init_info.QueueFamily = celosia_glfw::vulkan::queue_family;
+    init_info.Queue = celosia_glfw::vulkan::queue;
+    init_info.DescriptorPool = celosia_glfw::vulkan::descriptor_pool;
+    init_info.MinImageCount = celosia_glfw::vulkan::min_image_count;
+    init_info.ImageCount = celosia_glfw::vulkan::window_data.ImageCount;
+    init_info.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
+    init_info.CheckVkResultFn = celosia_glfw::vulkan::check_result;
+    ImGui_ImplVulkan_Init(&init_info, celosia_glfw::vulkan::window_data.RenderPass);
+    backends = true;
+    return celosia_glfw::effect_renderer::create();
 }
 
 bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
@@ -66,20 +84,7 @@ bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
 
     input_callbacks(glfw_window);
 
-    ImGui_ImplVulkan_InitInfo init_info = {};
-    init_info.Instance = celosia_glfw::vulkan::instance;
-    init_info.PhysicalDevice = celosia_glfw::vulkan::physical_device;
-    init_info.Device = celosia_glfw::vulkan::device;
-    init_info.QueueFamily = celosia_glfw::vulkan::queue_family;
-    init_info.Queue = celosia_glfw::vulkan::queue;
-    init_info.DescriptorPool = celosia_glfw::vulkan::descriptor_pool;
-    init_info.MinImageCount = celosia_glfw::vulkan::min_image_count;
-    init_info.ImageCount = celosia_glfw::vulkan::window_data.ImageCount;
-    init_info.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
-    init_info.CheckVkResultFn = celosia_glfw::vulkan::check_result;
-    ImGui_ImplVulkan_Init(&init_info, celosia_glfw::vulkan::window_data.RenderPass);
-    backends = true;
-    if (!celosia_glfw::effect_renderer::create()) {
+    if (!create_renderer()) {
         destroy();
         return false;
     }
@@ -94,7 +99,24 @@ bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
     return true;
 }
 
+bool celosia::platform::create_offscreen(ImVec2 size) {
+    if (volkInitialize() != VK_SUCCESS) {
+        std::cerr << "[vulkan] no vulkan loader found, install your gpu's vulkan driver" << std::endl;
+        return false;
+    }
+    offscreen_size = size;
+    ui::size = size;
+    style::window::background = style::window::shader;
+    if (!celosia_glfw::vulkan::create_device(nullptr) || !celosia_glfw::offscreen::create((int)size.x, (int)size.y) || !create_renderer()) {
+        destroy();
+        return false;
+    }
+    return true;
+}
+
 bool celosia::platform::poll() {
+    if (!glfw_window)
+        return true;
     if (iconified) // nothing is presented, so there's no vsync to wait for. the loop still comes around for the app's own work
         glfwWaitEventsTimeout(0.1);
     else
@@ -109,6 +131,8 @@ void celosia::platform::new_frame() {
 }
 
 ImVec2 celosia::platform::display_size() {
+    if (!glfw_window)
+        return offscreen_size;
     if (iconified)
         return ImVec2(0, 0);
     int w, h;
@@ -118,6 +142,8 @@ ImVec2 celosia::platform::display_size() {
 
 ImVec2 celosia::platform::framebuffer_scale() { // the last one known while the window is minimized
     static ImVec2 scale(1.f, 1.f);
+    if (!glfw_window)
+        return scale;
     int w, h, framebuffer_w, framebuffer_h;
     glfwGetWindowSize(glfw_window, &w, &h);
     glfwGetFramebufferSize(glfw_window, &framebuffer_w, &framebuffer_h);
@@ -239,6 +265,8 @@ bool celosia::platform::key_held(int key) { // glfw only sees input aimed at its
 }
 
 ImVec2 celosia::platform::cursor_pos() { // glfw reports the cursor relative to the window
+    if (!glfw_window)
+        return ImVec2(-FLT_MAX, -FLT_MAX);
     double x, y;
     int window_x, window_y;
     glfwGetCursorPos(glfw_window, &x, &y);
@@ -247,6 +275,8 @@ ImVec2 celosia::platform::cursor_pos() { // glfw reports the cursor relative to 
 }
 
 ImRect celosia::platform::window_rect() {
+    if (!glfw_window)
+        return ImRect(ImVec2(0.f, 0.f), offscreen_size);
     int x, y, w, h;
     glfwGetWindowPos(glfw_window, &x, &y);
     glfwGetWindowSize(glfw_window, &w, &h);
@@ -259,7 +289,8 @@ ImVec2 celosia::platform::screen_size() {
 }
 
 void celosia::platform::move(ImVec2 pos) {
-    glfwSetWindowPos(glfw_window, (int)pos.x, (int)pos.y);
+    if (glfw_window)
+        glfwSetWindowPos(glfw_window, (int)pos.x, (int)pos.y);
 }
 
 void celosia::platform::bring_to_top() {
@@ -271,5 +302,6 @@ bool celosia::platform::blur_supported() { // only known after create(), the com
 }
 
 void celosia::platform::set_blur(bool enabled) {
-    celosia_glfw::x11::set_blur(glfw_window, enabled && blur, (float)style::general::rounding_window);
+    if (glfw_window)
+        celosia_glfw::x11::set_blur(glfw_window, enabled && blur, (float)style::general::rounding_window);
 }

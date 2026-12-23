@@ -20,13 +20,20 @@ namespace celosia_glfw {
 		inline ImGui_ImplVulkanH_Window window_data;
 		inline uint32_t min_image_count = 2;
 		inline bool swapchain_rebuild = false;
+		inline VkImageLayout frame_layout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR; // what a render pass leaves the frame in, see offscreen::create()
 
 		void check_result(VkResult err);
 		uint32_t memory_type(uint32_t type_bits, VkMemoryPropertyFlags properties); // index of a memory type with those properties, -1 if there's none
-		bool create_device(GLFWwindow* window); // instance, device and the window's swapchain
+		bool create_device(GLFWwindow* window); // instance, device and the window's swapchain, without a window only the first two
 		void resize_swapchain(GLFWwindow* window);
 		void render(ImDrawData* draw_data);
 		void present();
+		void destroy();
+	}
+
+	namespace offscreen { // frames without a window, see offscreen_vulkan.cpp
+		bool create(int width, int height); // after vulkan::create_device(nullptr)
+		void next_frame();
 		void destroy();
 	}
 

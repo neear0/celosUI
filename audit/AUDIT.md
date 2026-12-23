@@ -147,14 +147,14 @@ That pull request also has the measurements with a window: most CPU time goes to
 - Release, Debug and default builds on Ubuntu 24.04 with GCC 13.
 - The demo ran on a virtual display with a software Vulkan driver, switching tabs and themes under the address and undefined-behaviour sanitizers and Vulkan validation. There were no errors. 112 bytes leaked, none traced to CelosUI's code.
 - clang-tidy and cppcheck found nothing worth fixing in CelosUI's code.
-- `audit/repro/` holds a program that checks A3, A5, A6, A7, A9, A10 and A12 without a window. Every line should turn to `ok` as they're fixed, and it can grow into the first test suite.
+- `tests/checks.cpp` (then `audit/repro/`) is a program that checks A3, A5, A6, A7, A9, A10 and A12 without a window. Every line should turn to `ok` as they're fixed, and it can grow into the first test suite.
 
 **Not checked:** anything running on Windows, a real GPU, KDE's blur, Wayland, several monitors, and Merope.
 
 ## Suggested order
 
 1. **A1 to A4.** All small.
-2. **CI** building Linux and Windows, with `audit/repro/` as its first tests. It would have caught A1.
+2. **CI** building Linux and Windows, with `tests/checks.cpp` as its first tests. It would have caught A1.
 3. **A5 to A8**, before or along with the library step, because they affect every app.
 4. **W1 to W4** on a Windows machine.
 5. **Licensing**, before anyone else uses the code.

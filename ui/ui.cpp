@@ -1,6 +1,6 @@
 #include "ui.h"
 
-void celosia::ui::render(void (*window)()) {
+void celosia::ui::build(void (*window)()) {
     begin();
 
     render::tab_content.drawlist = nullptr;
@@ -13,5 +13,10 @@ void celosia::ui::render(void (*window)()) {
     }
 
     animations::functions::tab_switch();
-    end();
+    core::end_frame();
+}
+
+void celosia::ui::render(void (*window)()) {
+    build(window);
+    platform::present();
 }

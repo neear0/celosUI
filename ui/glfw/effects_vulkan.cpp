@@ -44,7 +44,7 @@ bool celosia_glfw::effect_renderer::create() {
             return false;
     }
 
-    resume_pass = ImGui_ImplVulkanH_CreateRenderPass(celosia_glfw::vulkan::device, celosia_glfw::vulkan::window_data.SurfaceFormat.format, false, true, nullptr);
+    resume_pass = ImGui_ImplVulkanH_CreateRenderPass(celosia_glfw::vulkan::device, celosia_glfw::vulkan::window_data.SurfaceFormat.format, false, true, nullptr, celosia_glfw::vulkan::frame_layout);
 
     VkSamplerCreateInfo info = {};
     info.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
@@ -64,7 +64,9 @@ bool celosia_glfw::effect_renderer::create() {
 static bool make_backdrop() {
     const ImGui_ImplVulkanH_Window* wd = &celosia_glfw::vulkan::window_data;
     VkSurfaceCapabilitiesKHR capabilities;
-    if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(celosia_glfw::vulkan::physical_device, wd->Surface, &capabilities) != VK_SUCCESS)
+    if (!wd->Surface) // off-screen, those images can always be copied
+        capabilities.supportedUsageFlags = VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    else if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(celosia_glfw::vulkan::physical_device, wd->Surface, &capabilities) != VK_SUCCESS)
         return false;
     if (!(capabilities.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT)) // the swapchain can't be copied, blur falls back to a plain panel
         return true;
@@ -137,10 +139,10 @@ static void copy_frame() {
     const VkImage frame = wd->Frames[wd->FrameIndex].Backbuffer;
     const VkExtent2D extent = { (uint32_t)wd->Width, (uint32_t)wd->Height };
 
-    vkCmdEndRenderPass(celosia_glfw::effect_renderer::command_buffer); // leaves the frame in PRESENT_SRC_KHR, the pass's end dependency finishes the drawing before transfers
+    vkCmdEndRenderPass(celosia_glfw::effect_renderer::command_buffer); // leaves the frame in frame_layout, the pass's end dependency finishes the drawing before transfers
 
     VkImageMemoryBarrier before[2] = {
-        barrier(frame, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT),
+        barrier(frame, celosia_glfw::vulkan::frame_layout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT),
         barrier(backdrop, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, VK_ACCESS_TRANSFER_WRITE_BIT), // earlier blurs may still be reading it, its old contents don't matter
     };
     vkCmdPipelineBarrier(celosia_glfw::effect_renderer::command_buffer,
@@ -151,6 +153,7 @@ static void copy_frame() {
     region.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
     region.dstSubresource = region.srcSubresource;
     region.extent = { extent.width, extent.height, 1 };
+    celosia::platform::frame_stats.copied_pixels += (int)(extent.width * extent.height);
     vkCmdCopyImage(celosia_glfw::effect_renderer::command_buffer, frame, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, backdrop, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
 
     VkImageMemoryBarrier after[2] = {

@@ -18,7 +18,10 @@ namespace celosia_win32 {
 		inline IDXGISwapChain* swapchain;
 		inline ID3D11RenderTargetView* render_target_view;
 
-		bool create_device(HWND hwnd);
+		bool create_device(HWND hwnd); // with a swapchain for the window
+		bool create_offscreen_device(int width, int height); // drawing into a texture, there's no swapchain
+		void begin_timer(); // around a frame, for platform::frame_stats.gpu_ms
+		void end_timer();
 		void destroy_device();
 		void report_debug_messages(); // debug builds: prints what the d3d11 debug layer reported since the last call
 	}
