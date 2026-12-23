@@ -144,7 +144,11 @@ void celosia::popup::glass(t_surface* surface) { // frosted, over whatever is be
     const float rounding = (float)style::general::rounding_popup;
     const ImColor tint = style::themes::active.popup.tint;
     drawlist->PushClipRect(surface->pos, surface->pos + surface->size);
-    if (!effects::draw(drawlist, surface->pos, surface->pos + surface->size, style::fills::popup, { rounding }))
+    if (accessibility::more_contrast) {
+        drawlist->AddRectFilled(surface->pos, surface->pos + surface->size, tint, rounding);
+        drawlist->AddRect(surface->pos, surface->pos + surface->size, style::t_tone(style::tones::text), rounding, 0, ImMax(1.f, IM_ROUND(style::scale)));
+    }
+    else if (!effects::draw(drawlist, surface->pos, surface->pos + surface->size, style::fills::popup, { rounding }))
         effects::blur(drawlist, surface->pos, surface->pos + surface->size, tint, rounding, style::window::glass_blur);
     effects::noise(drawlist, surface->pos, surface->pos + surface->size, style::window::noise, rounding);
     drawlist->PopClipRect();

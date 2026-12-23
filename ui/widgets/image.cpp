@@ -9,7 +9,9 @@ void celosia::widgets::image(const char* name, ImVec2 size, float rounding) {
 
     const ImRect bb(core::cursor(), core::cursor() + size);
     core::layout(bb);
-    if (!core::add(bb, 0))
+    const bool visible = core::add(bb, 0);
+    accessibility::item(accessibility::e_role::image, name);
+    if (!visible)
         return;
     core::drawlist()->AddImageRounded(image.texture, bb.Min, bb.Max, ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, rounding);
 }

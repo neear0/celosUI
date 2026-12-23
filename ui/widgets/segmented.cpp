@@ -15,14 +15,28 @@ bool celosia::widgets::segmented(const char* label, int* current, const char* co
     const ImRect frame(pos, pos + ImVec2(core::item_width(label_size.x), core::frame_height()));
     const ImRect total(pos, frame.Max + ImVec2(label_size.x > 0.f ? inner.x + label_size.x : 0.f, 0.f));
     core::layout(total, padding.y);
-    if (!core::add(total, id, core::item_no_focus)) // the segments take the keyboard
-        return false;
+    const float segment = frame.GetWidth() / (float)count;
+    const auto rect_of = [&](int i) { return ImRect(ImVec2(frame.Min.x + segment * i, frame.Min.y), ImVec2(frame.Min.x + segment * (i + 1), frame.Max.y)); };
+    const auto id_of = [&](int i) { return ImHashData(&i, sizeof(i), id); }; // from the control's id, two controls in one window don't share their segments
+    const auto add = [&](int i) {
+        const bool visible = core::add(rect_of(i), id_of(i));
+        accessibility::item(accessibility::e_role::choice, items[i], { .state = *current == i ? accessibility::state_picked : 0u });
+        return visible;
+    };
+    const bool visible = core::add(total, id, core::item_no_focus); // the segments take the keyboard
     const core::t_last whole = core::last; // a tooltip after it is about all of it
+    accessibility::begin(id, accessibility::e_role::choices, label);
+    if (!visible && core::reached == 0) { // the keyboard can still go there
+        for (int i = 0; i < count; i++)
+            add(i);
+        accessibility::end();
+        core::last = whole;
+        return false;
+    }
 
     ImDrawList* drawlist = core::drawlist();
     const style::t_look::t_segmented& look = style::themes::active.segmented;
     const ImVec4 text = look.text.get();
-    const float segment = frame.GetWidth() / (float)count;
     const float scale = celosia::style::scale;
     const float rounding = (float)style::general::rounding;
 
@@ -33,9 +47,9 @@ bool celosia::widgets::segmented(const char* label, int* current, const char* co
 
     bool changed = false;
     for (int i = 0; i < count; i++) {
-        const ImRect rect(ImVec2(frame.Min.x + segment * i, frame.Min.y), ImVec2(frame.Min.x + segment * (i + 1), frame.Max.y));
-        const ImGuiID item = ImHashData(&i, sizeof(i), id); // from the control's id, two controls in one window don't share their segments
-        if (!core::add(rect, item))
+        const ImRect rect = rect_of(i);
+        const ImGuiID item = id_of(i);
+        if (!add(i))
             continue;
         bool hovered, held;
         if (core::button(rect, item, &hovered, &held) && *current != i) {
@@ -49,6 +63,8 @@ bool celosia::widgets::segmented(const char* label, int* current, const char* co
             drawlist->AddRectFilled(rect.Min, rect.Max, ImColor(color), rounding);
         }
     }
+
+    accessibility::end();
 
     // the pill keeps its place while nothing is picked, so it fades out where it was. a hidden one appears where it's
     // going instead of sliding in from wherever it was last

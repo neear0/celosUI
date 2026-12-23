@@ -13,9 +13,11 @@ bool celosia::widgets::underline_tabs(const char* label, int* current, const cha
         width += render::text::size(items[i], render::text::label_end(items[i])).x + (i > 0 ? gap : 0.f);
     const ImRect total(pos, pos + ImVec2(ImMax(width, core::room().x), height));
     core::layout(ImVec2(width, height), below);
-    if (!core::add(total, id, core::item_no_focus)) // the names take the keyboard
+    const bool visible = core::add(total, id, core::item_no_focus); // the names take the keyboard
+    if (core::measuring())
         return false;
     const core::t_last whole = core::last;
+    accessibility::begin(id, accessibility::e_role::tabs, label);
 
     ImDrawList* drawlist = core::drawlist();
     const float hairline = ImMax(1.f, IM_ROUND(style::scale));
@@ -28,7 +30,9 @@ bool celosia::widgets::underline_tabs(const char* label, int* current, const cha
         ImRect rect(x, pos.y, x + w, total.Max.y);
         const ImGuiID item = ImHashData(&i, sizeof(i), id);
         rect.Expand(ImVec2(IM_TRUNC(gap * 0.5f), 0.f)); // the names meet, there's no gap to click into
-        if (core::add(rect, item)) {
+        const bool shows = core::add(rect, item); // all of them, the keyboard can go to those that don't
+        accessibility::item(accessibility::e_role::tab, items[i], { .state = *current == i ? accessibility::state_picked : 0u });
+        if (shows) {
             bool hovered, held;
             if (core::button(rect, item, &hovered, &held) && *current != i) {
                 *current = i;
@@ -43,7 +47,8 @@ bool celosia::widgets::underline_tabs(const char* label, int* current, const cha
         }
         x += w + gap;
     }
-    if (picked_x >= 0.f) {
+    accessibility::end();
+    if (picked_x >= 0.f && visible) {
         const float left = animations::set(animations::key("underline_x", id), picked_x, look.speed), wide = animations::set(animations::key("underline_width", id), picked_width, look.speed);
         drawlist->AddRectFilled(ImVec2(pos.x + left, total.Max.y - thickness), ImVec2(pos.x + left + wide, total.Max.y), look.line, thickness * 0.5f);
     }

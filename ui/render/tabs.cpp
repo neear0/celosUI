@@ -19,6 +19,7 @@ int celosia::render::tabs(std::initializer_list<const char*> labels, e_tabs_layo
 	const float gap = style::general::spacing.y;
 	const float count = (float)labels.size();
 	int active = -1, index = 0;
+	accessibility::begin(core::id("##tabs"), accessibility::e_role::tabs, nullptr);
 	for (const char* label : labels) {
 		ImVec2 size;
 		if (layout == e_tabs_layout::vertical)
@@ -34,5 +35,6 @@ int celosia::render::tabs(std::initializer_list<const char*> labels, e_tabs_layo
 			active = index;
 		index++;
 	}
+	accessibility::end();
 	return active;
 }

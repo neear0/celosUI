@@ -155,7 +155,16 @@ LRESULT WINAPI celosia_win32::window::wnd_proc(HWND hwnd, UINT msg, WPARAM w_par
     case WM_DISPLAYCHANGE:
         refit();
         break;
+    case WM_GETOBJECT:
+        if ((LONG)l_param == -25) // UiaRootObjectId
+            return ui_automation::asked(hwnd, w_param, l_param);
+        break;
+    case WM_SYSCOLORCHANGE:
+        ui_automation::refresh_preferences();
+        celosia::ui::redraw();
+        break;
     case WM_SETTINGCHANGE:
+        ui_automation::refresh_preferences();
         if (w_param == SPI_SETWORKAREA)
             refit();
         break;

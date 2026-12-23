@@ -23,11 +23,24 @@ static void gradient_rect(ImDrawList* drawlist, const ImRect& rect, ImVec2 p0, I
 
 // position is where it's set to, 0 to 1 across the rect. the mouse moves it there while it's held, the arrows step it by a
 // hundredth, a tenth with shift. a bar only takes up and down, left and right go on to what's next to it
-static bool drag_area(const char* id, const ImRect& rect, ImVec2* position, bool bar) {
+static bool drag_area(const char* id, const char* name, const ImRect& rect, ImVec2* position, bool bar) {
     using namespace celosia;
     const ImGuiID item = core::id(id);
-    if (!core::add(rect, item))
+    const bool visible = core::add(rect, item);
+    if (accessibility::active) {
+        char value[32];
+        if (bar)
+            ImFormatString(value, IM_ARRAYSIZE(value), "%d%%", (int)((1.f - position->y) * 100.f + 0.5f));
+        else
+            ImFormatString(value, IM_ARRAYSIZE(value), "%d%%, %d%%", (int)(position->x * 100.f + 0.5f), (int)((1.f - position->y) * 100.f + 0.5f));
+        accessibility::item(accessibility::e_role::slider, name, { .value = value, .amount = (1.f - position->y) * 100.f, .max = bar ? 100.f : 0.f, .step = 1.f });
+    }
+    if (!visible)
         return false;
+    if (double given; bar && accessibility::given_number(item, &given)) {
+        position->y = 1.f - ImSaturate((float)given / 100.f);
+        return true;
+    }
     bool hovered, held;
     core::button(rect, item, &hovered, &held);
     if (!held) {
@@ -83,18 +96,18 @@ bool celosia::widgets::color_picker(const char* label, float col[4], bool alpha,
     };
     bool changed = false;
     ImVec2 p = sv_position();
-    if (drag_area("##sv", sv_rect, &p, false)) {
+    if (drag_area("##sv", accessibility::words.shade, sv_rect, &p, false)) {
         s = ImLerp(saturation_min, 1.f, p.x);
         v = ImLerp(1.f, value_min, p.y);
         changed = true;
     }
     p = ImVec2(0.f, h);
-    if (drag_area("##hue", hue_rect, &p, true)) {
+    if (drag_area("##hue", accessibility::words.hue, hue_rect, &p, true)) {
         h = ImMin(p.y, 0.9999f); // 1 would wrap around to red at the top
         changed = true;
     }
     p = ImVec2(0.f, 1.f - col[3]);
-    if (alpha && drag_area("##alpha", alpha_rect, &p, true)) {
+    if (alpha && drag_area("##alpha", accessibility::words.alpha, alpha_rect, &p, true)) {
         col[3] = 1.f - p.y;
         changed = true;
     }
@@ -139,6 +152,16 @@ bool celosia::widgets::color_picker(const char* label, float col[4], bool alpha,
     return changed;
 }
 
+static std::array<char, 16> hex(const float col[4], bool alpha) {
+    std::array<char, 16> out;
+    const ImU32 rgba = ImGui::ColorConvertFloat4ToU32(ImVec4(col[0], col[1], col[2], col[3]));
+    if (alpha)
+        ImFormatString(out.data(), out.size(), "#%02X%02X%02X%02X", rgba & 0xFF, (rgba >> 8) & 0xFF, (rgba >> 16) & 0xFF, rgba >> 24);
+    else
+        ImFormatString(out.data(), out.size(), "#%02X%02X%02X", rgba & 0xFF, (rgba >> 8) & 0xFF, (rgba >> 16) & 0xFF);
+    return out;
+}
+
 bool celosia::widgets::color_edit(const char* label, float col[4], bool alpha, float saturation_min, float value_min) {
     const ImVec2 padding = style::frame::size_padding, inner = style::general::inner_spacing;
     const float rounding = (float)style::general::rounding;
@@ -149,7 +172,13 @@ bool celosia::widgets::color_edit(const char* label, float col[4], bool alpha, f
     const ImRect swatch(pos, pos + ImVec2(size, size));
     const ImRect total(pos, pos + ImVec2(size + (label_size.x > 0.f ? inner.x + label_size.x : 0.f), size));
     core::layout(total, padding.y);
-    if (!core::add(total, id))
+    core::push_id(label);
+    const ImGuiID popup_id = core::id("##picker");
+    core::pop_id();
+    const bool visible = core::add(total, id);
+    if (accessibility::active)
+        accessibility::item(accessibility::e_role::color, label, { .value = hex(col, alpha).data(), .state = accessibility::state_opens | (popup::is_open(popup_id) ? accessibility::state_open : 0u) });
+    if (!visible)
         return false;
 
     bool hovered, held;
@@ -166,21 +195,16 @@ bool celosia::widgets::color_edit(const char* label, float col[4], bool alpha, f
         celosia::render::text::draw(core::drawlist(), ImVec2(swatch.Max.x + inner.x, pos.y + (size - label_size.y) * 0.5f), look.text, label, celosia::render::text::label_end(label));
 
     core::push_id(label);
-    const ImGuiID popup_id = core::id("##picker");
     if (pressed)
         popup::open(popup_id);
 
     bool changed = false;
     const ImRect anchor(swatch.Min, swatch.Max + ImVec2(0.f, style::general::spacing.y + 4.f * celosia::style::scale)); // a little gap under the swatch
     if (popup::begin(popup_id, anchor, celosia::style::general::padding)) {
+        accessibility::begin(popup_id, accessibility::e_role::group, label, {}, accessibility::place_in_last);
         changed = color_picker("##body", col, alpha, saturation_min, value_min);
-        const ImU32 rgba = ImGui::ColorConvertFloat4ToU32(ImVec4(col[0], col[1], col[2], col[3]));
-        char hex[16];
-        if (alpha)
-            ImFormatString(hex, IM_ARRAYSIZE(hex), "#%02X%02X%02X%02X", rgba & 0xFF, (rgba >> 8) & 0xFF, (rgba >> 16) & 0xFF, rgba >> 24);
-        else
-            ImFormatString(hex, IM_ARRAYSIZE(hex), "#%02X%02X%02X", rgba & 0xFF, (rgba >> 8) & 0xFF, (rgba >> 16) & 0xFF);
-        widgets::text(hex);
+        widgets::text(hex(col, alpha).data());
+        accessibility::end();
         popup::end();
     }
     core::pop_id();

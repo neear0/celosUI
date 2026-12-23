@@ -53,7 +53,7 @@ namespace celosia::core {
 	enum e_item_flags { item_none = 0, item_no_focus = 1 << 0, item_text = 1 << 1 };
 	bool add(const ImRect& bb, ImGuiID id, int flags = item_none);
 	bool hoverable(const ImRect& bb, ImGuiID id);
-	struct t_last { ImGuiID id = 0; ImRect rect; struct t_surface* surface = nullptr; };
+	struct t_last { ImGuiID id = 0; ImRect rect; struct t_surface* surface = nullptr; bool takes_focus = false; };
 	inline t_last last;      // the last item added, for what goes with the widget before it: a tooltip, a menu
 	bool over_last();        // the mouse is on it, also when it's disabled or only shows something
 	bool button(const ImRect& bb, ImGuiID id, bool* hovered = nullptr, bool* held = nullptr, int flags = item_none);
@@ -72,6 +72,13 @@ namespace celosia::core {
 	int item_count();                    // how many items the keyboard can go to were added so far this frame
 	bool keyboard_in(int from);          // it's on one of those added since item_count() was from, whether the ring shows or not
 	void default_focus(ImGuiID id);      // where the keyboard starts in a popup opened with it, the combo's picked item
+
+	// for accessibility::perform()
+	void press(ImGuiID id);              // like enter on it, in the frame about to start
+	void focus(ImGuiID id);              // the keyboard goes there at the end of the frame
+	void show(ImGuiID surface, const ImRect& rect); // scrolls so that it shows
+	inline ImGuiID reached = 0;          // the item add() is true for this frame wherever it is
+	ImGuiID keyboard_item();             // what it's on, whether the ring shows or not, 0 when that's gone or under a popup
 
 	// the item being typed into. a click on one with item_text or the keyboard reaching it starts it, a click elsewhere, tab and
 	// escape end it. it gets every other key (input::typed()), so the arrows, enter and space don't move the keyboard then
@@ -149,6 +156,7 @@ namespace celosia::core {
 	bool popup_open(ImGuiID id);     // at the level being drawn
 	void close_popup();              // the one being drawn and any over it
 	void close_popups(int level);    // from that level up
+	int modal_level();               // popups under this level can't be used, 0 when none is modal
 	int popup_level();               // how many popups are being drawn, 0 outside of them
 	void begin_popup();              // drawing the popup open at popup_level(), popup_open() has to be true for it
 	void end_popup();

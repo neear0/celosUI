@@ -30,6 +30,7 @@
 #include "widgets/widgets.h"
 #include "layout/layout.h"
 #include "effects/effects.h"
+#include "accessibility/accessibility.h"
 
 namespace celosia {
 	// values by their names. looking one up with text that isn't a std::string, a literal or a widget's label, doesn't make one
@@ -349,6 +350,15 @@ namespace celosia {
 
 		bool blur_supported(); // the os can blur what's behind the window (windows, kwin on x11), known once create() ran, see style::window::background
 		void set_blur(bool enabled); // on x11 the blurred area follows style::general::rounding_window, call it again after changing that
+
+		struct t_preferences { // what the user set up in the system, see accessibility::follow_system. windows only, the rest has none
+			bool reduced_motion = false;
+			bool high_contrast = false;
+			ImColor background, text, accent; // for high contrast, when text isn't see-through
+		};
+		const t_preferences& preferences();
+		void describe(const accessibility::t_tree& before, const accessibility::t_tree& now); // tells screen readers what changed, after each frame that was described
+		void announce(const char* text, bool now);
 
 		// textures for images, after create(). rgba is 4 bytes per pixel, row after row
 		ImTextureID create_texture(const unsigned char* rgba, int width, int height); // null when it couldn't be made

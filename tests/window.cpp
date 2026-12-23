@@ -3,6 +3,10 @@
 #include <cstdlib>
 #ifdef _WIN32
 #include <Windows.h>
+#include <UIAutomation.h>
+#include <wrl/client.h>
+#include <atomic>
+#include <thread>
 #endif
 
 // checks a real window: its size, maximized and full screen, and moving and resizing it with the real mouse. it takes the
@@ -26,12 +30,12 @@ static void draw() {
     window::end();
 }
 
-static bool run(const std::function<bool()>& until, float seconds = 3.f) { // frames until it's true, false when it never is
+static bool run(const std::function<bool()>& until, float seconds = 3.f, void (*window)() = draw) { // frames until it's true, false when it never is
     const auto start = std::chrono::steady_clock::now();
     while (std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count() < seconds) {
         if (!platform::poll())
             return false;
-        ui::render(draw);
+        ui::render(window);
         if (until())
             return true;
     }
@@ -64,6 +68,123 @@ static bool shows_square_over_red() { // on the screen, the background tints wha
     const ImVec2 corner = platform::window_rect().Min;
     printf("         on the screen: %06lx in the square, %06lx next to it\n", on_screen(corner + ImVec2(150.f, 150.f)), on_screen(corner + ImVec2(300.f, 300.f)));
     return false;
+}
+
+// reads and uses the window like a screen reader does
+static std::atomic<int> pushed = 0;
+static std::string note = "two words";
+static void draw_form() {
+    static bool wifi = false;
+    static float volume = 20.f;
+    window::begin("window checks", ImVec2(0.f, 0.f), ui::size);
+    render::groupbox::area(ImRect(ImVec2(0.f, 0.f), ui::size));
+    render::groupbox::begin("Form");
+    pushed += widgets::button("Push");
+    widgets::toggle("Wifi", &wifi);
+    widgets::slider_float("Volume", &volume, 0.f, 100.f);
+    widgets::text_box("Note", &note);
+    render::groupbox::end();
+    window::end();
+}
+
+static void read_form(std::vector<std::pair<bool, std::string>>& results) { // on a thread of its own, the window has to go on meanwhile
+    using Microsoft::WRL::ComPtr;
+    const auto expect = [&](bool ok, const char* what) { results.push_back({ ok, what }); };
+    const auto wait = [](const auto& until) {
+        for (int i = 0; i < 100; i++) {
+            if (until())
+                return true;
+            Sleep(30);
+        }
+        return false;
+    };
+    ComPtr<IUIAutomation> automation;
+    ComPtr<IUIAutomationElement> window;
+    if (FAILED(CoCreateInstance(__uuidof(CUIAutomation), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&automation))) || FAILED(automation->ElementFromHandle((HWND)platform::native_window(), &window))) {
+        expect(false, "ui automation finds the window");
+        return;
+    }
+    const auto find = [&](const wchar_t* name) {
+        ComPtr<IUIAutomationElement> found;
+        VARIANT value;
+        value.vt = VT_BSTR;
+        value.bstrVal = SysAllocString(name);
+        ComPtr<IUIAutomationCondition> condition;
+        automation->CreatePropertyCondition(UIA_NamePropertyId, value, &condition);
+        wait([&] { return SUCCEEDED(window->FindFirst(TreeScope_Descendants, condition.Get(), &found)) && found; });
+        VariantClear(&value);
+        return found;
+    };
+    const auto type = [](const ComPtr<IUIAutomationElement>& element) {
+        CONTROLTYPEID out = 0;
+        element->get_CurrentControlType(&out);
+        return out;
+    };
+    const ComPtr<IUIAutomationElement> push = find(L"Push"), wifi = find(L"Wifi"), volume = find(L"Volume"), text = find(L"Note");
+    expect(push && wifi && volume && text, "a screen reader finds the widgets by their names");
+    if (!push || !wifi || !volume || !text)
+        return;
+    expect(type(push) == UIA_ButtonControlTypeId && type(volume) == UIA_SliderControlTypeId && type(text) == UIA_EditControlTypeId, "and what they are");
+
+    RECT rect = {};
+    push->get_CurrentBoundingRectangle(&rect);
+    ComPtr<IUIAutomationElement> under;
+    BOOL same = FALSE;
+    if (SUCCEEDED(automation->ElementFromPoint({ (rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2 }, &under)) && under)
+        automation->CompareElements(push.Get(), under.Get(), &same);
+    expect(same != FALSE, "the button is where it says");
+
+    ComPtr<IUIAutomationInvokePattern> invoke;
+    push->GetCurrentPatternAs(UIA_InvokePatternId, IID_PPV_ARGS(&invoke));
+    expect(invoke && SUCCEEDED(invoke->Invoke()) && wait([] { return pushed == 1; }), "it can be pressed");
+
+    ComPtr<IUIAutomationTogglePattern> toggle;
+    wifi->GetCurrentPatternAs(UIA_TogglePatternId, IID_PPV_ARGS(&toggle));
+    ToggleState state = ToggleState_On;
+    expect(toggle && SUCCEEDED(toggle->get_CurrentToggleState(&state)) && state == ToggleState_Off && SUCCEEDED(toggle->Toggle())
+        && wait([&] { return SUCCEEDED(toggle->get_CurrentToggleState(&state)) && state == ToggleState_On; }), "a toggle says whether it's on, and is switched");
+
+    ComPtr<IUIAutomationRangeValuePattern> range;
+    volume->GetCurrentPatternAs(UIA_RangeValuePatternId, IID_PPV_ARGS(&range));
+    double amount = 0.0;
+    expect(range && SUCCEEDED(range->get_CurrentValue(&amount)) && amount == 20.0 && SUCCEEDED(range->SetValue(60.0))
+        && wait([&] { return SUCCEEDED(range->get_CurrentValue(&amount)) && amount == 60.0; }), "a slider is read and set");
+
+    ComPtr<IUIAutomationTextPattern> document;
+    ComPtr<IUIAutomationTextRange> words;
+    text->GetCurrentPatternAs(UIA_TextPatternId, IID_PPV_ARGS(&document));
+    const auto read = [&] {
+        BSTR out = nullptr;
+        words->GetText(-1, &out);
+        const std::wstring said(out ? out : L"");
+        SysFreeString(out);
+        return said;
+    };
+    int moved = 0;
+    const bool has_text = document && SUCCEEDED(document->get_DocumentRange(&words)) && words;
+    const bool all = has_text && read() == L"two words";
+    const bool first = has_text && SUCCEEDED(words->ExpandToEnclosingUnit(TextUnit_Word)) && read() == L"two ";
+    const bool second = has_text && SUCCEEDED(words->Move(TextUnit_Word, 1, &moved)) && moved == 1 && read() == L"words";
+    const bool letter = has_text && SUCCEEDED(words->ExpandToEnclosingUnit(TextUnit_Character)) && read() == L"w";
+    expect(all && first && second && letter, "a text box is read by words and letters");
+    ComPtr<IUIAutomationValuePattern> value;
+    text->GetCurrentPatternAs(UIA_ValuePatternId, IID_PPV_ARGS(&value));
+    const BSTR given = SysAllocString(L"three");
+    const auto says = [&](const wchar_t* what) {
+        BSTR out = nullptr;
+        const bool same_text = SUCCEEDED(value->get_CurrentValue(&out)) && out && std::wstring_view(out) == what;
+        SysFreeString(out);
+        return same_text;
+    };
+    expect(value && SUCCEEDED(value->SetValue(given)) && wait([&] { return says(L"three"); }), "and written to");
+    SysFreeString(given);
+
+    const auto focused = [&] {
+        const std::lock_guard lock(accessibility::tree_mutex);
+        const accessibility::t_node* node = accessibility::tree().focused();
+        return node && node->name == "Note";
+    };
+    expect(SUCCEEDED(text->SetFocus()) && wait(focused), "the keyboard can be sent to it");
 }
 #endif
 
@@ -134,6 +255,26 @@ int main() {
     UnregisterClassW(red.lpszClassName, red.hInstance);
     DeleteObject(red.hbrBackground);
     platform::set_blur(true);
+
+    std::vector<std::pair<bool, std::string>> results;
+    std::atomic<bool> done = false;
+    std::thread reader([&] {
+        if (SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) {
+            read_form(results);
+            CoUninitialize();
+        }
+        done = true;
+    });
+    run([&] { return done.load(); }, 60.f, draw_form);
+    report(done, "the window answers a screen reader");
+    if (!done) { // it would never end
+        reader.detach();
+        return 1;
+    }
+    reader.join();
+    for (const auto& [ok, what] : results)
+        report(ok, what);
+    core::edit(0);
 #endif
 
     ui::size = ImVec2(600.f, 450.f);

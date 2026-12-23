@@ -118,13 +118,17 @@ void celosia::widgets::list(const char* label, int count, void (*row)(void* data
         l.averaged = 0;
     }
 
+    const ImGuiID list_id = core::id(label);
     core::push_id(label);
+    accessibility::begin(list_id, accessibility::e_role::list, label);
     int keyboard = -1;
     const auto build = [&](int i, float y) { // returns where the next one goes
         const int items = core::item_count();
         core::set_cursor(ImVec2(start.x - s->pos.x, y - s->pos.y + s->scroll));
         core::push_id(i);
+        accessibility::begin(core::id("##row"), accessibility::e_role::row, nullptr, { .position = i + 1, .count = count });
         row(data, i);
+        accessibility::end();
         core::pop_id();
         if (core::keyboard_in(items))
             keyboard = i;
@@ -153,6 +157,7 @@ void celosia::widgets::list(const char* label, int count, void (*row)(void* data
     for (float y = first_y; end < count && y < s->clip.Max.y; end++)
         y = build(end, y);
     build_hidden(end, count, end);
+    accessibility::end();
     core::pop_id();
     l.keyboard = keyboard;
 

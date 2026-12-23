@@ -96,6 +96,7 @@ void celosia::render::groupbox::begin(const char* title, const char* description
 	core::push_id(ui::tab_current.c_str()); // the scroll area is per tab, titles can repeat in other tabs without sharing it (its scroll)
 	const ImGuiID child = core::id(title);
 	core::pop_id();
+	accessibility::begin(ImHashStr("##groupbox", 0, child), accessibility::e_role::group, title, { .help = description });
 	scroll_area::begin(child, ImVec2(offset_size.x - style::frame::size_padding.x, offset_size.y - height - (2 * style::frame::size_padding.y)));
 	core::surface()->margin = style::frame::size_padding.x; // the same as on the left
 	tab_content.children.push_back(core::drawlist());
@@ -104,4 +105,5 @@ void celosia::render::groupbox::begin(const char* title, const char* description
 void celosia::render::groupbox::end() {
 	index += 1;
 	scroll_area::end();
+	accessibility::end();
 }

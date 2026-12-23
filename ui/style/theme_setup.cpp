@@ -2,6 +2,50 @@
 
 static celosia::style::themes::t_theme target; // what set() was last given, active eases towards it
 
+// the theme with a few strong colors in place of its own, its sizes stay. black and white, whichever way around is closer to it,
+// or the colors the system has for this
+static void raise_contrast(celosia::style::themes::t_theme& theme) {
+	using namespace celosia::style;
+	const auto& system = celosia::platform::preferences();
+	const bool own = system.high_contrast && system.text.Value.w > 0.f;
+	const bool light = themes::luminance(theme.background) > 0.4f;
+	theme.background = own ? system.background : light ? ImColor(255, 255, 255) : ImColor(0, 0, 0);
+	theme.text = own ? system.text : light ? ImColor(0, 0, 0) : ImColor(255, 255, 255);
+	theme.background_darker = theme.idle = theme.frame_fill = theme.frame_border = theme.background;
+	theme.hovered = theme.active = ImColor(ImLerp(theme.background.Value, theme.text.Value, 0.25f));
+	theme.held = ImColor(ImLerp(theme.background.Value, theme.text.Value, 0.35f));
+	theme.glass_floor = 1.f;
+
+	const t_tone text = tones::text, accent = tones::accent, none = t_tone(tones::text).alpha(0.f), faint = t_tone(tones::text).alpha(0.5f);
+	const t_states border = { text, accent, accent };
+	theme.button.border = theme.tab.border = theme.checkbox.border = theme.combo.border = theme.text_box.border = border;
+	theme.segmented.border = text;
+	theme.button.glow = theme.tab.glow = theme.toggle.glow = theme.toggle.glow_hovered = theme.slider.glow = theme.segmented.glow = none;
+	theme.swatch.glow = 0.f;
+	theme.toggle.track = theme.slider.track = { faint, faint, faint };
+	theme.progress.track = theme.spinner.track = theme.underline_tabs.track = theme.menu.separator = faint;
+	theme.combo.arrow = theme.menu.shortcut = theme.toggle.knob = text;
+	theme.combo.row.held = theme.menu.row.held = tones::held;
+	theme.underline_tabs.text = theme.icon_button.icon = theme.titlebar.icon = { text, text, text };
+	theme.text_box.hint = t_tone(tones::text).alpha(0.75f);
+	theme.scrollbar.grab = theme.text_box.scrollbar = { text, accent, accent };
+	theme.groupbox.title_start = theme.groupbox.title_end = accent;
+	theme.groupbox.slide = 0.f;
+	theme.popup.tint = t_tone(tones::panel).alpha(1.f);
+	theme.dialog.behind = ImColor(0, 0, 0, 200);
+	theme.focus.thickness = ImMax(theme.focus.thickness, 3.f);
+	theme.disabled = ImMax(theme.disabled, 0.6f);
+}
+
+static const celosia::style::themes::t_theme& goal_theme() {
+	static celosia::style::themes::t_theme contrast;
+	if (!celosia::accessibility::more_contrast)
+		return target;
+	contrast = target;
+	raise_contrast(contrast);
+	return contrast;
+}
+
 void celosia::style::themes::initialize() {
 	dark.name = "dark";
 	dark.text = ImColor(255, 255, 255, 255);
@@ -31,7 +75,7 @@ void celosia::style::themes::set(const t_theme& theme, bool instant) {
 	target = theme;
 	active.name = theme.name;
 	if (instant)
-		active = theme;
+		active = goal_theme();
 }
 
 void celosia::style::themes::update() {
@@ -39,6 +83,7 @@ void celosia::style::themes::update() {
 		&t_theme::background, &t_theme::background_darker, &t_theme::frame_border, &t_theme::frame_fill,
 		&t_theme::idle, &t_theme::held, &t_theme::hovered, &t_theme::active, &t_theme::text,
 	};
+	const t_theme& target = goal_theme();
 	const float close = 0.0005f; // it never gets all the way there otherwise, less than a step of an 8 bit color
 	const float t = 1.f - expf(-animations::delta_time * lerp_speed); // the same share of the way each second, whatever the frame rate
 	for (ImColor t_theme::* color : colors) {
@@ -89,7 +134,13 @@ void celosia::style::keep_in_limits() {
 
 void celosia::style::apply() {
 	keep_in_limits();
-	general::accent = themes::readable(general::main_color, themes::active.background, limits::accent_contrast_min); // follows the theme as it eases
+	const auto& system = platform::preferences();
+	if (!accessibility::more_contrast)
+		general::accent = themes::readable(general::main_color, themes::active.background, limits::accent_contrast_min); // follows the theme as it eases
+	else if (system.high_contrast && system.text.Value.w > 0.f)
+		general::accent = themes::readable(system.accent, themes::active.background, limits::accent_contrast_min);
+	else
+		general::accent = themes::readable(general::main_color, themes::active.background, 7.f);
 
 	const themes::t_theme& theme = themes::active;
 	tones::colors[tones::accent] = general::accent;

@@ -6,6 +6,7 @@
 int celosia::widgets::suggestions(const char* label, const char* const items[], int count, int max_items) {
     static ImGuiID open = 0;     // the one that shows
     static int selected = 0, last_frame = -1;
+    static bool showing = false;
     static bool hidden = false;  // by escape or a pick, until something is typed
     const core::t_last box = core::last;
     const ImGuiID id = core::id(label);
@@ -22,8 +23,10 @@ int celosia::widgets::suggestions(const char* label, const char* const items[], 
             hidden = false;
             selected = 0;
         }
-    if (hidden || count <= 0)
+    if (hidden || count <= 0) {
+        showing = false;
         return -1;
+    }
 
     int picked = -1;
     bool moved = false;
@@ -50,6 +53,7 @@ int celosia::widgets::suggestions(const char* label, const char* const items[], 
     ImRect anchor = box.rect;
     anchor.Expand(ImVec2(0.f, IM_TRUNC(4.f * style::scale)));
     core::t_surface* surface = popup::begin_floating(id, popup::place(anchor, size), size, ImVec2(padding.x, IM_TRUNC(padding.y * 0.5f)), true);
+    accessibility::begin(id, accessibility::e_role::list, label, {}, accessibility::place_on_top);
     core::set_cursor(surface->padding);
     const float top = core::cursor().y;
     for (int i = 0; i < count; i++) {
@@ -57,7 +61,9 @@ int celosia::widgets::suggestions(const char* label, const char* const items[], 
         const ImRect rect(surface->pos.x + padding.x * 0.5f, top + row * i, surface->inner.Max.x - padding.x * 0.5f, top + row * (i + 1));
         const ImGuiID item = core::id("##item");
         bool hovered = false, held = false;
-        if (core::add(rect, item, core::item_no_focus)) {
+        const bool visible = core::add(rect, item, core::item_no_focus);
+        accessibility::item(accessibility::e_role::option, items[i], { .state = i == selected ? accessibility::state_picked : 0u });
+        if (visible) {
             if (core::button(rect, item, &hovered, &held, core::item_no_focus))
                 picked = i;
             static ImVec2 mouse; // the row under a mouse that isn't moved doesn't take over from the keys
@@ -72,11 +78,15 @@ int celosia::widgets::suggestions(const char* label, const char* const items[], 
     }
     core::set_cursor(ImVec2(surface->padding.x, top - surface->pos.y + surface->scroll));
     core::layout(ImVec2(1.f, row * count));
+    accessibility::end();
     if (moved) { // what the keys went to comes into view
         const float view = surface->inner.GetHeight() - surface->padding.y * 2.f;
         surface->scroll_target = ImClamp(surface->scroll_target, row * (selected + 1) - view, row * selected);
     }
     core::end_surface();
+    if (accessibility::active && (moved || !showing)) // the keyboard stays in the text box
+        accessibility::announce(items[selected], true);
+    showing = true;
     if (picked >= 0)
         hidden = true;
     return picked;

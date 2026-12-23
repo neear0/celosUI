@@ -29,8 +29,10 @@ namespace celosia::widgets { void draw_toasts(); }
 void celosia::widgets::draw_toasts() {
     {
         const std::lock_guard lock(added_mutex);
-        for (t_toast& toast : added)
+        for (t_toast& toast : added) {
+            accessibility::announce(toast.text.c_str(), toast.kind == toast_error);
             toasts.push_back(std::move(toast));
+        }
         added.clear();
     }
     if (toasts.empty())
@@ -53,7 +55,10 @@ void celosia::widgets::draw_toasts() {
         const core::t_surface* surface = popup::begin_floating(id, pos, size, padding, true);
         const ImRect rect(surface->pos, surface->pos + size);
         bool hovered = false;
-        if (core::add(rect, id, core::item_no_focus) && core::button(rect, id, &hovered, nullptr, core::item_no_focus))
+        const bool visible = core::add(rect, id, core::item_no_focus);
+        accessibility::item(accessibility::e_role::message, nullptr);
+        accessibility::name(toast.text.c_str());
+        if (visible && core::button(rect, id, &hovered, nullptr, core::item_no_focus))
             toast.left = 0.f;
         ImDrawList* drawlist = core::drawlist();
         drawlist->PushClipRect(rect.Min, rect.Max);

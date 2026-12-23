@@ -25,6 +25,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * Smooth scrolling
 * Idles when nothing moves: a frame that would look the same isn't drawn, and the window then waits for an event
 * Keyboard navigation: tab and shift+tab go through the items, the arrows to the nearest one that way, enter and space press it, escape closes a popup. A ring in the accent slides to the item the keyboard is on, what it moves to scrolls into view, and a slider takes left and right, the color picker all four (shift for bigger steps). `core::keyboard_nav` turns it off
+* Screen readers on Windows can read and use it, and it follows the system's reduced motion and high contrast
 * A window without a system frame that can be moved, resized from its edges, maximized and full screen
 * Scales with the display: `platform::create()` sizes the window, fonts and style to the monitor's DPI (`style::scale`)
 * Input from the window's own events (`celosia::input`, a click too quick for one frame isn't lost) and keys anywhere, also while the window isn't focused (`inputsystem`)
@@ -158,6 +159,7 @@ Where things are:
 * `ui/ui.h`: the public namespaces (`platform`, `effects`, `resources`, `animations`, `variables`, ...)
 * `ui/render/`: the window parts (titlebar, tabs, groupboxes, panels, text)
 * `ui/core/`: what the widgets are built on (`core.h`): ids, the mouse over items, layout, and the window, scroll areas and popups
+* `ui/accessibility/`: what screen readers are told, reduced motion and high contrast
 * `ui/layout/`: rows, columns, grids and measuring
 * `ui/widgets/`: our widgets (`celosia::widgets`, `widgets.h`)
 * `ui/style/`: style values, themes, accents and animations
@@ -331,6 +333,17 @@ The built-in ones in `ui/shaders/` bring their own `main()` and share one set of
 What the user picks is `style::general::main_color`, what's drawn is `style::general::accent`: the same color, mixed towards white or black where it would blend into the theme's background (`style::limits::accent_contrast_min`, worked out by `style::themes::readable()`), so a yellow turns olive on the light theme and a deep blue lighter on the dark one. The groupbox title text is dark or white, whichever stands out more from the title bar. With the OS blur a theme's `glass_floor` is the least of the desktop its glass covers (`style::window::glass_cover()` goes from it up to 1 as `glass_opacity` does), the light theme's keeps it light over a dark desktop.
 
 Debug builds log items that share an id, which get in each other's way (`core::repeated_id()`). They also report graphics API misuse: on Windows the D3D11 debug layer's messages are printed to the console (needs the "Graphics Tools" optional Windows feature), and for Vulkan run with `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` (the `vulkan-validationlayers` package on Linux).
+
+## Accessibility
+On Windows, screen readers like Narrator and NVDA can read the UI and use it (UI Automation). The widgets describe themselves: what they are, their name, value and state. That only happens once something asks for it. A widget without a label of its own is named after the text before it, or like this:
+```cpp
+widgets::text_box("##query", &query);
+accessibility::name("Search");
+accessibility::announce("3 files found"); // read out loud, toasts are by themselves
+```
+What an app draws itself has to describe itself too, see `ui/accessibility/accessibility.h`. A long `widgets::list()` only has the rows that are built, and there's nothing for screen readers on Linux yet.
+
+`accessibility::reduced_motion` puts things where they go at once and stops what moves by itself. `accessibility::high_contrast` leaves only a few strong colors, nothing see-through and an outline around everything. Both follow what's set up in Windows, with its contrast theme's colors, until the app sets them to `on` or `off`. On Linux they're off until then. Shaders and drawing of your own can ask `accessibility::less_motion` and `more_contrast`.
 
 ## Using it in other software
 Licenses of what gets compiled in:

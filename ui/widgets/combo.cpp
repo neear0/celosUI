@@ -22,7 +22,9 @@ static bool selectable(const char* label, bool selected) { // an item in the pop
     const float spacing_left = IM_TRUNC(spacing.x * 0.5f), spacing_up = IM_TRUNC(spacing.y * 0.5f);
     bb.Min -= ImVec2(spacing_left, spacing_up);
     bb.Max += ImVec2(spacing.x - spacing_left, spacing.y - spacing_up);
-    if (!core::add(bb, id))
+    const bool visible = core::add(bb, id);
+    accessibility::item(accessibility::e_role::option, label, { .state = selected ? accessibility::state_picked : 0u });
+    if (!visible)
         return false;
 
     bool hovered, held;
@@ -53,12 +55,15 @@ bool celosia::widgets::combo(const char* label, int* current, const char* const 
     const ImRect frame(core::cursor(), core::cursor() + ImVec2(core::item_width(label_size.x), label_size.y + padding.y * 2.f));
     const ImRect total(frame.Min, frame.Max + ImVec2(label_size.x > 0.f ? inner.x + label_size.x : 0.f, 0.f));
     core::layout(total, padding.y);
-    if (!core::add(total, id))
+    const ImGuiID popup_id = ImHashStr("##ComboPopup", 0, id);
+    const bool visible = core::add(total, id);
+    const char* const picked_item = *current >= 0 && *current < count ? items[*current] : nullptr;
+    accessibility::item(accessibility::e_role::combo, label, { .value = picked_item, .state = accessibility::state_opens | (popup::is_open(popup_id) ? accessibility::state_open : 0u) });
+    if (!visible)
         return false;
 
     bool hovered, held;
     const bool pressed = core::button(frame, id, &hovered, &held);
-    const ImGuiID popup_id = ImHashStr("##ComboPopup", 0, id);
     bool popup_open = popup::is_open(popup_id);
     if (pressed && !popup_open) {
         popup::open(popup_id);
@@ -73,7 +78,7 @@ bool celosia::widgets::combo(const char* label, int* current, const char* const 
     if (style::drawing::combo) {
         t_item custom = item(id, label, total, frame, hovered, held);
         custom.amount = animations::set(animations::key("combo_open", id), popup_open ? 1.f : 0.f, style::themes::active.color_speed);
-        custom.value = *current >= 0 && *current < count ? items[*current] : nullptr;
+        custom.value = picked_item;
         style::drawing::combo(custom);
     }
     else {
@@ -85,8 +90,8 @@ bool celosia::widgets::combo(const char* label, int* current, const char* const 
             ImGui::RenderArrow(core::drawlist(), ImVec2(value_x2 + padding.y, frame.Min.y + padding.y), arrow, ImGuiDir_Down, 1.f);
         render_frame_border_animated(id, frame.Min, frame.Max, border, rounding);
 
-        if (*current >= 0 && *current < count)
-            render::text::draw_aligned(core::drawlist(), frame.Min + padding, ImVec2(value_x2, frame.Max.y), ImVec2(0.f, 0.f), look.text, items[*current], render::text::label_end(items[*current]));
+        if (picked_item)
+            render::text::draw_aligned(core::drawlist(), frame.Min + padding, ImVec2(value_x2, frame.Max.y), ImVec2(0.f, 0.f), look.text, picked_item, render::text::label_end(picked_item));
         if (label_size.x > 0.f)
             render::text::draw(core::drawlist(), ImVec2(frame.Max.x + inner.x, frame.Min.y + padding.y), look.text, label, render::text::label_end(label));
     }
@@ -96,6 +101,7 @@ bool celosia::widgets::combo(const char* label, int* current, const char* const 
     if (!popup_open || !popup::begin(popup_id, frame, popup_padding, frame.GetWidth(), popup_height(max_items > 0 ? max_items : 8, popup_padding.y)))
         return false;
 
+    accessibility::begin(popup_id, accessibility::e_role::list, label, {}, accessibility::place_in_last);
     bool changed = false;
     for (int i = 0; i < count; i++) {
         core::push_id(i);
@@ -108,6 +114,7 @@ bool celosia::widgets::combo(const char* label, int* current, const char* const 
         }
         core::pop_id();
     }
+    accessibility::end();
     popup::end();
 
     return changed;

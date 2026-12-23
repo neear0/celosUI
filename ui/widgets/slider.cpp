@@ -11,7 +11,13 @@ bool celosia::widgets::slider_float(const char* label, float* v, float min, floa
     const ImRect frame(pos, pos + ImVec2(core::item_width(label_size.x), core::frame_height())); // as wide and tall as a combo
     const ImRect total(pos, frame.Max + ImVec2(label_size.x > 0.f ? inner.x + label_size.x : 0.f, 0.f));
     core::layout(total, padding.y);
-    if (!core::add(total, id))
+    const bool visible = core::add(total, id);
+    if (accessibility::active) {
+        char value[64];
+        ImFormatString(value, IM_ARRAYSIZE(value), format, *v);
+        accessibility::item(accessibility::e_role::slider, label, { .value = value, .amount = *v, .min = ImMin(min, max), .max = ImMax(min, max), .step = fabsf(max - min) * 0.01f });
+    }
+    if (!visible)
         return false;
 
     // the track leaves room for the widest value, so it doesn't change length while the value's text does
@@ -40,6 +46,11 @@ bool celosia::widgets::slider_float(const char* label, float* v, float min, floa
             *v = value;
             changed = true;
         }
+    }
+    if (double given; accessibility::given_number(id, &given)) {
+        const float value = ImClamp((float)given, ImMin(min, max), ImMax(min, max));
+        changed |= value != *v;
+        *v = value;
     }
     if (held && track_max > track_min) { // the value follows the cursor while the slider is held, also outside of it
         const float value = ImLerp(min, max, ImSaturate((input::mouse_pos().x - track_min) / (track_max - track_min)));

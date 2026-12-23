@@ -179,7 +179,7 @@ Merope already had to work around each of these.
   - progress bars and spinners
   - underline tabs and icon buttons
 - **Layout helpers.** *Done.* `layout::row()`, `column()` and `grid()` with fixed, stretching, fitting and minimum sizes. `layout::measure()` says how big something is going to be before it's drawn: Merope had to compute the approval card's height in a separate function.
-- **Accessibility.** Support Windows' accessibility interface (UI Automation), so screen readers such as Narrator and NVDA can read the UI. Make reduced motion and high contrast CelosUI settings, not something each app adds.
+- **Accessibility.** *Done, apart from Linux and a try with real screen readers.* Windows' accessibility interface (UI Automation), so screen readers such as Narrator and NVDA can read the UI. Reduced motion and high contrast are CelosUI settings (`accessibility::reduced_motion` and `high_contrast`) that follow the system's.
 
 ## Code work
 

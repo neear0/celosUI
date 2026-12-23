@@ -31,7 +31,9 @@ bool celosia::widgets::tab_button(const char* label, const ImVec2& size_arg) {
         size_arg.y > 0.f ? size_arg.y : label_size.y + padding.y * 2.0f);
     const ImRect bb(pos, ImVec2(pos.x + size.x, pos.y + size.y));
     core::layout(size, padding.y);
-    if (!core::add(bb, id))
+    const bool visible = core::add(bb, id);
+    accessibility::item(accessibility::e_role::tab, label, { .state = ui::tab_active == label ? accessibility::state_picked : 0u });
+    if (!visible)
         return false;
 
     bool hovered, held;

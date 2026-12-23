@@ -15,6 +15,7 @@
 #pragma comment(lib, "dcomp.lib")
 #pragma comment(lib, "dwmapi.lib")
 #pragma comment(lib, "imm32.lib")
+#pragma comment(lib, "uiautomationcore.lib")
 
 namespace celosia_win32 {
 	namespace d3d {
@@ -41,6 +42,12 @@ namespace celosia_win32 {
 		void update_backdrop(); // before each frame, keeps the backdrop the size of the back buffer
 		void upload_batch(); // before drawing a frame
 		void destroy();
+	}
+
+	namespace ui_automation { // celosia::accessibility for screen readers, see ui_automation.cpp
+		LRESULT asked(HWND hwnd, WPARAM w_param, LPARAM l_param); // WM_GETOBJECT, something wants to read the window
+		void refresh_preferences(); // platform::preferences()
+		void destroy(HWND hwnd);
 	}
 
 	namespace variables {
