@@ -1,6 +1,7 @@
 #include "../ui/ui.h"
 #include "png.h"
 
+#include <celosui_fonts/poppins_light.h>
 #include <shaders/edited.h>
 #include <shaders/moving.h>
 #include <shaders/probe.h>
@@ -112,7 +113,7 @@ static void slider_out_of_range() {
 
 static void late_font() {
     using namespace resources::font_data;
-    report("A7", resources::fonts::add("late", { poppins_bold, poppins_bold_size, 30.f }) == nullptr, "a font added after the first frame is refused");
+    report("A7", resources::fonts::add("late", { poppins_light, poppins_light_size, 30.f }) != nullptr, "a font added after the first frame works");
 }
 
 static void picker_keyboard() {
@@ -637,6 +638,46 @@ static void typing() {
     frame(items);
 }
 
+static void fonts() {
+    using namespace resources::font_data;
+    ImFont* font = resources::fonts::get("default");
+    const auto has = [&](unsigned int c) { return font->FindGlyph(c)->Visible && font->FindGlyph(c)->U0 != font->FindGlyph(0xFFFD)->U0; };
+    bool every = true;
+    for (const unsigned int c : { 0x41u, 0xE9u, 0x3A9u, 0x416u, 0x1EA5u, 0x20ACu, 0x2192u, 0x2211u, 0x2502u, 0x2713u, 0x2605u, 0x1F680u })
+        every &= has(c);
+    report("", every, "accents, greek, cyrillic, arrows, math, symbols and emoji show in the default font");
+    report("", !has(0x13A0) && font->FindGlyph(0x13A0)->Visible, "a character no font has shows as the replacement character");
+    report("", font->GetCharAdvance(0x200D) == 0.f && font->GetCharAdvance(0xFE0F) == 0.f && font->GetCharAdvance('\t') == font->GetCharAdvance(' ') * 4.f, "joiners and variants take no room, a tab takes four spaces");
+
+    void (*const items)() = [] {
+        render::text::draw(core::drawlist(), ImVec2(20.f, 60.f), IM_COL32_WHITE, "The same \xD0\x96 \xE2\x86\x92 \xF0\x9F\x9A\x80");
+        render::text::draw(core::drawlist(), ImVec2(20.f, 100.f), IM_COL32_WHITE, "in every size", nullptr, resources::fonts::get("default", 37.f));
+        core::drawlist()->AddLine(ImVec2(20.f, 160.f), ImVec2(300.f, 190.f), IM_COL32_WHITE, 3.f);
+    };
+    const auto before = picture(items);
+    const ImTextureID texture = font->ContainerAtlas->TexID;
+    ImFont* large = resources::fonts::get("title", 90.f);
+    for (unsigned int c = 0x21; c < 0x580; c++)
+        large->FindGlyph(c);
+    const bool same = picture(items) == before;
+    report("", same && font->ContainerAtlas->TexID != texture, "text looks the same after the texture it's in was filled up and grew");
+
+    const float width = font->GetCharAdvance('W');
+    ImFont* replaced = resources::fonts::add("default", { jetbrains_mono, jetbrains_mono_size, 16.f });
+    const bool mono = replaced == font && font->GetCharAdvance('W') == font->GetCharAdvance('i');
+    resources::fonts::add("default", { poppins_regular, poppins_regular_size, 16.f });
+    report("", mono && font->GetCharAdvance('W') == width && picture(items) == before, "a font added by a name that's taken replaces it, everywhere it's used");
+
+    style::set_scale(1.5f);
+    frame(items);
+    const float scaled = font->FontSize;
+    style::set_scale(1.f);
+    report("", scaled == 24.f && picture(items) == before, "fonts follow the scale when it changes");
+
+    const unsigned char nonsense[64] = { 1, 2, 3 };
+    report("", !resources::fonts::add("nonsense", { nonsense, sizeof(nonsense), 16.f }) && !resources::fonts::add_fallback(nonsense, sizeof(nonsense)) && resources::fonts::get("nonsense") == font, "something that isn't a font is refused");
+}
+
 int main(int argc, char** argv) {
     initialize::context();
     if (!platform::create_offscreen(ui::size))
@@ -662,6 +703,7 @@ int main(int argc, char** argv) {
     shader_fills();
     customizing();
     typing();
+    fonts();
     idling();
     shader_reload();
     drawing(argc > 1 ? argv[1] : nullptr);

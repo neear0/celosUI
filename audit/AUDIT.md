@@ -8,7 +8,7 @@ State of `master` at `812283a`, 23 December 2026. The findings describe that sta
 |---|---|
 | A1 startup crash, A2 lost click, A3 scroll lag, A4 minimized CPU | Fixed |
 | A5 repeated labels | Debug builds log them. Labels still have to differ. |
-| A6 slider, A7 late fonts, A8 image limit | Fixed. A font added too late is refused with a message. |
+| A6 slider, A7 late fonts, A8 image limit | Fixed. A font can be added at any time. |
 | A9 color picker keys | Fixed. Typing a hex value has to wait for the text box. |
 | A15 debug logging | Fixed |
 | A16 leftovers | The wrong file names in comments are fixed, the rest is open |
@@ -114,7 +114,7 @@ The roadmap's library step covers the first two. The others aren't on it.
 ## Licensing and assets
 
 - `LICENSE.txt` is Dear ImGui's only. CelosUI's own code has no license. The repository is a fork of `mistline/celosUI`, so whoever wrote the original has a say in it.
-- The Poppins license text is missing, though the README says it has to ship.
+- The Poppins license text is missing, though the README says it has to ship. (Fixed: `assets/OFL.txt`.)
 - `assets/images/test.png` looks like a frame from an anime. It's compiled into every build, and nothing says where it came from. Replace it with an image you own before anyone ships this.
 
 ## Security and dependencies

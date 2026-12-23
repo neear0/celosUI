@@ -1,5 +1,6 @@
 add_executable(celosui_checks checks.cpp)
 target_link_libraries(celosui_checks PRIVATE celosui::celosui)
+celosui_embed_font(celosui_checks poppins_light ../assets/Poppins-Light.ttf)
 foreach(shader probe moving swapped)
     celosui_add_shader(celosui_checks shaders/${shader}.hlsl)
 endforeach()

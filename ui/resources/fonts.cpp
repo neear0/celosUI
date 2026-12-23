@@ -1,21 +1,323 @@
 #include "../ui.h"
+#include <ft2build.h>
+#include FT_FREETYPE_H
+#include FT_SYNTHESIS_H
 
-ImFont* celosia::resources::fonts::add(const std::string& name, const t_font& font) {
-    // fonts only come from memory compiled into the binary, the font parser isn't safe to run on files someone else could have placed
-    if (ImGui::GetIO().Fonts->IsBuilt()) { // the first frame draws every font into one texture, one added later has no glyphs
-        std::cerr << "[fonts] \"" << name << "\" was added after the first frame, add fonts before it" << std::endl;
+// freetype draws a character into the texture the first time an ImFont is asked for it, and present() sends the part that
+// changed to the gpu. when the texture is full the next frame starts with a bigger, empty one, and only the characters
+// still in use come back into it. fonts only come from memory compiled into the binary, the font parser isn't safe to run
+// on files someone else could have placed
+
+using namespace celosia::resources::fonts;
+
+namespace {
+    struct t_face { // a font file. fonts with the same one share it, whatever their size
+        const unsigned char* data;
+        FT_Face face;
+        float size = 0.f; // that it's set to, negative for one given as the em size
+    };
+    struct t_fallback {
+        t_face* face;
+        float scale;
+        e_hinting hinting;
+    };
+    struct t_added : ImFont { // what add() and get() return
+        std::string name;
+        t_font font;
+        t_face* face;
+        float ascent = 0.f; // from the top of a line to where its characters stand
+        float em = 0.f;     // the size fallbacks are given to look as big
+
+        t_added(ImFontAtlas* atlas) : ImFont(atlas, 1.f) {}
+    };
+    struct t_shelf { // a row of characters about as tall as each other
+        int y, height, used;
+    };
+
+    FT_Library library = nullptr;
+    std::vector<std::unique_ptr<t_face>> faces;
+    std::vector<t_fallback> fallbacks;
+    std::vector<std::unique_ptr<t_added>> list; // never shrinks, the pointers are out there
+
+    ImFontAtlas atlas;
+    int width = 1024, height = 512;
+    constexpr int largest = 4096; // what every gpu takes
+    constexpr int gap = 1;        // between characters, so they don't bleed into each other
+    std::vector<ImU32> pixels;
+    std::vector<t_shelf> shelves;
+    int shelves_end = 0;
+    int changed[4] = { INT_MAX, INT_MAX, 0, 0 }; // left, top, right, bottom of what upload() has to send
+    bool full = false;            // something didn't fit
+}
+
+static bool place(int w, int h, int* x, int* y) { // finds room in the texture
+    w += gap;
+    h += gap;
+    t_shelf* best = nullptr;
+    for (t_shelf& shelf : shelves)
+        if (shelf.height >= h && shelf.used + w <= width && (!best || shelf.height < best->height))
+            best = &shelf;
+    if ((!best || best->height > h + h / 4 + 2) && shelves_end + h <= height && gap + w <= width) { // a row of its own wastes less
+        shelves.push_back({ shelves_end, h, gap });
+        shelves_end += h;
+        best = &shelves.back();
+    }
+    if (!best)
+        return false;
+    *x = best->used;
+    *y = best->y;
+    best->used += w;
+    changed[0] = ImMin(changed[0], *x);
+    changed[1] = ImMin(changed[1], *y);
+    changed[2] = ImMax(changed[2], *x + w - gap);
+    changed[3] = ImMax(changed[3], *y + h - gap);
+    return true;
+}
+
+static void clear_texture() { // empties it, but for what the draw lists need to be there: a white pixel and lines of every width
+    pixels.assign((size_t)width * height, IM_COL32(255, 255, 255, 0));
+    shelves.clear();
+    shelves_end = gap;
+    full = false;
+    for (const auto& font : list)
+        font->ClearGlyphs();
+
+    const ImVec2 texel(1.f / width, 1.f / height);
+    int x = 0, y = 0;
+    const int lines_width = IM_DRAWLIST_TEX_LINES_WIDTH_MAX + 2; // the widest one with an empty pixel at both ends
+    place(lines_width, IM_DRAWLIST_TEX_LINES_WIDTH_MAX + 1, &x, &y);
+    for (int n = 0; n <= IM_DRAWLIST_TEX_LINES_WIDTH_MAX; n++) {
+        const int left = x + (lines_width - n) / 2;
+        std::fill_n(&pixels[(size_t)(y + n) * width + left], n, IM_COL32_WHITE);
+        const float v = (y + n + 0.5f) * texel.y;
+        atlas.TexUvLines[n] = ImVec4((left - 1) * texel.x, v, (left + n + 1) * texel.x, v);
+    }
+    place(2, 2, &x, &y);
+    for (int i = 0; i < 4; i++)
+        pixels[(size_t)(y + i / 2) * width + x + i % 2] = IM_COL32_WHITE;
+    atlas.TexUvWhitePixel = ImVec2((x + 0.5f) * texel.x, (y + 0.5f) * texel.y);
+
+    changed[0] = changed[1] = 0; // all of it
+    changed[2] = width;
+    changed[3] = height;
+    celosia::ui::redraw(); // the same place in it isn't the same picture anymore
+}
+
+static t_face* open(const unsigned char* data, int size) {
+    for (const auto& face : faces)
+        if (face->data == data)
+            return face.get();
+    if (!library && FT_Init_FreeType(&library) != 0)
+        return nullptr;
+    FT_Face face = nullptr;
+    if (!data || FT_New_Memory_Face(library, data, size, 0, &face) != 0)
+        return nullptr;
+    if (!FT_IS_SCALABLE(face) || FT_Select_Charmap(face, FT_ENCODING_UNICODE) != 0) {
+        FT_Done_Face(face);
         return nullptr;
     }
-    ImFontConfig config;
-    config.FontDataOwnedByAtlas = false; // static data, the atlas only reads it and must not free it
-    config.FontBuilderFlags = font.hinting;
-    ImFont* added = ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(font.data), font.data_size, font.size * style::scale, &config);
-    if (added)
-        map[name] = added;
+    faces.push_back(std::make_unique<t_face>(t_face{ data, face }));
+    return faces.back().get();
+}
+
+static void set_size(t_face* face, float size) { // the height of a line, or the em size when it's negative
+    if (face->size == size)
+        return;
+    face->size = size;
+    FT_Size_RequestRec request = {};
+    request.type = size < 0.f ? FT_SIZE_REQUEST_TYPE_NOMINAL : FT_SIZE_REQUEST_TYPE_REAL_DIM;
+    request.height = (FT_Long)(ImFabs(size) * 64.f);
+    FT_Request_Size(face->face, &request);
+}
+
+static void measure(t_added* font) { // for its size at the current scale
+    font->FontSize = ImMax(1.f, IM_TRUNC(font->font.size * celosia::style::scale)); // whole pixels, lines are laid out on them
+    font->ClearGlyphs();
+    set_size(font->face, font->FontSize);
+    const FT_Face face = font->face->face;
+    font->ascent = (float)((face->size->metrics.ascender + 63) >> 6);
+    font->em = face->size->metrics.y_scale / 65536.f * face->units_per_EM / 64.f;
+}
+
+static bool takes_no_room(unsigned int c) { // characters that only say how the ones around them are written
+    return (c >= 0x200B && c <= 0x200F) || (c >= 0x202A && c <= 0x202E) || (c >= 0x2060 && c <= 0x206F) || c == 0xFEFF // joiners and directions
+        || (c >= 0xFE00 && c <= 0xFE0F) || (c >= 0xE0000 && c <= 0xE01EF) // variants of the one before
+        || (c >= 0x1F3FB && c <= 0x1F3FF); // skin tones
+}
+
+static bool draw(t_added* font, unsigned int c, ImFontGlyph* glyph) { // into the texture, with the first font that has it. false when none does
+    t_face* face = font->face;
+    FT_UInt index = FT_Get_Char_Index(face->face, c);
+    const bool own = index != 0;
+    e_hinting hinting = font->font.hinting;
+    float size = font->FontSize;
+    for (size_t i = 0; index == 0 && i < fallbacks.size(); i++) {
+        face = fallbacks[i].face;
+        index = FT_Get_Char_Index(face->face, c);
+        hinting = fallbacks[i].hinting;
+        size = -font->em * fallbacks[i].scale;
+    }
+    if (index == 0)
+        return false;
+
+    set_size(face, size);
+    const FT_Int32 flags = FT_LOAD_NO_BITMAP | (hinting == hinting_none ? FT_LOAD_NO_HINTING : hinting == hinting_full ? (font->font.pixelated ? FT_LOAD_TARGET_MONO : FT_LOAD_TARGET_NORMAL) : FT_LOAD_TARGET_LIGHT);
+    const FT_GlyphSlot slot = face->face->glyph;
+    if (FT_Load_Glyph(face->face, index, flags) != 0)
+        return false;
+    const FT_Long style = own ? 0 : font->face->face->style_flags; // the fallbacks are upright and regular, they follow the font
+    if (font->font.bold || (style & FT_STYLE_FLAG_BOLD))
+        FT_GlyphSlot_Embolden(slot);
+    if (font->font.italic || (style & FT_STYLE_FLAG_ITALIC))
+        FT_GlyphSlot_Oblique(slot);
+    if (FT_Render_Glyph(slot, font->font.pixelated ? FT_RENDER_MODE_MONO : FT_RENDER_MODE_NORMAL) != 0)
+        return false;
+
+    const FT_Bitmap& bitmap = slot->bitmap;
+    const int w = (int)bitmap.width, h = (int)bitmap.rows;
+    glyph->AdvanceX = (float)((slot->advance.x + 63) >> 6);
+    int x, y;
+    if (w == 0 || h == 0)
+        return true;
+    if (!place(w, h, &x, &y)) { // it keeps its room, and shows once there's a bigger texture
+        full = true;
+        celosia::ui::redraw();
+        return true;
+    }
+    for (int row = 0; row < h; row++) {
+        const unsigned char* from = bitmap.buffer + row * bitmap.pitch;
+        ImU32* to = &pixels[(size_t)(y + row) * width + x];
+        for (int i = 0; i < w; i++)
+            to[i] = IM_COL32(255, 255, 255, bitmap.pixel_mode == FT_PIXEL_MODE_MONO ? (from[i >> 3] >> (7 - (i & 7)) & 1) * 255 : from[i]);
+    }
+    glyph->Visible = true;
+    glyph->X0 = (float)slot->bitmap_left;
+    glyph->Y0 = font->ascent - slot->bitmap_top;
+    glyph->X1 = glyph->X0 + w;
+    glyph->Y1 = glyph->Y0 + h;
+    glyph->U0 = (float)x / width;
+    glyph->V0 = (float)y / height;
+    glyph->U1 = (float)(x + w) / width;
+    glyph->V1 = (float)(y + h) / height;
+    return true;
+}
+
+static void load(ImFont* im, unsigned int c) { // ImFontAtlas::LoadGlyph
+    t_added* font = static_cast<t_added*>(im);
+    ImFontGlyph glyph = {};
+    if (c == '\t')
+        glyph.AdvanceX = font->FindGlyph(' ')->AdvanceX * 4.f;
+    else if (takes_no_room(c) || draw(font, c, &glyph))
+        ;
+    else if (c != IM_UNICODE_CODEPOINT_INVALID && c != '?') // the replacement character, a question mark if there's none either
+        glyph = *font->FindGlyph(IM_UNICODE_CODEPOINT_INVALID);
+    else if (c != '?')
+        glyph = *font->FindGlyph('?');
+    font->AddGlyph(c, glyph);
+}
+
+static ImFont* add_new(const std::string& name, const t_font& font, t_face* face) {
+    if (pixels.empty()) {
+        atlas.LoadGlyph = load;
+        clear_texture();
+    }
+    list.push_back(std::make_unique<t_added>(&atlas));
+    t_added* added = list.back().get();
+    added->name = name;
+    added->font = font;
+    added->face = face;
+    measure(added);
     return added;
 }
 
+ImFont* celosia::resources::fonts::add(const std::string& name, const t_font& font) {
+    t_face* face = open(font.data, font.data_size);
+    if (!face) {
+        std::cerr << "[fonts] \"" << name << "\" isn't a font that can be used" << std::endl;
+        return nullptr;
+    }
+    ImFont* replaced = nullptr;
+    for (const auto& added : list)
+        if (added->name == name) { // the first is the one add() made, the ones after it are other sizes of it
+            const float size = replaced ? added->font.size : font.size;
+            added->font = font;
+            added->font.size = size;
+            added->face = face;
+            measure(added.get());
+            if (!replaced)
+                replaced = added.get();
+        }
+    return replaced ? replaced : add_new(name, font, face);
+}
+
 ImFont* celosia::resources::fonts::get(const std::string& name) {
-    const auto it = map.find(name);
-    return it != map.end() ? it->second : ImGui::GetIO().Fonts->Fonts[0]; // the first font added is ImGui's default
+    for (const auto& font : list)
+        if (font->name == name)
+            return font.get();
+    IM_ASSERT(!list.empty() && "add a font first, initialize::fonts() has the default ones");
+    return list[0].get();
+}
+
+ImFont* celosia::resources::fonts::get(const std::string& name, float size) {
+    const t_added* named = static_cast<t_added*>(get(name));
+    for (const auto& font : list)
+        if (font->font.size == size && font->name == named->name)
+            return font.get();
+    t_font font = named->font;
+    font.size = size;
+    return add_new(named->name, font, named->face);
+}
+
+bool celosia::resources::fonts::add_fallback(const unsigned char* data, int data_size, float scale, e_hinting hinting) {
+    t_face* face = open(data, data_size);
+    if (!face) {
+        std::cerr << "[fonts] a fallback isn't a font that can be used" << std::endl;
+        return false;
+    }
+    fallbacks.push_back({ face, scale, hinting });
+    for (const auto& font : list) // it may have what they were missing
+        font->ClearGlyphs();
+    return true;
+}
+
+void celosia::resources::fonts::new_frame() {
+    for (const auto& font : list)
+        if (font->FontSize != ImMax(1.f, IM_TRUNC(font->font.size * style::scale)))
+            measure(font.get());
+
+    static bool cleared = false; // last frame
+    const bool cleared_before = cleared, grows = full && (width < largest || height < largest);
+    cleared = false;
+    if (grows)
+        (width > height ? height : width) *= 2;
+    if (grows || (full && !cleared_before)) { // when a frame shows more than the largest texture holds, the rest stays missing
+        clear_texture();
+        cleared = true;
+    }
+    full = false;
+
+    if (atlas.TexID && !grows)
+        return;
+    const ImTextureID texture = platform::create_texture((const unsigned char*)pixels.data(), width, height);
+    if (!texture)
+        std::cerr << "[fonts] a texture of " << width << "x" << height << " pixels for the text couldn't be made" << std::endl;
+    release();
+    atlas.TexID = texture;
+    changed[0] = changed[1] = INT_MAX;
+    changed[2] = changed[3] = 0;
+}
+
+void celosia::resources::fonts::upload() {
+    if (!atlas.TexID || changed[2] <= changed[0])
+        return;
+    if (platform::update_texture(atlas.TexID, (const unsigned char*)pixels.data(), width, changed[0], changed[1], changed[2] - changed[0], changed[3] - changed[1])) {
+        changed[0] = changed[1] = INT_MAX;
+        changed[2] = changed[3] = 0;
+    }
+}
+
+void celosia::resources::fonts::release() {
+    if (atlas.TexID)
+        platform::destroy_texture(atlas.TexID);
+    atlas.TexID = nullptr;
 }

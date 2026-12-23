@@ -175,6 +175,7 @@ void celosia::platform::new_frame() {
 }
 
 void celosia::platform::present() {
+    resources::fonts::upload();
     const float clear_color_with_alpha[4] = { 0,0,0,0 };
     frame_stats.copied_pixels = 0;
     if (measure_gpu)
@@ -226,6 +227,7 @@ void celosia::platform::destroy() {
         foreground_hook = nullptr;
     }
     resources::images::clear();
+    resources::fonts::release();
     if (backends) {
         ImGui_ImplDX11_Shutdown();
         backends = false;
@@ -300,7 +302,7 @@ ImTextureID celosia::platform::create_texture(const unsigned char* rgba, int wid
     desc.ArraySize = 1;
     desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
     desc.SampleDesc.Count = 1;
-    desc.Usage = D3D11_USAGE_IMMUTABLE;
+    desc.Usage = D3D11_USAGE_DEFAULT; // update_texture() changes it
     desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
     D3D11_SUBRESOURCE_DATA data = { rgba, (UINT)width * 4, 0 };
 
@@ -311,6 +313,15 @@ ImTextureID celosia::platform::create_texture(const unsigned char* rgba, int wid
     celosia_win32::d3d::device->CreateShaderResourceView(texture, nullptr, &view);
     texture->Release(); // the view keeps it alive
     return (ImTextureID)view;
+}
+
+bool celosia::platform::update_texture(ImTextureID texture, const unsigned char* rgba, int image_width, int x, int y, int width, int height) {
+    ID3D11Resource* resource = nullptr;
+    ((ID3D11ShaderResourceView*)texture)->GetResource(&resource);
+    const D3D11_BOX box = { (UINT)x, (UINT)y, 0, (UINT)(x + width), (UINT)(y + height), 1 };
+    celosia_win32::d3d::device_context->UpdateSubresource(resource, 0, &box, rgba + ((size_t)y * image_width + x) * 4, (UINT)image_width * 4, 0);
+    resource->Release();
+    return true;
 }
 
 void celosia::platform::destroy_texture(ImTextureID texture) {

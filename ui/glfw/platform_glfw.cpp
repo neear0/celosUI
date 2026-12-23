@@ -157,6 +157,7 @@ ImVec2 celosia::platform::framebuffer_scale() { // the last one known while the 
 }
 
 void celosia::platform::present() {
+    resources::fonts::upload();
     ImDrawData* draw_data = core::draw_data();
     if (draw_data->DisplaySize.x <= 0.0f || draw_data->DisplaySize.y <= 0.0f) // minimized
         return;
@@ -169,6 +170,7 @@ void celosia::platform::destroy() { // also cleans up after a create() that fail
     if (celosia_glfw::vulkan::device)
         vkDeviceWaitIdle(celosia_glfw::vulkan::device);
     resources::images::clear();
+    resources::fonts::release();
     celosia_glfw::textures::destroy();
     celosia_glfw::effect_renderer::destroy();
     if (backends) {

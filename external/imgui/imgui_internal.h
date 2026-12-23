@@ -15,7 +15,6 @@ Index of this file:
 // [SECTION] ImDrawList support
 // [SECTION] ImGuiContext (main imgui context)
 // [SECTION] ImGui internal API
-// [SECTION] ImFontAtlas internal API
 
 */
 
@@ -419,14 +418,7 @@ struct IMGUI_API ImDrawListSharedData
 
 struct ImGuiContext
 {
-    bool                    FontAtlasOwnedByContext;            // IO.Fonts-> is owned by the ImGuiContext and will be destructed along with it.
     ImGuiIO                 IO;
-
-    ImGuiContext(ImFontAtlas* shared_font_atlas)
-    {
-        FontAtlasOwnedByContext = shared_font_atlas ? false : true;
-        IO.Fonts = shared_font_atlas ? shared_font_atlas : IM_NEW(ImFontAtlas)();
-    }
 };
 
 //-----------------------------------------------------------------------------
@@ -447,26 +439,6 @@ namespace ImGui
 
 } // namespace ImGui
 
-
-//-----------------------------------------------------------------------------
-// [SECTION] ImFontAtlas internal API
-//-----------------------------------------------------------------------------
-
-// This structure is likely to evolve as we add support for incremental atlas updates
-struct ImFontBuilderIO
-{
-    bool    (*FontBuilder_Build)(ImFontAtlas* atlas);
-};
-
-// Helper for font builder
-IMGUI_API void      ImFontAtlasUpdateConfigDataPointers(ImFontAtlas* atlas);
-IMGUI_API void      ImFontAtlasBuildInit(ImFontAtlas* atlas);
-IMGUI_API void      ImFontAtlasBuildSetupFont(ImFontAtlas* atlas, ImFont* font, ImFontConfig* font_config, float ascent, float descent);
-IMGUI_API void      ImFontAtlasBuildPackCustomRects(ImFontAtlas* atlas, void* stbrp_context_opaque);
-IMGUI_API void      ImFontAtlasBuildFinish(ImFontAtlas* atlas);
-IMGUI_API void      ImFontAtlasBuildRender8bppRectFromString(ImFontAtlas* atlas, int x, int y, int w, int h, const char* in_str, char in_marker_char, unsigned char in_marker_pixel_value);
-IMGUI_API void      ImFontAtlasBuildRender32bppRectFromString(ImFontAtlas* atlas, int x, int y, int w, int h, const char* in_str, char in_marker_char, unsigned int in_marker_pixel_value);
-IMGUI_API void      ImFontAtlasBuildMultiplyCalcLookupTable(unsigned char out_table[256], float in_multiply_factor);
 
 //-----------------------------------------------------------------------------
 

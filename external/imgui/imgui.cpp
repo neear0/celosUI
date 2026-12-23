@@ -577,10 +577,10 @@ void ImGui::GetAllocatorFunctions(ImGuiMemAllocFunc* p_alloc_func, ImGuiMemFreeF
     *p_user_data = GImAllocatorUserData;
 }
 
-ImGuiContext* ImGui::CreateContext(ImFontAtlas* shared_font_atlas)
+ImGuiContext* ImGui::CreateContext()
 {
     ImGuiContext* prev_ctx = GetCurrentContext();
-    ImGuiContext* ctx = IM_NEW(ImGuiContext)(shared_font_atlas);
+    ImGuiContext* ctx = IM_NEW(ImGuiContext)();
     SetCurrentContext(ctx);
     if (prev_ctx != NULL)
         SetCurrentContext(prev_ctx); // Restore previous context if any, else keep new one.
@@ -593,12 +593,6 @@ void ImGui::DestroyContext(ImGuiContext* ctx)
     if (ctx == NULL) //-V1051
         ctx = prev_ctx;
     SetCurrentContext(ctx);
-    if (ctx->IO.Fonts && ctx->FontAtlasOwnedByContext)
-    {
-        ctx->IO.Fonts->Locked = false;
-        IM_DELETE(ctx->IO.Fonts);
-    }
-    ctx->IO.Fonts = NULL;
     SetCurrentContext((prev_ctx != ctx) ? prev_ctx : NULL);
     IM_DELETE(ctx);
 }

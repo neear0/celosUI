@@ -333,11 +333,14 @@
     <ClCompile Include="ui\render\tabs.cpp" />
     <ClCompile Include="examples\demo\main_window.cpp" />
     <ClCompile Include="ui\render\titlebar.cpp" />
-    <ClCompile Include="ui\resources\font_data.cpp">
+    <ClCompile Include="ui\resources\font_data\jetbrains_mono.cpp;ui\resources\font_data\noto_emoji.cpp;ui\resources\font_data\noto_math.cpp;ui\resources\font_data\noto_sans.cpp;ui\resources\font_data\noto_symbols.cpp;ui\resources\font_data\poppins_bold.cpp;ui\resources\font_data\poppins_italic.cpp;ui\resources\font_data\poppins_regular.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>
-    <ClCompile Include="ui\resources\fonts.cpp" />
+    <ClCompile Include="ui\resources\default_fonts.cpp" />
+    <ClCompile Include="ui\resources\fonts.cpp">
+      <AdditionalIncludeDirectories>$(FreeTypeIncludes);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
     <ClCompile Include="ui\resources\images.cpp" />
     <ClCompile Include="examples\demo\image_data.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
@@ -366,7 +369,6 @@
     <ClInclude Include="external\imgui\imconfig.h" />
     <ClInclude Include="external\imgui\imgui.h" />
     <ClInclude Include="external\imgui\imgui_internal.h" />
-    <ClInclude Include="external\imgui\imstb_rectpack.h" />
     <ClInclude Include="ui\core\core.h" />
     <ClInclude Include="examples\demo\demo.h" />
     <ClInclude Include="ui\widgets\widgets.h" />
@@ -388,12 +390,6 @@
       <PreprocessorDefinitions>FT2_BUILD_LIBRARY;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <WarningLevel>TurnOffAllWarnings</WarningLevel>
     </ClCompile>
-    <ClCompile Include="external\imgui\misc\freetype\imgui_freetype.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-      <ForcedIncludeFiles></ForcedIncludeFiles>
-      <AdditionalIncludeDirectories>$(FreeTypeIncludes);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-    </ClCompile>
-    <ClInclude Include="external\imgui\misc\freetype\imgui_freetype.h" />
     <ClInclude Include="external\freetype_config\freetype\config\ftmodule.h" />
   </ItemGroup>
   <!-- registers every shader above that says what it uses (effects::e_uses), what celosui_add_shader() does in the cmake build -->
