@@ -1,4 +1,4 @@
-#include "../ui.h"
+#include "demo.h"
 
 // the demo window: the background, titlebar and sidebar, and the open tab's groupboxes. Widgets shows what there is,
 // Appearance is a settings page for the look: presets first, the picker and the sliders for going further, all of them
@@ -85,9 +85,14 @@ static void appearance_tab() {
     render::groupbox::end();
 }
 
-void celosia::render::main_window() {
+void demo::images() {
+    celosia::resources::images::add("test", image_data::test, image_data::test_size);
+}
+
+void demo::window() {
+    using namespace celosia;
     const ImVec2 pos(0.f, 0.f);
-    window::begin(variables::title.name, pos, ui::size);
+    celosia::window::begin(variables::title.name, pos, ui::size);
 
     ImDrawList* drawlist = core::drawlist();
     if (style::window::background == style::window::shader) {
@@ -100,15 +105,15 @@ void celosia::render::main_window() {
     }
     effects::noise(drawlist, pos, pos + celosia::ui::size, style::window::noise, (float)style::general::rounding_window);
     render::titlebar();
-    render::sidebar();
+    demo::sidebar();
 
-    render::tab_content.drawlist = drawlist;
-    render::tab_content.vtx_begin = drawlist->VtxBuffer.Size;
+    render::groupbox::area(ImRect(ImVec2(style::sidebar::width, style::titlebar::height), ui::size)); // right of the sidebar
+    render::begin_tab_content();
     if (ui::tab_current == "Widgets") // the tab being drawn, see ui::tab_current
         widgets_tab();
     else if (ui::tab_current == "Appearance")
         appearance_tab();
-    render::tab_content.vtx_end = drawlist->VtxBuffer.Size;
+    render::end_tab_content();
 
-    window::end();
+    celosia::window::end();
 }

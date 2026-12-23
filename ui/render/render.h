@@ -6,11 +6,11 @@ namespace celosia::render {
 		int vtx_begin = 0, vtx_end = 0;
 		ImVector<ImDrawList*> children; // the groupboxes' child windows, all of them
 	};
-	inline t_tab_content tab_content; // cleared every frame, filled by main_window() and groupbox::begin()
+	inline t_tab_content tab_content; // cleared every frame, filled by begin_tab_content() and groupbox::begin()
+	void begin_tab_content(); // what's drawn from here to end_tab_content() is the open tab, ui::tab_current
+	void end_tab_content();
 
-	void main_window(); // the demo window, see main_window.cpp
-	void titlebar();
-	void sidebar();
+	void titlebar(); // variables::title across the top of the window, style::titlebar::height tall
 	void panel(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColor color, float rounding); // glass with the shader background, a flat fill otherwise
 
 	// text in any draw list, font nullptr is the current font. text_end nullptr goes to the end of the string, a label's
@@ -30,10 +30,12 @@ namespace celosia::render {
 
 	namespace groupbox {
 		enum e_group_layout { fullscreen, two, four };
-		inline int index = 0; // position of the next groupbox, reset every frame
+		inline ImRect room;   // what the groupboxes share, the whole window until area() is called
+		inline int index = 0; // position of the next groupbox, area() starts over
+		void area(const ImRect& room); // the groupboxes after this go in room, with style::frame::size_padding around them
 		float title_height(const char* description = ""); // of the title at the top, grows when the text needs it
 		void body(ImDrawList* drawlist, const ImVec2 offset, const ImVec2 offset_max, const char* title = "", const char* description = "");
-		// layout: fullscreen fills the space right of the sidebar, two stack in it, four make a 2x2 grid. groupbox::index picks the cell
+		// layout: fullscreen fills the area, two stack in it, four make a 2x2 grid. groupbox::index picks the cell
 		void begin(const char* title, const char* description = "", e_group_layout layout = e_group_layout::two);
 		void end();
 	}

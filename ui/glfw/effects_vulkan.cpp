@@ -1,19 +1,13 @@
 #include "../glfw/ui_glfw.h"
 
-#include <cstdint>
-#include "shaders/gradient_spirv.h"
-#include "shaders/glow_spirv.h"
-#include "shaders/blur_spirv.h"
-#include "shaders/background_spirv.h"
-#include "shaders/noise_spirv.h"
 
 // vulkan side of celosia::effects: every effect is a pipeline made from ImGui's own (same vertex shader, layout and blending,
-// except the blur's, which doesn't blend) with the effect's fragment shader, which the draw list callback binds. the constants go into the push constant range
+// except those reading the backdrop, which don't blend) with the effect's fragment shader, which the draw list callback binds. the constants go into the push constant range
 // the backend shares with fragment shaders, after the 16 bytes ImGui's vertex shader uses.
 // the blur needs what's been drawn so far: copies can't happen inside a render pass, so the pass is ended, the frame
 // is copied into the backdrop image, and drawing resumes in a render pass that keeps what's there.
 
-static VkPipeline pipelines[(int)celosia::effects::e_type::count] = {};
+static std::vector<VkPipeline> pipelines;         // one per shader, by t_shader::index
 static VkRenderPass resume_pass = VK_NULL_HANDLE; // the window's render pass, but loading the frame instead of clearing it
 static VkSampler sampler = VK_NULL_HANDLE;        // the blur reads near the frame's edges, ImGui's sampler repeats
 static VkImage backdrop = VK_NULL_HANDLE;         // copy of the frame the blur reads from
@@ -36,26 +30,17 @@ static VkImageMemoryBarrier barrier(VkImage image, VkImageLayout from, VkImageLa
 }
 
 bool celosia_glfw::effect_renderer::create() {
-    struct { const uint32_t* code; size_t size; } code[] = { // same order as effects::e_type
-        { gradient_spirv, sizeof(gradient_spirv) },
-        { glow_spirv, sizeof(glow_spirv) },
-        { blur_spirv, sizeof(blur_spirv) },
-        { background_spirv, sizeof(background_spirv) },
-        { noise_spirv, sizeof(noise_spirv) },
-    };
-    static_assert(std::size(code) == (size_t)celosia::effects::e_type::count);
-    for (int i = 0; i < (int)celosia::effects::e_type::count; i++) {
+    for (const celosia::effects::t_shader* shader : celosia::effects::all()) {
         VkShaderModuleCreateInfo info = {};
         info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-        info.codeSize = code[i].size;
-        info.pCode = code[i].code;
+        info.codeSize = shader->size;
+        info.pCode = (const uint32_t*)shader->code;
         VkShaderModule module;
         if (vkCreateShaderModule(celosia_glfw::vulkan::device, &info, nullptr, &module) != VK_SUCCESS)
             return false;
-        const bool blend = i != (int)celosia::effects::e_type::blur; // the blur works out the final pixel itself, see blur.hlsl
-        pipelines[i] = ImGui_ImplVulkan_CreatePipelineWithFragmentShader(module, blend);
+        pipelines.push_back(ImGui_ImplVulkan_CreatePipelineWithFragmentShader(module, !shader->backdrop));
         vkDestroyShaderModule(celosia_glfw::vulkan::device, module, nullptr); // the pipeline doesn't need it anymore
-        if (pipelines[i] == VK_NULL_HANDLE)
+        if (pipelines.back() == VK_NULL_HANDLE)
             return false;
     }
 
@@ -140,8 +125,9 @@ void celosia_glfw::effect_renderer::destroy_backdrop() { // the device has to be
 
 void celosia_glfw::effect_renderer::destroy() { // the device has to be idle
     destroy_backdrop();
-    for (VkPipeline& pipeline : pipelines)
-        if (pipeline) { vkDestroyPipeline(celosia_glfw::vulkan::device, pipeline, nullptr); pipeline = VK_NULL_HANDLE; }
+    for (VkPipeline pipeline : pipelines)
+        vkDestroyPipeline(celosia_glfw::vulkan::device, pipeline, nullptr);
+    pipelines.clear();
     if (sampler) { vkDestroySampler(celosia_glfw::vulkan::device, sampler, nullptr); sampler = VK_NULL_HANDLE; }
     if (resume_pass) { vkDestroyRenderPass(celosia_glfw::vulkan::device, resume_pass, nullptr); resume_pass = VK_NULL_HANDLE; }
 }
@@ -184,11 +170,11 @@ static void copy_frame() {
 }
 
 static void bind(const celosia::effects::t_command& effect) {
-    if (effect.type == celosia::effects::e_type::blur)
+    if (effect.shader->backdrop)
         copy_frame();
 
     constexpr uint32_t offset = offsetof(celosia::effects::t_constants, rect); // the bytes before belong to ImGui's vertex shader
-    vkCmdBindPipeline(celosia_glfw::effect_renderer::command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines[(int)effect.type]);
+    vkCmdBindPipeline(celosia_glfw::effect_renderer::command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines[effect.shader->index]);
     vkCmdPushConstants(celosia_glfw::effect_renderer::command_buffer, ImGui_ImplVulkan_GetPipelineLayout(), VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
         offset, sizeof(celosia::effects::t_constants) - offset, &effect.constants.rect);
 }

@@ -49,32 +49,51 @@ GLFW is patched after it's downloaded (`external/glfw_patch/argb_visual.cmake`) 
 Shaders (`ui/shaders/*.hlsl`, and ImGui's D3D11 shaders next to its backend) are compiled at build time and embedded as well, nothing is compiled at runtime. Visual Studio and the Windows CMake build use `fxc` from the Windows SDK, the Linux build uses `glslangValidator` from `glslang-tools` (the GLFW build on Windows takes it from the Vulkan SDK).
 
 ## The demo
-The demo window is `render::main_window()` in `ui/render/main_window.cpp`, with the sidebar's tabs in `ui/render/sidebar.cpp`:
+The demo is in `examples/demo/`: the window is `demo::window()` in `main_window.cpp`, with the sidebar's tabs in `sidebar.cpp`:
 * **Widgets**: buttons, checkboxes, a combo, a slider and a toggle, and an image, in a 2x2 grid of groupboxes
 * **Appearance**: a settings page for the look, presets first and the picker and sliders for going further, all only as far as `style::limits` lets them (see Effects)
   * Style: the theme (dark or light), the accent (a row of presets and the color picker, it changes the accent everywhere), the groupbox title style (`style::groupbox::title_style`, full or minimal, the theme leaves it as it is), the film grain and keyboard navigation
   * Glass: the background (the OS blur or the shader background, only where the OS can blur: Windows, and KDE Plasma on Linux), the glass presets (clear, frosted, solid), a slider for how strong the frosted glass blurs and one for how much the window covers the desktop with the OS blur
 
 ## Using it
-`main.cpp` is the whole loop:
-```cpp
-celosia::initialize::context();
-if (!celosia::platform::create("Celosia UI", ImVec2(0, 0), celosia::ui::size))
-    return 1;
-celosia::initialize::fonts();  // sized for the monitor create() scaled the ui to
-celosia::initialize::images(); // textures need the window
+CMake builds CelosUI as a library. Add its folder to your project, or let CMake download it with FetchContent, and link it:
+```cmake
+add_subdirectory(celosUI)
 
-while (celosia::platform::poll()) {
-    celosia::ui::render(); // draws render::main_window(), put your own window there
-    celosia::platform::bring_to_top();
+add_executable(app main.cpp)
+target_link_libraries(app PRIVATE celosui::celosui)
+celosui_add_shader(app shaders/aurora.hlsl) # a shader of your own, see Effects
+```
+The demo is then left out, `CELOSUI_BUILD_EXAMPLES` turns it back on. `main.cpp` is the whole loop:
+```cpp
+#include <ui/ui.h>
+
+static void window() { // the app's window, drawn every frame
+    celosia::window::begin("app", ImVec2(0, 0), celosia::ui::size);
+    celosia::render::titlebar();
+    celosia::render::groupbox::area(ImRect(ImVec2(0, celosia::style::titlebar::height), celosia::ui::size)); // where the groupboxes go
+    // ...
+    celosia::window::end();
 }
 
-celosia::platform::destroy();
-ImGui::DestroyContext();
+int main() {
+    celosia::initialize::context();
+    if (!celosia::platform::create("My app", ImVec2(0, 0), celosia::ui::size))
+        return 1;
+    celosia::initialize::fonts(); // sized for the monitor create() scaled the ui to
+
+    while (celosia::platform::poll()) {
+        celosia::ui::render(window);
+        celosia::platform::bring_to_top();
+    }
+
+    celosia::platform::destroy();
+    ImGui::DestroyContext();
+}
 ```
 Inside the window, a widget is a call that draws it and says what happened to it:
 ```cpp
-render::groupbox::begin("Groupbox B", "Checkboxes"); // stacked two to a tab, or render::groupbox::fullscreen / four (a 2x2 grid) as the 3rd argument
+render::groupbox::begin("Groupbox B", "Checkboxes"); // two stacked in the area, or render::groupbox::fullscreen / four (a 2x2 grid) as the 3rd argument
 widgets::checkbox_map("Checkbox 0");             // value lives in variables::config::bools["Checkbox 0"]
 widgets::color_edit("Main Color", color);        // float[4]
 widgets::slider_float("Size", &size, 0.f, 10.f); // float, dragged between 0 and 10
@@ -83,17 +102,19 @@ render::groupbox::end();
 ```
 Where things are:
 * `ui/ui.h`: the public namespaces (`platform`, `effects`, `resources`, `animations`, `variables`, ...)
-* `ui/render/`: the window parts (titlebar, sidebar, tabs, groupboxes, panels, text)
+* `ui/render/`: the window parts (titlebar, tabs, groupboxes, panels, text)
 * `ui/core/`: what the widgets are built on (`core.h`): ids, the mouse over items, layout, and the window, scroll areas and popups
 * `ui/widgets/`: our widgets (`celosia::widgets`, `widgets.h`)
 * `ui/style/`: style values, themes, accents and animations
 * `ui/win32/` and `ui/glfw/`: the two platform layers (window, device, textures, effects)
 * `ui/shaders/`: the effect shaders
-* `ui/resources/`: fonts and images compiled into the binary
+* `ui/resources/`: fonts compiled into the binary, loading fonts and images
+* `cmake/`: `celosui_add_shader()`
+* `examples/demo/`: the demo
 * `external/`: ImGui and its D3D11 and Vulkan renderers, stb_image, the FreeType config
 
 ## Fonts and images
-The fonts and images in `assets/` are compiled into the executable through `ui/resources/font_data.cpp` and `ui/resources/image_data.cpp`, so nothing is loaded from disk. After changing or adding one (the list is at the top of the script), regenerate those files with `cmake -P ui/resources/embed_resources.cmake`.
+The fonts and images in `assets/` are compiled into the executable through `ui/resources/font_data.cpp` and `examples/demo/image_data.cpp`, so nothing is loaded from disk. After changing or adding one (the list is at the top of the script), regenerate those files with `cmake -P ui/resources/embed_resources.cmake`.
 
 Each font is added with `resources::fonts::add(name, { data, size, pixels, hinting })` (pixels at 96 DPI, scaled by `style::scale`, so add fonts after `platform::create()` and before the first frame, which draws them all into one texture) and looked up with `resources::fonts::get(name)`, which falls back to the default font. Images are PNGs, decoded with [stb_image](https://github.com/nothings/stb) (`external/stb/`, built for PNG only and without file access) and uploaded as textures by `resources::images::add(name, data, size)` once the window exists. `widgets::image(name, size, rounding)` draws one as an item, `resources::images::get(name).texture` works with any draw list's `AddImage()`.
 
@@ -108,6 +129,15 @@ Shader effects that draw into any ImGui draw list, in `celosia::effects` (`ui/ui
 * `blur`: frosted glass, blurs what was drawn before it and tints it (the combo and color picker popups, and the panels with the shader background). `style::window::glass_blur` is its radius there
 * `background`: blobs of color drifting over a base color, the window background when `style::window::background` is `shader`
 * `noise`: film grain that lightens and darkens pixels at random, static or changing 24 times a second. `style::window::noise` sets how strong it is over the window background, the panels and the combo popup (0 turns it off)
+
+A shader of your own is one file and one line of CMake, `celosui_add_shader(app shaders/stripes.hlsl)`, which compiles it into the binary and registers it by its file name. The built-in ones go through the same function. `ui/shaders/gradient.hlsl` is a short one to start from, `effect.hlsli` has the helpers for rounded corners and dithering. Draw it with
+```cpp
+effects::t_constants look = {};
+look.color_a = style::general::accent;
+look.params = ImVec4(8.f, 24.f, 0.f, 0.f); // x is the rounding, the rest is up to the shader
+effects::draw(core::drawlist(), *effects::find("stripes"), min, max, look);
+```
+`celosui_add_shader(app frost.hlsl BACKDROP)` is for a shader that reads what's drawn under it, like `blur`. In Visual Studio, add the `.hlsl` to `cUI.vcxproj` next to the others, with a `<Backdrop>`.
 
 `style::window::background` picks between the OS blurring the desktop behind the window (`blur`, Windows and KDE Plasma) and the shader background (`shader`, the default where the OS can't blur). The shader background also makes rounded window corners work (`style::general::rounding_window`). With KWin's blur the blurred area follows the rounding too. The blur effect only sees what the UI itself drew, not the desktop behind the window. How strongly the OS blurs is up to the OS, `style::window::glass_opacity` sets how much the window's background and panels cover it (1 is the theme's own alpha).
 
@@ -125,7 +155,7 @@ Licenses of what gets compiled in:
 * stb_image: public domain or MIT
 
 The demo's Windows release build doesn't load DLLs from next to the executable, so a DLL someone places there (e.g. in Downloads) can't run inside it. Software using the UI should do the same:
-* call `SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32)` first thing in `main`, see `main.cpp`
+* call `SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32)` first thing in `main`, see `examples/demo/main.cpp`
 * link the C runtime statically (`/MT`) and pass `/DEPENDENTLOADFLAG:0x800` to the linker, see `cUI.vcxproj` or `CMakeLists.txt`
 
 Release builds also turn on Control Flow Guard (`/guard:cf`) and CET shadow stack support (`/CETCOMPAT`). On Linux the CMake build asks for the usual hardening (stack protector, fortify, full RELRO, non-executable stack, PIE) instead of relying on the compiler defaults.
