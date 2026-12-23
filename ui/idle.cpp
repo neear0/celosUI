@@ -1,0 +1,101 @@
+#include "ui.h"
+#include <thread>
+
+// drawing only when there's something new to show. every frame is still built, but one that comes out the same as the last
+// isn't given to the gpu, and once a few in a row did with nothing easing the window waits for an event before it builds
+// another. so nothing has to say that it changed: a hovered button, an app's own animation or a new line of text all end
+// up in the draw lists
+
+static uint64_t shown = 0;       // the hash of the frame on screen
+static bool must_show = true;    // redraw()
+static bool easing = false;      // animate()
+static int same_frames = 0;      // in a row
+static bool presented = true;    // the last frame was shown, which waited for the display
+static bool waited = false;      // since the last frame
+static constexpr int settled = 3; // popups and scroll areas are sized by the frame before, so a change can take a few to show
+static std::chrono::steady_clock::time_point built;
+
+static uint64_t mix(uint64_t hash, uint64_t value) {
+    hash = (hash ^ value) * 0x9E3779B97F4A7C15ull;
+    return hash ^ (hash >> 32);
+}
+
+static uint64_t mix(uint64_t hash, const void* data, size_t size) { // eight bytes at a time, it goes over every vertex
+    const unsigned char* bytes = (const unsigned char*)data;
+    for (; size >= 8; bytes += 8, size -= 8) {
+        uint64_t value;
+        memcpy(&value, bytes, 8);
+        hash = mix(hash, value);
+    }
+    uint64_t rest = size;
+    for (; size > 0; size--)
+        rest = rest << 8 | bytes[size - 1];
+    return mix(hash, rest);
+}
+
+static uint64_t hash_frame(const ImDrawData* data) {
+    uint64_t hash = mix(0, &data->DisplaySize, sizeof(data->DisplaySize));
+    hash = mix(hash, &data->FramebufferScale, sizeof(data->FramebufferScale));
+    for (int n = 0; n < data->CmdListsCount; n++) {
+        const ImDrawList* list = data->CmdLists[n];
+        hash = mix(hash, list->VtxBuffer.Data, (size_t)list->VtxBuffer.size_in_bytes());
+        hash = mix(hash, list->IdxBuffer.Data, (size_t)list->IdxBuffer.size_in_bytes());
+        for (const ImDrawCmd& command : list->CmdBuffer) {
+            hash = mix(hash, &command.ClipRect, sizeof(command.ClipRect));
+            hash = mix(hash, (uint64_t)(uintptr_t)command.TextureId);
+            hash = mix(hash, (uint64_t)command.VtxOffset << 32 | command.IdxOffset);
+            hash = mix(hash, (uint64_t)command.ElemCount);
+            hash = mix(hash, (uint64_t)(uintptr_t)command.UserCallback);
+            hash = mix(hash, (uint64_t)(uintptr_t)command.UserCallbackData);
+        }
+    }
+    for (const celosia::effects::t_command& command : celosia::effects::commands) {
+        hash = mix(hash, (uint64_t)(uintptr_t)command.shader);
+        hash = mix(hash, &command.constants, sizeof(command.constants));
+    }
+    return hash;
+}
+
+void celosia::ui::animate() { easing = true; }
+void celosia::ui::redraw() { must_show = true; same_frames = 0; }
+void celosia::ui::wake() { platform::wake(); }
+
+void celosia::ui::show() {
+    const uint64_t hash = hash_frame(core::draw_data());
+    const bool same = hash == shown && !must_show;
+    same_frames = same && !easing && !input::pending() ? same_frames + 1 : 0;
+    easing = false;
+    must_show = false;
+    shown = hash;
+    built = std::chrono::steady_clock::now();
+    presented = !same;
+    if (presented)
+        platform::present();
+}
+
+bool celosia::ui::idle() { return same_frames >= settled; }
+
+float celosia::ui::wait_time() {
+    const float longest = 3600.f; // what the system's waits can take for sure
+    if (display_size.x <= 0.f || display_size.y <= 0.f) // minimized, whatever still moves
+        return ImClamp(idle_interval, 0.1f, longest);
+    return idle() ? ImMin(idle_interval, longest) : 0.f;
+}
+
+void celosia::ui::pace(float frame_time) {
+    if (presented)
+        return;
+    // the mouse moving over nothing sends events far more often than the display shows frames
+    const float since = std::chrono::duration<float>(std::chrono::steady_clock::now() - built).count();
+    if (since < frame_time)
+        std::this_thread::sleep_for(std::chrono::duration<float>(frame_time - since));
+}
+
+void celosia::ui::slept() { waited = true; }
+
+float celosia::ui::step_after(float seconds) { // what an animation that starts now steps by, the time spent waiting isn't part of it
+    if (!waited)
+        return seconds;
+    waited = false;
+    return ImMin(seconds, animations::delta_time > 0.f ? animations::delta_time : 1.f / 60.f);
+}

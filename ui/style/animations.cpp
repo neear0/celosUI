@@ -7,6 +7,7 @@ float celosia::animations::functions::calc_linear(float current_value, const flo
         speed = 0;
 
     if (current_value == goal_value) return goal_value;
+    ui::animate();
 
     if (current_value > goal_value) {
         current_value -= speed * delta_time;
@@ -33,6 +34,7 @@ float celosia::animations::functions::calc_smooth(float current_value, const flo
     // snapping from further away shows as a jump at the end
     if (fabsf(goal_value - current_value) < 0.001f)
         return goal_value;
+    ui::animate();
 
     // the same share of the way each second, whatever the frame rate
     return current_value + (goal_value - current_value) * (1.f - expf(-speed * delta_time));

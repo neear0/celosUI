@@ -6,6 +6,7 @@ static GLFWwindow* glfw_window = nullptr;
 // the window's state as its events tell it, asking for it waits for the x server
 static bool iconified = false;
 static ImVec2 window_pos, window_size, framebuffer_size;
+static float frame_time = 1.f / 60.f; // of the monitor the window opened on
 static bool blur = false; // the compositor can blur the desktop behind the window
 static bool backends = false; // ImGui's vulkan backend is initialized
 
@@ -67,8 +68,11 @@ bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
 
     // set_scale() takes ui::size along with the other sizes, the window follows it. x11 has one scale for every monitor (Xft.dpi)
     float scale = 1.f, scale_y = 1.f;
-    if (GLFWmonitor* monitor = monitor_at(pos))
+    if (GLFWmonitor* monitor = monitor_at(pos)) {
         glfwGetMonitorContentScale(monitor, &scale, &scale_y);
+        if (const GLFWvidmode* mode = glfwGetVideoMode(monitor); mode && mode->refreshRate > 0)
+            frame_time = 1.f / (float)mode->refreshRate;
+    }
     ui::size = size * style::scale;
     style::set_scale(scale);
     glfw_window = glfwCreateWindow((int)ui::size.x, (int)ui::size.y, title, nullptr, nullptr);
@@ -118,13 +122,23 @@ bool celosia::platform::create_offscreen(ImVec2 size) {
 bool celosia::platform::poll() {
     if (!glfw_window)
         return true;
-    if (iconified) // nothing is presented, so there's no vsync to wait for. the loop still comes around for the app's own work
-        glfwWaitEventsTimeout(0.1);
+    ui::pace(frame_time);
+    if (const float wait = ui::wait_time(); wait > 0.f) {
+        glfwWaitEventsTimeout(wait);
+        ui::slept();
+    }
     else
         glfwPollEvents();
-    if (celosia_glfw::vulkan::swapchain_rebuild)
+    if (celosia_glfw::vulkan::swapchain_rebuild) {
         celosia_glfw::vulkan::resize_swapchain(glfw_window);
+        ui::redraw(); // the frame it was noticed in may not have been shown
+    }
     return !glfwWindowShouldClose(glfw_window);
+}
+
+void celosia::platform::wake() {
+    if (glfw_window)
+        glfwPostEmptyEvent();
 }
 
 void celosia::platform::new_frame() {
@@ -238,6 +252,7 @@ static void input_callbacks(GLFWwindow* window) {
     glfwSetWindowPosCallback(window, [](GLFWwindow*, int x, int y) { window_pos = ImVec2((float)x, (float)y); });
     glfwSetWindowSizeCallback(window, [](GLFWwindow*, int w, int h) { window_size = ImVec2((float)w, (float)h); });
     glfwSetFramebufferSizeCallback(window, [](GLFWwindow*, int w, int h) { framebuffer_size = ImVec2((float)w, (float)h); });
+    glfwSetWindowRefreshCallback(window, [](GLFWwindow*) { celosia::ui::redraw(); }); // what was on screen is gone
     glfwSetWindowIconifyCallback(window, [](GLFWwindow*, int now) { iconified = now != 0; });
     glfwSetWindowFocusCallback(window, [](GLFWwindow* w, int focused) {
         celosia::input::add_focus(focused != 0);

@@ -19,6 +19,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * Borderless, translucent window with the OS blur behind it (Windows, KDE Plasma on Linux) or the shader background
 * Fonts rendered with FreeType, fonts and images compiled into the executable
 * Smooth scrolling
+* Idles when nothing moves: a frame that would look the same isn't drawn, and the window then waits for an event
 * Keyboard navigation: tab and shift+tab go through the items, the arrows to the nearest one that way, enter and space press it, escape closes a popup. A ring in the accent slides to the item the keyboard is on, what it moves to scrolls into view, and a slider takes left and right, the color picker all four (shift for bigger steps). `core::keyboard_nav` turns it off
 * Scales with the display: `platform::create()` sizes the window, fonts and style to the monitor's DPI (`style::scale`)
 * Input from the window's own events (`celosia::input`, a click too quick for one frame isn't lost) and keys anywhere, also while the window isn't focused (`inputsystem`)
@@ -99,6 +100,10 @@ int main() {
     ImGui::DestroyContext();
 }
 ```
+Frames are only drawn when they differ from the last. Once nothing moves, `platform::poll()` waits for an event before the next one, at most `ui::idle_interval` seconds (0.1), after which the UI is built once to see if the app has something new to show. `ui::wake()` ends the wait right away, from any thread. The animated background and the sliding titles pause while the window isn't focused.
+
+The window stays above others, `platform::topmost = false` before `create()` turns that off.
+
 Inside the window, a widget is a call that draws it and says what happened to it:
 ```cpp
 render::groupbox::begin("Groupbox B", "Checkboxes"); // two stacked in the area, or render::groupbox::fullscreen / four (a 2x2 grid) as the 3rd argument

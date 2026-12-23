@@ -158,6 +158,9 @@
     <ClCompile Include="ui\core\surfaces.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\idle.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\initialize.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

@@ -209,6 +209,48 @@ static void shaders() {
     report("", blur && blur->backdrop && effects::find("gradient") && !effects::find("nothing"), "shaders are found by their file's name");
 }
 
+static void idling() {
+    static float value;
+    static bool background, extra;
+    const auto window = [] {
+        window::begin("idle", ImVec2(0, 0), ui::size);
+        if (background)
+            effects::background(core::drawlist(), ImVec2(0, 0), ui::size, ImColor(0, 0, 0), ImColor(255, 0, 0), ImColor(0, 0, 255));
+        widgets::slider_float("Slider", &value, 0.f, 1.f);
+        if (extra)
+            widgets::text("new");
+        window::end();
+    };
+    const auto frames_to_idle = [&](int most) {
+        for (int i = 1; i <= most; i++) {
+            ui::render(window);
+            if (ui::idle())
+                return i;
+        }
+        return -1;
+    };
+    input::add_mouse_pos(ImVec2(-FLT_MAX, -FLT_MAX));
+    report("", frames_to_idle(120) > 0, "a window where nothing moves goes idle");
+    input::add_mouse_pos(ImVec2(700, 500));
+    ui::render(window);
+    report("", ui::idle(), "the mouse over nothing leaves it idle");
+    input::add_mouse_pos(ImVec2(20, 20));
+    ui::render(window);
+    ui::render(window);
+    report("", !ui::idle(), "the mouse over the slider wakes it up");
+    const int settle = frames_to_idle(400);
+    report("", settle > 5, "until the knob has grown: " + std::to_string(settle) + " frames");
+    extra = true;
+    ui::render(window);
+    report("", !ui::idle(), "something new to show wakes it up without an event");
+    background = true;
+    report("", frames_to_idle(60) == -1, "a moving shader keeps it going");
+    input::add_focus(false);
+    report("", frames_to_idle(400) > 0, "until the window loses the focus");
+    input::add_focus(true);
+    report("", frames_to_idle(60) == -1, "and it carries on when it's back");
+}
+
 static void drawing(const char* save_to) { // through the renderer and back
     const auto picture = [] {
         ui::render([] {
@@ -257,6 +299,7 @@ int main(int argc, char** argv) {
     keyboard();
     text();
     shaders();
+    idling();
     drawing(argc > 1 ? argv[1] : nullptr);
 
     printf("%d broken\n", broken);

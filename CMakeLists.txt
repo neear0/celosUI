@@ -85,6 +85,7 @@ set(celosui_sources
     ui/debug/debug.cpp
     ui/effects/effects.cpp
     ui/functions.cpp
+    ui/idle.cpp
     ui/initialize.cpp
     ui/input.cpp
     ui/inputsystem.cpp

@@ -86,6 +86,7 @@ ImVec2 celosia::input::mouse_pos() { return mouse; }
 bool celosia::input::mouse_down(int button) { return button >= 0 && button < button_count && buttons_down[button]; }
 bool celosia::input::mouse_clicked(int button) { return button >= 0 && button < button_count && buttons_clicked[button]; }
 bool celosia::input::mouse_released(int button) { return button >= 0 && button < button_count && buttons_released[button]; }
+bool celosia::input::pending() { return !events.empty(); }
 float celosia::input::wheel() { return wheel_notches; }
 bool celosia::input::key_down(int key) { return keys_down[key & 0xFF]; }
 bool celosia::input::key_pressed(int key, bool repeat) { return (repeat ? keys_pressed : keys_pressed_first)[key & 0xFF]; }

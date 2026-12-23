@@ -139,9 +139,22 @@ namespace celosia {
 		inline std::string tab_current; // tab being drawn, follows tab_active once the switch animation hides the old one
 
 		void begin();
-		void end();
+		void end();                    // finishes the frame and shows it, when it's different from the last
 		void build(void (*window)());  // a frame without showing it, core::draw_data() has it
 		void render(void (*window)()); // a whole frame: window draws the app's window between begin() and end()
+
+		// idling, see idle.cpp. a frame that looks like the one on screen isn't drawn, and once nothing moves poll() waits for an
+		// event before the next. moving shaders pause while the window isn't focused, so it gets there with those too
+		inline float idle_interval = 0.1f; // seconds a wait takes at most, the ui is then built once to see if the app changed something. FLT_MAX only builds it for events and wake()
+		void wake();    // ends the wait, from any thread: there's something new to show
+		void animate(); // call it in a frame when something is moving that doesn't show yet, the next frame comes right away
+		void redraw();  // the next frame is drawn even when it's the same
+		bool idle();    // nothing moved for a few frames
+		void show();                        // for begin() and end(), and the platform's poll():
+		float wait_time();                  // how long it may wait for an event, 0 for not at all
+		void pace(float frame_time);        // keeps frames that aren't drawn from coming faster than the display's
+		void slept();                       // it waited
+		float step_after(float seconds);    // the frame time without the wait
 	}
 
 	namespace functions {
@@ -189,6 +202,7 @@ namespace celosia {
 		bool mouse_clicked(int button);  // went down this frame
 		bool mouse_released(int button); // went up this frame
 		float wheel();                   // notches this frame
+		bool pending();                  // events are left for the next frame
 		bool key_down(int key);
 		bool key_pressed(int key, bool repeat = true); // went down this frame, or repeated unless repeat is false
 		bool focused();
@@ -233,6 +247,7 @@ namespace celosia {
 			const t_shader* shader;
 			t_constants constants;
 		};
+		inline double time = 0.0; // seconds the shaders have been moving, it stands still while the window isn't focused
 		inline std::vector<t_command> commands; // this frame's effects, the callbacks refer to them by index
 
 		void new_frame(); // forgets last frame's effects, called by ui::begin()
@@ -254,6 +269,7 @@ namespace celosia {
 		bool create_offscreen(ImVec2 size); // the same without a window, for tests and benchmarks: frames are drawn into an image that capture() reads. there's no input but what's added to celosia::input
 		bool poll();         // handles window events, false once the window has been closed
 		void new_frame();
+		void wake();         // ends poll()'s wait, from any thread
 		void present();      // renders core::draw_data() and shows it
 		ImVec2 display_size();      // the window's drawable area in units of ui::size, 0 while it's minimized
 		ImVec2 framebuffer_scale(); // framebuffer pixels per unit

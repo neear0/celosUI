@@ -302,6 +302,7 @@
     </ClCompile>
     <ClCompile Include="ui\core\core.cpp" />
     <ClCompile Include="ui\core\surfaces.cpp" />
+    <ClCompile Include="ui\idle.cpp" />
     <ClCompile Include="ui\initialize.cpp" />
     <ClCompile Include="ui\input.cpp" />
     <ClCompile Include="ui\inputsystem.cpp" />

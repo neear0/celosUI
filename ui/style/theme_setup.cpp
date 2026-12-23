@@ -39,12 +39,17 @@ void celosia::style::themes::update() {
 		&t_theme::background, &t_theme::background_darker, &t_theme::frame_border, &t_theme::frame_fill,
 		&t_theme::idle, &t_theme::held, &t_theme::hovered, &t_theme::active, &t_theme::text,
 	};
+	const float close = 0.0005f; // it never gets all the way there otherwise, less than a step of an 8 bit color
 	const float t = 1.f - expf(-animations::delta_time * lerp_speed); // the same share of the way each second, whatever the frame rate
 	for (ImColor t_theme::* color : colors) {
 		const ImVec4 from = (active.*color).Value, to = (target.*color).Value;
-		(active.*color).Value = ImLerp(from, to, t);
+		if (from.x == to.x && from.y == to.y && from.z == to.z && from.w == to.w)
+			continue;
+		const float left = ImMax(ImMax(fabsf(to.x - from.x), fabsf(to.y - from.y)), ImMax(fabsf(to.z - from.z), fabsf(to.w - from.w)));
+		(active.*color).Value = left < close ? to : ImLerp(from, to, t);
+		ui::animate();
 	}
-	active.glass_floor = ImLerp(active.glass_floor, target.glass_floor, t);
+	active.glass_floor = fabsf(target.glass_floor - active.glass_floor) < close ? target.glass_floor : ImLerp(active.glass_floor, target.glass_floor, t);
 	apply();
 }
 
