@@ -459,6 +459,184 @@ static void drawing(const char* save_to) { // through the renderer and back
         report("", save_png(save_to, pixels, width, height), std::string("saved ") + save_to);
 }
 
+static void type(const char* text, const t_ui& items) {
+    for (; *text; text++)
+        input::add_char((unsigned char)*text);
+    frame(items);
+}
+
+static void press_with(std::initializer_list<int> held, int key, const t_ui& items) { // ctrl+a and the like
+    for (const int k : held)
+        input::add_key(k, true);
+    input::add_key(key, true);
+    input::add_key(key, false);
+    for (const int k : held)
+        input::add_key(k, false);
+    frame(items);
+}
+
+static void typing() {
+    static std::string text, other, area, secret;
+    static widgets::t_text_options options;
+    static int submitted, changes;
+    static float value;
+    const t_ui items = [] {
+        core::set_cursor(ImVec2(10, 10));
+        const widgets::t_text_result result = widgets::text_box("Text", &text, options);
+        changes += result;
+        submitted += result.submitted;
+        widgets::text_box("Other", &other);
+        widgets::text_area("Area", &area, 3);
+        widgets::number("Number", &value, -10.f, 10.f, 0.5f);
+        widgets::text_box("Secret", &secret, { .password = true });
+    };
+    const float row = core::frame_height() + style::general::spacing.y;
+    const ImVec2 first(300, 25), second(300, 25 + row), third(300, 25 + row * 2.f);
+
+    type("nobody", items);
+    report("", text.empty() && !core::typing(), "nothing is typed before a text box is clicked");
+    click(first, items);
+    type("hello world", items);
+    report("", text == "hello world" && changes == 1 && core::typing(), "text goes where it was clicked");
+    { // all of it in one frame, in order
+        input::add_key(keys::backspace, true);
+        input::add_key(keys::backspace, false);
+        input::add_char('X');
+        input::add_key(keys::left, true);
+        input::add_key(keys::left, false);
+        input::add_char(0x1F600);
+        frame(items);
+    }
+    report("", text == "hello worl\xF0\x9F\x98\x80X", "keys and characters that come in one frame keep their order, emoji included");
+    press_key(keys::backspace, items);
+    report("", text == "hello worlX", "backspace takes a whole character");
+    press_with({ keys::control }, keys::left, items);
+    type("big ", items);
+    report("", text == "hello big worlX", "ctrl+left goes to the start of the word");
+    press_with({ keys::control, keys::shift }, keys::left, items);
+    press_with({ keys::control }, 'C', items);
+    press_with({ keys::control }, 'X', items);
+    report("", text == "hello worlX" && platform::clipboard() == "big ", "a word is selected and cut");
+    press_key(keys::end, items);
+    press_with({ keys::control }, 'V', items);
+    report("", text == "hello worlXbig ", "and pasted");
+    for (int i = 0; i < 20; i++)
+        press_with({ keys::control }, 'Z', items);
+    const bool undone = text.empty();
+    for (int i = 0; i < 20; i++)
+        press_with({ keys::control }, 'Y', items);
+    report("", undone && text == "hello worlXbig ", "everything can be undone and redone");
+    text = "from the app";
+    frame(items);
+    press_with({ keys::control }, 'Z', items);
+    type("!", items);
+    report("", text.size() == 13 && text.find('!') != std::string::npos, "the app can change the text while it's typed in");
+
+    text = "one two three";
+    input::add_mouse_pos(ImVec2(10.f + style::frame::size_padding.x + render::text::size("one tw").x, 25.f));
+    for (int i = 0; i < 30; i++)
+        frame(items);
+    press_mouse(items);
+    press_mouse(items);
+    press_with({ keys::control }, 'C', items);
+    const std::string word = platform::clipboard();
+    press_mouse(items);
+    press_with({ keys::control }, 'C', items);
+    report("", word == "two" && platform::clipboard() == "one two three", "a double click selects a word, a triple one all of it");
+
+    options.max_length = 5;
+    options.allow = [](unsigned int c) { return c != 'b'; };
+    type("abcdefgh", items);
+    report("", text == "acdef", "what may be typed and how much can be limited: " + text);
+    options = {};
+    press_key(keys::enter, items);
+    report("", submitted == 1, "enter submits a line");
+
+    press_key(keys::tab, items);
+    type("tab", items);
+    report("", other == "tab" && core::typing(), "tab goes on to the next text box");
+    press_with({ keys::shift }, keys::tab, items);
+    type("n", items);
+    report("", text == "n", "going back selects what's there");
+    press_key(keys::escape, items);
+    type("x", items);
+    const bool out = !core::typing() && text == "n";
+    press_key(keys::enter, items);
+    type("y", items);
+    report("", out && text == "y", "escape leaves it, enter goes back in");
+    input::add_mouse_pos(ImVec2(700, 550));
+    frame(items);
+    frame(items);
+    press_mouse(items);
+    type("z", items);
+    report("", text == "y" && !core::typing(), "so does a click elsewhere");
+
+    // an input method: nothing is typed until it's done
+    click(second, items);
+    press_key(keys::end, items);
+    input::add_composition("\xE3\x81\x8B", 3);
+    frame(items);
+    const bool waits = other == "tab";
+    input::add_composition("", 0);
+    input::add_char(0x6F22);
+    frame(items);
+    report("", waits && other == "tab\xE6\xBC\xA2", "what an input method puts together is typed once it's done");
+    input::add_composition("ka", 2);
+    frame(items);
+    click(first, items);
+    frame(items);
+    report("", other == "tab\xE6\xBC\xA2ka" && text == "y", "leaving in the middle of it types it where it was");
+
+    click(third, items);
+    type("first", items);
+    press_key(keys::enter, items);
+    type("second", items);
+    press_key(keys::up, items);
+    press_key(keys::home, items);
+    type(">", items);
+    press_key(keys::down, items);
+    press_key(keys::home, items);
+    type("-", items);
+    report("", area == ">first\n-second", "an area has lines, up and down go between them");
+    for (int i = 0; i < 60; i++)
+        area += " and more";
+    frame(items);
+    press_with({ keys::control }, keys::end, items);
+    for (int i = 0; i < 120; i++)
+        frame(items);
+    const size_t end = area.size();
+    press_key(keys::home, items); // of the last line on screen, not of the text's line
+    type("|", items);
+    report("", area.find('|') > end - 80 && area.find('|') < end, "long lines wrap");
+
+    press_key(keys::tab, items);
+    type("2,5", items);
+    const bool waits_too = value == 0.f;
+    press_key(keys::enter, items);
+    const float typed = value;
+    press_key(keys::up, items);
+    const float stepped = value;
+    type("99", items);
+    press_key(keys::tab, items);
+    frame(items);
+    report("", waits_too && typed == 2.5f && stepped == 3.f && value == 10.f, "a number is taken on enter, by leaving and by steps, inside its range: " + std::to_string(typed) + " " + std::to_string(stepped) + " " + std::to_string(value));
+    value = 1.23456789f;
+    press_with({ keys::shift }, keys::tab, items);
+    frame(items);
+    press_key(keys::tab, items);
+    frame(items);
+    report("", value == 1.23456789f, "looking at a number doesn't round it");
+
+    platform::set_clipboard("before");
+    type("hunter2", items);
+    press_with({ keys::control }, 'A', items);
+    press_with({ keys::control }, 'C', items);
+    press_with({ keys::control }, 'X', items);
+    report("", secret == "hunter2" && platform::clipboard() == "before", "a password can't be copied");
+    core::edit(0);
+    frame(items);
+}
+
 int main(int argc, char** argv) {
     initialize::context();
     if (!platform::create_offscreen(ui::size))
@@ -483,6 +661,7 @@ int main(int argc, char** argv) {
     shader_parameters();
     shader_fills();
     customizing();
+    typing();
     idling();
     shader_reload();
     drawing(argc > 1 ? argv[1] : nullptr);

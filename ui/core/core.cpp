@@ -38,6 +38,7 @@ struct t_focusable {
 	ImRect rect;
 	t_surface* surface;
 	int level; // the popup level it's in, 0 outside of popups
+	bool text; // item_text
 };
 static std::vector<t_focusable> focusables; // this frame's items the keyboard can go to, in the order they were drawn
 static ImGuiID focus_id = 0;       // the item the keyboard is on
@@ -48,6 +49,9 @@ static int focus_default_level = 0;
 static ImGuiID activate_id = 0;    // enter or space was pressed on it, its button() is pressed this frame
 static ImGuiID pressed_id = 0;     // what button() said was pressed this frame
 static bool pressed_by_key = false;
+static ImGuiID edit_id = 0;        // the item being typed into, the keyboard is on it
+static ImRect edit_cursor;         // text_cursor() this frame
+static bool edit_cursor_set = false;
 static std::array<bool, 4> arrows_taken{}; // focus_key() took them this frame, they don't move the keyboard
 
 #ifdef CELOSUI_DEBUG
@@ -121,6 +125,7 @@ void celosia::core::new_frame() {
 	focus_default = 0;
 	pressed_id = 0;
 	arrows_taken.fill(false);
+	edit_cursor_set = false;
 	roots.clear();
 }
 
@@ -199,6 +204,12 @@ static void navigate() {
 		focus_level = focusables[current].level;
 
 	const bool window_focused = input::focused();
+	const bool typing = core::typing();
+	if (window_focused && typing && input::key_pressed(keys::escape, false)) { // out of the text box, the ring stays on it
+		core::edit(0);
+		focus_visible = core::keyboard_nav;
+		return;
+	}
 	if (window_focused && input::key_pressed(keys::escape, false)) { // out of the popup, back to what opened it
 		if (!popups.empty())
 			core::close_popups((int)popups.size() - 1);
@@ -218,10 +229,14 @@ static void navigate() {
 		next = fallback >= 0 ? fallback : step(-1, level, 1);
 	}
 	const bool here = current >= 0 && focusables[current].level == level;
+	bool backwards = input::key_down(keys::shift);
+	for (const input::t_typed& typed : input::typed()) // as it was when tab went down, shift may be up again by now
+		if (typed.key == keys::tab)
+			backwards = typed.shift;
 	const bool modifier = input::key_down(keys::control) || input::key_down(keys::alt);
 	if (next < 0 && input::key_pressed(keys::tab) && !modifier) // the first press only shows where it is
-		next = here && !focus_visible ? current : step(here ? current : -1, level, input::key_down(keys::shift) ? -1 : 1);
-	for (int arrow = keys::left; next < 0 && arrow <= keys::down; arrow++)
+		next = here && !focus_visible && !typing ? current : step(here ? current : -1, level, backwards ? -1 : 1);
+	for (int arrow = keys::left; next < 0 && !typing && arrow <= keys::down; arrow++)
 		if (input::key_pressed(arrow) && !arrows_taken[arrow - keys::left]) {
 			const int found = here && focus_visible ? nearest(current, arrow) : -1;
 			next = !here ? step(-1, level, 1) : found >= 0 ? found : current;
@@ -230,11 +245,12 @@ static void navigate() {
 		focus_id = focusables[next].id;
 		focus_level = level;
 		focus_visible = true;
+		core::edit(focusables[next].text ? focus_id : 0);
 		scroll_into_view(focusables[next]);
 		current = next;
 	}
 
-	if (focus_visible && current >= 0 && focusables[current].level == level && (input::key_pressed(keys::enter, false) || input::key_pressed(keys::space, false)))
+	if (focus_visible && !core::typing() && current >= 0 && focusables[current].level == level && (input::key_pressed(keys::enter, false) || input::key_pressed(keys::space, false)))
 		activate_id = focus_id;
 }
 
@@ -243,7 +259,7 @@ static void draw_ring() { // around the item the keyboard is on, sliding from th
 	static ImRect ring;
 	static float alpha = 0.f;
 	const int i = focus_id ? find_focusable(focus_id) : -1;
-	const bool show = core::keyboard_nav && focus_visible && i >= 0;
+	const bool show = core::keyboard_nav && focus_visible && i >= 0 && !core::typing(); // a text box shows it by itself
 	alpha = animations::functions::calc_smooth(alpha, show ? 1.f : 0.f, style::themes::active.color_speed);
 	if (i < 0 || alpha < 0.01f || !focusables[i].surface->shown)
 		return;
@@ -279,6 +295,8 @@ void celosia::core::end_frame() {
 	// a click on no item holds nothing, so what the mouse passes over until it's let go doesn't light up (dragging the titlebar)
 	if (input::mouse_clicked(input::left) && active_id == 0 && hovered_id == 0)
 		active_id = void_id;
+	if (input::mouse_clicked(input::left) && active_id == void_id)
+		edit(0);
 
 	if (input::mouse_clicked(input::left) || input::mouse_clicked(input::right)) // the mouse took over, the ring goes
 		focus_visible = false;
@@ -300,6 +318,9 @@ void celosia::core::end_frame() {
 			break;
 		}
 	navigate();
+	if (edit_id && edit_id != focus_id) // the keyboard went elsewhere, or it's gone
+		edit(0);
+	platform::set_text_input(edit_cursor_set && input::focused() ? &edit_cursor : nullptr);
 	draw_ring();
 
 	data.Clear();
@@ -425,7 +446,7 @@ bool celosia::core::add(const ImRect& bb, ImGuiID id, int flags) {
 	if (id != 0 && id == active_id)
 		active_alive = true;
 	if (id != 0 && !disabled && !(flags & item_no_focus)) // clipped ones too, the keyboard scrolls to them
-		focusables.push_back({ id, bb, stack.back(), popup_depth });
+		focusables.push_back({ id, bb, stack.back(), popup_depth, (flags & item_text) != 0 });
 	// clipped away it's left out, unless it's held: a slider dragged out of view keeps following the mouse
 	return bb.Overlaps(stack.back()->clip) || (id != 0 && id == active_id);
 }
@@ -458,8 +479,11 @@ bool celosia::core::button(const ImRect& bb, ImGuiID id, bool* out_hovered, bool
 		active_id = id;
 		active_alive = true;
 		active_frame = frame_count;
-		if (!(flags & item_no_focus)) // the keyboard carries on from here
+		if (!(flags & item_no_focus)) { // the keyboard carries on from here
 			focus_id = id;
+			focus_level = popup_depth;
+			edit(flags & item_text ? id : 0);
+		}
 	}
 	bool is_held = false, pressed = false;
 	if (active_id == id) {
@@ -472,6 +496,8 @@ bool celosia::core::button(const ImRect& bb, ImGuiID id, bool* out_hovered, bool
 	}
 	if (id == activate_id)
 		pressed = true;
+	if (id == activate_id && (flags & item_text))
+		edit(id);
 	if (pressed) {
 		pressed_id = id;
 		pressed_by_key = id == activate_id;
@@ -489,6 +515,25 @@ bool celosia::core::focus_key(ImGuiID id, int key) {
 	if (key >= keys::left && key <= keys::down)
 		arrows_taken[key - keys::left] = true;
 	return true;
+}
+
+void celosia::core::edit(ImGuiID id) {
+	if (id == edit_id)
+		return;
+	input::end_composition(); // what it was putting together was for the last one
+	edit_id = id;
+	if (id && id != focus_id) {
+		focus_id = id;
+		focus_level = popup_depth;
+	}
+}
+
+bool celosia::core::editing(ImGuiID id) { return id != 0 && edit_id == id && focus_id == id && focus_level == (int)popups.size() && !disabled; }
+bool celosia::core::typing() { return edit_id != 0 && edit_id == focus_id && focus_level == (int)popups.size(); }
+
+void celosia::core::text_cursor(const ImRect& rect) {
+	edit_cursor = rect;
+	edit_cursor_set = true;
 }
 
 void celosia::core::default_focus(ImGuiID id) {

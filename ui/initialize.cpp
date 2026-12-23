@@ -30,6 +30,7 @@ void celosia::ui::begin() {
     display_size = platform::display_size();
     framebuffer_scale = platform::framebuffer_scale();
 
+    cursor = cursor_arrow;
     inputsystem::refresh();
     input::new_frame();
     effects::new_frame();

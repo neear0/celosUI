@@ -9,6 +9,7 @@
 static uint64_t shown = 0;       // the hash of the frame on screen
 static bool must_show = true;    // redraw()
 static bool easing = false;      // animate()
+static float change_in = FLT_MAX, change_in_next = FLT_MAX; // animate_in(), of the last frame and the one being built
 static int same_frames = 0;      // in a row
 static bool presented = true;    // the last frame was shown, which waited for the display
 static bool waited = false;      // since the last frame
@@ -58,15 +59,21 @@ static uint64_t hash_frame(const ImDrawData* data) {
 }
 
 void celosia::ui::animate() { easing = true; }
+void celosia::ui::animate_in(float seconds) { change_in_next = ImMin(change_in_next, seconds); }
 void celosia::ui::redraw() { must_show = true; same_frames = 0; }
 void celosia::ui::wake() { platform::wake(); }
 
 void celosia::ui::show() {
+    static e_cursor cursor_shown = cursor_arrow;
+    if (cursor != cursor_shown)
+        platform::set_cursor(cursor_shown = cursor);
     const uint64_t hash = hash_frame(core::draw_data());
     const bool same = hash == shown && !must_show;
     same_frames = same && !easing && !input::pending() ? same_frames + 1 : 0;
     easing = false;
     must_show = false;
+    change_in = change_in_next;
+    change_in_next = FLT_MAX;
     shown = hash;
     built = std::chrono::steady_clock::now();
     presented = !same;
@@ -80,7 +87,7 @@ float celosia::ui::wait_time() {
     const float longest = 3600.f; // what the system's waits can take for sure
     if (display_size.x <= 0.f || display_size.y <= 0.f) // minimized, whatever still moves
         return ImClamp(idle_interval, 0.1f, longest);
-    return idle() ? ImMin(idle_interval, longest) : 0.f;
+    return idle() ? ImClamp(ImMin(idle_interval, change_in), 0.001f, longest) : 0.f;
 }
 
 void celosia::ui::pace(float frame_time) {

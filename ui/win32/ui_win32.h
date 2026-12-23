@@ -3,6 +3,7 @@
 #include "../ui.h"
 #include <Windows.h>
 #include <windowsx.h>
+#include <imm.h>
 #include <d3d11.h>
 #include <dwmapi.h>
 
@@ -10,6 +11,7 @@
 
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dwmapi.lib")
+#pragma comment(lib, "imm32.lib")
 
 namespace celosia_win32 {
 	namespace d3d {
@@ -43,6 +45,7 @@ namespace celosia_win32 {
 		void enable_transparency(HWND hwnd);
 		void enable_blur(HWND hwnd, int accent = 4); // 4 is the acrylic blur, 0 turns it off
 		void resized(ImVec2 size); // the client area, from wnd_proc()
+		inline LPCTSTR cursor = IDC_ARROW; // over the window
 		void show(HWND hwnd);
 		void move(HWND hwnd, ImVec2 pos);
 		void destroy();

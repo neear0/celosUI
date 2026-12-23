@@ -36,6 +36,7 @@ The rules that follow from it:
 - **The window isn't asked for its size and position every frame.** Building a frame in a real window went from 1.3 to 0.07 ms, and from 40 memory allocations to none (Linux, virtual display).
 - **Idle means idle.** A frame that would look the same isn't drawn, and the window waits for events once nothing moves. The animated background and sliding titles pause while the window isn't focused: the demo then takes about 0% of a core.
 - **A shader is one function in one file**, with named parameters that become a C++ struct, on any widget, reloaded while a debug build runs. See Shaders.
+- **Text boxes:** one line, many lines, passwords and numbers, with selection, undo, the clipboard and input methods.
 - **The look can be changed all the way down:** in a theme, for a scope or for one widget, and an app can draw a widget itself. See Customization.
 - **Glass only copies what it looks at**, and shares a copy where the picture stays exactly the same: 0.67 million pixels a frame instead of 2.88 million on the Widgets tab.
 
@@ -148,13 +149,11 @@ Merope already had to work around each of these.
 1. **Make it a library.** *Done.* CelosUI's CMake only builds the demo program, so Merope lists CelosUI's source files itself (the demo's `main_window.cpp` and `sidebar.cpp` included) and copies its shader build step.
    - Add a `celosui` library target and move the demo into `examples/`.
    - Add a `celosui_add_shader()` CMake function, so apps can build their own shaders, like Merope's five backgrounds. It's the first step of Shaders.
-2. **A text box of its own.** CelosUI has no text input now that ImGui's core is gone. Merope's `input_text`, `input_area` and `text_layout`, with their tests, are a starting point. What they still lack:
-   - typing Chinese, Japanese and Korean through the Windows input method
-   - undo and redo
-   - Ctrl+arrow word jumps and double-click to select a word
-   - a password mode
-
-   CelosUI should also handle typed characters itself, emoji included, so apps don't need a hook on its window like Merope's.
+2. **A text box of its own.** *Done:* `text_box()`, `text_area()` and `number()`, written new instead of taken from Merope. What's left:
+   - characters the font doesn't have still show as missing, also while typing, that's the text work below
+   - on Linux an input method shows what it's putting together in a window of its own, not where it's typed
+   - typing in a megabyte of text lays out all of it again for each key (about 2.5 ms), only the paragraph that changed would do
+   - text from right to left
 3. **Text that covers real text.**
    - CelosUI only includes the basic Latin-1 characters by default, so č, ž, ł, curly quotes, em dashes and "…" show as missing characters. Model replies in Merope are full of them. Merope adds the missing ranges by hand.
    - Merope's copy of `text.cpp` draws characters Poppins doesn't have (Greek, Cyrillic, Japanese, emoji, arrows) through DirectWrite, Windows' own text renderer. That belongs in CelosUI's `render::text`. It still keeps the rule that fonts only come from memory compiled into the binary. On Linux, embed a fallback font instead.
@@ -213,4 +212,4 @@ Once the text box and text work are in, Merope's chat pieces could become an opt
 
 ## Where to start
 
-Next is the rest of Shaders and the theme tokens, so new widgets are customizable from the start. After that the text box and the text work.
+Next is the text work: every character, the first time it's needed. Then a proper window.

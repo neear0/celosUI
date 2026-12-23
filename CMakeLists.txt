@@ -119,6 +119,7 @@ set(celosui_sources
     ui/widgets/slider.cpp
     ui/widgets/swatches.cpp
     ui/widgets/tab_button.cpp
+    ui/widgets/text_box.cpp
     ui/widgets/text_item.cpp
     ui/widgets/toggle.cpp
     ui/widgets/functions/render_frame_animated.cpp
@@ -218,7 +219,7 @@ if(CELOSUI_PLATFORM STREQUAL "win32")
     endforeach()
     target_include_directories(celosui PRIVATE ${CMAKE_CURRENT_BINARY_DIR}) # the backend includes them as shaders/<name>_dxbc.h
     target_compile_definitions(celosui PRIVATE UNICODE _UNICODE) # same character set as the vcxproj
-    target_link_libraries(celosui PRIVATE d3d11 dwmapi)
+    target_link_libraries(celosui PRIVATE d3d11 dwmapi imm32)
 else()
     target_include_directories(celosui PRIVATE ${vulkan_headers_SOURCE_DIR}/include ${volk_SOURCE_DIR})
     target_compile_definitions(celosui PRIVATE IMGUI_IMPL_VULKAN_NO_PROTOTYPES)

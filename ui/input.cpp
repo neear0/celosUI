@@ -6,9 +6,9 @@
 // turns, or a device that sends both at once would fill the queue faster than the frames empty it
 
 struct t_event {
-    enum e_kind { mouse_pos, mouse_button, wheel, key, focus } kind;
+    enum e_kind { mouse_pos, mouse_button, wheel, key, character, focus } kind;
     ImVec2 pos;   // mouse_pos
-    int code;     // mouse_button: the button, key: the key
+    int code;     // mouse_button: the button, key: the key, character: its code point
     bool down;    // mouse_button, key, focus: focused
     float amount; // wheel
 };
@@ -19,6 +19,28 @@ static std::array<bool, celosia::input::button_count> buttons_down{}, buttons_cl
 static float wheel_notches = 0.f;
 static std::array<bool, 256> keys_down{}, keys_pressed{}, keys_pressed_first{}; // first: not a repeat
 static bool has_focus = false;
+static std::vector<celosia::input::t_typed> typed_now; // this frame
+static std::string composed, composed_next; // composed_next is what the platform last said
+static int composed_cursor = 0, composed_cursor_next = 0;
+
+struct t_last_click { // for double clicks
+    double time = -1.0;
+    ImVec2 pos;
+    int count = 0;
+};
+static std::array<t_last_click, celosia::input::button_count> last_click{};
+static std::array<int, celosia::input::button_count> clicks{}; // this frame
+static constexpr double click_time = 0.4;    // seconds between two clicks that belong together
+static constexpr float click_distance = 5.f; // and how far apart they are at most, at scale 1
+
+static void count_click(int button) {
+    t_last_click& last = last_click[button];
+    const ImVec2 moved = mouse - last.pos;
+    const float distance = click_distance * celosia::style::scale;
+    const bool again = last.count > 0 && celosia::ui::time - last.time < click_time && ImFabs(moved.x) <= distance && ImFabs(moved.y) <= distance;
+    last = { celosia::ui::time, mouse, again ? last.count + 1 : 1 };
+    clicks[button] = last.count;
+}
 
 void celosia::input::add_mouse_pos(ImVec2 pos) { events.push_back({ t_event::mouse_pos, pos, 0, false, 0.f }); }
 
@@ -29,6 +51,16 @@ void celosia::input::add_mouse_button(int button, bool down) {
 
 void celosia::input::add_wheel(float notches) { events.push_back({ t_event::wheel, ImVec2(), 0, false, notches }); }
 void celosia::input::add_key(int key, bool down) { events.push_back({ t_event::key, ImVec2(), key & 0xFF, down, 0.f }); }
+void celosia::input::add_char(unsigned int character) {
+    if (character >= 32 && character != 127 && character <= 0x10FFFF && (character < 0xD800 || character > 0xDFFF)) // enter, backspace and the like are keys
+        events.push_back({ t_event::character, ImVec2(), (int)character, false, 0.f });
+}
+
+void celosia::input::add_composition(const std::string& text, int cursor) {
+    composed_next = text;
+    composed_cursor_next = ImClamp(cursor, 0, (int)text.size());
+}
+
 void celosia::input::add_focus(bool focused) { events.push_back({ t_event::focus, ImVec2(), 0, focused, 0.f }); }
 
 void celosia::input::new_frame() {
@@ -36,7 +68,11 @@ void celosia::input::new_frame() {
     buttons_released.fill(false);
     keys_pressed.fill(false);
     keys_pressed_first.fill(false);
+    clicks.fill(0);
+    typed_now.clear();
     wheel_notches = 0.f;
+    composed = composed_next;
+    composed_cursor = composed_cursor_next;
 
     bool button_changed = false, wheeled = false;
     std::array<bool, button_count> changed{};
@@ -54,6 +90,8 @@ void celosia::input::new_frame() {
             if (buttons_down[e.code] != e.down) {
                 buttons_down[e.code] = e.down;
                 (e.down ? buttons_clicked : buttons_released)[e.code] = true;
+                if (e.down)
+                    count_click(e.code);
                 changed[e.code] = button_changed = true;
             }
         }
@@ -67,9 +105,12 @@ void celosia::input::new_frame() {
             if (e.down) {
                 keys_pressed[e.code] = true; // a repeat as well
                 keys_pressed_first[e.code] |= !keys_down[e.code];
+                typed_now.push_back({ e.code, 0, keys_down[keys::control], keys_down[keys::shift], keys_down[keys::alt] });
             }
             keys_down[e.code] = e.down;
         }
+        else if (e.kind == t_event::character)
+            typed_now.push_back({ 0, (unsigned int)e.code, keys_down[keys::control], keys_down[keys::shift], keys_down[keys::alt] });
         else if (e.kind == t_event::focus) {
             has_focus = e.down;
             if (!has_focus) { // what goes up while another window has the focus never arrives. let go of, not released: no click
@@ -86,8 +127,21 @@ ImVec2 celosia::input::mouse_pos() { return mouse; }
 bool celosia::input::mouse_down(int button) { return button >= 0 && button < button_count && buttons_down[button]; }
 bool celosia::input::mouse_clicked(int button) { return button >= 0 && button < button_count && buttons_clicked[button]; }
 bool celosia::input::mouse_released(int button) { return button >= 0 && button < button_count && buttons_released[button]; }
+int celosia::input::mouse_clicks(int button) { return button >= 0 && button < button_count ? clicks[button] : 0; }
 bool celosia::input::pending() { return !events.empty(); }
 float celosia::input::wheel() { return wheel_notches; }
 bool celosia::input::key_down(int key) { return keys_down[key & 0xFF]; }
 bool celosia::input::key_pressed(int key, bool repeat) { return (repeat ? keys_pressed : keys_pressed_first)[key & 0xFF]; }
 bool celosia::input::focused() { return has_focus; }
+const std::vector<celosia::input::t_typed>& celosia::input::typed() { return typed_now; }
+const std::string& celosia::input::composition() { return composed; }
+int celosia::input::composition_cursor() { return composed_cursor; }
+
+void celosia::input::end_composition() {
+    if (composed.empty() && composed_next.empty())
+        return;
+    composed.clear();
+    composed_next.clear();
+    composed_cursor = composed_cursor_next = 0;
+    platform::end_composition();
+}

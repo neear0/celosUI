@@ -46,7 +46,8 @@ namespace celosia::core {
 	// one that only shows something. button() is the mouse on an item: hovered while the mouse is over it (and no other item is
 	// held), held from a click on it until the button goes up, true the frame it goes up over it, or enter or space was pressed
 	// on it. item_no_focus: the keyboard skips it (a scrollbar, a drag area, a row of choices whose choices take it)
-	enum e_item_flags { item_none = 0, item_no_focus = 1 << 0 };
+	// item_text: it takes text, see edit()
+	enum e_item_flags { item_none = 0, item_no_focus = 1 << 0, item_text = 1 << 1 };
 	bool add(const ImRect& bb, ImGuiID id, int flags = item_none);
 	bool hoverable(const ImRect& bb, ImGuiID id);
 	bool button(const ImRect& bb, ImGuiID id, bool* hovered = nullptr, bool* held = nullptr, int flags = item_none);
@@ -63,6 +64,13 @@ namespace celosia::core {
 	bool focused(ImGuiID id);            // the keyboard is on it, with the ring showing
 	bool focus_key(ImGuiID id, int key); // focused(id) and key was pressed, which then doesn't move the keyboard: a slider takes left and right
 	void default_focus(ImGuiID id);      // where the keyboard starts in a popup opened with it, the combo's picked item
+
+	// the item being typed into. a click on one with item_text or the keyboard reaching it starts it, a click elsewhere, tab and
+	// escape end it. it gets every other key (input::typed()), so the arrows, enter and space don't move the keyboard then
+	void edit(ImGuiID id);    // from the app: core::edit(core::id("Name")) puts the keyboard in that text box, 0 in none
+	bool editing(ImGuiID id);
+	bool typing();            // something is being typed into, an app's own shortcuts are best left alone then
+	void text_cursor(const ImRect& rect); // where in the window it types, every frame, the input method's window goes there
 
 	// surfaces, what widgets.h's window, scroll_area and popup are made of
 	struct t_surface {

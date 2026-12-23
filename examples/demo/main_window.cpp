@@ -24,6 +24,7 @@ static void widgets_tab() {
     widgets::combo("Combo", &variables::config::ints["demo_combo"], items, IM_ARRAYSIZE(items), IM_ARRAYSIZE(items));
     widgets::slider_float("Slider", &variables::config::floats["demo_slider"], 0.f, 100.f, "%.0f");
     widgets::toggle("Toggle", &variables::config::bools["demo_toggle"]);
+    widgets::text_box("Text", &variables::config::strings["demo_text"], { .hint = "Type here" });
     render::groupbox::end();
 
     render::groupbox::begin("Image", "", render::groupbox::e_group_layout::four);

@@ -1,0 +1,864 @@
+#include "../ui.h"
+#include <charconv>
+
+// text_box(), text_area() and number(): the text is the app's std::string, what's kept here is where the cursor is, what can
+// be undone and where the lines break. lines are only worked out again when the text or the width changes and only the ones
+// that show are drawn, so a long text costs no more than a short one while nobody types in it
+
+using namespace celosia;
+
+namespace {
+    // utf-8. an index into the text is always at the start of a character
+    int decode(const char* at, const char* end, unsigned int* out) { // the length of the character at "at"
+        const unsigned char first = (unsigned char)*at;
+        const int length = first < 0x80 ? 1 : first >= 0xF0 ? 4 : first >= 0xE0 ? 3 : first >= 0xC0 ? 2 : 0;
+        if (length == 1) {
+            *out = first;
+            return 1;
+        }
+        *out = 0xFFFD;
+        if (length == 0 || end - at < length)
+            return 1;
+        unsigned int character = first & (0xFF >> (length + 1));
+        for (int i = 1; i < length; i++) {
+            if (((unsigned char)at[i] & 0xC0) != 0x80)
+                return 1;
+            character = character << 6 | ((unsigned char)at[i] & 0x3F);
+        }
+        *out = character;
+        return length;
+    }
+
+    void encode(std::string& out, unsigned int c) {
+        if (c < 0x80)
+            out += (char)c;
+        else if (c < 0x800) {
+            out += (char)(0xC0 | c >> 6);
+            out += (char)(0x80 | (c & 0x3F));
+        }
+        else if (c < 0x10000) {
+            out += (char)(0xE0 | c >> 12);
+            out += (char)(0x80 | (c >> 6 & 0x3F));
+            out += (char)(0x80 | (c & 0x3F));
+        }
+        else {
+            out += (char)(0xF0 | c >> 18);
+            out += (char)(0x80 | (c >> 12 & 0x3F));
+            out += (char)(0x80 | (c >> 6 & 0x3F));
+            out += (char)(0x80 | (c & 0x3F));
+        }
+    }
+
+    unsigned int character_at(const std::string& text, int i) {
+        unsigned int c = 0;
+        if (i < (int)text.size())
+            decode(text.data() + i, text.data() + text.size(), &c);
+        return c;
+    }
+
+    int next_character(const std::string& text, int i) {
+        unsigned int c;
+        return i < (int)text.size() ? i + decode(text.data() + i, text.data() + text.size(), &c) : i;
+    }
+
+    int previous_character(const std::string& text, int i) {
+        for (int back = ImMin(i, 4); back > 1; back--)
+            if (next_character(text, i - back) == i)
+                return i - back; // the longest that ends here, its last byte alone looks like a stray one
+        return ImMax(i - 1, 0);
+    }
+
+    bool joins(unsigned int c) { // drawn with the character before it: accents, emoji variations and skin tones
+        return (c >= 0x300 && c <= 0x36F) || (c >= 0x1AB0 && c <= 0x1AFF) || (c >= 0x20D0 && c <= 0x20FF) || (c >= 0xFE00 && c <= 0xFE0F) || (c >= 0x1F3FB && c <= 0x1F3FF) || c == 0x200D;
+    }
+    bool flag_half(unsigned int c) { return c >= 0x1F1E6 && c <= 0x1F1FF; }
+
+    bool inside(const std::string& text, int i) { // in the middle of what's seen as one character, the cursor doesn't go there
+        if (i <= 0 || i >= (int)text.size())
+            return false;
+        const unsigned int c = character_at(text, i);
+        if (c < 0x300)
+            return false;
+        if (joins(c) || character_at(text, previous_character(text, i)) == 0x200D)
+            return true;
+        if (!flag_half(c))
+            return false;
+        int before = 0; // flags are pairs
+        for (int k = previous_character(text, i); flag_half(character_at(text, k)); k = previous_character(text, k)) {
+            before++;
+            if (k == 0)
+                break;
+        }
+        return before % 2 == 1;
+    }
+
+    int right_of(const std::string& text, int i) {
+        do i = next_character(text, i); while (inside(text, i));
+        return i;
+    }
+    int left_of(const std::string& text, int i) {
+        do i = previous_character(text, i); while (inside(text, i));
+        return i;
+    }
+
+    enum e_kind { space, word, sign };
+    e_kind kind_of(unsigned int c) {
+        if (c <= 32 || c == 0xA0 || c == 0x3000)
+            return space;
+        if (c < 0x80)
+            return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' ? word : sign;
+        return (c >= 0xA1 && c <= 0xBF && c != 0xAA && c != 0xB5 && c != 0xBA) || (c >= 0x2010 && c <= 0x206F) || (c >= 0x3001 && c <= 0x3020) ? sign : word;
+    }
+
+    int word_right(const std::string& text, int i) { // to the start of the next word
+        const int size = (int)text.size();
+        const e_kind kind = kind_of(character_at(text, i));
+        while (i < size && kind != space && kind_of(character_at(text, i)) == kind)
+            i = right_of(text, i);
+        while (i < size && kind_of(character_at(text, i)) == space)
+            i = right_of(text, i);
+        return i;
+    }
+
+    int word_left(const std::string& text, int i) {
+        while (i > 0 && kind_of(character_at(text, left_of(text, i))) == space)
+            i = left_of(text, i);
+        if (i == 0)
+            return 0;
+        const e_kind kind = kind_of(character_at(text, left_of(text, i)));
+        while (i > 0 && kind_of(character_at(text, left_of(text, i))) == kind)
+            i = left_of(text, i);
+        return i;
+    }
+
+    struct t_edit { // one step that can be undone: at from, removed was replaced with added
+        int from;
+        std::string removed, added;
+        int cursor, anchor; // before it
+        bool typed;         // the next character typed right after it joins it
+    };
+
+    struct t_line { int begin, end; }; // without its newline, or the spaces the line broke after
+
+    struct t_state {
+        int cursor = 0, anchor = 0;  // what's between them is selected
+        bool line_end = false;       // where a line wraps, the cursor is at the end of it and not at the start of the next
+        float goal_x = -1.f;         // up and down keep to it past shorter lines
+        float scroll = 0.f;          // sideways, text_box() only
+        int unit = 1;                // dragging selects characters, words (2) or lines (3)
+        int unit_from = 0, unit_to = 0; // the word or line that was clicked
+        bool editing = false;
+        double moved = 0.0;          // when the cursor last did, it blinks from then
+        std::string composition;     // what an input method is putting together at the cursor
+        double last_used = 0.0;
+
+        std::vector<t_edit> edits;
+        int undone = 0;              // of them, from the last one back
+
+        std::string text;            // as it was last frame. the app changed it when it's another one
+        std::vector<t_line> lines;   // of text_area(), of the text with the composition in it
+        float width = -1.f, font_size = 0.f; // that they were worked out for
+        bool lines_old = true;
+        std::string typed;           // what number() is given
+    };
+    std::unordered_map<ImGuiID, t_state> states;
+    const double keep = 600.0;       // seconds the state of one that isn't drawn stays
+    const size_t most_edits = 1000;
+
+    float advance(ImFont* font, unsigned int c) { return font->GetCharAdvance(c <= IM_UNICODE_CODEPOINT_MAX ? (ImWchar)c : (ImWchar)IM_UNICODE_CODEPOINT_INVALID); } // like it's drawn, without kerning
+
+    struct t_font {
+        ImFont* font;
+        float scale, dot; // dot: how wide a password's dots are, 0 for text as it is
+        float width(const std::string& text, int from, int to) const {
+            float x = 0.f;
+            unsigned int c;
+            for (const char* at = text.data() + from, *end = text.data() + text.size(), *stop = text.data() + to; at < stop; ) {
+                at += decode(at, end, &c);
+                x += dot > 0.f ? dot : advance(font, c) * scale;
+            }
+            return x;
+        }
+        int at(const std::string& text, int from, int to, float x) const { // the place between two characters closest to x
+            for (int i = from; i < to; ) {
+                const int next = ImMin(right_of(text, i), to);
+                const float w = width(text, i, next);
+                if (x < w * 0.5f)
+                    return i;
+                x -= w;
+                i = next;
+            }
+            return to;
+        }
+    };
+
+    bool breaks_anywhere(unsigned int c) { return c >= 0x2E80 && c <= 0xFFDC && !(c >= 0xD800 && c <= 0xF8FF) && !(c >= 0xFB00 && c <= 0xFE6F); } // chinese, japanese and korean
+
+    void wrap(const std::string& text, std::vector<t_line>& lines, const t_font& font, float width) {
+        lines.clear();
+        const char* const start = text.data(), * const end = start + text.size();
+        const float* const advances = font.font->IndexAdvanceX.Data;
+        const unsigned int known = (unsigned int)font.font->IndexAdvanceX.Size;
+        int line = 0, broken_at = -1, word_end = 0; // where the line can break: the next one starts at broken_at, this one ends at word_end
+        float x = 0.f, x_broken = 0.f;
+        for (const char* at = start; at < end; ) {
+            const int i = (int)(at - start);
+            unsigned int c = (unsigned char)*at;
+            const int length = c < 0x80 ? 1 : decode(at, end, &c);
+            at += length;
+            if (c == '\n') {
+                lines.push_back({ line, i });
+                line = i + 1;
+                broken_at = -1;
+                x = 0.f;
+                continue;
+            }
+            const float w = (c < known ? advances[c] : advance(font.font, c)) * font.scale;
+            if (c == ' ' || c == '\t') { // spaces hang over the end
+                if (broken_at != i)
+                    word_end = i;
+                x += w;
+                broken_at = i + length;
+                x_broken = x;
+                continue;
+            }
+            if (breaks_anywhere(c) && i > line && broken_at != i) {
+                word_end = broken_at = i;
+                x_broken = x;
+            }
+            if (x + w > width && i > line) {
+                if (broken_at > line) {
+                    lines.push_back({ line, word_end });
+                    line = broken_at;
+                    x -= x_broken;
+                }
+                if (x + w > width && i > line && !inside(text, i)) { // a word longer than a line
+                    lines.push_back({ line, i });
+                    line = i;
+                    x = 0.f;
+                }
+                broken_at = -1;
+            }
+            x += w;
+        }
+        lines.push_back({ line, (int)text.size() });
+    }
+
+    void clean(std::string& out, const std::string& in, bool lines, const widgets::t_text_options& options) { // what may be typed or pasted
+        unsigned int c;
+        for (const char* at = in.data(), *end = at + in.size(); at < end; ) {
+            at += decode(at, end, &c);
+            if (c == '\r')
+                continue;
+            if (c == '\n' && !lines)
+                c = ' ';
+            if ((c < 32 && c != '\n' && c != '\t') || c == 127 || (options.allow && !options.allow(c)))
+                continue;
+            encode(out, c);
+        }
+    }
+
+    int count(const std::string& text) { // characters
+        int n = 0;
+        for (const char c : text)
+            n += ((unsigned char)c & 0xC0) != 0x80;
+        return n;
+    }
+
+    struct t_editor { // changes the text of one box
+        t_state& state;
+        std::string& text;
+        const widgets::t_text_options& options;
+        bool lines;
+        bool changed = false;
+
+        int from() const { return ImMin(state.cursor, state.anchor); }
+        int to() const { return ImMax(state.cursor, state.anchor); }
+
+        void move(int cursor, bool select, bool line_end = false) {
+            state.cursor = cursor;
+            if (!select)
+                state.anchor = cursor;
+            state.line_end = line_end;
+            state.goal_x = -1.f;
+            state.moved = ui::time;
+            if (state.undone == 0 && !state.edits.empty())
+                state.edits.back().typed = false; // what's typed from here on is undone by itself
+        }
+
+        void replace(int first, int last, std::string with, bool typed = false) {
+            if (options.max_length > 0) {
+                const int room = options.max_length - (count(text) - count(text.substr(first, last - first)));
+                int end = 0;
+                for (int n = 0; n < room && end < (int)with.size(); n++)
+                    end = next_character(with, end);
+                with.resize(end);
+            }
+            if (first == last && with.empty())
+                return;
+            state.edits.resize(state.edits.size() - state.undone);
+            state.undone = 0;
+            // typing on is one step up to the end of a word, so is erasing on
+            t_edit* before = typed && !state.edits.empty() && state.edits.back().typed ? &state.edits.back() : nullptr;
+            const bool added = before && first == last && !before->added.empty() && before->from + (int)before->added.size() == first && !(before->added.back() == ' ' && with[0] != ' ');
+            const bool erased = before && with.empty() && before->added.empty();
+            if (added)
+                before->added += with;
+            else if (erased && last == before->from) {
+                before->removed.insert(0, text, first, last - first);
+                before->from = first;
+            }
+            else if (erased && first == before->from)
+                before->removed.append(text, first, last - first);
+            else {
+                if (state.edits.size() >= most_edits)
+                    state.edits.erase(state.edits.begin(), state.edits.begin() + most_edits / 10);
+                state.edits.push_back({ first, text.substr(first, last - first), with, state.cursor, state.anchor, typed });
+            }
+            text.replace(first, last - first, with);
+            place(first + (int)with.size());
+        }
+
+        void place(int cursor, int anchor = -1) { // after a change
+            state.cursor = cursor;
+            state.anchor = anchor < 0 ? cursor : anchor;
+            state.line_end = false;
+            state.goal_x = -1.f;
+            state.moved = ui::time;
+            state.lines_old = changed = true;
+        }
+
+        void insert(const std::string& what, bool typed = false) {
+            std::string kept;
+            clean(kept, what, lines, options);
+            if (!kept.empty())
+                replace(from(), to(), std::move(kept), typed);
+        }
+
+        void undo() {
+            if (state.undone >= (int)state.edits.size())
+                return;
+            const t_edit& edit = state.edits[state.edits.size() - ++state.undone];
+            text.replace(edit.from, edit.added.size(), edit.removed);
+            place(edit.cursor, edit.anchor);
+        }
+
+        void redo() {
+            if (state.undone == 0)
+                return;
+            t_edit& edit = state.edits[state.edits.size() - state.undone--];
+            edit.typed = false;
+            text.replace(edit.from, edit.removed.size(), edit.added);
+            place(edit.from + (int)edit.added.size());
+        }
+
+        void copy() {
+            if (from() != to() && !options.password)
+                platform::set_clipboard(text.substr(from(), to() - from()));
+        }
+    };
+
+    int line_of(const t_state& state, int i, bool line_end) {
+        const auto after = std::upper_bound(state.lines.begin(), state.lines.end(), i, [](int at, const t_line& line) { return at < line.begin; });
+        int line = ImMax((int)(after - state.lines.begin()) - 1, 0);
+        if (line_end && line > 0 && state.lines[line].begin == i)
+            line--;
+        return line;
+    }
+
+    void forget() { // the states of boxes that are gone
+        static double checked = 0.0;
+        if (ui::time - checked < 10.0)
+            return;
+        checked = ui::time;
+        std::erase_if(states, [](const auto& entry) { return ui::time - entry.second.last_used > keep; });
+    }
+}
+
+static widgets::t_text_result edit_text(const char* label, std::string* text, int rows, const widgets::t_text_options& options, bool from_number) {
+    const bool area = rows > 0;
+    const ImVec2 padding = style::frame::size_padding, inner = style::general::inner_spacing;
+    const float rounding = (float)style::general::rounding, scale = style::scale;
+    const float line_height = core::font_size();
+    const ImGuiID id = core::id(label);
+    const ImVec2 label_size = render::text::size(label, render::text::label_end(label));
+    const float width = core::item_size(ImVec2(options.width, 0.f), core::item_width(), 0.f).x;
+    const ImRect frame(core::cursor(), core::cursor() + ImVec2(width, line_height * ImMax(rows, 1) + padding.y * 2.f));
+    const ImRect total(frame.Min, frame.Max + ImVec2(label_size.x > 0.f ? inner.x + label_size.x : 0.f, 0.f));
+    core::layout(total, padding.y);
+    const bool visible = core::add(total, id, core::item_text);
+    const auto found = states.find(id);
+    if (!visible && !core::editing(id) && (found == states.end() || !found->second.editing))
+        return {};
+
+    const style::t_look::t_text_box& look = style::themes::active.text_box;
+    if (visible) { // under the scrollbar, so before what's hovered is known
+        const ImGuiID hover = animations::key("text_box_hover", id);
+        if (!effects::draw(core::drawlist(), frame.Min, frame.Max, style::fills::frame, { rounding, style::fills::frame ? animations::get(hover) : 0.f, core::active() == id ? 1.f : 0.f }))
+            core::drawlist()->AddRectFilled(frame.Min, frame.Max, look.fill, rounding);
+    }
+
+    // the part that scrolls is a surface of its own, on the frame
+    core::t_surface* surface = nullptr;
+    if (area) {
+        const style::scoped track(style::themes::active.scrollbar.track, look.fill); // it's on the frame, not on a panel
+        const style::scoped grab(style::themes::active.scrollbar.grab, look.scrollbar);
+        surface = core::begin_surface(ImHashStr("##text", 0, id), core::t_surface::scroll_area, frame.Min, ImTrunc(frame.GetSize()), padding);
+    }
+    bool hovered, held;
+    const bool pressed = core::button(frame, id, &hovered, &held, core::item_text);
+    const bool clicked = core::activated(id) && input::mouse_clicked(input::left);
+    const bool editing = core::editing(id);
+    if (style::fills::frame)
+        animations::set(animations::key("text_box_hover", id), hovered ? 1.f : 0.f, style::themes::active.color_speed);
+    if (hovered || held)
+        ui::cursor = ui::cursor_text;
+
+    // one that was never typed in has nothing to keep, but for where the lines of an area break
+    static t_state nothing;
+    nothing.scroll = 0.f;
+    t_state& state = area || editing || found != states.end() ? states[id] : nothing;
+    state.last_used = ui::time;
+    forget();
+    t_editor editor{ state, *text, options, area };
+    widgets::t_text_result result;
+    const auto follow = [&] { // the text is another one than last frame
+        const int size = (int)text->size();
+        const auto valid = [&](int i) {
+            i = ImClamp(i, 0, size);
+            while (i > 0 && i < size && ((unsigned char)(*text)[i] & 0xC0) == 0x80)
+                i--;
+            return i;
+        };
+        state.cursor = valid(state.cursor);
+        state.anchor = valid(state.anchor);
+        state.unit_from = valid(state.unit_from);
+        state.unit_to = valid(state.unit_to);
+        state.edits.clear();
+        state.undone = 0;
+        state.lines_old = true;
+        state.text = *text;
+    };
+    if (&state != &nothing && *text != state.text)
+        follow();
+
+    const t_font font{ core::font(), core::font_size() / core::font()->FontSize, options.password ? IM_TRUNC(line_height * 0.5f) : 0.f };
+    const ImVec2 text_min = area ? surface->cursor_start : frame.Min + padding;
+    const float text_width = area ? surface->work.GetWidth() : frame.GetWidth() - padding.x * 2.f;
+    const auto lines_of = [&](const std::string& of) {
+        if (!area)
+            state.lines.assign(1, { 0, (int)of.size() });
+        else if (state.lines_old || state.width != text_width || state.font_size != line_height)
+            wrap(of, state.lines, font, text_width - 2.f * scale); // room for the cursor at the end
+        state.width = text_width;
+        state.font_size = line_height;
+        state.lines_old = false;
+    };
+    const auto x_of = [&](const std::string& of, int i, int line) { return font.width(of, state.lines[line].begin, ImMax(i, state.lines[line].begin)); };
+    const auto place_at = [&](ImVec2 pos, bool* line_end) { // in the text, from a place in the window
+        const int line = ImClamp((int)floorf((pos.y - text_min.y) / line_height), 0, (int)state.lines.size() - 1);
+        const t_line& l = state.lines[line];
+        const int i = font.at(*text, l.begin, l.end, pos.x - text_min.x + state.scroll);
+        *line_end = line + 1 < (int)state.lines.size() && state.lines[line + 1].begin == i;
+        return i;
+    };
+
+    // what an input method was still putting together when the keyboard left is typed after all
+    if (!editing && !state.composition.empty()) {
+        if (!options.read_only)
+            editor.insert(state.composition);
+        state.composition.clear();
+        state.lines_old = true;
+    }
+
+    if (editing && !state.editing) {
+        state.moved = ui::time;
+        if (!clicked && !area) // the keyboard came here, typing replaces what's there
+            editor.move((int)text->size(), false), state.anchor = 0;
+    }
+    if (clicked && !state.composition.empty()) { // it stays where it was put together
+        editor.insert(state.composition);
+        state.composition.clear();
+        input::end_composition();
+    }
+
+    if (editing && (clicked || held)) {
+        lines_of(*text);
+        bool line_end;
+        const int at = place_at(input::mouse_pos(), &line_end);
+        const auto unit = [&](int i, int* first, int* last) { // the word or line it's in
+            if (state.unit == 2 && !options.password) {
+                const int size = (int)text->size();
+                if (i == size || (*text)[i] == '\n')
+                    i = i > 0 && (*text)[left_of(*text, i)] != '\n' ? left_of(*text, i) : i;
+                *first = *last = i;
+                const e_kind kind = kind_of(character_at(*text, i));
+                while (*first > 0 && (*text)[left_of(*text, *first)] != '\n' && kind_of(character_at(*text, left_of(*text, *first))) == kind)
+                    *first = left_of(*text, *first);
+                while (*last < size && (*text)[*last] != '\n' && kind_of(character_at(*text, *last)) == kind)
+                    *last = right_of(*text, *last);
+            }
+            else {
+                const size_t before = i > 0 && !options.password ? text->rfind('\n', (size_t)i - 1) : std::string::npos;
+                const size_t after = options.password ? std::string::npos : text->find('\n', (size_t)i);
+                *first = before == std::string::npos ? 0 : (int)before + 1;
+                *last = after == std::string::npos ? (int)text->size() : (int)after + 1;
+            }
+        };
+        if (clicked) {
+            state.unit = ImMin(input::mouse_clicks(input::left), 3);
+            if (state.unit == 1)
+                editor.move(at, input::key_down(keys::shift), line_end);
+            else {
+                unit(at, &state.unit_from, &state.unit_to);
+                editor.move(state.unit_to, false);
+                state.anchor = state.unit_from;
+            }
+        }
+        else if (state.unit == 1) {
+            if (at != state.cursor)
+                editor.move(at, true, line_end);
+        }
+        else { // on from the word that was clicked, whole words at a time
+            int first, last;
+            unit(at, &first, &last);
+            const bool back = first < state.unit_from;
+            const int cursor = back ? first : ImMax(last, state.unit_to);
+            if (cursor != state.cursor) {
+                editor.move(cursor, true);
+                state.anchor = back ? state.unit_to : state.unit_from;
+            }
+        }
+    }
+
+    if (editing && input::focused()) {
+        for (const input::t_typed& typed : input::typed()) {
+            const bool command = typed.control && !typed.alt; // altgr is both
+            if (typed.character) {
+                if (options.read_only || command)
+                    continue;
+                std::string character;
+                encode(character, typed.character);
+                editor.insert(character, true);
+                continue;
+            }
+            const bool selected = state.cursor != state.anchor;
+            const auto remove = [&](int to) { // the selection, or up to there
+                if (!options.read_only)
+                    editor.replace(selected ? editor.from() : ImMin(state.cursor, to), selected ? editor.to() : ImMax(state.cursor, to), "", !selected);
+            };
+            const auto left = [&] { return !command ? left_of(*text, state.cursor) : options.password ? 0 : word_left(*text, state.cursor); };
+            const auto right = [&] { return !command ? right_of(*text, state.cursor) : options.password ? (int)text->size() : word_right(*text, state.cursor); };
+            const auto vertical = [&](int by) {
+                lines_of(*text);
+                const int line = line_of(state, state.cursor, state.line_end), to = line + by;
+                const float x = state.goal_x >= 0.f ? state.goal_x : x_of(*text, state.cursor, line);
+                if (to < 0 || to >= (int)state.lines.size())
+                    editor.move(to < 0 ? 0 : (int)text->size(), typed.shift);
+                else {
+                    const int i = font.at(*text, state.lines[to].begin, state.lines[to].end, x);
+                    editor.move(i, typed.shift, to + 1 < (int)state.lines.size() && state.lines[to + 1].begin == i);
+                }
+                state.goal_x = x;
+            };
+            const int page = ImMax(rows - 1, 1);
+            switch (typed.key) {
+            case keys::left: editor.move(selected && !typed.shift && !command ? editor.from() : left(), typed.shift); break;
+            case keys::right: editor.move(selected && !typed.shift && !command ? editor.to() : right(), typed.shift); break;
+            case keys::up: if (area) vertical(-1); break;
+            case keys::down: if (area) vertical(1); break;
+            case keys::page_up: if (area) vertical(-page); break;
+            case keys::page_down: if (area) vertical(page); break;
+            case keys::home: case keys::end: {
+                const bool end = typed.key == keys::end;
+                if (command || !area) {
+                    editor.move(end ? (int)text->size() : 0, typed.shift);
+                    break;
+                }
+                lines_of(*text);
+                const int line = line_of(state, state.cursor, state.line_end);
+                const int to = end ? state.lines[line].end : state.lines[line].begin;
+                editor.move(to, typed.shift, end && line + 1 < (int)state.lines.size() && state.lines[line + 1].begin == to);
+                break;
+            }
+            case keys::backspace: remove(left()); break;
+            case keys::del:
+                if (typed.shift && !command)
+                    editor.copy();
+                if (!typed.shift || (selected && !options.password))
+                    remove(right());
+                break;
+            case keys::insert:
+                if (command)
+                    editor.copy();
+                else if (typed.shift && !options.read_only)
+                    editor.insert(platform::clipboard());
+                break;
+            case keys::enter:
+                if (area && !(options.enter_submits ? !typed.shift : command)) {
+                    if (!options.read_only)
+                        editor.insert("\n");
+                }
+                else
+                    result.submitted = true;
+                break;
+            case 'A': case 'C': case 'X': case 'V': case 'Z': case 'Y':
+                if (!command)
+                    break;
+                if (typed.key == 'A') {
+                    editor.move((int)text->size(), false);
+                    state.anchor = 0;
+                }
+                else if (typed.key == 'C' || typed.key == 'X') {
+                    editor.copy();
+                    if (typed.key == 'X' && selected && !options.password)
+                        remove(state.cursor);
+                }
+                else if (options.read_only)
+                    break;
+                else if (typed.key == 'V')
+                    editor.insert(platform::clipboard());
+                else if (typed.key == 'Z' && !typed.shift)
+                    editor.undo();
+                else
+                    editor.redo();
+                break;
+            }
+        }
+        const std::string& composing = options.read_only ? std::string() : input::composition();
+        if (composing != state.composition) {
+            if (state.composition.empty() && editor.from() != editor.to()) // it takes the place of what's selected
+                editor.replace(editor.from(), editor.to(), "");
+            state.composition = composing;
+            state.moved = ui::time;
+            state.lines_old = true;
+        }
+    }
+    result.changed = editor.changed;
+    if (editor.changed)
+        state.text = *text;
+    const bool left_now = state.editing && !editing;
+    state.editing = editing;
+
+    // the text as it shows, with what's being put together in it
+    static std::string composed;
+    const std::string* shown = text;
+    int cursor = state.cursor;
+    if (!state.composition.empty()) {
+        composed = *text;
+        composed.insert(state.cursor, state.composition);
+        shown = &composed;
+        cursor += input::composition_cursor();
+    }
+    lines_of(*shown);
+
+    // the cursor stays in view
+    ImRect cursor_rect;
+    const float cursor_width = ImMax(1.f, look.cursor_width * scale);
+    if (editing) {
+        const int line = line_of(state, cursor, state.line_end);
+        const float x = area ? ImMin(x_of(*shown, cursor, line), text_width) : x_of(*shown, cursor, line); // the spaces a line broke after go on past the edge
+        if (!area) {
+            const float whole = font.width(*shown, 0, (int)shown->size()) + cursor_width;
+            state.scroll = ImClamp(state.scroll, x + cursor_width - text_width, x);
+            state.scroll = IM_TRUNC(ImClamp(state.scroll, 0.f, ImMax(0.f, whole - text_width) + 0.99f));
+        }
+        else if (state.moved == ui::time) {
+            const float top = line * line_height, height = surface->size.y - padding.y * 2.f;
+            surface->scroll_max = ImMax(0.f, state.lines.size() * line_height - height); // a line that was just added is part of it
+            surface->scroll_target = ImClamp(ImClamp(surface->scroll_target, top + line_height - height, top), 0.f, surface->scroll_max);
+        }
+        const ImVec2 pos(IM_TRUNC(text_min.x + x - state.scroll), text_min.y + line * line_height);
+        cursor_rect = ImRect(pos, pos + ImVec2(cursor_width, line_height));
+        core::text_cursor(cursor_rect);
+    }
+    else if (!area)
+        state.scroll = 0.f;
+
+    if (visible) {
+        ImDrawList* drawlist = core::drawlist();
+        ImDrawList* under = area ? &surface->parent->drawlist : drawlist;
+        const ImColor border = animations::set(animations::key("text_box_border", id), (editing ? look.border_editing : look.border.get(hovered, held)).get(), style::themes::active.color_speed);
+        under->AddRect(frame.Min, frame.Max, border, rounding, 0, style::frame::border_size);
+
+        const float edge = style::frame::border_size;
+        const ImRect clip(ImVec2(text_min.x - cursor_width, frame.Min.y + edge), ImVec2(text_min.x + text_width + cursor_width, frame.Max.y - edge));
+        const ImVec4 clip_rect(clip.Min.x, clip.Min.y, clip.Max.x, clip.Max.y);
+        const bool overflows = area || state.scroll > 0.f || font.width(*shown, 0, ImMin((int)shown->size(), 4096)) > text_width;
+        if (overflows)
+            drawlist->PushClipRect(clip.Min, clip.Max, true);
+        const ImRect view(drawlist->GetClipRectMin(), drawlist->GetClipRectMax());
+        const int first = ImClamp((int)floorf((view.Min.y - text_min.y) / line_height), 0, (int)state.lines.size());
+        const int last = ImClamp((int)ceilf((view.Max.y - text_min.y) / line_height), first, (int)state.lines.size());
+        const ImU32 color = look.text, dimmed = look.selection;
+        const int selection_from = editor.from(), selection_to = editor.to();
+        const bool shows_selection = editing && state.composition.empty() && selection_from != selection_to;
+        for (int n = first; n < last; n++) {
+            const t_line& line = state.lines[n];
+            const float y = text_min.y + n * line_height;
+            // only the characters that show, a line can be much longer than the box
+            int begin = line.begin;
+            float x = text_min.x - state.scroll;
+            while (begin < line.end && x < clip.Min.x) {
+                const int next = next_character(*shown, begin);
+                const float w = font.width(*shown, begin, next);
+                if (x + w >= clip.Min.x)
+                    break;
+                x += w;
+                begin = next;
+            }
+            int end = begin;
+            for (float right = x; end < line.end && right < clip.Max.x; ) {
+                const int next = next_character(*shown, end);
+                right += font.width(*shown, end, next);
+                end = next;
+            }
+            if (shows_selection && selection_from <= line.end && selection_to >= line.begin && selection_to > line.begin - (selection_from < line.begin)) {
+                const float from = text_min.x - state.scroll + font.width(*shown, line.begin, ImMax(line.begin, selection_from));
+                float to = text_min.x - state.scroll + font.width(*shown, line.begin, ImMin(line.end, selection_to));
+                if (selection_to > line.end) // on to the next line
+                    to += IM_TRUNC(line_height * 0.25f);
+                if (to > from)
+                    drawlist->AddRectFilled(ImVec2(IM_TRUNC(from), y), ImVec2(IM_TRUNC(to), y + line_height), dimmed);
+            }
+            if (options.password) {
+                for (int i = begin; i < end; i = next_character(*shown, i), x += font.dot)
+                    drawlist->AddCircleFilled(ImVec2(x + font.dot * 0.5f, y + line_height * 0.5f), line_height * 0.15f, color);
+            }
+            else if (end > begin)
+                drawlist->AddText(nullptr, 0.f, ImVec2(x, y), color, shown->data() + begin, shown->data() + end);
+            if (!state.composition.empty()) { // underlined
+                const int from = ImClamp(state.cursor, line.begin, line.end), to = ImClamp(state.cursor + (int)state.composition.size(), line.begin, line.end);
+                if (to > from) {
+                    const float left = text_min.x - state.scroll + font.width(*shown, line.begin, from), bottom = y + line_height - ImMax(1.f, scale);
+                    drawlist->AddRectFilled(ImVec2(left, bottom), ImVec2(left + font.width(*shown, from, to), y + line_height), color);
+                }
+            }
+        }
+        if (shown->empty() && options.hint)
+            drawlist->AddText(nullptr, 0.f, text_min, look.hint, options.hint, render::text::label_end(options.hint), area ? text_width : 0.f, &clip_rect);
+
+        if (editing && input::focused() && !options.read_only) {
+            // it stops blinking once nothing was typed for a while, the window can rest then
+            const double since = ui::time - state.moved;
+            const bool blinks = look.blink > 0.f && since < 10.0;
+            if (!blinks || (long long)(since / look.blink) % 2 == 0)
+                drawlist->AddRectFilled(cursor_rect.Min, cursor_rect.Max, look.cursor);
+            if (blinks)
+                ui::animate_in(look.blink - (float)fmod(since, look.blink));
+        }
+        if (overflows)
+            drawlist->PopClipRect();
+        if (label_size.x > 0.f)
+            render::text::draw(under, ImVec2(frame.Max.x + inner.x, frame.Min.y + padding.y), look.text, label, render::text::label_end(label));
+    }
+
+    if (area) {
+        core::set_cursor(ImVec2(padding.x, padding.y));
+        core::layout(ImVec2(0.f, IM_TRUNC(state.lines.size() * line_height)));
+        core::end_surface();
+    }
+    if (left_now && (options.password || from_number)) // nothing of a password stays behind
+        states.erase(id);
+    return result;
+}
+
+widgets::t_text_result celosia::widgets::text_box(const char* label, std::string* text, const t_text_options& options) {
+    return edit_text(label, text, 0, options, false);
+}
+
+widgets::t_text_result celosia::widgets::text_area(const char* label, std::string* text, int lines, const t_text_options& options) {
+    t_text_options in_lines = options;
+    in_lines.password = false;
+    return edit_text(label, text, ImMax(lines, 1), in_lines, false);
+}
+
+// a text box that holds the value as text while it's typed in. parse gives false when it isn't a number, the value stays then
+template <typename T, typename P, typename F>
+static bool number_box(const char* label, T* v, T min, T max, T step, bool (*allow)(unsigned int), const P& parse, const F& format) {
+    static std::string typing, showing, formatted; // only one is typed in at a time. formatted: what the value looks like, it only changes when typing is something else
+    static ImGuiID typing_in = 0;
+    static int typing_frame = 0;
+    if (typing_frame < core::frame() - 1) // it went away while it was typed in
+        typing_in = 0;
+    const ImGuiID id = core::id(label);
+    const bool before = typing_in == id;
+    if (!before) {
+        showing.clear();
+        format(showing, *v);
+    }
+    const T old = *v;
+    const auto show = [&] {
+        typing.clear();
+        format(typing, *v);
+        formatted = typing;
+    };
+    const auto take = [&](T value) { *v = ImClamp(value, min, max); };
+    const auto given = [&] {
+        T value;
+        if (typing != formatted && parse(typing, &value))
+            take(value);
+    };
+
+    widgets::t_text_options options;
+    options.allow = allow;
+    const bool editing = core::editing(id);
+    if (editing && !before) {
+        typing_in = id;
+        show();
+    }
+    bool reverted = false;
+    if (editing && input::focused())
+        for (const input::t_typed& typed : input::typed()) {
+            reverted |= typed.key == keys::escape;
+            const int by = typed.key == keys::up ? 1 : typed.key == keys::down ? -1 : 0;
+            if (by == 0)
+                continue;
+            given();
+            const double to = (double)*v + (double)step * by * (typed.shift ? 10 : 1); // doesn't overflow
+            *v = to <= (double)min ? min : to >= (double)max ? max : (T)to;
+            show();
+        }
+    if (reverted)
+        show();
+    const widgets::t_text_result result = edit_text(label, typing_in == id ? &typing : &showing, 0, options, true);
+    if (typing_in == id && (result.submitted || !editing)) {
+        given();
+        show();
+        if (!editing)
+            typing_in = 0;
+    }
+    if (typing_in == id)
+        typing_frame = core::frame();
+    return *v != old;
+}
+
+bool celosia::widgets::number(const char* label, float* v, float min, float max, float step, const char* format) {
+    return number_box(label, v, min, max, step,
+        [](unsigned int c) { return (c >= '0' && c <= '9') || c == '.' || c == ',' || c == '-' || c == '+' || c == 'e' || c == 'E'; },
+        [](const std::string& text, float* out) {
+            std::string dots = text;
+            for (char& c : dots)
+                if (c == ',') // the decimal point on many keyboards
+                    c = '.';
+            const char* begin = dots.c_str() + (dots[0] == '+');
+            const auto [end, error] = std::from_chars(begin, dots.c_str() + dots.size(), *out);
+            return error == std::errc() && end == dots.c_str() + dots.size() && std::isfinite(*out);
+        },
+        [format](std::string& out, float value) {
+            char text[64];
+            ImFormatString(text, IM_ARRAYSIZE(text), format, value);
+            out = text;
+        });
+}
+
+bool celosia::widgets::number(const char* label, int* v, int min, int max, int step) {
+    return number_box(label, v, min, max, step,
+        [](unsigned int c) { return (c >= '0' && c <= '9') || c == '-' || c == '+'; },
+        [](const std::string& text, int* out) {
+            const char* begin = text.c_str() + (text[0] == '+');
+            const auto [end, error] = std::from_chars(begin, text.c_str() + text.size(), *out);
+            return error == std::errc() && end == text.c_str() + text.size();
+        },
+        [](std::string& out, int value) { out = std::to_string(value); });
+}

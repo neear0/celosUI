@@ -204,6 +204,8 @@ static int glfw_key(int key) { // celosia::keys (windows virtual key codes) to g
     case celosia::keys::del: return GLFW_KEY_DELETE;
     case celosia::keys::home: return GLFW_KEY_HOME;
     case celosia::keys::end: return GLFW_KEY_END;
+    case celosia::keys::page_up: return GLFW_KEY_PAGE_UP;
+    case celosia::keys::page_down: return GLFW_KEY_PAGE_DOWN;
     }
     return -1;
 }
@@ -215,7 +217,7 @@ static int celosia_key(int glfw) { // glfw to celosia::keys, -1 when there's no 
     case GLFW_KEY_LEFT_ALT: case GLFW_KEY_RIGHT_ALT: return celosia::keys::alt;
     case GLFW_KEY_KP_ENTER: return celosia::keys::enter;
     }
-    for (int key = 0; key < 256; key++)
+    for (int key = 0; key < 256 && glfw != GLFW_KEY_UNKNOWN; key++)
         if (glfw_key(key) == glfw)
             return key;
     return -1;
@@ -238,11 +240,15 @@ static void input_callbacks(GLFWwindow* window) {
             celosia::input::add_mouse_button(ours, action == GLFW_PRESS);
     });
     glfwSetScrollCallback(window, [](GLFWwindow*, double, double y) { celosia::input::add_wheel((float)y); });
-    glfwSetKeyCallback(window, [](GLFWwindow*, int key, int, int action, int) {
-        const int ours = celosia_key(key);
+    glfwSetKeyCallback(window, [](GLFWwindow*, int key, int scancode, int action, int) {
+        int ours = celosia_key(key);
+        if (key >= GLFW_KEY_A && key <= GLFW_KEY_Z || key == GLFW_KEY_SEMICOLON || key == GLFW_KEY_COMMA) // glfw names keys by where they are on an us keyboard, ctrl+a is the key that types an a
+            if (const char* name = glfwGetKeyName(key, scancode); name && name[0] >= 'a' && name[0] <= 'z' && !name[1])
+                ours = name[0] - 'a' + 'A';
         if (ours != -1)
             celosia::input::add_key(ours, action != GLFW_RELEASE);
     });
+    glfwSetCharCallback(window, [](GLFWwindow*, unsigned int character) { celosia::input::add_char(character); });
     int x, y, w, h;
     glfwGetWindowPos(window, &x, &y);
     window_pos = ImVec2((float)x, (float)y);
@@ -307,6 +313,35 @@ void celosia::platform::move(ImVec2 pos) {
 void celosia::platform::bring_to_top() {
     // GLFW_FLOATING already keeps the window above others, raising it would steal the focus
 }
+
+static std::string offscreen_clipboard; // tests don't touch the user's
+
+std::string celosia::platform::clipboard() {
+    if (!glfw_window)
+        return offscreen_clipboard;
+    const char* text = glfwGetClipboardString(glfw_window); // null when there's no text in it
+    return text ? text : "";
+}
+
+void celosia::platform::set_clipboard(const std::string& text) {
+    if (glfw_window)
+        glfwSetClipboardString(glfw_window, text.c_str());
+    else
+        offscreen_clipboard = text;
+}
+
+void celosia::platform::set_cursor(ui::e_cursor cursor) {
+    static GLFWcursor* text = nullptr; // glfwTerminate() frees it
+    if (!glfw_window)
+        return;
+    if (!text)
+        text = glfwCreateStandardCursor(GLFW_IBEAM_CURSOR);
+    glfwSetCursor(glfw_window, cursor == ui::cursor_text ? text : nullptr);
+}
+
+// glfw passes on what an input method typed, which shows what it's putting together in a window of its own
+void celosia::platform::set_text_input(const ImRect*) {}
+void celosia::platform::end_composition() {}
 
 bool celosia::platform::blur_supported() { // only known after create(), the compositor is asked once
     return blur;

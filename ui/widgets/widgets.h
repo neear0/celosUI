@@ -17,6 +17,29 @@ namespace celosia::widgets {
 	bool toggle(const char* label, bool* v); // an on/off switch, true when it was flipped
 	void text(const char* text); // a line of text as an item
 
+	// text the user types. the text is the app's, utf-8, and can be changed by the app at any time.
+	//   if (widgets::text_box("Search", &query, { .hint = "Name or tag" })) search(query);
+	// all options are optional and in any scope: ctrl+arrows go by words, a double click picks a word and a triple one a line,
+	// ctrl+a, c, x, v, z and y do what they do elsewhere
+	struct t_text_options {
+		const char* hint = nullptr;  // shown faintly while there's no text
+		bool password = false;       // shown as dots, and can't be copied
+		bool read_only = false;      // can be selected and copied
+		int max_length = 0;          // in characters, 0 for as many as fit in memory
+		bool (*allow)(unsigned int character) = nullptr; // false leaves a typed or pasted character out
+		bool enter_submits = false;  // text_area(): enter submits and shift+enter starts a line, otherwise ctrl+enter submits
+		float width = 0.f;           // like a button's, 0 is as wide as a combo
+	};
+	struct t_text_result {
+		bool changed = false;
+		bool submitted = false; // enter was pressed
+		operator bool() const { return changed; }
+	};
+	t_text_result text_box(const char* label, std::string* text, const t_text_options& options = {});              // one line
+	t_text_result text_area(const char* label, std::string* text, int lines = 4, const t_text_options& options = {}); // wraps to its width and scrolls when there's more than its lines
+	bool number(const char* label, float* v, float min = -FLT_MAX, float max = FLT_MAX, float step = 1.f, const char* format = "%g"); // typed, or stepped with the up and down arrows, ten steps with shift. true when it changed: on enter or once the keyboard leaves, escape drops what was typed
+	bool number(const char* label, int* v, int min = INT_MIN, int max = INT_MAX, int step = 1);
+
 	// widgets can't be used and are faded (t_look::disabled) up to the end of the scope:
 	//   widgets::disabled off(!connected);
 	struct disabled {
