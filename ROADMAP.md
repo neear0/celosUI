@@ -35,6 +35,7 @@ The rules that follow from it:
 - **The benchmark**, off-screen drawing, tests and CI on Linux and Windows.
 - **The window isn't asked for its size and position every frame.** Building a frame in a real window went from 1.3 to 0.07 ms, and from 40 memory allocations to none (Linux, virtual display).
 - **Idle means idle.** A frame that would look the same isn't drawn, and the window waits for events once nothing moves. The animated background and sliding titles pause while the window isn't focused: the demo then takes about 0% of a core.
+- **Glass only copies what it looks at**, and shares a copy where the picture stays exactly the same: 0.67 million pixels a frame instead of 2.88 million on the Widgets tab.
 
 ## Performance
 
@@ -75,7 +76,7 @@ In this order, the cheapest wins first:
 1. **A benchmark.** *Done.* The demo with a fixed time step and scripted input, printing CPU and GPU time, draw calls, allocations and startup time. It shares the off-screen drawing with the tests (see Code work). CI fails when draw calls or allocations go up, since those don't depend on the machine.
 2. **Stop asking the window system.** *Done.* Keep the window's size, position, minimized state and scale from its events. `window::drag()` only needs the pointer's screen position while dragging. That also takes away the frame's memory allocations. On Windows, don't call `SetWindowPos()` every frame to stay on top.
 3. **Idle means idle.** *Done.* See Do first. While minimized, wait for events instead of looping.
-4. **Cheaper glass.** Copy only the part of the frame under the glass. Copy once for panels that don't overlap, blur at a lower resolution where it can't be told apart, and keep the result while nothing behind it changes.
+4. **Cheaper glass.** *Copying only the part of the frame under the glass is done.* Copying once for all the panels on a tab would be possible, but changes the edges of panels closer together than the blur's radius by a few color steps, so it isn't done. What's left: blur at a lower resolution where it can't be told apart, and keep the result while nothing behind it changes.
 5. **Skip what's out of view.** A list that only builds its visible rows (see Widgets), and measured text kept between frames.
 6. **Cheaper lookups.** Look values up by id instead of by `std::string` (`variables::config`, the font and image maps). They don't allocate with the demo's short names, but hash the text every time, and longer names would allocate.
 7. **Fewer draw calls.** One shader that draws rounded rectangles, borders, gradients and glows from data for each shape, so effects no longer break up the draw list.
@@ -206,4 +207,4 @@ Once the text box and text work are in, Merope's chat pieces could become an opt
 
 ## Where to start
 
-Next is cheaper glass, the biggest cost left in a frame, then the rest of Shaders and the theme tokens, so new widgets are customizable from the start. After that the text box and the text work.
+Next is the rest of Shaders and the theme tokens, so new widgets are customizable from the start. After that the text box and the text work.

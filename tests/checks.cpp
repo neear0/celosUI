@@ -201,7 +201,8 @@ static void text() {
     using namespace render::text;
     const ImVec2 one = size("a"), two = size("aa");
     report("", one.x > 0.f && two.x > one.x && one.y == two.y, "longer text is wider and as tall");
-    report("", size("Save##2", label_end("Save##2")).x == size("Save").x, "what's after ## takes no room");
+    const char* label = "Save##2";
+    report("", size(label, label_end(label)).x == size("Save").x, "what's after ## takes no room");
 }
 
 static void shaders() {

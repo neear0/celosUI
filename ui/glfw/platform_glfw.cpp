@@ -160,6 +160,7 @@ void celosia::platform::present() {
     ImDrawData* draw_data = core::draw_data();
     if (draw_data->DisplaySize.x <= 0.0f || draw_data->DisplaySize.y <= 0.0f) // minimized
         return;
+    effects::prepare(draw_data);
     celosia_glfw::vulkan::render(draw_data);
     celosia_glfw::vulkan::present();
 }

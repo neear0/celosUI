@@ -134,7 +134,7 @@ void celosia_glfw::effect_renderer::destroy() { // the device has to be idle
     if (resume_pass) { vkDestroyRenderPass(celosia_glfw::vulkan::device, resume_pass, nullptr); resume_pass = VK_NULL_HANDLE; }
 }
 
-static void copy_frame() {
+static void copy_frame(const ImRect& area) {
     const ImGui_ImplVulkanH_Window* wd = &celosia_glfw::vulkan::window_data;
     const VkImage frame = wd->Frames[wd->FrameIndex].Backbuffer;
     const VkExtent2D extent = { (uint32_t)wd->Width, (uint32_t)wd->Height };
@@ -143,7 +143,7 @@ static void copy_frame() {
 
     VkImageMemoryBarrier before[2] = {
         barrier(frame, celosia_glfw::vulkan::frame_layout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT),
-        barrier(backdrop, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, VK_ACCESS_TRANSFER_WRITE_BIT), // earlier blurs may still be reading it, its old contents don't matter
+        barrier(backdrop, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, VK_ACCESS_TRANSFER_WRITE_BIT), // earlier blurs may still be reading it, the glass that needed its old contents is drawn
     };
     vkCmdPipelineBarrier(celosia_glfw::effect_renderer::command_buffer,
         VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
@@ -152,8 +152,9 @@ static void copy_frame() {
     VkImageCopy region = {};
     region.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
     region.dstSubresource = region.srcSubresource;
-    region.extent = { extent.width, extent.height, 1 };
-    celosia::platform::frame_stats.copied_pixels += (int)(extent.width * extent.height);
+    region.srcOffset = region.dstOffset = { (int32_t)area.Min.x, (int32_t)area.Min.y, 0 };
+    region.extent = { (uint32_t)area.GetWidth(), (uint32_t)area.GetHeight(), 1 };
+    celosia::platform::frame_stats.copied_pixels += (int)(region.extent.width * region.extent.height);
     vkCmdCopyImage(celosia_glfw::effect_renderer::command_buffer, frame, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, backdrop, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
 
     VkImageMemoryBarrier after[2] = {
@@ -173,8 +174,8 @@ static void copy_frame() {
 }
 
 static void bind(const celosia::effects::t_command& effect) {
-    if (effect.shader->backdrop)
-        copy_frame();
+    if (effect.copy.GetWidth() > 0.f && effect.copy.GetHeight() > 0.f)
+        copy_frame(effect.copy);
 
     constexpr uint32_t offset = offsetof(celosia::effects::t_constants, rect); // the bytes before belong to ImGui's vertex shader
     vkCmdBindPipeline(celosia_glfw::effect_renderer::command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines[effect.shader->index]);

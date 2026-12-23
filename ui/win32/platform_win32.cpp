@@ -98,6 +98,7 @@ void celosia::platform::present() {
     celosia_win32::d3d::device_context->OMSetRenderTargets(1, &celosia_win32::d3d::render_target_view, nullptr);
     celosia_win32::d3d::device_context->ClearRenderTargetView(celosia_win32::d3d::render_target_view, clear_color_with_alpha);
 
+    effects::prepare(core::draw_data());
     ImGui_ImplDX11_RenderDrawData(core::draw_data());
     if (measure_gpu)
         celosia_win32::d3d::end_timer();
@@ -199,7 +200,7 @@ void celosia::platform::bring_to_top() { // back above other topmost windows tha
 }
 
 bool celosia::platform::blur_supported() {
-    return true;
+    return hwnd != nullptr; // there's no desktop behind an off-screen frame
 }
 
 void celosia::platform::set_blur(bool enabled) { // 4 is acrylic blur behind the window, 0 turns it off
