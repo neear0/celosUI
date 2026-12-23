@@ -1,6 +1,21 @@
 # CelosUI audit
 
-State of `master` at `812283a`, 23 December 2026. Nothing in CelosUI was changed for it.
+State of `master` at `812283a`, 23 December 2026. The findings describe that state. What has been fixed since is listed here.
+
+## Status
+
+| Finding | State |
+|---|---|
+| A1 startup crash, A2 lost click, A3 scroll lag, A4 minimized CPU | Fixed |
+| A5 repeated labels | Debug builds log them. Labels still have to differ. |
+| A6 slider, A7 late fonts, A8 image limit | Fixed. A font added too late is refused with a message. |
+| A9 color picker keys | Fixed. Typing a hex value has to wait for the text box. |
+| A15 debug logging | Fixed |
+| A16 leftovers | The wrong file names in comments are fixed, the rest is open |
+| W4 minimized on Windows | Changed like A4, not run yet |
+| A10 to A14, W1 to W3, licensing | Open |
+
+On Windows, the fixes to A2 and W4 have only been compile-checked.
 
 ## Summary
 
@@ -131,7 +146,7 @@ That pull request also has the measurements with a window: most CPU time goes to
 - Release, Debug and default builds on Ubuntu 24.04 with GCC 13.
 - The demo ran on a virtual display with a software Vulkan driver, switching tabs and themes under the address and undefined-behaviour sanitizers and Vulkan validation. There were no errors. 112 bytes leaked, none traced to CelosUI's code.
 - clang-tidy and cppcheck found nothing worth fixing in CelosUI's code.
-- `audit/repro/` holds a program that reproduces A2, A3, A5, A6, A9, A10 and A12 without a window. Every line should turn to `ok` as they're fixed, and it can grow into the first test suite.
+- `audit/repro/` holds a program that checks A3, A5, A6, A7, A9, A10 and A12 without a window. Every line should turn to `ok` as they're fixed, and it can grow into the first test suite.
 
 **Not checked:** anything running on Windows, a real GPU, KDE's blur, Wayland, several monitors, and Merope.
 
