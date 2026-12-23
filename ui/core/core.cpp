@@ -536,6 +536,15 @@ void celosia::core::text_cursor(const ImRect& rect) {
 	edit_cursor_set = true;
 }
 
+int celosia::core::item_count() { return (int)focusables.size(); }
+
+bool celosia::core::keyboard_in(int from) {
+	for (int i = from; focus_id != 0 && i < (int)focusables.size(); i++)
+		if (focusables[i].id == focus_id)
+			return true;
+	return false;
+}
+
 void celosia::core::default_focus(ImGuiID id) {
 	focus_default = id;
 	focus_default_level = popup_depth;

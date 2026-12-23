@@ -17,6 +17,19 @@ namespace celosia::widgets {
 	bool toggle(const char* label, bool* v); // an on/off switch, true when it was flipped
 	void text(const char* text); // a line of text as an item
 
+	// rows of anything, as many as there are: only those that show are built, a list of 100,000 costs the same as one of 20.
+	//   widgets::list("Messages", (int)messages.size(), [&](int i) { widgets::text(messages[i].c_str()); });
+	// it scrolls with the scroll area or groupbox it's in, what else is in there goes over and under it. rows can be any
+	// height and change it, each is its own scope for ids. a row out of view isn't built, so don't count on it running
+	struct t_list_options {
+		bool follow = false; // scrolled to the end it stays there when rows are added, like a log or a chat
+	};
+	void list(const char* label, int count, void (*row)(void* data, int index), void* data, const t_list_options& options = {});
+	template<class T> requires std::is_invocable_v<T&, int>
+	void list(const char* label, int count, T&& row, const t_list_options& options = {}) {
+		list(label, count, [](void* data, int index) { (*(std::remove_reference_t<T>*)data)(index); }, (void*)std::addressof(row), options);
+	}
+
 	// text the user types. the text is the app's, utf-8, and can be changed by the app at any time.
 	//   if (widgets::text_box("Search", &query, { .hint = "Name or tag" })) search(query);
 	// all options are optional and in any scope: ctrl+arrows go by words, a double click picks a word and a triple one a line,

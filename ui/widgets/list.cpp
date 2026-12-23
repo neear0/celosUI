@@ -1,0 +1,175 @@
+#include "../ui.h"
+
+// list(): only the rows that show are built, what the others take up is remembered from when they last showed, or
+// estimated from the ones that have. so 100,000 rows cost what the 20 on screen do. what a row above the ones on screen
+// takes up can turn out different once it's built, then the surface scrolls by the difference and what's on screen stays put
+
+struct t_heights { // of the rows, a binary indexed tree: changing one, summing up to one and finding the one at a height take log n steps
+    struct t_node { // of the rows a power of two before it, up to it
+        float sum = 0.f;
+        int known = 0;
+    };
+    std::vector<float> rows; // below 0: not known yet
+    std::vector<t_node> tree;
+    float estimate = 0.f;    // for a row that isn't known
+
+    int count() const { return (int)rows.size(); }
+
+    t_node up_to(int row) const { // all before it
+        t_node total;
+        for (int i = row; i > 0; i -= i & -i) {
+            total.sum += tree[i - 1].sum;
+            total.known += tree[i - 1].known;
+        }
+        return total;
+    }
+
+    float top(int row) const {
+        const t_node before = up_to(row);
+        return before.sum + (row - before.known) * estimate;
+    }
+
+    void resize(int count) { // cutting some off leaves the others' nodes as they are, new ones at the end start out unknown
+        const int before = this->count();
+        rows.resize(count, -1.f);
+        tree.resize(count);
+        for (int i = before + 1; i <= count; i++) {
+            const t_node all = up_to(i - 1), rest = up_to(i - (i & -i));
+            tree[i - 1] = { all.sum - rest.sum, all.known - rest.known };
+        }
+    }
+
+    void forget() {
+        std::fill(rows.begin(), rows.end(), -1.f);
+        std::fill(tree.begin(), tree.end(), t_node());
+    }
+
+    void set(int row, float height) {
+        if (rows[row] == height)
+            return;
+        const float change = height - ImMax(rows[row], 0.f);
+        const int known = rows[row] < 0.f ? 1 : 0;
+        rows[row] = height;
+        for (int i = row + 1; i <= count(); i += i & -i) {
+            tree[i - 1].sum += change;
+            tree[i - 1].known += known;
+        }
+    }
+
+    int at(float y) const { // the row there, count() past the last one
+        int row = 0;
+        int step = 1;
+        while (step <= count() / 2)
+            step *= 2;
+        for (; step > 0; step /= 2) {
+            if (row + step > count())
+                continue;
+            const t_node& node = tree[row + step - 1];
+            const float height = node.sum + (step - node.known) * estimate;
+            if (height <= y) { // the row is after these
+                y -= height;
+                row += step;
+            }
+        }
+        return row;
+    }
+};
+
+struct t_list {
+    t_heights heights;
+    float width = 0.f, scale = 0.f, font_size = 0.f; // what the heights are for
+    float total = 0.f;      // of all rows
+    float end = -1.f;       // where the surface was sent to stay at its end, -1 when it wasn't
+    int averaged = 0;       // how many rows the estimate is the average of
+    int keyboard = -1;      // the row the keyboard is in
+};
+static std::unordered_map<ImGuiID, t_list> lists;
+
+void celosia::widgets::list(const char* label, int count, void (*row)(void* data, int index), void* data, const t_list_options& options) {
+    count = ImMax(count, 0);
+    t_list& l = lists[core::id(label)];
+    t_heights& heights = l.heights;
+    core::t_surface* s = core::surface();
+    if (heights.estimate == 0.f)
+        heights.estimate = IM_ROUND(core::font_size() + style::frame::size_padding.y + style::general::spacing.y);
+    const int rows_before = heights.count();
+    heights.resize(count);
+
+    const ImVec2 start(s->cursor.x, IM_TRUNC(s->cursor.y));
+    const bool at_end = s->scroll_target >= s->scroll_max - 1.f || s->scroll_target == l.end; // or nobody scrolled since it was sent there
+    const int first = heights.at(ImMax(s->clip.Min.y - start.y, 0.f)); // the first row that shows, it stays where it is
+    const float content_max = s->cursor_max.y;
+    const float first_y = start.y + heights.top(first);
+    const int goal = heights.at(ImMax(s->clip.Min.y - start.y + s->scroll_target - s->scroll, 0.f)); // and where it's scrolling to
+    const float goal_top = heights.top(goal);
+    if (l.width != s->work.GetWidth() || l.scale != style::scale || l.font_size != core::font_size()) { // text wraps elsewhere, or everything has another size
+        heights.forget();
+        l.width = s->work.GetWidth();
+        l.scale = style::scale;
+        l.font_size = core::font_size();
+        l.averaged = 0;
+    }
+
+    core::push_id(label);
+    int keyboard = -1;
+    const auto build = [&](int i, float y) { // returns where the next one goes
+        const int items = core::item_count();
+        core::set_cursor(ImVec2(start.x - s->pos.x, y - s->pos.y + s->scroll));
+        core::push_id(i);
+        row(data, i);
+        core::pop_id();
+        if (core::keyboard_in(items))
+            keyboard = i;
+        const float height = ImMax(s->cursor.y - y, 0.f);
+        heights.set(i, height);
+        return y + height;
+    };
+    // a few rows that don't show are built without being drawn, for the keyboard to go to: the ones next to those that show
+    // and next to the one it's in, and both ends of the list
+    const auto build_hidden = [&](int from, int to, int next) {
+        const int at = l.keyboard < 0 ? next : l.keyboard;
+        int hidden[] = { 0, next, at - 1, at, at + 1, count - 1 };
+        std::sort(std::begin(hidden), std::end(hidden)); // tab goes through items in the order they're built
+        const ImRect clip = s->clip;
+        s->clip = ImRect();
+        s->drawlist.PushClipRect(ImVec2(0.f, 0.f), ImVec2(0.f, 0.f));
+        for (int k = 0; k < IM_ARRAYSIZE(hidden); k++)
+            if (hidden[k] >= from && hidden[k] < to && (k == 0 || hidden[k] != hidden[k - 1]))
+                build(hidden[k], first_y + heights.top(hidden[k]) - heights.top(first));
+        s->drawlist.PopClipRect();
+        s->clip = clip;
+    };
+
+    build_hidden(0, first, first - 1);
+    int end = first;
+    for (float y = first_y; end < count && y < s->clip.Max.y; end++)
+        y = build(end, y);
+    build_hidden(end, count, end);
+    core::pop_id();
+    l.keyboard = keyboard;
+
+    const t_heights::t_node known = heights.up_to(count);
+    if (known.known >= ImMax(l.averaged * 2, 1)) { // now and then, every time would keep moving the scrollbar
+        heights.estimate = ImMax(IM_ROUND(known.sum / known.known), 1.f);
+        l.averaged = known.known;
+    }
+
+    // what comes after the list goes where the rows on screen say it does, the surface's content gets as long as it is now
+    const float total = heights.top(count), moved = start.y + heights.top(first) - first_y;
+    core::set_cursor(ImVec2(start.x - s->pos.x, start.y + total - moved - s->pos.y + s->scroll));
+    s->cursor_max.y = ImMax(content_max, start.y + total - (count > 0 ? style::general::spacing.y : 0.f));
+    s->scroll += moved; // from the next frame on, this one's items have their place already
+    s->scroll_eased += moved;
+    s->scroll_target += heights.top(goal) - goal_top;
+
+    // at the end it stays there while the rows' heights turn out, and when some are added if it's to follow
+    if (at_end && (options.follow || (rows_before == count && s->scroll_max > 0.f))) {
+        s->scroll_target = ImMax(0.f, s->content.y + total - l.total + s->padding.y * 2.f - s->inner.GetHeight()); // content is last frame's
+        if (s->scroll_target - s->scroll_eased > s->inner.GetHeight()) // far away, it doesn't scroll through all of it
+            s->scroll_eased = s->scroll_target;
+        l.end = s->scroll_target;
+    }
+    else
+        l.end = -1.f;
+    l.total = total;
+}

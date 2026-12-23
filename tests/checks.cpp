@@ -205,6 +205,110 @@ static void keyboard() {
     report("", pressed[1] == 2, "shift+tab goes back");
 }
 
+static void long_lists() {
+    std::vector<float> heights(100000);
+    for (size_t i = 0; i < heights.size(); i++)
+        heights[i] = 10.f + (float)(i * 7919 % 50);
+    int count = (int)heights.size(), built = 0, pressed = -1;
+    std::vector<ImRect> shown(heights.size());
+    std::vector<int> drawn;
+    ImGuiID area = 0;
+    bool follow = false;
+    const t_ui items = [&] {
+        built = 0;
+        drawn.clear();
+        scroll_area::begin("area", ImVec2(200.f, 300.f));
+        area = core::surface()->id;
+        widgets::list("rows", count, [&](int i) {
+            built++;
+            const ImRect rect(core::cursor(), core::cursor() + ImVec2(150.f, heights[i]));
+            const ImGuiID id = core::id("row");
+            core::layout(rect);
+            shown[i] = rect;
+            if (core::add(rect, id))
+                drawn.push_back(i);
+            if (core::button(rect, id))
+                pressed = i;
+        }, { .follow = follow });
+        scroll_area::end();
+    };
+    const auto settle = [&] { for (int i = 0; i < 90; i++) frame(items); };
+    const auto gapless = [&] { // what shows fills the area, one after the other
+        const core::t_surface* s = core::find(area);
+        bool ok = !drawn.empty() && shown[drawn.front()].Min.y <= s->clip.Min.y + style::general::spacing.y && (shown[drawn.back()].Max.y >= s->clip.Max.y - style::general::spacing.y || drawn.back() == count - 1);
+        for (size_t k = 1; k < drawn.size(); k++)
+            ok &= drawn[k] == drawn[k - 1] + 1 && shown[drawn[k]].Min.y == shown[drawn[k - 1]].Max.y + style::general::spacing.y;
+        return ok;
+    };
+    settle();
+    core::t_surface* s = core::find(area);
+    report("", built < 40 && gapless() && drawn[0] == 0, "a list of 100,000 builds only what shows, it built " + std::to_string(built));
+
+    bool ok = true, still = true;
+    for (int i = 0; i < 200; i++) { // up through rows it hasn't seen, their heights are only estimated before
+        if (i == 0) {
+            s->scroll_target = s->scroll_eased = 1000000.f;
+            settle();
+        }
+        const std::vector<int> before = drawn;
+        const std::vector<float> tops = [&] { std::vector<float> y; for (int r : before) y.push_back(shown[r].Min.y); return y; }();
+        s->scroll_target = s->scroll_eased = s->scroll - 7.f;
+        frame(items);
+        ok &= gapless() && built < 40;
+        for (size_t k = 0; k < before.size(); k++)
+            if (std::find(drawn.begin(), drawn.end(), before[k]) != drawn.end())
+                still &= shown[before[k]].Min.y == tops[k] + 7.f;
+    }
+    report("", ok, "it does that anywhere in the list, without gaps");
+    report("", still, "rows don't jump when the ones above them turn out taller");
+
+    s->scroll_target = 1e9f;
+    settle();
+    settle();
+    report("", gapless() && drawn.back() == count - 1 && s->scroll == s->scroll_max, "it scrolls to its last row");
+    const float end = shown[count - 1].Max.y;
+    report("", end <= s->clip.Max.y && end > s->clip.Max.y - 2.f, "which ends where the area does");
+
+    s->scroll_target = 0.f;
+    settle();
+    press_key(keys::tab, items);
+    for (int i = 0; i < 30; i++) {
+        press_key(keys::down, items);
+        settle();
+    }
+    press_key(keys::enter, items);
+    report("", pressed == 30, "the arrows go through its rows and scroll it, to row " + std::to_string(pressed));
+    s->scroll_target = 1000000.f;
+    settle();
+    press_key(keys::down, items);
+    settle();
+    press_key(keys::enter, items);
+    report("", pressed == 31 && drawn.front() <= 31 && drawn.back() >= 31, "the keyboard keeps its row when that's scrolled away");
+
+    follow = true;
+    s->scroll_target = 1e9f;
+    settle();
+    count = 50000; // fewer rows, then more
+    settle();
+    report("", gapless() && drawn.back() == count - 1, "a list that got shorter ends at its new last row");
+    count += 3;
+    settle();
+    report("", gapless() && drawn.back() == count - 1, "one that follows stays at the end when rows are added");
+    input::add_mouse_pos(shown[drawn.front()].GetCenter() + ImVec2(0.f, 50.f));
+    frame(items);
+    input::add_wheel(3.f);
+    settle();
+    report("", gapless() && drawn.back() < count - 1, "the wheel still scrolls it up");
+    const int top = drawn.front();
+    count += 3;
+    settle();
+    report("", drawn.front() == top, "scrolled up it stays where it is");
+    count = 0;
+    settle();
+    report("", built == 0, "an empty list builds nothing");
+    core::edit(0);
+}
+
 static void text() {
     using namespace render::text;
     const ImVec2 one = size("a"), two = size("aa");
@@ -712,6 +816,7 @@ int main(int argc, char** argv) {
     picked_row_contrast();
     layout();
     keyboard();
+    long_lists();
     text();
     find_shader();
     shader_parameters();
