@@ -305,12 +305,19 @@ namespace celosia {
 		ImVec2 cursor_pos();     // screen coordinates
 		ImRect window_rect();    // screen coordinates
 		ImVec2 screen_size();
+		struct t_screen {
+			ImRect all, work;  // work is without the taskbar
+			bool snaps = true; // windows' own snapping is switched on
+		};
+		t_screen screen_at(ImVec2 pos); // the monitor there, or the nearest one
+		ImVec2 size_before_snap();      // while the system has it snapped to a part of the screen (win+arrow), otherwise 0
 		void move(ImVec2 pos);
 		void resize(ImVec2 size);          // changing ui::size does the same. not while it's maximized or full screen
 		void set_window_rect(ImRect rect); // both at once
 
 		// set these before create()
 		inline bool resizable = false;             // from its edges, and by a double click on the titlebar. see style::window::resize_edge
+		inline bool snapping = true;               // a resizable one dropped at the screen's edge fills that half, a quarter in a corner and all of it at the top
 		inline ImVec2 min_size = { 320.f, 200.f }; // the user can't make it smaller, at scale 1
 
 		enum e_window_state { window_normal, window_maximized, window_fullscreen };

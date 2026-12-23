@@ -53,7 +53,8 @@ namespace celosia_win32 {
 		HWND create(LPCWSTR window_title, ImVec2 pos, ImVec2 size, long window_flags = variables::default_window_flags);
 		void enable_transparency(HWND hwnd);
 		void enable_blur(HWND hwnd, int accent = 4); // 4 is the acrylic blur, 0 turns it off
-		void resized(ImVec2 size); // the client area, from wnd_proc()
+		void resized(ImVec2 size, bool maximized); // the client area, from wnd_proc()
+		RECT client_area(HWND hwnd, const RECT& window); // of a window there, all of it
 		void rescaled(UINT dpi, ImVec2 pos); // it's on a monitor with another scale, windows says where it should go
 		void refit(); // the taskbar or the monitor changed, a maximized or full screen window follows
 		inline LPCTSTR cursor = IDC_ARROW; // over the window

@@ -13,7 +13,39 @@ static bool closing = false; // close()
 static float frame_time = 1.f / 60.f; // of the monitor the window opened on
 static HWINEVENTHOOK foreground_hook = nullptr;
 
-void celosia_win32::window::resized(ImVec2 size) { client_size = size; }
+static void set_frame(bool on) { // the system only snaps and maximizes a window with a frame. it's never seen, wnd_proc() gives all of the window to the ui
+    const LONG_PTR frame = WS_THICKFRAME | WS_MAXIMIZEBOX, style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+    SetWindowLongPtrW(hwnd, GWL_STYLE, on ? style | frame : style & ~frame);
+    SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+}
+
+static ImRect placement() { // where it goes back to from being maximized or snapped
+    WINDOWPLACEMENT place = { sizeof(place) };
+    MONITORINFO monitor = { sizeof(monitor) };
+    if (!GetWindowPlacement(hwnd, &place) || !GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor))
+        return celosia::platform::window_rect();
+    const RECT& r = place.rcNormalPosition; // from the corner of the work area
+    const ImVec2 offset((float)(monitor.rcWork.left - monitor.rcMonitor.left), (float)(monitor.rcWork.top - monitor.rcMonitor.top));
+    return ImRect(ImVec2((float)r.left, (float)r.top) + offset, ImVec2((float)r.right, (float)r.bottom) + offset);
+}
+
+void celosia_win32::window::resized(ImVec2 size, bool maximized) {
+    client_size = size;
+    if (!hwnd || size.x <= 0.f || state == celosia::platform::window_fullscreen)
+        return;
+    if (maximized && state == celosia::platform::window_normal) { // by maximize(), or by the system's own ways to
+        const ImRect rect = placement();
+        normal_rect = ImRect(rect.Min, rect.Min + rect.GetSize() / celosia::style::scale);
+    }
+    state = maximized ? celosia::platform::window_maximized : celosia::platform::window_normal;
+}
+
+RECT celosia_win32::window::client_area(HWND hwnd, const RECT& window) {
+    MONITORINFO monitor = { sizeof(monitor) }; // a maximized window's frame is past the edges of the screen
+    if (state != celosia::platform::window_fullscreen && IsZoomed(hwnd) && GetMonitorInfoW(MonitorFromRect(&window, MONITOR_DEFAULTTONEAREST), &monitor))
+        return monitor.rcWork;
+    return window;
+}
 
 void celosia_win32::window::rescaled(UINT dpi, ImVec2 pos) {
     if (dpi == window_dpi)
@@ -77,6 +109,13 @@ bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
     if (!composed)
         celosia_win32::window::enable_transparency(hwnd);
     celosia_win32::window::enable_blur(hwnd, style::window::background == style::window::blur ? 4 : 0);
+    if (resizable) {
+        const DWMNCRENDERINGPOLICY policy = DWMNCRP_DISABLED; // no shadow
+        DwmSetWindowAttribute(hwnd, DWMWA_NCRENDERING_POLICY, &policy, sizeof(policy));
+        const DWORD corners = 1; // DWMWCP_DONOTROUND for DWMWA_WINDOW_CORNER_PREFERENCE, the ui rounds its own. windows 11 has it
+        DwmSetWindowAttribute(hwnd, 33, &corners, sizeof(corners));
+        set_frame(true);
+    }
     celosia_win32::window::show(hwnd);
     if (topmost) // another topmost window can only get above this one when a window comes to the front, windows says so between two poll()s
         foreground_hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr,
@@ -308,11 +347,36 @@ ImRect celosia::platform::window_rect() {
         return ImRect(ImVec2(0.f, 0.f), client_size);
     RECT r;
     GetWindowRect(hwnd, &r);
+    if (IsZoomed(hwnd) && !IsIconic(hwnd)) { // without the frame past the screen's edges
+        GetClientRect(hwnd, &r);
+        MapWindowPoints(hwnd, nullptr, (POINT*)&r, 2);
+    }
     return ImRect((float)r.left, (float)r.top, (float)r.right, (float)r.bottom);
 }
 
 ImVec2 celosia::platform::screen_size() {
     return ImVec2((float)GetSystemMetrics(SM_CXSCREEN), (float)GetSystemMetrics(SM_CYSCREEN));
+}
+
+celosia::platform::t_screen celosia::platform::screen_at(ImVec2 pos) {
+    t_screen screen;
+    MONITORINFO monitor = { sizeof(monitor) };
+    if (GetMonitorInfoW(MonitorFromPoint({ (LONG)pos.x, (LONG)pos.y }, MONITOR_DEFAULTTONEAREST), &monitor)) {
+        const RECT& all = monitor.rcMonitor, &work = monitor.rcWork;
+        screen.all = ImRect((float)all.left, (float)all.top, (float)all.right, (float)all.bottom);
+        screen.work = ImRect((float)work.left, (float)work.top, (float)work.right, (float)work.bottom);
+    }
+    BOOL snaps = TRUE;
+    if (SystemParametersInfoW(SPI_GETWINARRANGING, 0, &snaps, 0))
+        screen.snaps = snaps;
+    return screen;
+}
+
+ImVec2 celosia::platform::size_before_snap() { // windows remembers another size for it than it has
+    if (!hwnd || state != window_normal || !resizable)
+        return ImVec2(0.f, 0.f);
+    const ImVec2 size = placement().GetSize(), now = window_rect().GetSize();
+    return size.x != now.x || size.y != now.y ? size : ImVec2(0.f, 0.f);
 }
 
 void celosia::platform::move(ImVec2 pos) {
@@ -332,21 +396,28 @@ void celosia::platform::set_window_rect(ImRect rect) {
 
 celosia::platform::e_window_state celosia::platform::window_state() { return state; }
 
-// windows would maximize a window without a frame over the taskbar, so it's given its place here
 static void change_state(celosia::platform::e_window_state to) {
     using namespace celosia;
     if (!hwnd || state == to)
         return;
     if (IsIconic(hwnd))
         ShowWindow(hwnd, SW_RESTORE);
+    if (to == platform::window_maximized && state == platform::window_normal) {
+        ShowWindow(hwnd, SW_MAXIMIZE); // resized() does the rest
+        return;
+    }
     if (state == platform::window_normal) {
         const ImRect rect = platform::window_rect();
         normal_rect = ImRect(rect.Min, rect.Min + rect.GetSize() / style::scale);
     }
     state = to;
+    if (platform::resizable)
+        set_frame(state != platform::window_fullscreen); // full screen there's nothing to snap
     if (state != platform::window_normal)
         celosia_win32::window::refit();
     else {
+        if (IsZoomed(hwnd))
+            ShowWindow(hwnd, SW_RESTORE);
         const ImVec2 size = normal_rect.GetSize() * style::scale;
         platform::set_window_rect(ImRect(normal_rect.Min, normal_rect.Min + ImVec2(IM_ROUND(size.x), IM_ROUND(size.y))));
     }

@@ -177,9 +177,10 @@ That goes for buttons, tabs, checkboxes, toggles, sliders and combos, for all of
 `platform::create()` opens it. Set these before, they're off by default:
 ```cpp
 celosia::platform::resizable = true;                  // by its edges, and a double click on the titlebar maximizes it
+celosia::style::titlebar::buttons = true;             // minimize, maximize and close
 celosia::platform::min_size = ImVec2(600.f, 420.f);   // the user can't make it smaller
 ```
-`ui::size` is the window's size, use it to lay out the window and it follows when the user resizes it. Setting it resizes the window. `platform::maximize()`, `fullscreen()`, `minimize()` and `restore()` do what they say, `window_state()` tells which it is, and `close()` ends the loop. Pulling a maximized window down brings its own size back under the mouse. Moved to a monitor with another DPI, the window and everything in it is scaled for that one (on Linux X11 has one scale for all of them).
+`ui::size` is the window's size, use it to lay out the window and it follows when the user resizes it. Setting it resizes the window. `platform::maximize()`, `fullscreen()`, `minimize()` and `restore()` do what they say, `window_state()` tells which it is, and `close()` ends the loop. Pulling a maximized window down brings its own size back under the mouse. Dropped at the edge of the screen a resizable window fills that half, in a corner a quarter and at the top all of it, `platform::snapping = false` turns that off. Win+arrow works on Windows too. Moved to a monitor with another DPI, the window and everything in it is scaled for that one (on Linux X11 has one scale for all of them).
 
 On Windows `platform::on_message` gets every message before CelosUI does, for hotkeys, a tray icon and the like, and `platform::native_window()` is the `HWND`:
 ```cpp

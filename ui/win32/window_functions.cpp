@@ -129,7 +129,25 @@ LRESULT WINAPI celosia_win32::window::wnd_proc(HWND hwnd, UINT msg, WPARAM w_par
         celosia::input::add_focus(false);
         return 0;
     case WM_SIZE:
-        resized(w_param == SIZE_MINIMIZED ? ImVec2(0.f, 0.f) : ImVec2((float)LOWORD(l_param), (float)HIWORD(l_param)));
+        resized(w_param == SIZE_MINIMIZED ? ImVec2(0.f, 0.f) : ImVec2((float)LOWORD(l_param), (float)HIWORD(l_param)), w_param == SIZE_MAXIMIZED);
+        return 0;
+    // a window that can be resized has the system's frame, for snapping. none of it is seen
+    case WM_NCCALCSIZE: {
+        RECT& area = w_param ? ((NCCALCSIZE_PARAMS*)l_param)->rgrc[0] : *(RECT*)l_param;
+        area = client_area(hwnd, area);
+        return 0;
+    }
+    case WM_NCHITTEST:
+        return HTCLIENT;
+    case WM_NCPAINT:
+        return 0;
+    case WM_NCACTIVATE:
+        return DefWindowProcW(hwnd, msg, w_param, -1); // -1: without drawing it
+    case WM_GETMINMAXINFO:
+        if (celosia::platform::resizable) {
+            const ImVec2 smallest = celosia::platform::min_size * celosia::style::scale;
+            ((MINMAXINFO*)l_param)->ptMinTrackSize = { (LONG)IM_ROUND(smallest.x), (LONG)IM_ROUND(smallest.y) };
+        }
         return 0;
     case WM_DPICHANGED:
         rescaled(LOWORD(w_param), ImVec2((float)((const RECT*)l_param)->left, (float)((const RECT*)l_param)->top));

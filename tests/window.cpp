@@ -199,8 +199,79 @@ int main() {
     const ImRect now = platform::window_rect();
     report(is(platform::window_normal) && close_to(now.GetSize(), rect.GetSize()) && fabsf(now.GetCenter().x - held.x - 30.f) <= 2.f && fabsf(now.Min.y - maximized.Min.y - 100.f) <= 2.f, "pulling it down brings its own size back, under the mouse");
 
-    platform::close();
-    report(!platform::poll(), "close() ends the loop");
+    // dropped at the screen's edges
+    const platform::t_screen screen = platform::screen_at(rect.Min);
+    const ImVec2 center(IM_TRUNC(screen.work.GetCenter().x), IM_TRUNC(screen.work.GetCenter().y));
+    const auto drop = [&](ImVec2 at, ImRect goal, const char* what) {
+        platform::set_window_rect(rect);
+        settle();
+        const ImVec2 from = rect.Min + ImVec2(200.f, 20.f);
+        pull(from, at - from);
+        report(close_to(platform::window_rect(), goal) && close_to(ui::size, goal.GetSize()), what);
+    };
+    drop(ImVec2(screen.all.Max.x - 1.f, screen.all.GetCenter().y), ImRect(ImVec2(center.x, screen.work.Min.y), screen.work.Max), "dropped at the right edge it fills that half");
+    drop(ImVec2(screen.all.Min.x, screen.all.Min.y + 5.f), ImRect(screen.work.Min, center), "in the top left corner a quarter");
+    drop(ImVec2(screen.all.Min.x, screen.all.GetCenter().y), ImRect(screen.work.Min, ImVec2(center.x, screen.work.Max.y)), "at the left edge that half");
+    pull(screen.work.Min + ImVec2(200.f, 20.f), ImVec2(100.f, 100.f));
+    report(close_to(platform::window_rect().GetSize(), rect.GetSize()), "pulled away it has its own size again");
+    drop(ImVec2(screen.all.GetCenter().x, screen.all.Min.y), maximized, "at the top it's maximized");
+    report(is(platform::window_maximized), "really");
+    platform::restore();
+    run([] { return is(platform::window_normal); });
+    platform::set_window_rect(rect);
+    settle();
+
+#ifdef _WIN32
+    const auto windows_key = [](BYTE key) {
+        keybd_event(VK_LWIN, 0, 0, 0);
+        keybd_event(key, 0, KEYEVENTF_EXTENDEDKEY, 0);
+        keybd_event(key, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, 0);
+        keybd_event(VK_LWIN, 0, KEYEVENTF_KEYUP, 0);
+    };
+    mouse_to(rect.Min + ImVec2(200.f, 20.f));
+    mouse_button(true); // it has the keyboard then
+    mouse_button(false);
+    windows_key(VK_UP);
+    report(run([] { return is(platform::window_maximized); }) && close_to(platform::window_rect(), maximized), "win+up maximizes it");
+    settle();
+    windows_key(VK_DOWN);
+    report(run([&] { return is(platform::window_normal) && close_to(platform::window_rect(), rect); }), "win+down brings it back");
+    settle();
+    windows_key(VK_LEFT);
+    report(run([&] { return close_to(platform::window_rect(), ImRect(screen.work.Min, ImVec2(center.x, screen.work.Max.y))); }), "win+left snaps it to the left half");
+    settle();
+    keybd_event(VK_ESCAPE, 0, 0, 0); // windows may offer other windows for the other half
+    keybd_event(VK_ESCAPE, 0, KEYEVENTF_KEYUP, 0);
+    settle();
+    pull(platform::window_rect().Min + ImVec2(200.f, 20.f), ImVec2(100.f, 100.f));
+    report(close_to(platform::window_rect().GetSize(), rect.GetSize()), "and pulling it away gives it its own size");
+    platform::set_window_rect(rect);
+    settle();
+#endif
+
+    // the titlebar's buttons
+    style::titlebar::buttons = true;
+    const auto press = [](int from_right) {
+        const float size = IM_TRUNC(style::titlebar::button_size), gap = IM_TRUNC((style::titlebar::height - size) * 0.5f);
+        const ImRect now = platform::window_rect();
+        mouse_to(ImVec2(now.Max.x - gap - size * 0.5f - from_right * (size + IM_TRUNC(gap * 0.5f)), now.Min.y + gap + size * 0.5f));
+        mouse_button(true);
+        mouse_button(false);
+    };
+    press(1);
+    report(run([] { return is(platform::window_maximized); }), "the titlebar's button maximizes it");
+    settle();
+    press(1);
+    report(run([&] { return is(platform::window_normal) && close_to(platform::window_rect(), rect); }), "and brings it back");
+    settle();
+    press(2);
+    report(run([] { return ui::display_size.x == 0.f; }), "another one minimizes it");
+    platform::restore();
+    report(run([&] { return is(platform::window_normal); }), "it comes back from there");
+    settle();
+
+    press(0);
+    report(!platform::poll(), "the last one closes it, which ends the loop");
     printf("%d broken\n", broken);
     platform::destroy();
     ImGui::DestroyContext();

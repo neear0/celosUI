@@ -172,6 +172,10 @@ namespace celosia::style {
 			t_tone fill = tones::panel;
 			t_tone text = tones::text;
 			t_tone accent = tones::accent; // variables::title::accent
+			t_states button = { t(tones::hovered).alpha(0.f), tones::hovered, tones::held }; // behind minimize and maximize, see style::titlebar::buttons
+			t_states close = { t(ImColor(200, 50, 50)).alpha(0.f), ImColor(200, 50, 50), ImColor(160, 40, 40) };
+			t_states icon = { t(tones::text).alpha(0.7f), tones::text, tones::text };
+			t_tone close_icon = ImColor(255, 255, 255); // while it's hovered
 		} titlebar;
 		float disabled = 0.4f;    // how much of a disabled widget shows
 		float color_speed = 10.f; // hover and press colors ease by this, most of the way in about a quarter second
