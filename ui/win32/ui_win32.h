@@ -22,6 +22,7 @@ namespace celosia_win32 {
 
 		bool create_device(HWND hwnd); // with a swapchain for the window
 		bool create_offscreen_device(int width, int height); // drawing into a texture, there's no swapchain
+		void resize(ImVec2 size); // the swapchain, when it's another size
 		void begin_timer(); // around a frame, for platform::frame_stats.gpu_ms
 		void end_timer();
 		void destroy_device();
@@ -45,6 +46,8 @@ namespace celosia_win32 {
 		void enable_transparency(HWND hwnd);
 		void enable_blur(HWND hwnd, int accent = 4); // 4 is the acrylic blur, 0 turns it off
 		void resized(ImVec2 size); // the client area, from wnd_proc()
+		void rescaled(UINT dpi, ImVec2 pos); // it's on a monitor with another scale, windows says where it should go
+		void refit(); // the taskbar or the monitor changed, a maximized or full screen window follows
 		inline LPCTSTR cursor = IDC_ARROW; // over the window
 		void show(HWND hwnd);
 		void move(HWND hwnd, ImVec2 pos);

@@ -159,15 +159,10 @@ Merope already had to work around each of these.
    - text from right to left, and scripts whose letters join (Arabic, Hindi), which need text shaping
    - Merope's own copy of the missing ranges and its `text.cpp` can go
 
-4. **A proper window.** Move Merope's window code into CelosUI's `platform::`:
-   - resizable edges on the borderless window
-   - maximize and full screen
-   - pulling a maximized window down to restore it under the pointer
-   - double-click on the title bar
+4. **A proper window.** *Done.* `platform::resizable` lets the user pull its edges, double-click the titlebar to maximize it, and pull it back down from there. There's `maximize()`, `fullscreen()`, `minimize()`, `restore()` and `close()`, the UI rescales when it moves to a monitor with another DPI, and `on_message` sees every Windows message. GitHub tests it with a real window and mouse on both systems (`tests/window.cpp`). What's left:
+   - Windows' snapping to the screen's edges and its Win+arrow keys, which only work for windows with a system frame
+   - minimize, maximize and close buttons for the titlebar
 
-   On Windows the swap chain has to follow the window's size first, nothing calls `ResizeBuffers()` yet.
-
-   Also rescale when the window moves to a monitor with a different DPI (CelosUI only reads the DPI when it creates the window). Add an `on_message` callback for hotkeys, the tray and session changes.
 5. **Idle should mean idle.** *Done.* CelosUI draws a new frame at every screen refresh, forever. Merope only pauses while minimized or covered. Draw only when there's input or a running animation, so an app sitting in the tray uses almost no GPU.
    - The shader background and the sliding groupbox titles never stop moving, so a window with them is never idle. Without changing the design, they pause while the window is minimized, covered or not focused, and pick up where they stopped. In a focused window they keep moving.
 

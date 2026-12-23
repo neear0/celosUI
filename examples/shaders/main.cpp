@@ -11,6 +11,8 @@ int main() {
 #endif
 	celosia::initialize::context();
 	celosia::variables::title = { "shader", "s" };
+	celosia::platform::resizable = true;
+	celosia::platform::min_size = ImVec2(600.f, 420.f);
 	if (!celosia::platform::create("CelosUI shaders", ImVec2(0, 0), celosia::ui::size))
 		return 1;
 	celosia::initialize::fonts();

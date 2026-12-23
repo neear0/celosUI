@@ -22,6 +22,7 @@ option(CELOSUI_BUILD_EXAMPLES "Build the demo in examples/" ${celosui_top_level}
 option(CELOSUI_SHADER_RELOAD "Debug builds compile a shader again when its file is saved, release builds never do" ON)
 set(CELOSUI_CJK "" CACHE STRING "Compile in Noto Sans for Japanese, Korean, simplified or traditional Chinese: a list of JP, KR, SC and TC, 4.5 to 8 MB each. A character more than one has is drawn like in the first")
 option(CELOSUI_BUILD_TESTS "Build the tests and the benchmark" ${celosui_top_level})
+option(CELOSUI_WINDOW_TESTS "Also test a real window, which takes the mouse for a few seconds" OFF)
 
 if(MSVC)
     # the c runtime is linked statically, so the only dlls left to load are windows' own. inside an app the app decides, they have to match

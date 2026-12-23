@@ -4,9 +4,12 @@
 
 static GLFWwindow* glfw_window = nullptr;
 // the window's state as its events tell it, asking for it waits for the x server
-static bool iconified = false;
+static bool iconified = false, maximized = false, full = false;
+static ImRect before_full;   // the window's, restore() puts it back
 static ImVec2 window_pos, window_size, framebuffer_size;
+static float content_scale = 1.f; // of the monitor it's on
 static float frame_time = 1.f / 60.f; // of the monitor the window opened on
+static bool blurred = false; // set_blur()
 static bool blur = false; // the compositor can blur the desktop behind the window
 static bool backends = false; // ImGui's vulkan backend is initialized
 
@@ -62,7 +65,8 @@ bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
     glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);     // the ui draws its own titlebar
     glfwWindowHint(GLFW_FLOATING, topmost ? GLFW_TRUE : GLFW_FALSE);
-    glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
+    glfwWindowHint(GLFW_RESIZABLE, resizable ? GLFW_TRUE : GLFW_FALSE);
+    glfwWindowHint(GLFW_AUTO_ICONIFY, GLFW_FALSE);  // a full screen window stays when another one gets the focus
     glfwWindowHint(GLFW_TRANSPARENT_FRAMEBUFFER, GLFW_TRUE);
     glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);       // shown once it's in place
 
@@ -75,12 +79,15 @@ bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
     }
     ui::size = size * style::scale;
     style::set_scale(scale);
+    content_scale = scale;
     glfw_window = glfwCreateWindow((int)ui::size.x, (int)ui::size.y, title, nullptr, nullptr);
     if (!glfw_window) {
         destroy(); // undoes whatever got made so far
         return false;
     }
     glfwSetWindowPos(glfw_window, (int)pos.x, (int)pos.y);
+    if (resizable) // for the window manager's own ways to resize it
+        glfwSetWindowSizeLimits(glfw_window, (int)IM_ROUND(min_size.x * style::scale), (int)IM_ROUND(min_size.y * style::scale), GLFW_DONT_CARE, GLFW_DONT_CARE);
 
     if (!celosia_glfw::vulkan::create_device(glfw_window)) {
         destroy();
@@ -181,7 +188,7 @@ void celosia::platform::destroy() { // also cleans up after a create() that fail
     if (glfw_window) {
         glfwDestroyWindow(glfw_window);
         glfw_window = nullptr;
-        iconified = false;
+        iconified = maximized = full = false;
     }
     glfwTerminate();
 }
@@ -259,10 +266,22 @@ static void input_callbacks(GLFWwindow* window) {
     glfwGetFramebufferSize(window, &w, &h);
     framebuffer_size = ImVec2((float)w, (float)h);
     glfwSetWindowPosCallback(window, [](GLFWwindow*, int x, int y) { window_pos = ImVec2((float)x, (float)y); });
-    glfwSetWindowSizeCallback(window, [](GLFWwindow*, int w, int h) { window_size = ImVec2((float)w, (float)h); });
-    glfwSetFramebufferSizeCallback(window, [](GLFWwindow*, int w, int h) { framebuffer_size = ImVec2((float)w, (float)h); });
+    glfwSetWindowSizeCallback(window, [](GLFWwindow*, int w, int h) {
+        window_size = ImVec2((float)w, (float)h);
+        if (blurred && celosia::style::general::rounding_window > 0) // the area with round corners is as big as the window was
+            celosia::platform::set_blur(true);
+    });
+    glfwSetFramebufferSizeCallback(window, [](GLFWwindow*, int w, int h) {
+        framebuffer_size = ImVec2((float)w, (float)h);
+        celosia_glfw::vulkan::swapchain_rebuild = true;
+    });
     glfwSetWindowRefreshCallback(window, [](GLFWwindow*) { celosia::ui::redraw(); }); // what was on screen is gone
     glfwSetWindowIconifyCallback(window, [](GLFWwindow*, int now) { iconified = now != 0; });
+    glfwSetWindowMaximizeCallback(window, [](GLFWwindow*, int now) { maximized = now != 0; });
+    glfwSetWindowContentScaleCallback(window, [](GLFWwindow*, float now, float) { // it's on another monitor. never on x11, which has one scale
+        celosia::style::set_scale(celosia::style::scale * now / content_scale); // ui::size too, the window follows
+        content_scale = now;
+    });
     glfwSetWindowFocusCallback(window, [](GLFWwindow* w, int focused) {
         celosia::input::add_focus(focused != 0);
         if (focused && glfwGetWindowAttrib(w, GLFW_HOVERED)) { // losing it forgot where the mouse is, a click may come before it moves
@@ -312,6 +331,64 @@ void celosia::platform::move(ImVec2 pos) {
         glfwSetWindowPos(glfw_window, (int)pos.x, (int)pos.y);
 }
 
+void celosia::platform::resize(ImVec2 size) {
+    if (glfw_window && window_state() == window_normal && (size.x != window_size.x || size.y != window_size.y))
+        glfwSetWindowSize(glfw_window, (int)size.x, (int)size.y);
+}
+
+void celosia::platform::set_window_rect(ImRect rect) {
+    if (!glfw_window || celosia_glfw::x11::place(glfw_window, rect))
+        return;
+    glfwSetWindowPos(glfw_window, (int)rect.Min.x, (int)rect.Min.y);
+    glfwSetWindowSize(glfw_window, (int)rect.GetWidth(), (int)rect.GetHeight());
+}
+
+celosia::platform::e_window_state celosia::platform::window_state() {
+    return full ? window_fullscreen : maximized ? window_maximized : window_normal;
+}
+
+void celosia::platform::maximize() { // the window manager does it, and only to a window that can be resized
+    if (glfw_window && window_state() == window_normal)
+        glfwMaximizeWindow(glfw_window);
+}
+
+void celosia::platform::fullscreen() {
+    if (!glfw_window || full)
+        return;
+    GLFWmonitor* monitor = monitor_at(window_rect().GetCenter());
+    const GLFWvidmode* mode = monitor ? glfwGetVideoMode(monitor) : nullptr;
+    if (!mode)
+        return;
+    before_full = window_rect();
+    full = true;
+    glfwSetWindowMonitor(glfw_window, monitor, 0, 0, mode->width, mode->height, mode->refreshRate);
+}
+
+void celosia::platform::restore() {
+    if (!glfw_window)
+        return;
+    if (full) {
+        full = false;
+        glfwSetWindowMonitor(glfw_window, nullptr, (int)before_full.Min.x, (int)before_full.Min.y, (int)before_full.GetWidth(), (int)before_full.GetHeight(), GLFW_DONT_CARE);
+    }
+    else
+        glfwRestoreWindow(glfw_window);
+}
+
+void celosia::platform::minimize() {
+    if (glfw_window)
+        glfwIconifyWindow(glfw_window);
+}
+
+void celosia::platform::close() {
+    if (glfw_window)
+        glfwSetWindowShouldClose(glfw_window, GLFW_TRUE);
+}
+
+void* celosia::platform::native_window() {
+    return glfw_window ? celosia_glfw::x11::handle(glfw_window) : nullptr;
+}
+
 void celosia::platform::bring_to_top() {
     // GLFW_FLOATING already keeps the window above others, raising it would steal the focus
 }
@@ -333,12 +410,18 @@ void celosia::platform::set_clipboard(const std::string& text) {
 }
 
 void celosia::platform::set_cursor(ui::e_cursor cursor) {
-    static GLFWcursor* text = nullptr; // glfwTerminate() frees it
+    static GLFWcursor* made[ui::cursor_resize_up + 1] = {}; // glfwTerminate() frees them
+    const int shapes[] = { 0, GLFW_IBEAM_CURSOR, GLFW_RESIZE_EW_CURSOR, GLFW_RESIZE_NS_CURSOR, GLFW_RESIZE_NWSE_CURSOR, GLFW_RESIZE_NESW_CURSOR };
     if (!glfw_window)
         return;
-    if (!text)
-        text = glfwCreateStandardCursor(GLFW_IBEAM_CURSOR);
-    glfwSetCursor(glfw_window, cursor == ui::cursor_text ? text : nullptr);
+    if (!made[cursor] && shapes[cursor]) {
+        glfwSetErrorCallback(nullptr); // not every cursor theme has the diagonal ones, the horizontal one does for them
+        made[cursor] = glfwCreateStandardCursor(shapes[cursor]);
+        if (!made[cursor])
+            made[cursor] = glfwCreateStandardCursor(GLFW_RESIZE_EW_CURSOR);
+        glfwSetErrorCallback(error_callback);
+    }
+    glfwSetCursor(glfw_window, made[cursor]);
 }
 
 // glfw passes on what an input method typed, which shows what it's putting together in a window of its own
@@ -350,6 +433,7 @@ bool celosia::platform::blur_supported() { // only known after create(), the com
 }
 
 void celosia::platform::set_blur(bool enabled) {
+    blurred = enabled;
     if (glfw_window)
-        celosia_glfw::x11::set_blur(glfw_window, enabled && blur, (float)style::general::rounding_window);
+        celosia_glfw::x11::set_blur(glfw_window, enabled && blur, style::window::rounding());
 }

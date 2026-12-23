@@ -72,6 +72,8 @@ static void composition(HWND hwnd, LPARAM changed) { // an input method (chinese
 
 LRESULT WINAPI celosia_win32::window::wnd_proc(HWND hwnd, UINT msg, WPARAM w_param, LPARAM l_param)
 {
+    if (intptr_t result = 0; celosia::platform::on_message && celosia::platform::on_message(msg, w_param, l_param, result))
+        return result;
     switch (msg)
     {
     case WM_MOUSEMOVE:
@@ -129,6 +131,16 @@ LRESULT WINAPI celosia_win32::window::wnd_proc(HWND hwnd, UINT msg, WPARAM w_par
     case WM_SIZE:
         resized(w_param == SIZE_MINIMIZED ? ImVec2(0.f, 0.f) : ImVec2((float)LOWORD(l_param), (float)HIWORD(l_param)));
         return 0;
+    case WM_DPICHANGED:
+        rescaled(LOWORD(w_param), ImVec2((float)((const RECT*)l_param)->left, (float)((const RECT*)l_param)->top));
+        return 0;
+    case WM_DISPLAYCHANGE:
+        refit();
+        break;
+    case WM_SETTINGCHANGE:
+        if (w_param == SPI_SETWORKAREA)
+            refit();
+        break;
     case WM_PAINT: // what was on screen is gone
         celosia::ui::redraw();
         break;
@@ -168,7 +180,7 @@ HWND celosia_win32::window::create(LPCWSTR window_title, ImVec2 pos, ImVec2 size
         window_flags,
         wc.lpszClassName,
         window_title,
-        WS_POPUP,
+        WS_POPUP | WS_MINIMIZEBOX, // the taskbar can minimize it
         (int)pos.x, (int)pos.y, (int)size.x, (int)size.y,
         nullptr, nullptr,
         wc.hInstance,

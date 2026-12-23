@@ -31,6 +31,8 @@ namespace celosia::style {
 		inline float glass_blur = 12.f; // radius in pixels of the frosted glass (effects::blur): the popups, and the panels over the shader background
 		inline float glass_opacity = 0.4f; // with the blur background: how much the window's background and panels cover the blurred desktop, see glass_cover()
 		float glass_cover(); // glass_opacity from the active theme's glass_floor up to 1, what the window's background and panels are multiplied by
+		inline float resize_edge = 6.f; // how close to the window's edge the mouse resizes it, at scale 1. see platform::resizable
+		float rounding(); // of its corners: general::rounding_window, none while it's maximized or full screen
 		ImColor background_color(); // the active theme's background as the window draws it, see-through by glass_cover() over the os blur
 	}
 	// how far the values above that a user can change may go: far enough to make the window their own, not so far it falls

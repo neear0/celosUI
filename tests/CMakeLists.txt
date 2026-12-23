@@ -14,3 +14,13 @@ if(WIN32)
 endif()
 
 add_test(NAME checks COMMAND celosui_checks)
+
+if(CELOSUI_WINDOW_TESTS)
+    add_executable(celosui_window_checks window.cpp)
+    target_link_libraries(celosui_window_checks PRIVATE celosui::celosui)
+    if(WIN32)
+        target_compile_definitions(celosui_window_checks PRIVATE UNICODE _UNICODE)
+    endif()
+    add_test(NAME window COMMAND celosui_window_checks)
+    set_tests_properties(window PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+endif()

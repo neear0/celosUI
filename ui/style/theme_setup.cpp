@@ -120,6 +120,10 @@ static void scale_whole(T& value, float factor, float (*to_whole)(float)) {
 	value = (T)exact.whole;
 }
 
+float celosia::style::window::rounding() {
+	return platform::window_state() == platform::window_normal ? (float)general::rounding_window : 0.f;
+}
+
 void celosia::style::set_scale(float new_scale) {
 	if (new_scale <= 0.f || new_scale == scale)
 		return;

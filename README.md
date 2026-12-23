@@ -25,6 +25,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * Smooth scrolling
 * Idles when nothing moves: a frame that would look the same isn't drawn, and the window then waits for an event
 * Keyboard navigation: tab and shift+tab go through the items, the arrows to the nearest one that way, enter and space press it, escape closes a popup. A ring in the accent slides to the item the keyboard is on, what it moves to scrolls into view, and a slider takes left and right, the color picker all four (shift for bigger steps). `core::keyboard_nav` turns it off
+* A window without a system frame that can be moved, resized from its edges, maximized and full screen
 * Scales with the display: `platform::create()` sizes the window, fonts and style to the monitor's DPI (`style::scale`)
 * Input from the window's own events (`celosia::input`, a click too quick for one frame isn't lost) and keys anywhere, also while the window isn't focused (`inputsystem`)
 * DirectX 11 (Windows) and Vulkan (Linux)
@@ -169,6 +170,23 @@ style::drawing::toggle = [](const widgets::t_item& item) {
 };
 ```
 That goes for buttons, tabs, checkboxes, toggles, sliders and combos, for all of them or in a scope. For a widget of your own, `widgets::item()` fills in the same struct. `examples/custom/` (`build/celos_custom`) does all of this, and `style::fills` puts shaders on widgets, see Effects.
+
+## The window
+`platform::create()` opens it. Set these before, they're off by default:
+```cpp
+celosia::platform::resizable = true;                  // by its edges, and a double click on the titlebar maximizes it
+celosia::platform::min_size = ImVec2(600.f, 420.f);   // the user can't make it smaller
+```
+`ui::size` is the window's size, use it to lay out the window and it follows when the user resizes it. Setting it resizes the window. `platform::maximize()`, `fullscreen()`, `minimize()` and `restore()` do what they say, `window_state()` tells which it is, and `close()` ends the loop. Pulling a maximized window down brings its own size back under the mouse. Moved to a monitor with another DPI, the window and everything in it is scaled for that one (on Linux X11 has one scale for all of them).
+
+On Windows `platform::on_message` gets every message before CelosUI does, for hotkeys, a tray icon and the like, and `platform::native_window()` is the `HWND`:
+```cpp
+celosia::platform::on_message = [](unsigned int message, uintptr_t w_param, intptr_t l_param, intptr_t& result) {
+    return message == WM_HOTKEY && toggle_window(); // true when it's handled
+};
+```
+
+`-DCELOSUI_WINDOW_TESTS=ON` builds a test that opens a real window and takes the mouse for a few seconds.
 
 ## Fonts and images
 Fonts are compiled into the executable, nothing is loaded from disk. `initialize::fonts()` adds the default ones:

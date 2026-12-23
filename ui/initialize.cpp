@@ -20,7 +20,12 @@ void celosia::ui::begin() {
         delta_time = step_after(now > time ? (float)(now - time) : 1.f / 60.f); // the first frame has nothing to measure against
         time = now;
     }
+    static ImVec2 last_size; // of the window, ui::size is something else when the app or set_scale() changed it
+    if (last_size.x > 0.f && (size.x != last_size.x || size.y != last_size.y))
+        platform::resize(size);
     display_size = platform::display_size();
+    if (display_size.x > 0.f && display_size.y > 0.f) // while it's minimized the ui keeps its size
+        size = last_size = display_size;
     framebuffer_scale = platform::framebuffer_scale();
 
     cursor = cursor_arrow;
