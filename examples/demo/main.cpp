@@ -16,11 +16,7 @@ int main() {
     demo::images();
 
     while (celosia::platform::poll())
-    {
         celosia::ui::render(demo::window);
-
-        celosia::platform::bring_to_top();
-    }
 
     // unload everything
     celosia::platform::destroy();

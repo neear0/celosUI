@@ -92,10 +92,8 @@ int main() {
         return 1;
     celosia::initialize::fonts(); // sized for the monitor create() scaled the ui to
 
-    while (celosia::platform::poll()) {
+    while (celosia::platform::poll())
         celosia::ui::render(window);
-        celosia::platform::bring_to_top();
-    }
 
     celosia::platform::destroy();
     ImGui::DestroyContext();
