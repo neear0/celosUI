@@ -245,17 +245,19 @@ ${cjk_calls}}
 target_include_directories(celosui PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/celosui_fonts)
 
 include(cmake/celosui_add_shader.cmake)
-foreach(effect gradient glow background noise)
-    celosui_add_shader(celosui ui/shaders/${effect}.hlsl OWN_MAIN)
+foreach(effect gradient glow noise)
+    celosui_add_shader(celosui ui/shaders/${effect}.hlsl OWN_MAIN DEPENDS ui/shaders/batched.hlsli)
 endforeach()
+celosui_add_shader(celosui ui/shaders/background.hlsl OWN_MAIN)
 celosui_add_shader(celosui ui/shaders/blur.hlsl OWN_MAIN BACKDROP)
-foreach(pass cover halve soften) # what the renderers run before a blur
+foreach(pass cover halve soften drawing) # what the renderers run before a blur, and what draws everything that isn't an effect
     if(pass STREQUAL "cover")
         set(stage vertex)
     else()
         set(stage pixel)
     endif()
-    celosui_compile_shader(${pass} ui/shaders/${pass}.hlsl ${stage} header array DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/ui/shaders/effect.hlsli)
+    celosui_compile_shader(${pass} ui/shaders/${pass}.hlsl ${stage} header array DEPENDS
+        ${CMAKE_CURRENT_SOURCE_DIR}/ui/shaders/effect.hlsli ${CMAKE_CURRENT_SOURCE_DIR}/ui/shaders/batched.hlsli)
     target_sources(celosui PRIVATE ${header})
 endforeach()
 target_include_directories(celosui PRIVATE ${CMAKE_CURRENT_BINARY_DIR}) # they're included as shaders/<name>_dxbc.h or _spirv.h
@@ -264,11 +266,8 @@ if(CELOSUI_SHADER_RELOAD)
 endif()
 
 if(CELOSUI_PLATFORM STREQUAL "win32")
-    foreach(stage vertex pixel)
-        string(SUBSTRING ${stage} 0 1 letter)
-        celosui_compile_shader(imgui_impl_dx11_${letter}s external/imgui/dx11/imgui_impl_dx11_${letter}s.hlsl ${stage} header array)
-        target_sources(celosui PRIVATE ${header})
-    endforeach()
+    celosui_compile_shader(imgui_impl_dx11_vs external/imgui/dx11/imgui_impl_dx11_vs.hlsl vertex header array)
+    target_sources(celosui PRIVATE ${header})
     target_compile_definitions(celosui PRIVATE UNICODE _UNICODE) # same character set as the vcxproj
     target_link_libraries(celosui PRIVATE d3d11 dwmapi imm32)
 else()

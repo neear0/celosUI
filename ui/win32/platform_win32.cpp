@@ -213,6 +213,7 @@ void celosia::platform::present() {
     celosia_win32::d3d::device_context->ClearRenderTargetView(celosia_win32::d3d::render_target_view, clear_color_with_alpha);
 
     effects::prepare(core::draw_data());
+    celosia_win32::effect_renderer::upload_batch();
     ImGui_ImplDX11_RenderDrawData(core::draw_data());
     if (measure_gpu)
         celosia_win32::d3d::end_timer();

@@ -250,7 +250,7 @@ ImFont* celosia::resources::fonts::add(const std::string& name, const t_font& fo
     return replaced ? replaced : add_new(name, font, face);
 }
 
-ImFont* celosia::resources::fonts::get(const std::string& name) {
+ImFont* celosia::resources::fonts::get(std::string_view name) {
     for (const auto& font : list)
         if (font->name == name)
             return font.get();
@@ -258,7 +258,7 @@ ImFont* celosia::resources::fonts::get(const std::string& name) {
     return list[0].get();
 }
 
-ImFont* celosia::resources::fonts::get(const std::string& name, float size) {
+ImFont* celosia::resources::fonts::get(std::string_view name, float size) {
     const t_added* named = static_cast<t_added*>(get(name));
     for (const auto& font : list)
         if (font->font.size == size && font->name == named->name)

@@ -40,7 +40,7 @@ effect_buffer { // matches celosia::effects::t_inputs, the parameters come after
 // declares a parameter, celosui_add_shader() reads these and makes the c++ side from them: parameter(type, name, default)
 #define parameter(type, name, value)
 
-#else // a shader with its own main(), like the ones in this folder
+#elif !defined(EFFECT_NONE) // a shader with its own main(), like the ones in this folder. EFFECT_NONE is for one that's no effect
 struct effect_constants { // matches celosia::effects::t_constants
     float4 rect;     // min x, min y, max x, max y in framebuffer pixels
     float4 color_a;
@@ -72,9 +72,11 @@ float dither(float2 p) { // +-half a step of 8 bit color, breaks up banding in s
     return (frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
 }
 
+#ifndef EFFECT_NONE
 float2 local_position(float2 p) { // 0 to 1 across the effect's rect
     return (p - effect_rect.xy) / max(effect_rect.zw - effect_rect.xy, 1.0);
 }
+#endif
 
 #ifdef EFFECT_IMAGE
 float4 image(float2 uv) { // the picture given to the shader, uv 0 to 1 across it

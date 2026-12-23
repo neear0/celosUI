@@ -55,6 +55,7 @@ static uint64_t hash_frame(const ImDrawData* data) {
         hash = mix(hash, (uint64_t)command.first);
     }
     hash = mix(hash, celosia::effects::constants.data(), celosia::effects::constants.size() * sizeof(float));
+    hash = mix(hash, celosia::effects::batch.data(), celosia::effects::batch.size() * sizeof(celosia::effects::t_batched));
     return hash;
 }
 

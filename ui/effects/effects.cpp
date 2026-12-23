@@ -97,9 +97,24 @@ static void add(ImDrawList* drawlist, const celosia::effects::t_shader& shader, 
     memcpy(add(drawlist, shader, sizeof(c) / sizeof(float), min, max, texture, reach), &c, sizeof(c));
 }
 
+// one of batched.hlsli's, kind is which: 0 gradient, 1 glow, 2 noise. shader is it by itself
+static void add_batched(ImDrawList* drawlist, int kind, const celosia::effects::t_shader& shader, const celosia::effects::t_constants& c, ImVec2 min, ImVec2 max) {
+    using namespace celosia::effects;
+    if (shader.reloaded || batch.size() >= max_batched) {
+        add(drawlist, shader, c, min, max);
+        return;
+    }
+    const ImVec2 uv(batched_uv + (float)batch.size(), (float)kind);
+    batch.push_back({ c.rect, c.color_a, c.color_b, c.params });
+    drawlist->PrimReserve(6, 4);
+    drawlist->PrimRectUV(min, max, uv, uv, IM_COL32_WHITE);
+}
+
 void celosia::effects::new_frame() {
     commands.clear();
     constants.clear();
+    batch.clear();
+    batch.reserve(max_batched);
 #ifdef CELOSUI_SHADER_RELOAD
     reload_changed();
 #endif
@@ -244,7 +259,7 @@ void celosia::effects::gradient(ImDrawList* drawlist, ImVec2 min, ImVec2 max, Im
     c.params.y = angle;
     c.params.z = speed;
     c.params.w = speed != 0.f ? (float)fmod(time, 2.0 / fabs(speed)) : 0.f; // starts over after a round, a float would get too coarse after a few days
-    add(drawlist, shaders::gradient, c, min, max);
+    add_batched(drawlist, 0, shaders::gradient, c, min, max);
 }
 
 void celosia::effects::glow(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColor color, float rounding, float radius) {
@@ -254,7 +269,7 @@ void celosia::effects::glow(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColo
 
     const ImVec2 reach(radius, radius);
     drawlist->PushClipRect(drawlist->GetClipRectMin() - reach, drawlist->GetClipRectMax() + reach); // the glow may spill a little past the clip rect
-    add(drawlist, shaders::glow, c, min - reach, max + reach);
+    add_batched(drawlist, 1, shaders::glow, c, min - reach, max + reach);
     drawlist->PopClipRect();
 }
 
@@ -299,5 +314,5 @@ void celosia::effects::noise(ImDrawList* drawlist, ImVec2 min, ImVec2 max, float
     c.params.y = to_pixels(size);
     c.params.z = strength;
     c.params.w = animated ? (float)fmod(floor(time * 24.0), 65536.0) : 0.f; // a new pattern 24 times a second, like film
-    add(drawlist, shaders::noise, c, min, max);
+    add_batched(drawlist, 2, shaders::noise, c, min, max);
 }

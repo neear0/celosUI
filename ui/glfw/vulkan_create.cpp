@@ -273,7 +273,7 @@ void celosia_glfw::vulkan::render(ImDrawData* draw_data) {
     begin_info.flags |= VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     check_result(vkBeginCommandBuffer(fd->CommandBuffer, &begin_info));
     effect_renderer::command_buffer = fd->CommandBuffer;
-    effect_renderer::upload_constants(wd->SemaphoreIndex, wd->ImageCount);
+    const bool ready = effect_renderer::upload_constants(wd->SemaphoreIndex, wd->ImageCount); // not when it's out of memory, the frame stays empty
     const bool timed = celosia::platform::measure_gpu && begin_timestamps(fd->CommandBuffer, wd->SemaphoreIndex, wd->ImageCount);
 
     VkRenderPassBeginInfo pass_info = {};
@@ -286,7 +286,8 @@ void celosia_glfw::vulkan::render(ImDrawData* draw_data) {
     pass_info.pClearValues = &wd->ClearValue;
     vkCmdBeginRenderPass(fd->CommandBuffer, &pass_info, VK_SUBPASS_CONTENTS_INLINE);
 
-    ImGui_ImplVulkan_RenderDrawData(draw_data, fd->CommandBuffer);
+    if (ready)
+        ImGui_ImplVulkan_RenderDrawData(draw_data, fd->CommandBuffer);
 
     vkCmdEndRenderPass(fd->CommandBuffer);
     if (timed)

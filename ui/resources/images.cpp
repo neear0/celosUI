@@ -27,7 +27,7 @@ bool celosia::resources::images::add(const std::string& name, const unsigned cha
     return true;
 }
 
-const celosia::resources::images::t_image& celosia::resources::images::get(const std::string& name) {
+const celosia::resources::images::t_image& celosia::resources::images::get(std::string_view name) {
     static const t_image none;
     const auto it = map.find(name);
     return it != map.end() ? it->second : none;

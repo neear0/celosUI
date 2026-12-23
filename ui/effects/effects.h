@@ -25,6 +25,7 @@ namespace celosia::effects {
 		const void* code;  // for the renderer it was built for, d3d11's or vulkan's
 		size_t size;
 		mutable int uses;  // e_uses. a reloaded shader may use more than it did
+		mutable bool reloaded = false; // its file was changed while running
 		t_fill (*make)();  // with the default parameters, null for one with its own main()
 		const t_reload* reload;
 		int index;         // in all()
@@ -132,6 +133,17 @@ namespace celosia::effects {
 		int soften = -1;    // with a copy: the blur that needs it blurred, by index. -1 when none does
 		ImRect soft;        // the part to blur, in framebuffer pixels
 	};
+	// gradients, glows and film grain are drawn by the shader that draws everything else too (shaders/drawing.hlsl), so they
+	// don't interrupt a draw. it finds one's constants by the vertices' texture coordinate, x is batched_uv + where it is in batch
+	struct t_batched {
+		ImVec4 rect;     // like t_constants
+		ImVec4 color_a;
+		ImVec4 color_b;
+		ImVec4 params;
+	};
+	inline constexpr int max_batched = 256;       // in a frame, as much as every renderer can look into at once. more are drawn with their own shader
+	inline constexpr float batched_uv = 65536.f;
+	inline std::vector<t_batched> batch;          // this frame's
 	inline double time = 0.0; // seconds the shaders have been moving, it stands still while the window isn't focused
 	inline std::vector<t_command> commands; // this frame's effects, the callbacks refer to them by index
 	inline std::vector<float> constants;    // of all of them

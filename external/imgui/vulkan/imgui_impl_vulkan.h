@@ -99,6 +99,7 @@ IMGUI_IMPL_API bool         ImGui_ImplVulkan_LoadFunctions(PFN_vkVoidFunction(*l
 IMGUI_IMPL_API VkPipeline       ImGui_ImplVulkan_CreatePipelineWithFragmentShader(VkShaderModule fragment_shader, bool blend = true, VkShaderModule vertex_shader = VK_NULL_HANDLE);
 IMGUI_IMPL_API VkPipelineLayout ImGui_ImplVulkan_GetPipelineLayout();
 IMGUI_IMPL_API VkDescriptorSetLayout ImGui_ImplVulkan_GetConstantsSetLayout();
+IMGUI_IMPL_API void             ImGui_ImplVulkan_SetConstants(VkDescriptorSet constants, uint32_t offset); // for ImGui's own pipeline, before every RenderDrawData()
 
 //-------------------------------------------------------------------------
 // Internal / Miscellaneous Vulkan Helpers

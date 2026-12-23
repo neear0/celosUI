@@ -22,7 +22,7 @@
     <FxCompile Include="external\imgui\dx11\imgui_impl_dx11_vs.hlsl">
       <Filter>Shader Files</Filter>
     </FxCompile>
-    <FxCompile Include="external\imgui\dx11\imgui_impl_dx11_ps.hlsl">
+    <FxCompile Include="ui\shaders\drawing.hlsl">
       <Filter>Shader Files</Filter>
     </FxCompile>
     <FxCompile Include="ui\shaders\cover.hlsl">
@@ -51,6 +51,9 @@
     </FxCompile>
   </ItemGroup>
   <ItemGroup>
+    <None Include="ui\shaders\batched.hlsli">
+      <Filter>Shader Files</Filter>
+    </None>
     <None Include="ui\shaders\effect.hlsli">
       <Filter>Shader Files</Filter>
     </None>
