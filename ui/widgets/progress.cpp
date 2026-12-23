@@ -26,11 +26,11 @@ void celosia::widgets::progress(const char* label, float amount) {
     else
         to = animations::set(animations::key("progress", id), ImSaturate(amount), style::themes::active.color_speed);
     if (to > from) { // clipped, a bar shorter than it's tall keeps the round end
-        const ImVec2 min(bar.Min.x + bar.GetWidth() * from, bar.Min.y), max(bar.Min.x + bar.GetWidth() * to, bar.Max.y);
-        drawlist->PushClipRect(min, max, true);
-        const ImVec2 round_min(ImMin(min.x, max.x - height), min.y);
-        if (!effects::draw(drawlist, round_min, max, style::fills::accent, { rounding }))
-            drawlist->AddRectFilled(round_min, max, look.fill, rounding);
+        const ImVec2 left(bar.Min.x + bar.GetWidth() * from, bar.Min.y), right(bar.Min.x + bar.GetWidth() * to, bar.Max.y);
+        drawlist->PushClipRect(left, right, true);
+        const ImVec2 round_left(ImMin(left.x, right.x - height), left.y);
+        if (!effects::draw(drawlist, round_left, right, style::fills::accent, { rounding }))
+            drawlist->AddRectFilled(round_left, right, look.fill, rounding);
         drawlist->PopClipRect();
     }
     if (label_size.x > 0.f)
