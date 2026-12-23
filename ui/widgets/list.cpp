@@ -1,4 +1,5 @@
 #include "../ui.h"
+#include <algorithm>
 
 // list(): only the rows that show are built, what the others take up is remembered from when they last showed, or
 // estimated from the ones that have. so 100,000 rows cost what the 20 on screen do. what a row above the ones on screen
