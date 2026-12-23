@@ -1,6 +1,7 @@
 #include "../ui/ui.h"
 #include "png.h"
 
+#include <algorithm>
 #include <celosui_fonts/poppins_light.h>
 #include <shaders/edited.h>
 #include <shaders/moving.h>
