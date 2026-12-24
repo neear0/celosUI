@@ -1,0 +1,95 @@
+#pragma once
+#include <functional>
+#include <initializer_list>
+#include <optional>
+#include <source_location>
+
+#include "../ui.h"
+
+// testing an app's own ui, without a window or a display. it's used the way a person would, by what's written on things:
+//
+//   #include <ui/testing/testing.h>
+//   using namespace celosia;
+//
+//   int main() {
+//       if (!testing::start())
+//           return 1;                        // there's no graphics driver
+//       testing::t_app app(my_window);       // what the app gives ui::render()
+//       app.fill("Name", "Ada");
+//       app.click("Save");
+//       testing::check(app.has("Saved"), "saving says so");
+//       app.same_as("tests/saved.png");      // and looks like it did the last time
+//       return testing::finish();
+//   }
+//
+// what can't be done, a click on something that isn't there for example, is broken like a check that fails, and says why.
+// time only goes on frame by frame, 60 to the second, and nothing is eased or moves by itself, so tests are fast and come out
+// the same every time. accessibility::reduced_motion = accessibility::off after start() tests with animations
+namespace celosia::testing {
+	using at = std::source_location; // leave it out, it's for saying where in the test it was
+
+	bool start(t_vec2 size = { 800.f, 600.f }); // initialize::context(), a device that draws off-screen and the default fonts
+	int finish(); // says how many were broken and closes all of it. what main() returns: 0 when none were
+	bool check(bool ok, const char* what, at where = at::current());
+	int broken();
+	inline void (*on_broken)(const char* what, const at& where) = nullptr; // instead of printing and counting it, for a test framework
+
+	struct t_what { // "Save", or { "Save", accessibility::e_role::button } when there's more than one kind of it
+		std::string_view name; // as it's read out loud: the label, the text before it without one, or what accessibility::name() says
+		std::optional<accessibility::e_role> role;
+
+		t_what(const char* name) : name(name) {}
+		t_what(const std::string& name) : name(name) {}
+		t_what(std::string_view name, accessibility::e_role role) : name(name), role(role) {}
+	};
+
+	class t_app { // a ui of its own (ui::t_state), so one test doesn't change what the next one starts with
+	public:
+		explicit t_app(void (*window)());
+
+		// each of these goes on until nothing moves anymore, for 3 seconds at most. false when it couldn't be done
+		bool click(const t_what& what, at where = at::current());
+		bool double_click(const t_what& what, at where = at::current());
+		bool right_click(const t_what& what, at where = at::current());
+		bool hover(const t_what& what, at where = at::current());
+		bool drag(const t_what& what, t_vec2 by, at where = at::current());
+		bool wheel(const t_what& what, float notches, at where = at::current()); // over it, positive is up
+		bool fill(const t_what& what, std::string_view text, at where = at::current()); // clicks a text box or number and types it in place of what's there
+		bool set(const t_what& what, double number, at where = at::current()); // a slider or number
+		bool show(const t_what& what, at where = at::current()); // scrolls it into view, the ones above do that too
+		void click(t_vec2 pos, int button = 0, int times = 1);
+		void type(std::string_view text);
+		void press(int key, std::initializer_list<int> held = {}); // press('S', { keys::control })
+		void wait(double seconds);
+		void frames(int count = 1);
+		bool settle(); // false when it still moves after 3 seconds
+
+		// what's there. rows of a widgets::list() that don't show aren't
+		const accessibility::t_node* find(const t_what& what); // null when there's none. good until the next frame
+		bool has(const t_what& what) { return find(what) != nullptr; }
+		bool on(const t_what& what, at where = at::current());          // checked, switched on, picked or open
+		bool disabled(const t_what& what, at where = at::current());
+		std::string value(const t_what& what, at where = at::current()); // the text in a text box, a slider's "40 dB", what a combo has picked
+		std::string everything(); // all of it, indented by what it's in. to look at, or to keep and compare
+
+		std::vector<unsigned char> picture(); // like platform::capture()
+		bool save(const std::string& png);
+		// compares it with a picture from before. when it's another one, it's saved next to it as "name.new.png" to look at, and
+		// take over by renaming it. when there's none it's saved and has to be looked at, which is broken as well.
+		// drivers don't draw exactly the same: a pixel is off when one of its channels is by more than tolerance, of 255
+		bool same_as(const std::string& png, int tolerance = 8, int pixels_off = 0, at where = at::current());
+
+		template<class F> void use(const F& f) { // for style::set_scale(), variables::config and the like, which are this ui's own
+			ui::within in(state);
+			f();
+		}
+	private:
+		const accessibility::t_node* get(const t_what& what, const char* action, const at& where); // there, and in view
+		bool mouse(const t_what& what, int button, int times, const char* action, const at& where);
+		void step();
+		void settle_now();
+
+		void (*window)();
+		ui::t_state state;
+	};
+}

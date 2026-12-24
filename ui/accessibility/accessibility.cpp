@@ -142,7 +142,7 @@ static int add(ImGuiID id, e_role role, const char* label, const t_about& about,
     node.amount = about.amount, node.min = about.min, node.max = about.max, node.step = about.step;
     node.position = about.position, node.count = about.count;
     node.cursor = node.anchor = -1;
-    node.rect = ImRect();
+    node.rect = node.shown = ImRect();
     node.parent = parent;
     node.first = node.last = node.next = node.previous = -1;
     node.is_item = false;
@@ -177,6 +177,10 @@ void celosia::accessibility::item(e_role role, const char* label, const t_about&
         node.state |= state_focusable;
     if (!last.surface->shown || !last.rect.Overlaps(last.surface->clip))
         node.state |= state_hidden;
+    else {
+        node.shown = last.rect;
+        node.shown.ClipWithFull(last.surface->clip);
+    }
 }
 
 static t_node* node_of_last() { // the node of the last item, others may have come after it
@@ -267,9 +271,11 @@ void celosia::accessibility::end_frame() {
             node.state |= state_focused;
         if (node.first >= 0) {
             bool hidden = !node.is_item, only_text = true; // it is when all in it are
-            ImRect all(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
+            ImRect all(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX), shown = all;
             for (int k = node.first; k >= 0; k = tree.nodes[k].next) {
                 all.Add(tree.nodes[k].rect);
+                if (!(tree.nodes[k].state & state_hidden))
+                    shown.Add(tree.nodes[k].shown);
                 hidden &= (tree.nodes[k].state & state_hidden) != 0;
                 only_text &= tree.nodes[k].role == e_role::text;
             }
@@ -277,6 +283,8 @@ void celosia::accessibility::end_frame() {
                 node.rect = all;
             if (hidden)
                 node.state |= state_hidden;
+            else if (!node.is_item)
+                node.shown = shown;
             if (node.role == e_role::row && node.name.empty()) // it says what's in it
                 for (int k = node.first; k >= 0; k = tree.nodes[k].next) {
                     if (!node.name.empty() && !tree.nodes[k].name.empty())

@@ -63,7 +63,23 @@ build/celosui_benchmark
 ```
 `tests/checks.cpp` feeds input into the UI and checks what it does. `celosui_benchmark` measures frames of the demo in a few situations: the time for building the UI, handing it to the GPU and drawing it, the draw calls, how much of the frame gets copied for the glass, and the memory allocations. `ctest` fails when one of those counts goes over `benchmark/limits.txt`. `--window` measures a real window, `--shaders` what each shader costs the GPU, `--capture dir` saves a picture of each scene to compare before and after a change, `--save benchmark/limits.txt` sets new limits.
 
-In code of your own, `ui::fixed_step` makes every frame take the same time, `input::add_*()` feeds in input, `ui::build()` makes a frame without showing it and `platform::capture()` reads back the last one drawn.
+### Testing your app
+The helpers in `ui/testing/testing.h` use your app's window the way a person would, without opening one. Things are found by what's written on them:
+```cpp
+#include <ui/testing/testing.h>
+
+if (!testing::start())                // draws off-screen
+    return 1;
+testing::t_app app(my_window);        // what you give ui::render()
+app.fill("Name", "Ada");
+app.click("Create account");          // broken when it isn't there, is disabled or something is over it
+testing::check(app.has("Welcome, Ada"), "a filled in form makes an account");
+app.same_as("tests/welcome.png");     // compares it with a picture from before, and saves a different one next to it
+return testing::finish();
+```
+There's also `press()`, `type()`, `set()`, `hover()`, `drag()`, `wheel()`, `value()`, `everything()` and more. Each `t_app` starts from nothing, `variables::config` included. Time goes on frame by frame and animations are off, so a test takes milliseconds and comes out the same every time. `examples/testing/` is a small app with its test. With a test framework of your own, `testing::on_broken` gets what went wrong instead of it being printed.
+
+Underneath, `ui::fixed_step` makes every frame take the same time, `input::add_*()` feeds in input, `ui::build()` makes a frame without showing it and `platform::capture()` reads back the last one drawn.
 
 ## The demo
 The demo is in `examples/demo/`: the window is `demo::window()` in `main_window.cpp`, with the sidebar's tabs in `sidebar.cpp`:
@@ -168,7 +184,7 @@ Where things are:
 * `ui/shaders/`: the effect shaders
 * `ui/resources/`: fonts compiled into the binary, drawing their characters, loading images
 * `cmake/`: `celosui_add_shader()`
-* `examples/demo/`: the demo, `examples/shaders/`: the shader gallery, `examples/custom/`: a look of its own, `examples/widgets/`: menus, dialogs, toasts and the like
+* `examples/demo/`: the demo, `examples/shaders/`: the shader gallery, `examples/custom/`: a look of its own, `examples/widgets/`: menus, dialogs, toasts and the like, `examples/testing/`: a form and its test
 * `tests/` and `benchmark/`
 * `external/`: ImGui and its D3D11 and Vulkan renderers, stb_image, the FreeType config
 

@@ -12,6 +12,7 @@ static bool easing = false;      // animate()
 static float change_in = FLT_MAX, change_in_next = FLT_MAX; // animate_in(), of the last frame and the one being built
 static int same_frames = 0;      // in a row
 static bool presented = true;    // the last frame was shown, which waited for the display
+static bool behind = false;      // what's on screen is, show(false) came by
 static bool waited = false;      // since the last frame
 static celosia::ui::e_cursor cursor_shown = celosia::ui::cursor_arrow;
 static constexpr int settled = 3; // popups and scroll areas are sized by the frame before, so a change can take a few to show
@@ -65,7 +66,7 @@ void celosia::ui::animate_in(float seconds) { change_in_next = ImMin(change_in_n
 void celosia::ui::redraw() { must_show = true; same_frames = 0; }
 void celosia::ui::wake() { platform::wake(); }
 
-void celosia::ui::show() {
+void celosia::ui::show(bool draw) {
     if (cursor != cursor_shown)
         platform::set_cursor(cursor_shown = cursor);
     const uint64_t hash = hash_frame(core::draw_data());
@@ -77,9 +78,12 @@ void celosia::ui::show() {
     change_in_next = FLT_MAX;
     shown = hash;
     built = std::chrono::steady_clock::now();
-    presented = !same;
-    if (presented)
+    behind |= !same;
+    presented = draw && behind;
+    if (presented) {
+        behind = false;
         platform::present();
+    }
 }
 
 bool celosia::ui::idle() { return same_frames >= settled; }
@@ -109,4 +113,4 @@ float celosia::ui::step_after(float seconds) { // what an animation that starts 
     return ImMin(seconds, animations::delta_time > 0.f ? animations::delta_time : 1.f / 60.f);
 }
 
-static const celosia::ui::t_kept kept(shown, must_show, easing, change_in, change_in_next, same_frames, presented, waited, built, cursor_shown);
+static const celosia::ui::t_kept kept(shown, must_show, easing, change_in, change_in_next, same_frames, presented, behind, waited, built, cursor_shown);

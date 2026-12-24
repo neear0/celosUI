@@ -189,12 +189,7 @@ What the codebase needs to grow in that direction:
 - **A clear line between library and demo.** *Done.* `ui::render()` calls the demo's `main_window()` itself, and groupboxes place themselves by the demo's sidebar and title bar. The app should pass in its own window, and groupboxes should take the room they're given.
 - **A public API without ImGui's names.** *Done for the types and everything an app needs to start.* `ui/types.h` has `t_vec2`, `t_color`, `t_rect`, `t_id` and the like, ImGui's names are aliases for them so Merope keeps building. The functions of a draw list are still ImGui's (`AddRectFilled()`), as are the members `Min`, `Max` and `Value`.
 - **Errors that can be recovered from.** *Done.* A lost graphics device is made again in the next frame, with the fonts, images, shaders and textures that were on it. The app doesn't notice.
-- **Testing built in:**
-  - drawing off-screen, so tests never open a window
-  - a fixed time step per frame
-  - a way to feed in input directly, instead of sending messages to a real window
-  - saving a frame as a PNG (Merope's capture code)
-  - CelosUI's own tests for layout, keyboard navigation and text (it has none yet)
+- **Testing built in.** *Done.* An app's test clicks, types and presses keys by what's written on things, off-screen and with a fixed time step, and compares pictures (`ui/testing/testing.h`, `examples/testing/`). CelosUI's own tests are in `tests/`.
 - **Swap chain.** *Done.* CelosUI uses Direct3D's newer presentation mode (flip) through DirectComposition, which keeps the window see-through. Where there's no DirectComposition, like in Wine, it uses the older one.
 - **State in one object instead of globals.** *Done.* A `ui::t_state` holds everything a UI remembers: its scale, sizes and theme, input, surfaces, what the widgets keep and `variables::config`. `ui::within in(state)` works on that one until the scope ends. The globals stay the way to use it, they're the UI being worked with, so a frame costs what it did. What several windows still need is a platform layer with more than one window and swap chain.
 - **Embedded data.** *Done.* The fonts are eight bytes to a number instead of one, which takes less than half the text and compiles faster, and an app only links the ones it uses.
