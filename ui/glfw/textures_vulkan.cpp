@@ -12,14 +12,12 @@ struct t_pool {
 };
 static constexpr uint32_t pool_size = 64; // textures per pool
 
-struct t_image {
-    VkImage image = VK_NULL_HANDLE;
-    VkDeviceMemory memory = VK_NULL_HANDLE;
-    VkImageView view = VK_NULL_HANDLE;
+struct t_shown { // an image that can be drawn
+    celosia_glfw::vulkan::t_image image;
     VkDescriptorSet set = VK_NULL_HANDLE;
     size_t pool = 0; // the one in pools set is from
 };
-static std::unordered_map<VkDescriptorSet, t_image> list;
+static std::unordered_map<VkDescriptorSet, t_shown> list;
 static std::vector<t_pool> pools;
 static VkDescriptorSetLayout set_layout = VK_NULL_HANDLE; // the same as the backend's own, which makes its sets fit the pipelines
 static VkSampler sampler = VK_NULL_HANDLE;
@@ -37,14 +35,12 @@ static t_staging staging;            // the one that's being filled
 static std::vector<t_staging> spare; // the gpu is done with these. they're used again, writing to new memory for the first time is slow
 static VkDeviceSize staged = 0;      // in both and in the ones on their way
 
-static void release(const t_image& t) {
+static void release(t_shown& t) {
     if (t.set) {
         vkFreeDescriptorSets(celosia_glfw::vulkan::device, pools[t.pool].pool, 1, &t.set);
         pools[t.pool].used--;
     }
-    if (t.view) vkDestroyImageView(celosia_glfw::vulkan::device, t.view, nullptr);
-    if (t.image) vkDestroyImage(celosia_glfw::vulkan::device, t.image, nullptr);
-    if (t.memory) vkFreeMemory(celosia_glfw::vulkan::device, t.memory, nullptr);
+    t.image.destroy();
 }
 
 static bool create_shared() { // the sampler and set layout every texture uses, made with the first one
@@ -78,7 +74,7 @@ static bool create_shared() { // the sampler and set layout every texture uses, 
     return true;
 }
 
-static bool create_set(t_image& t) { // from a pool with room, or a new one
+static bool create_set(t_shown& t) { // from a pool with room, or a new one
     size_t index = 0;
     while (index < pools.size() && pools[index].used == pool_size)
         index++;
@@ -108,7 +104,7 @@ static bool create_set(t_image& t) { // from a pool with room, or a new one
     t.pool = index;
     pools[index].used++;
 
-    const VkDescriptorImageInfo image = { sampler, t.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+    const VkDescriptorImageInfo image = { sampler, t.image.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
     VkWriteDescriptorSet write = {};
     write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
     write.dstSet = t.set;
@@ -253,7 +249,7 @@ static bool upload(const unsigned char* rgba, int image_width, int x, int y, int
 }
 
 void celosia_glfw::textures::destroy() {
-    for (const auto& [set, t] : list)
+    for (auto& [set, t] : list)
         release(t);
     list.clear();
     release(staging);
@@ -275,38 +271,10 @@ static VkDescriptorSet make(const unsigned char* rgba, int width, int height) {
     if (!create_shared())
         return nullptr;
 
-    t_image t;
-    VkImageCreateInfo image = {};
-    image.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-    image.imageType = VK_IMAGE_TYPE_2D;
-    image.format = VK_FORMAT_R8G8B8A8_UNORM;
-    image.extent = { (uint32_t)width, (uint32_t)height, 1 };
-    image.mipLevels = 1;
-    image.arrayLayers = 1;
-    image.samples = VK_SAMPLE_COUNT_1_BIT;
-    image.tiling = VK_IMAGE_TILING_OPTIMAL;
-    image.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-    image.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    image.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    VkMemoryRequirements requirements;
-    if (vkCreateImage(celosia_glfw::vulkan::device, &image, nullptr, &t.image) != VK_SUCCESS)
-        return nullptr;
-    vkGetImageMemoryRequirements(celosia_glfw::vulkan::device, t.image, &requirements);
-    if (!allocate(requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &t.memory) && !allocate(requirements, 0, &t.memory)) {
-        release(t);
-        return nullptr;
-    }
-
-    VkImageViewCreateInfo view = {};
-    view.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-    view.image = t.image;
-    view.viewType = VK_IMAGE_VIEW_TYPE_2D;
-    view.format = image.format;
-    view.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
-    if (vkBindImageMemory(celosia_glfw::vulkan::device, t.image, t.memory, 0) != VK_SUCCESS ||
-        vkCreateImageView(celosia_glfw::vulkan::device, &view, nullptr, &t.view) != VK_SUCCESS ||
+    t_shown t;
+    if (!t.image.create(width, height, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT) ||
         !create_set(t) ||
-        !upload(rgba, width, 0, 0, width, height, t.image, true)) {
+        !upload(rgba, width, 0, 0, width, height, t.image.image, true)) {
         release(t);
         return nullptr;
     }
@@ -326,7 +294,7 @@ bool celosia::platform::change_texture(void* native, const unsigned char* rgba, 
     const auto it = list.find((VkDescriptorSet)native);
     if (it == list.end())
         return false;
-    const bool changed = upload(rgba, image_width, x, y, width, height, it->second.image, false);
+    const bool changed = upload(rgba, image_width, x, y, width, height, it->second.image.image, false);
     if (!changed)
         look_for_loss();
     return changed;
@@ -336,6 +304,6 @@ void celosia::platform::free_texture(void* native) {
     const auto it = list.find((VkDescriptorSet)native);
     if (it == list.end())
         return;
-    celosia_glfw::vulkan::later([t = it->second] { release(t); }); // frames in flight may still be drawing it
+    celosia_glfw::vulkan::later([t = it->second]() mutable { release(t); }); // frames in flight may still be drawing it
     list.erase(it);
 }

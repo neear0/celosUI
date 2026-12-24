@@ -554,13 +554,13 @@ int main() {
             moved++;
             ui::render(shown);
             platform::poll();
-            most = ImMax(most, i > 4 ? platform::frame_stats.drawn_pixels : 0); // the images drawn into first still have to catch up
+            most = ImMax(most, platform::frame_stats.drawn_pixels);
         }
         const auto rest = [] { run([] { return false; }, 0.15f); }; // it's on the screen then
         rest();
         const std::vector<t_rgba> in_parts = window_on_screen();
         core::changes::only = false;
-        for (int i = 0; i < 4; i++) { // all of the window's images
+        for (int i = 0; i < 4; i++) { // for all of the window's images
             ui::redraw();
             ui::render(shown);
         }
@@ -572,7 +572,8 @@ int main() {
         moved++;
         ui::render(shown);
     }
-    report(different == 0, "drawn only where it changed, " + std::to_string((int)(100.f * most / rect.GetWidth() / rect.GetHeight())) + "% of it at most, the screen shows the same as drawn as a whole");
+    const int percent = (int)(100.f * most / rect.GetWidth() / rect.GetHeight());
+    report(different == 0 && percent < 20, "drawn only where it changed, " + std::to_string(percent) + "% of it at most, the screen shows the same as drawn as a whole");
     if (different)
         printf("         %d pixels are different\n", different);
     shown = draw;

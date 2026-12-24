@@ -68,12 +68,12 @@ uint64_t celosia_glfw::vulkan::send(VkCommandBuffer frame, VkSemaphore image, Vk
     }
     if (frame)
         commands[count++] = frame;
-    const VkPipelineStageFlags drawing = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT; // the rest doesn't need the image
+    const VkPipelineStageFlags copying = VK_PIPELINE_STAGE_TRANSFER_BIT; // into the image, drawing doesn't need it
     VkSubmitInfo info = {};
     info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
     info.waitSemaphoreCount = image ? 1 : 0;
     info.pWaitSemaphores = &image;
-    info.pWaitDstStageMask = &drawing;
+    info.pWaitDstStageMask = &copying;
     info.commandBufferCount = count;
     info.pCommandBuffers = commands;
     info.signalSemaphoreCount = drawn ? 1 : 0;

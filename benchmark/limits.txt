@@ -9,5 +9,5 @@
 7 4 480 480 0 typing
 6 0 0 480 0 flat
 4 0 0 14 0 in parts, flat
-113 8 111 165 0 in parts, glass
+110 8 82 122 0 in parts, glass
 6 0 0 2 0 in parts, typing

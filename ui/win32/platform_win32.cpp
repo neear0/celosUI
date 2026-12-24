@@ -189,7 +189,7 @@ bool celosia::platform::create_offscreen(ImVec2 size) {
     client_size = size;
     ui::size = size;
     style::window::background = style::window::shader;
-    if (!celosia_win32::d3d::create_device(false) || !celosia_win32::d3d::create_offscreen_frames(size) || !create_renderer()) {
+    if (!celosia_win32::d3d::create_device(false) || !celosia_win32::d3d::create_canvas(size) || !create_renderer()) {
         destroy();
         return false;
     }
@@ -201,7 +201,7 @@ bool celosia::platform::open_window(const char* title, ImVec2 pos, ImVec2 size, 
         return false;
     if (!on_screen()) {
         client_size = ui::size = ImVec2(IM_ROUND(size.x * style::scale), IM_ROUND(size.y * style::scale));
-        return celosia_win32::d3d::create_offscreen_frames(client_size);
+        return celosia_win32::d3d::create_canvas(client_size);
     }
     const HWND first = [] { const ui::meanwhile in(nullptr); return hwnd; }();
     if (!create_window(title, pos, size, zoom, apart ? nullptr : first, its_state)) {
@@ -400,12 +400,10 @@ void celosia::platform::present() {
 }
 
 std::vector<unsigned char> celosia::platform::capture() {
-    if (celosia_win32::d3d::swapchain || !celosia_win32::d3d::render_target_view)
+    if (celosia_win32::d3d::swapchain || !celosia_win32::d3d::canvas)
         return {};
-    ID3D11Resource* frame = nullptr;
-    celosia_win32::d3d::render_target_view->GetResource(&frame);
     D3D11_TEXTURE2D_DESC desc;
-    ((ID3D11Texture2D*)frame)->GetDesc(&desc);
+    celosia_win32::d3d::canvas->GetDesc(&desc);
     desc.Usage = D3D11_USAGE_STAGING;
     desc.BindFlags = 0;
     desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
@@ -413,7 +411,7 @@ std::vector<unsigned char> celosia::platform::capture() {
     std::vector<unsigned char> pixels;
     D3D11_MAPPED_SUBRESOURCE mapped;
     if (SUCCEEDED(celosia_win32::d3d::device->CreateTexture2D(&desc, nullptr, &readable))) {
-        celosia_win32::d3d::device_context->CopyResource(readable, frame);
+        celosia_win32::d3d::device_context->CopyResource(readable, celosia_win32::d3d::canvas);
         if (SUCCEEDED(celosia_win32::d3d::device_context->Map(readable, 0, D3D11_MAP_READ, 0, &mapped))) {
             pixels.resize((size_t)desc.Width * desc.Height * 4);
             for (UINT y = 0; y < desc.Height; y++)
@@ -422,7 +420,6 @@ std::vector<unsigned char> celosia::platform::capture() {
         }
         readable->Release();
     }
-    frame->Release();
     return pixels;
 }
 
@@ -443,7 +440,7 @@ bool celosia::platform::renew_device() {
     using namespace celosia_win32;
     destroy_device();
     bool made = d3d::create_device(composed) && d3d::composed() == composed; // the windows stay as they are
-    windows::each([&made] { made = made && (hwnd ? d3d::create_frames(client_size) && d3d::show_frames(hwnd) : d3d::create_offscreen_frames(client_size)); });
+    windows::each([&made] { made = made && (hwnd ? d3d::create_frames(client_size) && d3d::show_frames(hwnd) : d3d::create_canvas(client_size)); });
     if (!made || !create_renderer())
         return false;
     windows::each([] {

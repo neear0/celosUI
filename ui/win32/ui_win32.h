@@ -22,18 +22,19 @@ namespace celosia_win32 {
 		inline ID3D11Device* device;
 		inline ID3D11DeviceContext* device_context;
 
-		// the window's that is being worked with. off-screen there's no swapchain, only a texture to draw into
-		inline IDXGISwapChain* swapchain;
-		inline ID3D11RenderTargetView* render_target_view;
+		// the window's that is being worked with
+		inline IDXGISwapChain* swapchain;           // off-screen there's none
+		inline ID3D11Texture2D* canvas;             // what frames are drawn into, it always has the last one. the window gets what's new in them copied from it
+		inline ID3D11RenderTargetView* canvas_view;
 
 		bool create_device(bool compose); // for all windows. compose: their frames go through directcomposition, when there's any
 		void destroy_device();
 		bool composed(); // they do, and the windows need WS_EX_NOREDIRECTIONBITMAP
 		bool create_frames(ImVec2 size); // for a window of that size, which comes after them
 		bool show_frames(HWND hwnd);     // in that one
-		bool create_offscreen_frames(ImVec2 size); // without one
+		bool create_canvas(ImVec2 size); // those two do it as well, off-screen it's all there is
 		void destroy_frames();
-		void resize(ImVec2 size); // the swapchain, when it's another size
+		void resize(ImVec2 size); // when they're another size
 		bool ready(float seconds); // see platform::ready()
 		void begin_frame(); // plans it, and clears what's going to be drawn again
 		void present();
@@ -47,7 +48,7 @@ namespace celosia_win32 {
 	namespace effect_renderer { // d3d11 side of celosia::effects, see effects_d3d11.cpp
 		bool create(); // what all windows share
 		void destroy();
-		void update_backdrop(); // before each frame, keeps the window's backdrop the size of the back buffer
+		void update_backdrop(); // before each frame, keeps the window's backdrop the size of the canvas
 		void destroy_backdrop();
 		void upload_batch(); // before drawing a frame
 		void clear(const celosia::core::changes::t_region& parts); // of the image that's drawn into. it leaves its own state behind, drawing begins with setting all of it

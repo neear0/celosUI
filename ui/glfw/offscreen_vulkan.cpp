@@ -1,13 +1,12 @@
 #include "../glfw/ui_glfw.h"
 
-// drawing without a window, for tests and the benchmark: images of our own take the place of the swapchain's in
-// window_data, so everything that draws a frame works the same. capture() reads the last one back
+// drawing without a window, for tests and the benchmark: frames go into the canvas like a window's, only that nothing's copied from
+// it to a screen. capture() reads the last one back
 
 void ImGui_ImplVulkanH_CreateWindowCommandBuffers(VkPhysicalDevice physical_device, VkDevice device, ImGui_ImplVulkanH_Window* wd, uint32_t queue_family, const VkAllocationCallbacks* allocator); // the backend's own, also for the swapchain's frames
 
-static constexpr uint32_t image_count = 2;
-static VkDeviceMemory memory[image_count] = {};
-static int last_frame = -1; // the image drawn last, -1 before the first
+static constexpr uint32_t frame_count = 2; // on their way at the same time
+static bool drawn = false; // there's a frame to read back
 
 static bool allocate(const VkMemoryRequirements& requirements, VkMemoryPropertyFlags properties, VkDeviceMemory* out) {
     VkMemoryAllocateInfo allocation = {};
@@ -24,68 +23,19 @@ bool celosia_glfw::offscreen::create(int width, int height) {
     wd->Height = height;
     wd->SurfaceFormat = { vulkan::frame_format, VK_COLORSPACE_SRGB_NONLINEAR_KHR };
     wd->RenderPass = ImGui_ImplVulkanH_CreateRenderPass(vulkan::device, wd->SurfaceFormat.format, true, false, nullptr);
-    wd->ImageCount = image_count;
-    wd->Frames = (ImGui_ImplVulkanH_Frame*)IM_ALLOC(sizeof(ImGui_ImplVulkanH_Frame) * image_count);
-    wd->FrameSemaphores = (ImGui_ImplVulkanH_FrameSemaphores*)IM_ALLOC(sizeof(ImGui_ImplVulkanH_FrameSemaphores) * image_count);
-    memset(wd->Frames, 0, sizeof(ImGui_ImplVulkanH_Frame) * image_count);
-    memset(wd->FrameSemaphores, 0, sizeof(ImGui_ImplVulkanH_FrameSemaphores) * image_count);
+    wd->ImageCount = frame_count;
+    wd->Frames = (ImGui_ImplVulkanH_Frame*)IM_ALLOC(sizeof(ImGui_ImplVulkanH_Frame) * frame_count);
+    wd->FrameSemaphores = (ImGui_ImplVulkanH_FrameSemaphores*)IM_ALLOC(sizeof(ImGui_ImplVulkanH_FrameSemaphores) * frame_count);
+    memset(wd->Frames, 0, sizeof(ImGui_ImplVulkanH_Frame) * frame_count);
+    memset(wd->FrameSemaphores, 0, sizeof(ImGui_ImplVulkanH_FrameSemaphores) * frame_count);
     ImGui_ImplVulkanH_CreateWindowCommandBuffers(vulkan::physical_device, vulkan::device, wd, vulkan::queue_family, nullptr);
-
-    for (uint32_t i = 0; i < image_count; i++) {
-        ImGui_ImplVulkanH_Frame* fd = &wd->Frames[i];
-        VkImageCreateInfo image = {};
-        image.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-        image.imageType = VK_IMAGE_TYPE_2D;
-        image.format = wd->SurfaceFormat.format;
-        image.extent = { (uint32_t)width, (uint32_t)height, 1 };
-        image.mipLevels = 1;
-        image.arrayLayers = 1;
-        image.samples = VK_SAMPLE_COUNT_1_BIT;
-        image.tiling = VK_IMAGE_TILING_OPTIMAL;
-        image.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-        image.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-        image.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-        if (vkCreateImage(vulkan::device, &image, nullptr, &fd->Backbuffer) != VK_SUCCESS)
-            return false;
-        VkMemoryRequirements requirements;
-        vkGetImageMemoryRequirements(vulkan::device, fd->Backbuffer, &requirements);
-        if (!allocate(requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &memory[i]) && !allocate(requirements, 0, &memory[i]))
-            return false;
-        if (vkBindImageMemory(vulkan::device, fd->Backbuffer, memory[i], 0) != VK_SUCCESS)
-            return false;
-
-        VkImageViewCreateInfo view = {};
-        view.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-        view.image = fd->Backbuffer;
-        view.viewType = VK_IMAGE_VIEW_TYPE_2D;
-        view.format = image.format;
-        view.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
-        if (vkCreateImageView(vulkan::device, &view, nullptr, &fd->BackbufferView) != VK_SUCCESS)
-            return false;
-
-        VkFramebufferCreateInfo framebuffer = {};
-        framebuffer.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-        framebuffer.renderPass = wd->RenderPass;
-        framebuffer.attachmentCount = 1;
-        framebuffer.pAttachments = &fd->BackbufferView;
-        framebuffer.width = (uint32_t)width;
-        framebuffer.height = (uint32_t)height;
-        framebuffer.layers = 1;
-        if (vkCreateFramebuffer(vulkan::device, &framebuffer, nullptr, &fd->Framebuffer) != VK_SUCCESS)
-            return false;
-    }
-    return true;
+    return vulkan::create_canvas();
 }
 
 void celosia_glfw::offscreen::destroy() { // the device has to be idle
     ImGui_ImplVulkanH_Window* wd = &vulkan::window_data;
     for (uint32_t i = 0; i < wd->ImageCount; i++) {
         ImGui_ImplVulkanH_Frame* fd = &wd->Frames[i];
-        vkDestroyFramebuffer(vulkan::device, fd->Framebuffer, nullptr);
-        vkDestroyImageView(vulkan::device, fd->BackbufferView, nullptr);
-        vkDestroyImage(vulkan::device, fd->Backbuffer, nullptr);
-        vkFreeMemory(vulkan::device, memory[i], nullptr);
-        memory[i] = VK_NULL_HANDLE;
         vkDestroyCommandPool(vulkan::device, fd->CommandPool, nullptr); // its command buffer with it
         vkDestroyFence(vulkan::device, fd->Fence, nullptr);
         vkDestroySemaphore(vulkan::device, wd->FrameSemaphores[i].ImageAcquiredSemaphore, nullptr);
@@ -95,19 +45,19 @@ void celosia_glfw::offscreen::destroy() { // the device has to be idle
     IM_FREE(wd->FrameSemaphores);
     vkDestroyRenderPass(vulkan::device, wd->RenderPass, nullptr);
     *wd = ImGui_ImplVulkanH_Window();
-    last_frame = -1;
+    drawn = false;
 }
 
 void celosia_glfw::offscreen::next_frame() { // in place of presenting
     ImGui_ImplVulkanH_Window* wd = &vulkan::window_data;
-    last_frame = (int)wd->FrameIndex;
+    drawn = true;
     wd->SemaphoreIndex = (wd->SemaphoreIndex + 1) % wd->ImageCount;
 }
 
 std::vector<unsigned char> celosia::platform::capture() {
     const ImGui_ImplVulkanH_Window* wd = &celosia_glfw::vulkan::window_data;
     const VkDevice device = celosia_glfw::vulkan::device;
-    if (last_frame < 0)
+    if (!drawn)
         return {};
     vkDeviceWaitIdle(device);
 
@@ -157,7 +107,7 @@ std::vector<unsigned char> celosia::platform::capture() {
     VkBufferImageCopy region = {};
     region.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
     region.imageExtent = { (uint32_t)wd->Width, (uint32_t)wd->Height, 1 };
-    vkCmdCopyImageToBuffer(commands, wd->Frames[last_frame].Backbuffer, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.buffer, 1, &region);
+    vkCmdCopyImageToBuffer(commands, celosia_glfw::vulkan::canvas.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.buffer, 1, &region);
     VkMemoryBarrier barrier = {};
     barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
     barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -179,4 +129,4 @@ std::vector<unsigned char> celosia::platform::capture() {
     return pixels;
 }
 
-static const celosia::ui::t_kept kept(celosia::ui::of_window, memory, last_frame);
+static const celosia::ui::t_kept kept(celosia::ui::of_window, drawn);
