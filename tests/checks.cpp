@@ -1197,14 +1197,14 @@ static void idling() {
     const auto about = [](int steps, int goal) { return abs(steps - goal) <= 1; };
     steps_in(window, 30);
     const int slow = steps_in(window, 120);
-    report("", about(slow, 60) && ui::idle() && ui::wait_time() > 0.f && ui::wait_time() < 0.034f, "the background moves 30 times a second and the window rests in between: " + std::to_string(slow) + " in two seconds");
+    report("", about(slow, 30) && ui::idle() && ui::wait_time() > 0.f && ui::wait_time() < 0.067f, "the background moves 15 times a second and the window rests in between: " + std::to_string(slow) + " in two seconds");
     input::add_focus(false);
     steps_in(window, 10);
     const double stands = effects::time;
     report("", steps_in(window, 300) == 1 && effects::time == stands && ui::wait_time() >= 0.1f, "until the window loses the focus");
     input::add_focus(true);
     steps_in(window, 1);
-    report("", about(steps_in(window, 60), 30), "and it carries on when it's back");
+    report("", about(steps_in(window, 60), 15), "and it carries on when it's back");
     const int own = steps_in([] {
         window::begin("idle", t_vec2(0, 0), ui::size);
         effects::draw(core::drawlist(), t_vec2(0, 0), ui::size, shaders::slow{});

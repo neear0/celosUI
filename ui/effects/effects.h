@@ -165,9 +165,9 @@ namespace celosia::effects {
 	struct t_quad { const t_drawlist* list; int vertex; };
 	inline std::vector<t_quad> batch_quads;       // where each one's four vertices are
 	inline double time = 0.0; // seconds the shaders have been moving, it stands still while the window isn't focused
-	// the background and the sliding titles move this often a second, whatever the display does. they're so slow that a pixel
-	// changes by one step of its 8 bits from one to the next, or not at all, so more often looks the same. the window rests in between
-	inline constexpr float slow_fps = 30.f;
+	// the background and the sliding titles move this often a second, whatever the display does. they're so slow that a fifth of the
+	// pixels change from one to the next, by one step of their 8 bits, so more often looks the same. the window rests in between
+	inline constexpr float slow_fps = 15.f;
 	inline std::vector<t_command> commands; // this frame's effects, the callbacks refer to them by index
 	inline std::vector<float> constants;    // of all of them
 	struct t_moving { bool batched; int at; }; // a time, by where it is: which float of batch or of constants
