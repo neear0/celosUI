@@ -194,8 +194,8 @@ static void blur_backdrop(const celosia::effects::t_command& effect) { // after 
         const t_level& level = levels[pass.level];
         const D3D11_VIEWPORT whole = { 0.f, 0.f, (float)level.width, (float)level.height, 0.f, 1.f };
         const D3D11_RECT area = { pass.x, pass.y, pass.x + pass.w, pass.y + pass.h };
-        ID3D11ShaderResourceView* none = nullptr;
-        context->PSSetShaderResources(0, 1, &none); // it may still be the level that's drawn into now
+        ID3D11ShaderResourceView* none[1 + celosia::effects::max_textures] = {};
+        context->PSSetShaderResources(0, IM_ARRAYSIZE(none), none); // one may still be the level that's drawn into now
         context->OMSetRenderTargets(1, &level.target, nullptr);
         context->PSSetShaderResources(0, 1, &levels[pass.level - 1].view);
         context->RSSetViewports(1, &whole);
@@ -222,6 +222,11 @@ static void bind(const celosia::effects::t_command& effect) {
             blur_backdrop(effect);
         }
     }
+    ID3D11ShaderResourceView* textures[celosia::effects::max_textures] = {};
+    for (int i = 0; i < celosia::effects::max_textures; i++)
+        if (effect.textures[i])
+            textures[i] = *(ID3D11ShaderResourceView**)effect.textures[i];
+    context->PSSetShaderResources(1, celosia::effects::max_textures, textures);
     upload_constants(effect);
     ID3D11PixelShader* const shader = shaders[effect.shader->index].get();
     if (!shader) // it doesn't show then

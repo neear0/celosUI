@@ -58,6 +58,9 @@ static uint64_t hash_frame(const ImDrawData* data) {
     for (const celosia::effects::t_command& command : celosia::effects::commands) {
         hash = mix(hash, (uint64_t)(uintptr_t)command.shader);
         hash = mix(hash, (uint64_t)command.first);
+        for (const celosia::t_texture used : command.textures)
+            if (used)
+                hash = mix(mix(hash, (uint64_t)(uintptr_t)used), celosia::platform::texture_version(used));
     }
     hash = mix(hash, celosia::effects::constants.data(), celosia::effects::constants.size() * sizeof(float));
     hash = mix(hash, celosia::effects::batch.data(), celosia::effects::batch.size() * sizeof(celosia::effects::t_batched));

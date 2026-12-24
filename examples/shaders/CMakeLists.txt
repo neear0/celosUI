@@ -1,6 +1,6 @@
 add_executable(celos_shaders main.cpp gallery.cpp ../demo/image_data.cpp)
 target_link_libraries(celos_shaders PRIVATE celosui::celosui)
-foreach(shader aurora dots lens neon ripple spotlight stripes)
+foreach(shader aurora dots lens neon relief ripple spotlight stripes)
     celosui_add_shader(celos_shaders shaders/${shader}.hlsl)
 endforeach()
 set_target_properties(celos_shaders PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}) # build/celos_shaders

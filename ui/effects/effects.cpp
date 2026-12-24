@@ -78,23 +78,30 @@ int celosia::effects::passes(const t_command& command, int width, int height, t_
     return last;
 }
 
-static float* add(ImDrawList* drawlist, const celosia::effects::t_shader& shader, int floats, ImVec2 min, ImVec2 max, ImTextureID texture, float reach, float alpha = 1.f) { // returns where its constants go
+static float* add_command(const celosia::effects::t_shader& shader, int floats, float reach) { // returns where its constants go
     using namespace celosia::effects;
     const size_t first = constants.size();
     constants.resize(first + floats, 0.f);
-    commands.push_back({ &shader, (int)first, floats, reach });
-    drawlist->AddCallback(celosia::platform::draw_effect, (void*)(intptr_t)(commands.size() - 1));
-    const ImU32 color = ImColor(1.f, 1.f, 1.f, alpha);
-    if (texture)
-        drawlist->AddImage(texture, min, max, ImVec2(0.f, 0.f), ImVec2(1.f, 1.f), color); // the renderer binds the texture of the draw, so the blur gets its backdrop
-    else
-        drawlist->AddRectFilled(min, max, color);
-    drawlist->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
+    commands.push_back({ .shader = &shader, .first = (int)first, .floats = floats, .reach = reach });
     return &constants[first];
 }
 
-static void add(ImDrawList* drawlist, const celosia::effects::t_shader& shader, const celosia::effects::t_constants& c, ImVec2 min, ImVec2 max, ImTextureID texture = nullptr, float reach = 0.f) {
-    memcpy(add(drawlist, shader, sizeof(c) / sizeof(float), min, max, texture, reach), &c, sizeof(c));
+static void start(ImDrawList* drawlist) { // what's put into the draw list from here on is drawn by the last command
+    drawlist->AddCallback(celosia::platform::draw_effect, (void*)(intptr_t)(celosia::effects::commands.size() - 1));
+}
+
+static void stop(ImDrawList* drawlist) {
+    drawlist->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
+}
+
+static void add(ImDrawList* drawlist, const celosia::effects::t_shader& shader, const celosia::effects::t_constants& c, ImVec2 min, ImVec2 max, ImTextureID texture = nullptr, float reach = 0.f) { // one with its own main()
+    memcpy(add_command(shader, sizeof(c) / sizeof(float), reach), &c, sizeof(c));
+    start(drawlist);
+    if (texture)
+        drawlist->AddImage(texture, min, max); // the renderer binds the texture of the draw, so the blur gets its backdrop
+    else
+        drawlist->AddRectFilled(min, max, IM_COL32_WHITE);
+    stop(drawlist);
 }
 
 // one of batched.hlsli's, kind is which: 0 gradient, 1 glow, 2 noise. shader is it by itself
@@ -211,22 +218,27 @@ void celosia::effects::prepare(const ImDrawData* data, const ImVec2& image) {
     }
 }
 
-bool celosia::effects::draw(ImDrawList* drawlist, ImVec2 min, ImVec2 max, const t_fill& fill, const t_shape& shape) {
+static bool add_command(const celosia::effects::t_fill& fill, ImVec2 min, ImVec2 max, const celosia::effects::t_shape& shape) { // false when it can't be drawn
+    using namespace celosia;
+    using namespace celosia::effects;
     if (!fill)
         return false;
-    ImTextureID texture = nullptr;
-    if (fill.shader->uses & (uses_backdrop | uses_image)) {
-        texture = fill.shader->uses & uses_backdrop ? platform::backdrop_texture() : fill.image;
-        if (!texture)
+    ImTextureID textures[max_textures] = {};
+    int count = 0;
+    if (fill.shader->uses & uses_backdrop)
+        textures[count++] = platform::backdrop_texture();
+    for (int i = 0; i < fill.images && count < max_textures; i++)
+        textures[count++] = fill.image[i];
+    for (int i = 0; i < count; i++)
+        if (!textures[i])
             return false;
-    }
 
     t_inputs in = {};
     const ImVec2 a = to_framebuffer(min), b = to_framebuffer(max);
     in.rect = ImVec4(a.x, a.y, b.x, b.y);
     in.size = b - a;
     if (fill.shader->uses & uses_time) // only when it's used, a frame with nothing new isn't drawn
-        in.time = (float)fmod(time, 2.0 * 3.14159265358979 * 2000.0); // a float gets too coarse after a few hours. sin(time * speed) goes on where it was for a speed in steps of 0.0005
+        in.time = (float)fmod(effects::time, 2.0 * 3.14159265358979 * 2000.0); // a float gets too coarse after a few hours. sin(time * speed) goes on where it was for a speed in steps of 0.0005
     if (fill.shader->uses & uses_mouse) {
         const ImVec2 mouse = input::mouse_pos();
         in.mouse = mouse.x == -FLT_MAX ? ImVec2(-10.f, -10.f) : (mouse - min) / ImMax(max - min, ImVec2(1.f, 1.f));
@@ -236,6 +248,16 @@ bool celosia::effects::draw(ImDrawList* drawlist, ImVec2 min, ImVec2 max, const 
     in.held = shape.held;
     in.scale = to_pixels(style::scale);
 
+    float* out = add_command(*fill.shader, fill.floats, fill.reach < FLT_MAX ? to_pixels(fill.reach * style::scale) : FLT_MAX);
+    memcpy(commands.back().textures, textures, sizeof(textures));
+    memcpy(out, &in, sizeof(in));
+    fill.write(fill.look, out);
+    return true;
+}
+
+bool celosia::effects::draw(ImDrawList* drawlist, ImVec2 min, ImVec2 max, const t_fill& fill, const t_shape& shape) {
+    if (!add_command(fill, min, max, shape))
+        return false;
     const float outside = ImMax(fill.outside * style::scale, 0.f);
     if (outside > 0.f) { // it may go past the panel it's in, but not where the panel cuts off the shape itself
         ImVec2 clip_min = drawlist->GetClipRectMin(), clip_max = drawlist->GetClipRectMax();
@@ -245,9 +267,9 @@ bool celosia::effects::draw(ImDrawList* drawlist, ImVec2 min, ImVec2 max, const 
         if (max.y <= clip_max.y) clip_max.y += outside;
         drawlist->PushClipRect(clip_min, clip_max);
     }
-    float* out = add(drawlist, *fill.shader, fill.floats, min - ImVec2(outside, outside), max + ImVec2(outside, outside), texture, fill.reach < FLT_MAX ? to_pixels(fill.reach * style::scale) : FLT_MAX, shape.alpha * style::opacity);
-    memcpy(out, &in, sizeof(in));
-    fill.write(fill.look, out);
+    start(drawlist);
+    drawlist->AddRectFilled(min - ImVec2(outside, outside), max + ImVec2(outside, outside), ImColor(1.f, 1.f, 1.f, shape.alpha * style::opacity));
+    stop(drawlist);
     if (outside > 0.f)
         drawlist->PopClipRect();
     return true;

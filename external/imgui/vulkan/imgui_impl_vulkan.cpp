@@ -680,10 +680,10 @@ bool ImGui_ImplVulkan_CreateDeviceObjects()
         push_constants[0].stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
         push_constants[0].offset = sizeof(float) * 0;
         push_constants[0].size = sizeof(float) * 4;
-        VkDescriptorSetLayout set_layout[2] = { bd->DescriptorSetLayout, bd->ConstantsSetLayout }; // celosia: the second is an effect's constants, or the batch for drawing.hlsl
+        VkDescriptorSetLayout set_layout[4] = { bd->DescriptorSetLayout, bd->ConstantsSetLayout, bd->DescriptorSetLayout, bd->DescriptorSetLayout }; // celosia: the second is an effect's constants, or the batch for drawing.hlsl. then an effect's textures
         VkPipelineLayoutCreateInfo layout_info = {};
         layout_info.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-        layout_info.setLayoutCount = 2;
+        layout_info.setLayoutCount = 4; // celosia: as many as every device has
         layout_info.pSetLayouts = set_layout;
         layout_info.pushConstantRangeCount = 1;
         layout_info.pPushConstantRanges = push_constants;

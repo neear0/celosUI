@@ -94,9 +94,13 @@ void celosia::platform::finish_textures(const ImDrawData* shown) {
         if (it != waiting.end())
             loaded(**it);
     };
+    const auto finish_one = [&](const void* texture) { finish(std::find(waiting.begin(), waiting.end(), texture)); };
     for (int n = 0; shown && n < shown->CmdListsCount; n++)
         for (const ImDrawCmd& command : shown->CmdLists[n]->CmdBuffer)
-            finish(std::find(waiting.begin(), waiting.end(), (const void*)command.TextureId));
+            finish_one(command.TextureId);
+    for (size_t i = 0; shown && i < effects::commands.size(); i++)
+        for (const t_texture texture : effects::commands[i].textures)
+            finish_one(texture);
     finish(std::find_if(waiting.begin(), waiting.end(), [](const t_held* t) { return t->loading->ready(); }));
 }
 

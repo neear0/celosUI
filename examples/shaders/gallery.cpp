@@ -5,6 +5,7 @@
 #include <shaders/dots.h>
 #include <shaders/lens.h>
 #include <shaders/neon.h>
+#include <shaders/relief.h>
 #include <shaders/ripple.h>
 #include <shaders/spotlight.h>
 #include <shaders/stripes.h>
@@ -69,9 +70,10 @@ static void glass_box() {
 	const float line = render::text::size("a").y;
 	int n = 0;
 	for (float y = area.Min.y; y + line < area.Max.y; y += line)
-		render::text::draw(drawlist, t_vec2(area.Min.x, y), style::themes::active.text, n++ % 2 ? "what's behind the glass" : "is bent at its edges and sharp in the middle");
-	const t_vec2 center = area.GetCenter(), half(70.f * style::scale, 45.f * style::scale);
-	effects::draw(drawlist, center - half, center + half, shaders::lens{ .reach = 0.f }, { 24.f * style::scale }); // it only looks inwards
+		render::text::draw(drawlist, t_vec2(area.Min.x, y), style::themes::active.text, n++ % 2 ? "it's bent at the edges of the glass, or by the picture in it" : "a shader can change whatever has been drawn under its shape");
+	const t_vec2 half(70.f * style::scale, 45.f * style::scale), left(ImLerp(area.Min.x, area.Max.x, 0.25f), area.GetCenter().y), right(ImLerp(area.Min.x, area.Max.x, 0.75f), left.y);
+	effects::draw(drawlist, left - half, left + half, shaders::lens{ .reach = 0.f }, { 24.f * style::scale }); // it only looks inwards
+	effects::draw(drawlist, right - half, right + half, shaders::relief{ .image = resources::images::get("test").texture, .reach = 14.f }, { 24.f * style::scale });
 	render::groupbox::end();
 }
 
