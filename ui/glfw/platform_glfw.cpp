@@ -5,7 +5,7 @@
 static GLFWwindow* glfw_window = nullptr;
 // the window's state as its events tell it, asking for it waits for the x server
 static bool iconified = false, maximized = false, full = false;
-static ImRect before_full;   // the window's, restore() puts it back
+static ImRect normal_rect;   // the window's when it was neither maximized nor full screen, restore() puts it back
 static ImVec2 window_pos, window_size, framebuffer_size;
 static float content_scale = 1.f; // of the monitor it's on
 static float frame_time = 1.f / 60.f; // of the monitor the window opened on
@@ -95,6 +95,7 @@ bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
     }
 
     input_callbacks(glfw_window);
+    normal_rect = window_rect();
 
     if (!create_renderer()) {
         destroy();
@@ -137,6 +138,8 @@ bool celosia::platform::poll() {
     }
     else
         glfwPollEvents();
+    if (window_state() == window_normal && !iconified)
+        normal_rect = window_rect();
     if (celosia_glfw::vulkan::swapchain_rebuild && !device_lost) {
         celosia_glfw::vulkan::resize_swapchain(glfw_window);
         ui::redraw(); // the frame it was noticed in may not have been shown
@@ -392,7 +395,6 @@ void celosia::platform::fullscreen() {
     const GLFWvidmode* mode = monitor ? glfwGetVideoMode(monitor) : nullptr;
     if (!mode)
         return;
-    before_full = window_rect();
     full = true;
     glfwSetWindowMonitor(glfw_window, monitor, 0, 0, mode->width, mode->height, mode->refreshRate);
 }
@@ -402,10 +404,13 @@ void celosia::platform::restore() {
         return;
     if (full) {
         full = false;
-        glfwSetWindowMonitor(glfw_window, nullptr, (int)before_full.Min.x, (int)before_full.Min.y, (int)before_full.GetWidth(), (int)before_full.GetHeight(), GLFW_DONT_CARE);
+        glfwSetWindowMonitor(glfw_window, nullptr, (int)normal_rect.Min.x, (int)normal_rect.Min.y, (int)normal_rect.GetWidth(), (int)normal_rect.GetHeight(), GLFW_DONT_CARE);
     }
-    else
+    else {
         glfwRestoreWindow(glfw_window);
+        if (iconified) // gnome doesn't take that for a minimized one
+            glfwFocusWindow(glfw_window);
+    }
 }
 
 void celosia::platform::minimize() {
