@@ -15,25 +15,28 @@ namespace celosia_glfw {
 		inline VkDevice device = VK_NULL_HANDLE;
 		inline uint32_t queue_family = (uint32_t)-1;
 		inline VkQueue queue = VK_NULL_HANDLE;
-		inline VkDescriptorPool descriptor_pool = VK_NULL_HANDLE;
+		inline VkFormat frame_format = VK_FORMAT_UNDEFINED; // the same for all windows, so they can share the pipelines
+		inline VkImageLayout frame_layout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR; // what a render pass leaves the frame in, off-screen it's one capture() can copy
+		inline VkRenderPass resume_pass = VK_NULL_HANDLE; // like the windows' own, but it goes on with a frame instead of clearing it. the pipelines are made for it and fit both
 
+		// the window's that is being worked with
 		inline ImGui_ImplVulkanH_Window window_data;
-		inline uint32_t min_image_count = 2;
 		inline bool swapchain_rebuild = false;
-		inline VkImageLayout frame_layout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR; // what a render pass leaves the frame in, see offscreen::create()
 
 		void check_result(VkResult err);
 		uint32_t memory_type(uint32_t type_bits, VkMemoryPropertyFlags properties); // index of a memory type with those properties, -1 if there's none
-		bool create_device(GLFWwindow* window); // instance, device and the window's swapchain, without a window only the first two
+		bool create_device(GLFWwindow* window); // instance and device, one that can draw to the window. null when there's none
+		void destroy_device();
+		bool create_frames(GLFWwindow* window, ImVec2 size); // the window's swapchain, or images of that size without one
+		void destroy_frames();
 		void resize_swapchain(GLFWwindow* window);
-		void wait_until_ready(); // before input is read, until the last frame shows and the next one can be drawn. see platform::low_latency
+		bool ready(float seconds); // see platform::ready()
 		void render(ImDrawData* draw_data);
 		void present();
-		void destroy();
 	}
 
 	namespace offscreen { // frames without a window, see offscreen_vulkan.cpp
-		bool create(int width, int height); // after vulkan::create_device(nullptr)
+		bool create(int width, int height); // vulkan::create_frames() calls it
 		void next_frame();
 		void destroy();
 	}
@@ -46,6 +49,7 @@ namespace celosia_glfw {
 		bool blur_supported(GLFWwindow* window);
 		void* handle(GLFWwindow* window); // x11's Window, null on another platform
 		bool place(GLFWwindow* window, ImRect rect); // moves and resizes it at once, false on another platform
+		void keep_above(GLFWwindow* window, GLFWwindow* other); // the window stays above the other one and goes along with it, before it's shown
 		void set_blur(GLFWwindow* window, bool enabled, float rounding); // rounding: the window's corners, the blur stays inside them
 		void show_preview(const celosia::platform::t_preview& preview, const ImRect& over); // over: the app's window. see preview_x11.cpp
 	}
@@ -53,10 +57,11 @@ namespace celosia_glfw {
 	namespace effect_renderer { // vulkan side of celosia::effects, see effects_vulkan.cpp
 		inline VkCommandBuffer command_buffer = VK_NULL_HANDLE; // the frame being recorded, set by vulkan::render()
 
-		bool create();           // after ImGui_ImplVulkan_Init()
-		bool upload_constants(uint32_t slot, uint32_t slots); // effects::constants for the frame about to be recorded, once the slot's last one is finished
-		void create_backdrop();  // sized like the swapchain, call again after it's rebuilt. without it the blur draws plain panels
-		void destroy_backdrop();
+		bool create();           // what all windows share, after ImGui_ImplVulkan_Init()
 		void destroy();
+		bool upload_constants(uint32_t slot, uint32_t slots); // effects::constants for the frame about to be recorded, once the slot's last one is finished
+		void create_backdrop();  // sized like the window's swapchain, call again after it's rebuilt. without it the blur draws plain panels
+		void destroy_backdrop();
+		void destroy_window();   // all the window has
 	}
 }

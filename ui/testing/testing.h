@@ -47,6 +47,10 @@ namespace celosia::testing {
 	public:
 		explicit t_app(void (*window)());
 
+		// another window it opened, or is going to, with windows::open(). used like the first one: app.window("Settings").click("Wifi")
+		t_app& window(std::string_view title);
+		bool is_open(std::string_view title);
+
 		// each of these goes on until nothing moves anymore, for 3 seconds at most. false when it couldn't be done
 		bool click(const t_what& what, at where = at::current());
 		bool double_click(const t_what& what, at where = at::current());
@@ -57,9 +61,9 @@ namespace celosia::testing {
 		bool fill(const t_what& what, std::string_view text, at where = at::current()); // clicks a text box or number and types it in place of what's there
 		bool set(const t_what& what, double number, at where = at::current()); // a slider or number
 		bool show(const t_what& what, at where = at::current()); // scrolls it into view, the ones above do that too
-		void click(t_vec2 pos, int button = 0, int times = 1);
-		void type(std::string_view text);
-		void press(int key, std::initializer_list<int> held = {}); // press('S', { keys::control })
+		bool click(t_vec2 pos, int button = 0, int times = 1, at where = at::current());
+		bool type(std::string_view text, at where = at::current());
+		bool press(int key, std::initializer_list<int> held = {}, at where = at::current()); // press('S', { keys::control })
 		void wait(double seconds);
 		void frames(int count = 1);
 		bool settle(); // false when it still moves after 3 seconds
@@ -80,16 +84,34 @@ namespace celosia::testing {
 		bool same_as(const std::string& png, int tolerance = 8, int pixels_off = 0, at where = at::current());
 
 		template<class F> void use(const F& f) { // for style::set_scale(), variables::config and the like, which are this ui's own
-			ui::within in(state);
-			f();
+			if (const t_in in(*this); in)
+				f();
 		}
 	private:
-		const accessibility::t_node* get(const t_what& what, const char* action, const at& where); // there, and in view
-		bool mouse(const t_what& what, int button, int times, const char* action, const at& where);
-		void step();
-		void settle_now();
+		struct t_in { // its ui is the one that's worked with, but not when it's another window that isn't open
+			explicit t_in(t_app& of);
+			explicit operator bool() const { return open; }
+			ui::within app;
+			std::optional<ui::within> window;
+			bool open;
+		};
+		struct t_picture { std::vector<unsigned char> pixels; int width = 0, height = 0; };
 
-		void (*window)();
+		t_app(t_app& of, std::string_view title) : of(&of), title(title) {}
+		t_app& first() { return of ? *of : *this; }
+		bool there(const std::string& action, const at& where);
+		void to_front();
+		const accessibility::t_node* look(const t_what& what, const char* action, const at& where);
+		const accessibility::t_node* get(const t_what& what, const char* action, const at& where);
+		bool mouse(const t_what& what, int button, int times, const char* action, const at& where);
+		bool step(bool show = false);
+		t_picture take();
+
+		void (*draw)() = nullptr;
 		ui::t_state state;
+		std::vector<std::unique_ptr<t_app>> others; // window()
+		t_app* front = this;     // the one that was used last
+		t_app* of = nullptr;     // the app, when this is one of its other windows
+		std::string title;
 	};
 }

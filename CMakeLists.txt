@@ -131,6 +131,7 @@ set(celosui_sources
     ui/inputsystem.cpp
     ui/ui.cpp
     ui/window_drag.cpp
+    ui/windows.cpp
     ui/testing/testing.cpp
     ui/render/background.cpp
     ui/render/groupbox.cpp
@@ -370,6 +371,7 @@ if(CELOSUI_BUILD_EXAMPLES)
     add_subdirectory(examples/own_widgets)
     add_subdirectory(examples/testing)
     add_subdirectory(examples/widgets)
+    add_subdirectory(examples/windows)
 endif()
 
 if(CELOSUI_BUILD_TESTS)

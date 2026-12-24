@@ -128,10 +128,10 @@ namespace celosia {
 
 	namespace variables {
 		struct t_title {
-			const char* name;   // in the text color
-			const char* accent; // right after it, in the accent
+			std::string name = "celos"; // in the text color
+			std::string accent = "UI";  // right after it, in the accent
 		};
-		inline t_title title = { "celos", "UI" }; // shown in the titlebar
+		inline t_title title; // shown in the titlebar. changed later on, the window's name in the taskbar follows
 		
 		namespace config {
 			inline t_by_name<int> ints;
@@ -212,11 +212,14 @@ namespace celosia {
 		void animate_in(float seconds); // the same for something that only changes in a while (the text box's blinking cursor), the window can idle until then
 		void redraw();  // the next frame is drawn even when it's the same
 		bool idle();    // nothing moved for a few frames
-		void show(bool draw = true);        // for begin() and end(), and the platform's poll(). draw false only looks whether it changed
-		float wait_time();                  // how long it may wait for an event, 0 for not at all
-		void pace(float frame_time);        // keeps frames that aren't drawn from coming faster than the display's
-		void slept();                       // it waited
-		float step_after(float seconds);    // the frame time without the wait
+
+		// for begin(), end(), poll() and the platform
+		void show(bool draw = true);     // draw false only looks whether it changed
+		void follow_title();             // tells the system when variables::title changed, show() does it every frame
+		float wait_time();               // how long it may wait for an event, 0 for not at all
+		float due_in(float frame_time, bool came); // seconds until the next frame should be built, came: something came in for the window. one that wasn't drawn takes as long as the display's
+		float step_after(float seconds); // the frame time without the wait
+		inline float shared_step = 1.f;  // how much of this frame's time no other window of the app has had yet, for what they share: a theme easing in
 	}
 
 	namespace functions {
@@ -268,6 +271,7 @@ namespace celosia {
 		int mouse_clicks(int button);    // on the frame it went down: 1 for a click, 2 for a double click, 3 for a triple one and so on. 0 otherwise
 		float wheel();                   // notches this frame
 		bool pending();                  // events are left for the next frame
+		bool used();                     // a button, a key or the wheel, or the mouse moved while a button is held. what an app shows elsewhere may have changed by it
 		bool key_down(int key);
 		bool key_pressed(int key, bool repeat = true); // went down this frame, or repeated unless repeat is false
 		bool focused();
@@ -295,10 +299,10 @@ namespace celosia {
 		};
 	}
 
-	namespace platform { // one implementation per backend: win32/ (Win32 + D3D11) and glfw/ (GLFW + Vulkan)
+	namespace platform { // one implementation per backend: win32/ (Win32 + D3D11) and glfw/ (GLFW + Vulkan). it's about the window that's being drawn
 		bool create(const char* title, t_vec2 pos, t_vec2 size); // window, device and ImGui's renderer, call after initialize::context(). size is at scale 1, it becomes ui::size times style::scale (the window and the layout), see style::set_scale()
 		bool create_offscreen(t_vec2 size); // the same without a window, for tests and benchmarks: frames are drawn into an image that capture() reads. there's no input but what's added to celosia::input
-		bool poll();         // handles window events, false once the window has been closed
+		bool poll();         // handles the windows' events and waits for them, see windows.cpp. false once the window has been closed
 		void new_frame();
 		void wake();         // ends poll()'s wait, from any thread
 		void present();      // renders core::draw_data() and shows it
@@ -340,6 +344,7 @@ namespace celosia {
 		void fullscreen(); // all of the screen the window is on
 		void restore();    // from full screen to what it was before, from maximized to its own size
 		void minimize();   // while it is display_size() is 0
+		void focus();      // in front of the others and with the keyboard, when the system lets it
 		void close();      // poll() returns false, like when the user closes it
 
 		// a rectangle on the screen, under the window and over all others, that the mouse goes through: where the window goes when it's
@@ -357,8 +362,8 @@ namespace celosia {
 		std::vector<uint32_t> preview_corners(const t_preview& preview, int* corner); // for the platform to draw it with: its corners and a pixel between them, 2 * corner + 1 wide and high, 0xAARRGGBB multiplied by the alpha
 
 		void* native_window(); // the HWND, or x11's Window. null off-screen
-		// windows only: every message the window gets, before celosui handles it. for hotkeys, the tray and the like. true when it's
-		// handled, result is what windows gets back then
+		// windows only: every message the app's windows get, before celosui handles it. for hotkeys, the tray and the like. true when
+		// it's handled, result is what windows gets back then. windows::is_first() says whether it's for the window from create()
 		inline std::function<bool(unsigned int message, uintptr_t w_param, intptr_t l_param, intptr_t& result)> on_message;
 
 		// input is read right after the last frame showed, so what it does is on screen a frame later. off, up to three frames are
@@ -374,7 +379,7 @@ namespace celosia {
 		void end_composition();                     // the input method drops what it's putting together
 
 		bool blur_supported(); // the os can blur what's behind the window (windows, kwin on x11), known once create() ran, see style::window::background
-		void set_blur(bool enabled); // on x11 the blurred area follows style::general::rounding_window, call it again after changing that
+		void set_blur(bool enabled); // of all the app's windows
 
 		struct t_preferences { // what the user set up in the system, see accessibility::follow_system. windows only, the rest has none
 			bool reduced_motion = false;
@@ -399,6 +404,17 @@ namespace celosia {
 		void lose_device(const char* why); // the renderers call it. call it yourself to try what happens
 		void recover_device(); // ui::begin() calls it
 
+		// for poll(), and windows::open()
+		bool on_screen();           // false when it's drawn off-screen
+		float zoom();               // how much larger than the monitor's scale the ui is, style::set_scale() can make it so
+		bool closed();              // by the user, or close()
+		float frame_time();         // how long the monitor shows a frame, in seconds
+		bool ready(float seconds);  // the last frame is on screen and the next can be drawn, waits for that as long. one that takes longer than a tenth of a second isn't waited for: a window that's covered may never show it. see low_latency
+		void handle_events(float seconds); // of all windows, waits for one as long
+		bool open_window(const char* title, t_vec2 pos, t_vec2 size, float zoom, bool apart, ui::t_state* state); // another one, for that state, which is the one being worked with. see windows::t_options. off-screen it's another image
+		void close_window();        // what open_window() made
+		void set_title(const char* title); // the system's name for it, see variables::title
+
 		// renderer side of that
 		bool renew_device(); // the device and everything the renderer has on it, but no textures. false when it couldn't be made, it can be called again
 		void* make_texture(const unsigned char* rgba, int width, int height); // the renderer's own handle, a t_texture points at one
@@ -415,5 +431,32 @@ namespace celosia {
 	namespace window {
 		void drag(); // moves the window by its titlebar and resizes it by its edges, ui::build() calls it
 		bool over_edge(bool enabled); // the mouse is where it would resize the window, or already does. items there don't get it, core asks at the start of a frame
+	}
+
+	// more windows for an app:
+	//   if (widgets::button("Settings")) windows::open("Settings", { 480.f, 360.f }, draw_settings);
+	// that's all, platform::poll() shows them. draw_settings() is like the function ui::render() gets, and everything that's about a
+	// window is about this one in there: platform::close() closes it. each has its own input, popups, tabs and scale, while the
+	// style, the theme and variables::config are the app's. they close along with the first one
+	namespace windows {
+		struct t_options {
+			t_vec2 pos = { FLT_MAX, FLT_MAX }; // on the screen. left out it's where it was closed the last time, or in the middle of the first one
+			bool resizable = false;
+			t_vec2 min_size = { 320.f, 200.f }; // at scale 1
+			bool apart = false;                // has a place of its own in the taskbar, otherwise it stays above the first window and is minimized along with it
+		};
+		void open(std::string_view title, t_vec2 size, std::function<void()> draw, const t_options& options = {}); // size at scale 1. one that's open already comes to the front. what follows a ## in the title isn't shown
+		void close(std::string_view title);
+		bool is_open(std::string_view title);
+
+		bool is_first();    // the window being drawn is the one platform::create() made
+		bool stays_above(); // it isn't, and not apart from it
+
+		// for tests and the platform
+		ui::t_state* state(std::string_view title); // its ui, for ui::within and ui::meanwhile. null when it isn't open
+		bool step(bool draw = true); // a frame of each of them, see ui::show(). true when nothing moves in any of them
+		void destroy();     // all of them, platform::destroy() calls it
+		void each(const std::function<void()>& f); // calls f for every window that's there, with its ui being the one that's worked with
+		void happened();    // something came in for the one that's worked with, its next frame doesn't wait
 	}
 }

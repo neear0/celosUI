@@ -11,19 +11,23 @@ static ID3D11Buffer* constant_buffer = nullptr;
 static ID3D11Buffer* batch_buffer = nullptr;       // for the effects drawn along with everything else, see effects::batch
 static ID3D11SamplerState* clamp_sampler = nullptr; // the blur reads near the frame's edges, ImGui's sampler wraps around
 static ID3D11BlendState* no_blend = nullptr;        // the blur works out the final pixel itself, see blur.hlsl
-static ID3D11Texture2D* backdrop = nullptr;           // copy of the back buffer the blur reads from
-static ID3D11ShaderResourceView* backdrop_view = nullptr;
-struct t_level { // of the backdrop, the blur draws into the smaller ones. see effects::passes()
-    ID3D11ShaderResourceView* view = nullptr;
-    ID3D11RenderTargetView* target = nullptr;
-    int width = 0, height = 0;
-};
-static std::vector<t_level> levels;
 static ID3D11VertexShader* cover = nullptr;
 static ID3D11PixelShader* halve = nullptr;
 static ID3D11PixelShader* soften = nullptr;
 
-static void destroy_backdrop() {
+// of the window that's being worked with
+static ID3D11Texture2D* backdrop = nullptr;           // copy of the back buffer the blur reads from
+static ID3D11ShaderResourceView* backdrop_view = nullptr;
+namespace {
+    struct t_level { // of the backdrop, the blur draws into the smaller ones. see effects::passes()
+        ID3D11ShaderResourceView* view = nullptr;
+        ID3D11RenderTargetView* target = nullptr;
+        int width = 0, height = 0;
+    };
+}
+static std::vector<t_level> levels;
+
+void celosia_win32::effect_renderer::destroy_backdrop() {
     for (t_level& level : levels) {
         if (level.view) level.view->Release();
         if (level.target) level.target->Release();
@@ -68,14 +72,10 @@ bool celosia_win32::effect_renderer::create() {
     D3D11_BLEND_DESC blend = {};
     blend.RenderTarget[0].BlendEnable = FALSE;
     blend.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
-    if (FAILED(d3d::device->CreateBlendState(&blend, &no_blend)))
-        return false;
-
-    update_backdrop(); // without it the blur draws a plain panel, see backdrop_texture()
-    return true;
+    return SUCCEEDED(d3d::device->CreateBlendState(&blend, &no_blend));
 }
 
-void celosia_win32::effect_renderer::update_backdrop() {
+void celosia_win32::effect_renderer::update_backdrop() { // without it the blur draws a plain panel, see backdrop_texture()
     if (!d3d::render_target_view)
         return;
     ID3D11Resource* back_buffer = nullptr; // the swapchain's, or the texture drawn into off-screen
@@ -136,7 +136,6 @@ void celosia_win32::effect_renderer::destroy() {
     if (cover) { cover->Release(); cover = nullptr; }
     if (halve) { halve->Release(); halve = nullptr; }
     if (soften) { soften->Release(); soften = nullptr; }
-    destroy_backdrop();
 }
 
 void celosia_win32::effect_renderer::upload_batch() {
@@ -238,3 +237,5 @@ void celosia::platform::draw_effect(const ImDrawList*, const ImDrawCmd* command)
 ImTextureID celosia::platform::backdrop_texture() {
     return backdrop_view ? &backdrop_view : nullptr;
 }
+
+static const celosia::ui::t_kept kept(celosia::ui::of_window, backdrop, backdrop_view, levels);

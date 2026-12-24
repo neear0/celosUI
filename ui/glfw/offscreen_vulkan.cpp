@@ -19,10 +19,10 @@ static bool allocate(const VkMemoryRequirements& requirements, VkMemoryPropertyF
 
 bool celosia_glfw::offscreen::create(int width, int height) {
     ImGui_ImplVulkanH_Window* wd = &vulkan::window_data;
-    vulkan::frame_layout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    vulkan::frame_format = VK_FORMAT_R8G8B8A8_UNORM;
     wd->Width = width;
     wd->Height = height;
-    wd->SurfaceFormat = { VK_FORMAT_R8G8B8A8_UNORM, VK_COLORSPACE_SRGB_NONLINEAR_KHR };
+    wd->SurfaceFormat = { vulkan::frame_format, VK_COLORSPACE_SRGB_NONLINEAR_KHR };
     wd->RenderPass = ImGui_ImplVulkanH_CreateRenderPass(vulkan::device, wd->SurfaceFormat.format, true, false, nullptr, vulkan::frame_layout);
     wd->ImageCount = image_count;
     wd->Frames = (ImGui_ImplVulkanH_Frame*)IM_ALLOC(sizeof(ImGui_ImplVulkanH_Frame) * image_count);
@@ -95,7 +95,6 @@ void celosia_glfw::offscreen::destroy() { // the device has to be idle
     IM_FREE(wd->FrameSemaphores);
     vkDestroyRenderPass(vulkan::device, wd->RenderPass, nullptr);
     *wd = ImGui_ImplVulkanH_Window();
-    vulkan::frame_layout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
     last_frame = -1;
 }
 
@@ -179,3 +178,5 @@ std::vector<unsigned char> celosia::platform::capture() {
     vkUnmapMemory(device, readback.memory);
     return pixels;
 }
+
+static const celosia::ui::t_kept kept(celosia::ui::of_window, memory, last_frame);

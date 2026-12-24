@@ -1,13 +1,14 @@
 #include "../ui/ui.h"
 
+#include <atomic>
 #include <cstdlib>
+#include <thread>
+#include <utility>
 #ifdef _WIN32
 #include <Windows.h>
 #include <UIAutomation.h>
 #include <dwmapi.h>
 #include <wrl/client.h>
-#include <atomic>
-#include <thread>
 #else
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
@@ -118,24 +119,27 @@ static void draw_form() {
     window::end();
 }
 
-static void read_form(std::vector<std::pair<bool, std::string>>& results) { // on a thread of its own, the window has to go on meanwhile
-    using Microsoft::WRL::ComPtr;
-    const auto expect = [&](bool ok, const char* what) { results.push_back({ ok, what }); };
-    const auto wait = [](const auto& until) {
+using Microsoft::WRL::ComPtr;
+
+struct t_reader { // of one window, on a thread of its own
+    const HWND hwnd = (HWND)platform::native_window();
+    const std::shared_ptr<accessibility::t_description> description = accessibility::description();
+    ComPtr<IUIAutomation> automation;
+    ComPtr<IUIAutomationElement> window;
+    std::vector<std::pair<bool, std::string>> results;
+
+    void expect(bool ok, const char* what) { results.push_back({ ok, what }); }
+
+    template<class F> static bool wait(const F& until) {
         for (int i = 0; i < 100; i++) {
             if (until())
                 return true;
             Sleep(30);
         }
         return false;
-    };
-    ComPtr<IUIAutomation> automation;
-    ComPtr<IUIAutomationElement> window;
-    if (FAILED(CoCreateInstance(__uuidof(CUIAutomation), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&automation))) || FAILED(automation->ElementFromHandle((HWND)platform::native_window(), &window))) {
-        expect(false, "ui automation finds the window");
-        return;
     }
-    const auto find = [&](const wchar_t* name) {
+
+    ComPtr<IUIAutomationElement> find(const wchar_t* name) {
         ComPtr<IUIAutomationElement> found;
         VARIANT value;
         value.vt = VT_BSTR;
@@ -145,7 +149,37 @@ static void read_form(std::vector<std::pair<bool, std::string>>& results) { // o
         wait([&] { return SUCCEEDED(window->FindFirst(TreeScope_Descendants, condition.Get(), &found)) && found; });
         VariantClear(&value);
         return found;
-    };
+    }
+};
+
+static void read(t_reader& reader, void (*reads)(t_reader&)) { // the windows have to go on meanwhile
+    std::atomic<bool> done = false;
+    std::thread thread([&] {
+        if (SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) {
+            if (SUCCEEDED(CoCreateInstance(__uuidof(CUIAutomation), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&reader.automation))) && SUCCEEDED(reader.automation->ElementFromHandle(reader.hwnd, &reader.window)))
+                reads(reader);
+            else
+                reader.expect(false, "ui automation finds the window");
+            reader.window.Reset();
+            reader.automation.Reset();
+            CoUninitialize();
+        }
+        done = true;
+    });
+    run([&] { return done.load(); }, 60.f);
+    report(done, "the window answers a screen reader");
+    if (!done) // it would never end
+        std::_Exit(1);
+    thread.join();
+    for (const auto& [ok, what] : reader.results)
+        report(ok, what);
+}
+
+static void read_form(t_reader& reader) {
+    const auto expect = [&](bool ok, const char* what) { reader.expect(ok, what); };
+    const auto wait = [](const auto& until) { return t_reader::wait(until); };
+    const auto find = [&](const wchar_t* name) { return reader.find(name); };
+    const ComPtr<IUIAutomation>& automation = reader.automation;
     const auto type = [](const ComPtr<IUIAutomationElement>& element) {
         CONTROLTYPEID out = 0;
         element->get_CurrentControlType(&out);
@@ -212,7 +246,7 @@ static void read_form(std::vector<std::pair<bool, std::string>>& results) { // o
 
     const auto focused = [&] {
         const std::lock_guard lock(accessibility::tree_mutex);
-        const accessibility::t_node* node = accessibility::tree().focused();
+        const accessibility::t_node* node = reader.description->tree().focused();
         return node && node->name == "Note";
     };
     expect(SUCCEEDED(text->SetFocus()) && wait(focused), "the keyboard can be sent to it");
@@ -246,6 +280,12 @@ static void mouse_button(bool down) {
     run([] { return false; }, 0.05f);
 }
 
+static void click(t_vec2 pos) {
+    mouse_to(pos);
+    mouse_button(true);
+    mouse_button(false);
+}
+
 static void hold(t_vec2 from, t_vec2 by) {
     mouse_to(from);
     mouse_button(true);
@@ -257,6 +297,161 @@ static void pull(t_vec2 from, t_vec2 by) {
     hold(from, by);
     mouse_button(false);
     settle();
+}
+
+// another window of the app, both show and switch the same thing
+static const char* const other_name = "Another window";
+static const t_rect first_square(30.f, 100.f, 80.f, 150.f), other_square(100.f, 80.f, 200.f, 160.f); // in their windows
+static std::atomic<bool> switched = false;
+static bool other_moves = false;
+static int first_frames = 0, other_frames = 0;
+
+static void square(const t_rect& rect) {
+    const t_id id = core::id("Square");
+    core::add(rect, id);
+    accessibility::item(accessibility::e_role::toggle, "Square", { .state = switched ? accessibility::state_on : 0u });
+    if (core::button(rect, id))
+        switched = !switched;
+    core::drawlist()->AddRectFilled(rect.Min, rect.Max, switched ? IM_COL32(0, 255, 0, 255) : IM_COL32(0, 0, 255, 255));
+}
+
+static void draw_other() {
+    other_frames++;
+    window::begin("another", t_vec2(0.f, 0.f), ui::size);
+    if (switched)
+        variables::title = { "It's ", "on" };
+    render::titlebar();
+    square(other_square);
+    if (other_moves)
+        core::drawlist()->AddRectFilled(t_vec2(0.f, 60.f), t_vec2((float)(other_frames % 50), 70.f), IM_COL32_WHITE);
+    window::end();
+}
+
+static void draw_first() {
+    first_frames++;
+    window::begin("window checks", t_vec2(0.f, 0.f), ui::size);
+    render::titlebar();
+    square(first_square);
+    window::end();
+}
+
+static t_rect rect_of(const char* name) {
+    const ui::meanwhile in(windows::state(name));
+    return platform::window_rect();
+}
+static t_rect other_rect() { return rect_of(other_name); }
+
+static std::string other_title() { // as the system knows it
+    const ui::meanwhile in(windows::state(other_name));
+#ifdef _WIN32
+    char title[64] = "";
+    GetWindowTextA((HWND)platform::native_window(), title, sizeof(title));
+    return title;
+#else
+    char* title = nullptr;
+    XFetchName(display, (Window)platform::native_window(), &title);
+    const std::string out = title ? title : "";
+    XFree(title);
+    return out;
+#endif
+}
+
+static void several_windows(const t_rect& rect) { // the first one is there
+    const auto shows = [](bool on) { // both of them, on the screen
+        const t_rgba color = on ? IM_COL32(0, 255, 0, 0) : IM_COL32(0, 0, 255, 0);
+        return on_screen(platform::window_rect().Min + first_square.GetCenter()) == color && on_screen(other_rect().Min + other_square.GetCenter()) == color;
+    };
+    const auto report_both = [&](bool ok, const char* what) {
+        report(ok, what);
+        if (!ok && windows::is_open(other_name))
+            printf("         the other one is at %.0f,%.0f, on the screen: %06x and %06x\n", other_rect().Min.x, other_rect().Min.y, on_screen(platform::window_rect().Min + first_square.GetCenter()), on_screen(other_rect().Min + other_square.GetCenter()));
+    };
+    shown = draw_first;
+    platform::set_window_rect(rect);
+    settle();
+    const auto open = [] { windows::open(other_name, t_vec2(320.f, 200.f), draw_other); };
+    open();
+    report_both(run([&] { return windows::state(other_name) && close_to(other_rect().GetSize(), t_vec2(320.f, 200.f) * style::scale) && shows(false); }), "another window opens over the first");
+    report_both(close_to(other_rect().GetCenter(), rect.GetCenter()) && other_title() == other_name, "in the middle of it, with its title");
+
+    click(other_rect().Min + other_square.GetCenter());
+    report_both(run([&] { return shows(true); }) && other_title() == "It's on", "a click in it shows in both, and a title it changes in the taskbar");
+    click(rect.Min + first_square.GetCenter());
+    settle();
+    report_both(shows(false), "and so does one in the first, which stays under it");
+
+    const t_rect before = other_rect();
+    pull(before.Min + t_vec2(150.f, 20.f), t_vec2(60.f, -70.f));
+    report_both(close_to(other_rect(), t_rect(before.Min + t_vec2(60.f, -70.f), before.Max + t_vec2(60.f, -70.f))) && close_to(platform::window_rect(), rect), "the mouse moves it, the first stays");
+
+    mouse_to(t_vec2(rect.Min.x + 5.f, rect.Max.y + 60.f)); // over neither
+    settle();
+    other_moves = true;
+    first_frames = other_frames = 0;
+    run([] { return false; }, 1.f);
+    other_moves = false;
+    char text[128];
+    snprintf(text, sizeof(text), "while it moves the first one rests: %d frames in a second, and %d in it", first_frames, other_frames);
+    report_both(first_frames <= 15 && other_frames >= first_frames * 2, text);
+
+    const int restored = platform::devices_restored;
+    switched = true;
+    ui::wake();
+    platform::lose_device("a check");
+    report_both(run([&] { return platform::devices_restored == restored + 1 && shows(true); }), "both are there again after the graphics device was lost");
+
+    const float interval = std::exchange(ui::idle_interval, 5.f); // for as long none of them looks by itself
+    std::thread somewhere_else([] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        switched = false;
+        ui::wake();
+    });
+    report_both(run([&] { return shows(false); }, 2.f), "ui::wake() lets both show what another thread changed");
+    somewhere_else.join();
+    ui::idle_interval = interval;
+
+    const t_rect moved = other_rect();
+    windows::open("Second", t_vec2(320.f, 200.f), [] {});
+    windows::open("Third", t_vec2(320.f, 200.f), [] {});
+    run([] { return windows::state("Second") && windows::state("Third"); });
+    const float down = IM_TRUNC(style::titlebar::height);
+    report(close_to(rect_of("Second"), before) && close_to(rect_of("Third").Min, before.Min + t_vec2(down, down)), "one that would open right over another goes a little further down");
+    windows::close("Second");
+    windows::close("Third");
+    settle();
+
+    const float size = IM_TRUNC(style::titlebar::button_size), gap = IM_TRUNC((style::titlebar::height - size) * 0.5f);
+    click(t_vec2(moved.Max.x - gap - size * 0.5f, moved.Min.y + gap + size * 0.5f));
+    report(run([] { return !windows::is_open(other_name); }), "its button closes it, the first goes on");
+    open();
+    report_both(run([&] { return windows::state(other_name) && shows(false); }) && close_to(other_rect(), moved), "opened again it's where it was");
+#ifdef _WIN32
+    {
+        const auto reader = [] {
+            const ui::meanwhile in(windows::state(other_name));
+            return std::make_unique<t_reader>();
+        }();
+        read(*reader, [](t_reader& reader) {
+            const ComPtr<IUIAutomationElement> square = reader.find(L"Square");
+            ComPtr<IUIAutomationTogglePattern> toggle;
+            if (square)
+                square->GetCurrentPatternAs(UIA_TogglePatternId, IID_PPV_ARGS(&toggle));
+            reader.expect(toggle && SUCCEEDED(toggle->Toggle()) && t_reader::wait([] { return switched.load(); }), "a screen reader finds what's in the other window and uses it");
+        });
+        switched = false;
+        ui::wake();
+    }
+    const auto size_of_other = [] {
+        const ui::meanwhile in(windows::state(other_name));
+        return ui::display_size.x;
+    };
+    platform::minimize();
+    report_both(run([&] { return size_of_other() == 0.f; }), "minimizing the first takes it along");
+    platform::restore();
+    report_both(run([&] { return size_of_other() > 0.f && shows(false); }), "and it comes back with it");
+#endif
+    settle();
+    shown = draw;
 }
 
 int main() {
@@ -284,24 +479,10 @@ int main() {
     DestroyWindow(behind);
     platform::set_blur(true);
 
-    std::vector<std::pair<bool, std::string>> results;
-    std::atomic<bool> done = false;
-    std::thread reader([&] {
-        if (SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) {
-            read_form(results);
-            CoUninitialize();
-        }
-        done = true;
-    });
-    run([&] { return done.load(); }, 60.f, draw_form);
-    report(done, "the window answers a screen reader");
-    if (!done) { // it would never end
-        reader.detach();
-        return 1;
-    }
-    reader.join();
-    for (const auto& [ok, what] : results)
-        report(ok, what);
+    shown = draw_form;
+    t_reader reader;
+    read(reader, read_form);
+    shown = draw;
     core::edit(0);
 #endif
 
@@ -440,9 +621,7 @@ int main() {
         keybd_event(key, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, 0);
         keybd_event(VK_LWIN, 0, KEYEVENTF_KEYUP, 0);
     };
-    mouse_to(rect.Min + t_vec2(200.f, 20.f));
-    mouse_button(true); // it has the keyboard then
-    mouse_button(false);
+    click(rect.Min + t_vec2(200.f, 20.f)); // it has the keyboard then
     windows_key(VK_UP);
     report(run([] { return is(platform::window_maximized); }) && close_to(platform::window_rect(), maximized), "win+up maximizes it");
     settle();
@@ -468,11 +647,7 @@ int main() {
         const t_rect now = platform::window_rect();
         return t_vec2(now.Max.x - gap - size * 0.5f - from_right * (size + IM_TRUNC(gap * 0.5f)), now.Min.y + gap + size * 0.5f);
     };
-    const auto press = [&](int from_right) {
-        mouse_to(button(from_right));
-        mouse_button(true);
-        mouse_button(false);
-    };
+    const auto press = [&](int from_right) { click(button(from_right)); };
 #ifdef _WIN32
     settle();
     const DWORD corners = 1;
@@ -492,8 +667,9 @@ int main() {
     report(run([&] { return is(platform::window_normal); }), "it comes back from there");
     settle();
 
+    several_windows(rect);
     press(0);
-    report(!platform::poll(), "the last one closes it, which ends the loop");
+    report(!platform::poll(), "the last one closes it, which ends the loop, with another window still open");
     printf("%d broken\n", broken);
     platform::destroy();
     initialize::destroy();

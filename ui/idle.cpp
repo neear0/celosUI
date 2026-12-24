@@ -1,5 +1,4 @@
 #include "ui.h"
-#include <thread>
 
 // drawing only when there's something new to show. every frame is still built, but one that comes out the same as the last
 // isn't given to the gpu, and once a few in a row did with nothing easing the window waits for an event before it builds
@@ -13,8 +12,9 @@ static float change_in = FLT_MAX, change_in_next = FLT_MAX; // animate_in(), of 
 static int same_frames = 0;      // in a row
 static bool presented = true;    // the last frame was shown, which waited for the display
 static bool behind = false;      // what's on screen is, show(false) came by
-static bool waited = false;      // since the last frame
+static bool waits = false;       // it's idle, or minimized
 static celosia::ui::e_cursor cursor_shown = celosia::ui::cursor_arrow;
+static std::string titled;       // variables::title, of the last frame
 static constexpr int settled = 3; // popups and scroll areas are sized by the frame before, so a change can take a few to show
 static std::chrono::steady_clock::time_point built;
 
@@ -64,11 +64,21 @@ static uint64_t hash_frame(const ImDrawData* data) {
 void celosia::ui::animate() { easing = true; }
 void celosia::ui::animate_in(float seconds) { change_in_next = ImMin(change_in_next, seconds); }
 void celosia::ui::redraw() { must_show = true; same_frames = 0; }
-void celosia::ui::wake() { platform::wake(); }
+
+void celosia::ui::follow_title() {
+    const auto& [name, accent] = variables::title;
+    if (titled.size() == name.size() + accent.size() && titled.starts_with(name) && titled.ends_with(accent))
+        return;
+    const bool changed = !titled.empty(); // what it starts with goes with the name the window was opened by
+    titled.assign(name).append(accent);
+    if (changed)
+        platform::set_title(titled.c_str());
+}
 
 void celosia::ui::show(bool draw) {
     if (cursor != cursor_shown)
         platform::set_cursor(cursor_shown = cursor);
+    follow_title();
     const uint64_t hash = hash_frame(core::draw_data());
     const bool same = hash == shown && !must_show;
     same_frames = same && !easing && !input::pending() ? same_frames + 1 : 0;
@@ -78,6 +88,7 @@ void celosia::ui::show(bool draw) {
     change_in_next = FLT_MAX;
     shown = hash;
     built = std::chrono::steady_clock::now();
+    waits = wait_time() > 0.f;
     behind |= !same;
     presented = draw && behind;
     if (presented) {
@@ -95,22 +106,17 @@ float celosia::ui::wait_time() {
     return idle() ? ImClamp(ImMin(idle_interval, change_in), 0.001f, longest) : 0.f;
 }
 
-void celosia::ui::pace(float frame_time) {
-    if (presented)
-        return;
-    // the mouse moving over nothing sends events far more often than the display shows frames
+float celosia::ui::due_in(float frame_time, bool came) {
     const float since = std::chrono::duration<float>(std::chrono::steady_clock::now() - built).count();
-    if (since < frame_time)
-        std::this_thread::sleep_for(std::chrono::duration<float>(frame_time - since));
+    const float wait = came || input::pending() ? 0.f : wait_time();
+    // the mouse moving over nothing sends events far more often than the display shows frames, one that wasn't drawn doesn't wait for it
+    return ImMax(ImMax(wait, presented ? 0.f : frame_time) - since, 0.f);
 }
 
-void celosia::ui::slept() { waited = true; }
-
 float celosia::ui::step_after(float seconds) { // what an animation that starts now steps by, the time spent waiting isn't part of it
-    if (!waited)
+    if (!waits)
         return seconds;
-    waited = false;
     return ImMin(seconds, animations::delta_time > 0.f ? animations::delta_time : 1.f / 60.f);
 }
 
-static const celosia::ui::t_kept kept(shown, must_show, easing, change_in, change_in_next, same_frames, presented, behind, waited, built, cursor_shown);
+static const celosia::ui::t_kept kept(shown, must_show, easing, change_in, change_in_next, same_frames, presented, behind, waits, built, cursor_shown, titled);

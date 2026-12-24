@@ -1,17 +1,27 @@
 #include "../win32/ui_win32.h"
+#include <atomic>
+#include <optional>
 
-// celosia::platform on top of the Win32 window and D3D11 device in this folder
+// celosia::platform on top of the Win32 windows and D3D11 device in this folder
 
+// the window being worked with, each has its own of these (listed at the end)
 static HWND hwnd = nullptr;
-static bool backends = false; // ImGui's dx11 backend is initialized
 static ImVec2 client_size; // from the window's events, 0 while it's minimized. the frame's off-screen
 static celosia::platform::e_window_state state = celosia::platform::window_normal;
 static celosia::platform::e_window_state before_full = celosia::platform::window_normal;
 static ImRect normal_rect; // while it's maximized or full screen, the size is at scale 1
 static UINT window_dpi = USER_DEFAULT_SCREEN_DPI;
-static bool closing = false; // close()
-static bool composed = false; // the window only shows what goes through directcomposition, see d3d::composed()
-static float frame_time = 1.f / 60.f; // of the monitor the window opened on
+static bool closing = false; // the user or close() wants it to
+static float shows_for = 1.f / 60.f; // a frame, on the monitor the window opened on
+static bool blurred = false; // the desktop behind it
+static bool takes_text = true; // set_text_input(), a new window has the input method on
+static ImRect takes_text_at;
+
+static std::vector<HWND> opened; // all of them, the one that was in front last is at the end
+static std::atomic<HWND> wakes = nullptr; // one of them, wake() comes from other threads
+static bool backends = false; // ImGui's dx11 backend is initialized
+static bool composed = false; // the windows only show what goes through directcomposition, see d3d::composed()
+static bool blur = false; // set_blur()
 static HWINEVENTHOOK foreground_hook = nullptr;
 
 static void set_frame(bool on) { // the system only snaps and maximizes a window with a frame. it's never seen, wnd_proc() gives all of the window to the ui
@@ -39,6 +49,20 @@ void celosia_win32::window::resized(ImVec2 size, bool maximized) {
         normal_rect = ImRect(rect.Min, rect.Min + rect.GetSize() / celosia::style::scale);
     }
     state = maximized ? celosia::platform::window_maximized : celosia::platform::window_normal;
+}
+
+void celosia_win32::window::hidden(bool now) {
+    RECT area = {};
+    if (!now)
+        GetClientRect(hwnd, &area);
+    client_size = ImVec2((float)area.right, (float)area.bottom);
+}
+
+void celosia_win32::window::closed() { closing = true; }
+
+void celosia_win32::window::to_front(HWND hwnd) {
+    if (std::erase(opened, hwnd))
+        opened.push_back(hwnd);
 }
 
 RECT celosia_win32::window::client_area(HWND hwnd, const RECT& window) {
@@ -73,55 +97,82 @@ static bool create_renderer() { // ImGui's and the effects', on the device
     return celosia_win32::effect_renderer::create();
 }
 
-bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
-    std::wstring title_wide;
-    title_wide.resize(MultiByteToWideChar(CP_UTF8, 0, title, -1, nullptr, 0));
-    MultiByteToWideChar(CP_UTF8, 0, title, -1, title_wide.data(), (int)title_wide.size());
+static std::wstring wide(const char* text) {
+    std::wstring out((size_t)MultiByteToWideChar(CP_UTF8, 0, text, -1, nullptr, 0), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, text, -1, out.data(), (int)out.size());
+    return out;
+}
 
-    if (!celosia_win32::d3d::create_device(size)) {
-        destroy(); // undoes whatever got made so far
+static bool create_window(const char* title, ImVec2 pos, ImVec2 size, float zoom, HWND owner, celosia::ui::t_state* its_state) { // hidden, size is at scale 1
+    using namespace celosia;
+    if (!celosia_win32::d3d::create_frames(size)) // before the window, which has to be made for them
         return false;
-    }
     composed = celosia_win32::d3d::composed();
-    hwnd = celosia_win32::window::create(title_wide.c_str(), pos, size, (topmost ? WS_EX_TOPMOST : 0) | (composed ? WS_EX_NOREDIRECTIONBITMAP : WS_EX_LAYERED));
-    if (!hwnd) {
-        destroy();
+    hwnd = celosia_win32::window::create(wide(title).c_str(), pos, size, (platform::topmost ? WS_EX_TOPMOST : 0) | (composed ? WS_EX_NOREDIRECTIONBITMAP : WS_EX_LAYERED), owner, its_state);
+    if (!hwnd)
         return false;
-    }
+    opened.push_back(hwnd);
     // the scale of the monitor it opened on, 1 unless the process is dpi aware (main.cpp makes it so). set_scale() takes
     // ui::size along with the other sizes, the window and the swapchain follow it
-    celosia_win32::ui_automation::refresh_preferences();
     ui::size = size * style::scale;
     window_dpi = GetDpiForWindow(hwnd);
-    style::set_scale((float)window_dpi / USER_DEFAULT_SCREEN_DPI);
-    state = window_normal;
-    closing = false;
+    style::set_scale((float)window_dpi / USER_DEFAULT_SCREEN_DPI * zoom);
     SetWindowPos(hwnd, nullptr, 0, 0, (int)ui::size.x, (int)ui::size.y, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
     MONITORINFOEXW monitor = {};
     monitor.cbSize = sizeof(monitor);
     DEVMODEW mode = {};
     mode.dmSize = sizeof(mode);
     if (GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY), &monitor) && EnumDisplaySettingsW(monitor.szDevice, ENUM_CURRENT_SETTINGS, &mode) && mode.dmDisplayFrequency > 1)
-        frame_time = 1.f / (float)mode.dmDisplayFrequency;
-    if (!celosia_win32::d3d::create_swapchain(hwnd) || !create_renderer()) {
-        destroy();
-        return false;
-    }
+        shows_for = 1.f / (float)mode.dmDisplayFrequency;
+    return celosia_win32::d3d::show_frames(hwnd);
+}
 
+static void follow_blur() { // 4 is acrylic blur behind the window, 0 turns it off
+    if (blurred != blur)
+        celosia_win32::window::enable_blur(hwnd, blur ? 4 : 0);
+    blurred = blur;
+}
+
+static void show_window(int how) {
     if (!composed)
         celosia_win32::window::enable_transparency(hwnd);
-    celosia_win32::window::enable_blur(hwnd, style::window::background == style::window::blur ? 4 : 0);
-    if (resizable) {
+    follow_blur();
+    if (celosia::platform::resizable) {
         const DWMNCRENDERINGPOLICY policy = DWMNCRP_DISABLED; // no shadow
         DwmSetWindowAttribute(hwnd, DWMWA_NCRENDERING_POLICY, &policy, sizeof(policy));
         const DWORD corners = 1; // DWMWCP_DONOTROUND for DWMWA_WINDOW_CORNER_PREFERENCE, the ui rounds its own. only windows 11 has it
         celosia_win32::window::layouts = SUCCEEDED(DwmSetWindowAttribute(hwnd, 33, &corners, sizeof(corners)));
         set_frame(true);
     }
-    celosia_win32::window::show(hwnd);
-    if (topmost) // another topmost window can only get above this one when a window comes to the front, windows says so between two poll()s
-        foreground_hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr,
-            [](HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD) { bring_to_top(); }, 0, 0, WINEVENT_OUTOFCONTEXT);
+    ShowWindow(hwnd, how);
+    UpdateWindow(hwnd);
+}
+
+static void raise(HWND window) { // over all others that stay above the rest, without taking the focus
+    SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+
+// another app's window can only get above one that stays above the rest when it comes to the front, windows says so between two poll()s
+static void CALLBACK in_front(HWINEVENTHOOK, DWORD, HWND window, LONG, LONG, DWORD, DWORD) {
+    if (std::find(opened.begin(), opened.end(), window) != opened.end())
+        return;
+    for (const HWND own : std::vector<HWND>(opened)) // each gets above the ones before
+        if (GetWindowLongPtrW(own, GWL_EXSTYLE) & WS_EX_TOPMOST)
+            raise(own);
+}
+
+bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
+    closing = false;
+    if (!celosia_win32::d3d::create_device(true) || !create_window(title, pos, size, 1.f, nullptr, nullptr) || !create_renderer()) {
+        destroy(); // undoes whatever got made so far
+        return false;
+    }
+    wakes = hwnd;
+    celosia_win32::ui_automation::refresh_preferences();
+    set_blur(style::window::background == style::window::blur);
+    show_window(SW_SHOWDEFAULT);
+    if (topmost)
+        foreground_hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, in_front, 0, 0, WINEVENT_OUTOFCONTEXT);
     return true;
 }
 
@@ -129,11 +180,91 @@ bool celosia::platform::create_offscreen(ImVec2 size) {
     client_size = size;
     ui::size = size;
     style::window::background = style::window::shader;
-    if (!celosia_win32::d3d::create_offscreen_device((int)size.x, (int)size.y) || !create_renderer()) {
+    if (!celosia_win32::d3d::create_device(false) || !celosia_win32::d3d::create_offscreen_frames(size) || !create_renderer()) {
         destroy();
         return false;
     }
     return true;
+}
+
+bool celosia::platform::open_window(const char* title, ImVec2 pos, ImVec2 size, float zoom, bool apart, ui::t_state* its_state) {
+    if (device_lost) // the first one's next frame makes it again, this one is tried again after it
+        return false;
+    if (!on_screen()) {
+        client_size = ui::size = ImVec2(IM_ROUND(size.x * style::scale), IM_ROUND(size.y * style::scale));
+        return celosia_win32::d3d::create_offscreen_frames(client_size);
+    }
+    const HWND first = [] { const ui::meanwhile in(nullptr); return hwnd; }();
+    if (!create_window(title, pos, size, zoom, apart ? nullptr : first, its_state)) {
+        close_window();
+        return false;
+    }
+    show_window(SW_SHOW);
+    return true;
+}
+
+void celosia::platform::close_window() {
+    celosia_win32::effect_renderer::destroy_backdrop();
+    celosia_win32::d3d::destroy_frames();
+    if (!hwnd)
+        return;
+    show_preview({}); // it may be held somewhere
+    celosia_win32::ui_automation::destroy(hwnd);
+    std::erase(opened, hwnd);
+    celosia_win32::window::destroy(hwnd);
+    hwnd = nullptr;
+    state = window_normal;
+    blurred = false;
+    takes_text = true;
+    takes_text_at = {};
+}
+
+void celosia::platform::set_title(const char* title) {
+    if (hwnd)
+        SetWindowTextW(hwnd, wide(title).c_str());
+}
+
+bool celosia::platform::on_screen() { return !opened.empty(); }
+bool celosia::platform::closed() { return closing; }
+float celosia::platform::frame_time() { return shows_for; }
+float celosia::platform::zoom() { return style::scale * USER_DEFAULT_SCREEN_DPI / (float)window_dpi; }
+bool celosia::platform::ready(float seconds) { return celosia_win32::d3d::ready(seconds); }
+
+bool celosia_win32::wait(HANDLE object, float seconds, bool messages) {
+#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 2
+#endif
+    static const HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS); // null before windows 10 1803
+    HANDLE objects[2];
+    DWORD count = 0, timeout = (DWORD)(seconds * 1000.f);
+    if (object)
+        objects[count++] = object;
+    LARGE_INTEGER due;
+    due.QuadPart = (LONGLONG)(seconds * -1e7f);
+    if (timer && due.QuadPart < 0 && seconds < 0.05f && SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE)) { // nobody notices when a longer one is late, and the cpu sleeps better without a timer
+        objects[count++] = timer;
+        timeout = INFINITE;
+    }
+    return MsgWaitForMultipleObjectsEx(count, objects, timeout, messages ? QS_ALLINPUT : 0, MWMO_INPUTAVAILABLE) == WAIT_OBJECT_0 && object;
+}
+
+void celosia::platform::handle_events(float seconds) {
+    if (seconds > 0.f)
+        celosia_win32::wait(nullptr, seconds, true);
+    MSG msg;
+    while (PeekMessageW(&msg, nullptr, 0U, 0U, PM_REMOVE)) {
+        if (msg.message == WM_QUIT) { // the app's PostQuitMessage()
+            const ui::meanwhile in(nullptr);
+            closing = true;
+        }
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+}
+
+void celosia::platform::wake() {
+    if (const HWND window = wakes)
+        PostMessageW(window, WM_NULL, 0, 0);
 }
 
 static std::string offscreen_clipboard; // tests don't touch the user's
@@ -191,17 +322,16 @@ void celosia::platform::set_cursor(ui::e_cursor cursor) {
 }
 
 void celosia::platform::set_text_input(const ImRect* cursor) {
-    static bool on = true; // a new window has the input method on
     if (!hwnd)
         return;
-    if (on != (cursor != nullptr)) { // off, the letters an app uses as shortcuts don't start one
-        on = cursor != nullptr;
-        ImmAssociateContextEx(hwnd, nullptr, on ? IACE_DEFAULT : 0);
+    if (takes_text != (cursor != nullptr)) { // off, the letters an app uses as shortcuts don't start one
+        takes_text = cursor != nullptr;
+        ImmAssociateContextEx(hwnd, nullptr, takes_text ? IACE_DEFAULT : 0);
     }
-    static ImRect last;
-    if (!on || (cursor->Min.x == last.Min.x && cursor->Min.y == last.Min.y && cursor->Max.x == last.Max.x && cursor->Max.y == last.Max.y))
+    const ImRect& last = takes_text_at;
+    if (!takes_text || (cursor->Min.x == last.Min.x && cursor->Min.y == last.Min.y && cursor->Max.x == last.Max.x && cursor->Max.y == last.Max.y))
         return;
-    last = *cursor;
+    takes_text_at = *cursor;
     if (const HIMC context = ImmGetContext(hwnd)) {
         const POINT pos = { (LONG)cursor->Min.x, (LONG)cursor->Min.y };
         COMPOSITIONFORM composition = { CFS_FORCE_POSITION, pos, {} };
@@ -221,33 +351,6 @@ void celosia::platform::end_composition() {
     }
 }
 
-bool celosia::platform::poll() {
-    if (!hwnd)
-        return true;
-    ui::pace(frame_time);
-    if (!device_lost)
-        celosia_win32::d3d::wait_until_ready(); // presenting would wait for it, with input that's old by then
-    if (const float wait = ui::wait_time(); wait > 0.f) {
-        MsgWaitForMultipleObjectsEx(0, nullptr, (DWORD)(wait * 1000.f), QS_ALLINPUT, MWMO_INPUTAVAILABLE);
-        ui::slept();
-    }
-
-    MSG msg;
-    bool running = true;
-    while (PeekMessage(&msg, nullptr, 0U, 0U, PM_REMOVE)) {
-        TranslateMessage(&msg);
-        DispatchMessage(&msg);
-        if (msg.message == WM_QUIT)
-            running = false;
-    }
-    return running && !closing;
-}
-
-void celosia::platform::wake() {
-    if (hwnd)
-        PostMessageW(hwnd, WM_NULL, 0, 0);
-}
-
 void celosia::platform::new_frame() {
     if (!device_lost) {
         celosia_win32::d3d::resize(client_size);
@@ -255,6 +358,8 @@ void celosia::platform::new_frame() {
     }
     if (device_lost)
         return;
+    if (hwnd)
+        follow_blur();
     celosia_win32::effect_renderer::update_backdrop();
     ImGui_ImplDX11_NewFrame();
 }
@@ -317,20 +422,29 @@ static void destroy_device() { // with everything on it
         backends = false;
     }
     celosia_win32::effect_renderer::destroy();
+    celosia::windows::each([] {
+        celosia_win32::effect_renderer::destroy_backdrop();
+        celosia_win32::d3d::destroy_frames();
+    });
     celosia_win32::d3d::destroy_device();
 }
 
 bool celosia::platform::renew_device() {
+    using namespace celosia_win32;
     destroy_device();
-    if (!hwnd)
-        return celosia_win32::d3d::create_offscreen_device((int)client_size.x, (int)client_size.y) && create_renderer();
-    return celosia_win32::d3d::create_device(client_size) && celosia_win32::d3d::composed() == composed && celosia_win32::d3d::create_swapchain(hwnd) && create_renderer();
+    bool made = d3d::create_device(composed) && d3d::composed() == composed; // the windows stay as they are
+    windows::each([&made] { made = made && (hwnd ? d3d::create_frames(client_size) && d3d::show_frames(hwnd) : d3d::create_offscreen_frames(client_size)); });
+    if (!made || !create_renderer())
+        return false;
+    windows::each([] {
+        ui::redraw();
+        windows::happened();
+    });
+    return true;
 }
 
 void celosia::platform::destroy() {
-    if (hwnd)
-        celosia_win32::ui_automation::destroy(hwnd);
-    show_preview({});
+    windows::destroy();
     if (foreground_hook) {
         UnhookWinEvent(foreground_hook);
         foreground_hook = nullptr;
@@ -340,9 +454,8 @@ void celosia::platform::destroy() {
     destroy_textures();
     destroy_device();
     device_lost = false;
-    celosia_win32::window::destroy();
-    hwnd = nullptr;
-    state = window_normal;
+    wakes = nullptr;
+    close_window();
 }
 
 bool celosia::platform::key_held(int key) {
@@ -409,7 +522,7 @@ ImVec2 celosia::platform::size_before_snap() { // windows remembers another size
 
 void celosia::platform::move(ImVec2 pos) {
     if (hwnd)
-        celosia_win32::window::move(hwnd, pos);
+        SetWindowPos(hwnd, nullptr, (int)pos.x, (int)pos.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
 void celosia::platform::resize(ImVec2 size) {
@@ -471,7 +584,15 @@ void celosia::platform::restore() {
 
 void celosia::platform::minimize() {
     if (hwnd)
-        ShowWindow(hwnd, SW_MINIMIZE);
+        ShowWindow(windows::stays_above() ? GetWindow(hwnd, GW_OWNER) : hwnd, SW_MINIMIZE); // the one it stays above takes it along
+}
+
+void celosia::platform::focus() {
+    if (!hwnd)
+        return;
+    if (IsIconic(hwnd))
+        ShowWindow(hwnd, SW_RESTORE);
+    SetForegroundWindow(hwnd);
 }
 
 void celosia::platform::close() { closing = true; }
@@ -483,19 +604,16 @@ void celosia::platform::show_preview(const t_preview& preview) {
 
 void* celosia::platform::native_window() { return hwnd; }
 
-void celosia::platform::bring_to_top() { // back above other topmost windows that opened since, without taking the focus
+void celosia::platform::bring_to_top() {
     if (hwnd && topmost)
-        SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        raise(hwnd);
 }
 
 bool celosia::platform::blur_supported() {
-    return hwnd != nullptr; // there's no desktop behind an off-screen frame
+    return on_screen(); // there's no desktop behind an off-screen frame
 }
 
-void celosia::platform::set_blur(bool enabled) { // 4 is acrylic blur behind the window, 0 turns it off
-    if (hwnd)
-        celosia_win32::window::enable_blur(hwnd, enabled ? 4 : 0);
-}
+void celosia::platform::set_blur(bool enabled) { blur = enabled; } // each window follows with its next frame
 
 void* celosia::platform::make_texture(const unsigned char* rgba, int width, int height) { // the shader resource view, ImGui's dx11 backend draws with it
     D3D11_TEXTURE2D_DESC desc = {};
@@ -532,3 +650,5 @@ bool celosia::platform::change_texture(void* native, const unsigned char* rgba, 
 void celosia::platform::free_texture(void* native) {
     ((ID3D11ShaderResourceView*)native)->Release();
 }
+
+static const celosia::ui::t_kept kept(celosia::ui::of_window, hwnd, client_size, state, before_full, normal_rect, window_dpi, closing, shows_for, blurred, takes_text, takes_text_at);

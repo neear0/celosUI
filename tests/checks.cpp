@@ -2265,6 +2265,146 @@ static void tested() { // the helpers for an app's own tests. what they can do i
     accessibility::listen(false);
 }
 
+static void several_windows() { // off-screen, tests/window.cpp has real ones
+    accessibility::reduced_motion = accessibility::on;
+    accessibility::listen(true);
+    testing::on_broken = [](const char* what, const std::source_location& where) { went_wrong = std::string(what) + "|" + std::to_string(where.line()); };
+    using accessibility::e_role;
+    static bool wifi, deeper;
+    static int first_asked, second_asked;
+    static std::string name;
+    static bool from_thread;
+    wifi = deeper = from_thread = false, first_asked = second_asked = 0, name.clear();
+    const auto about = [] {
+        window::begin("about", t_vec2(0, 0), ui::size);
+        render::titlebar();
+        core::set_cursor(t_vec2(10.f, 60.f));
+        widgets::text("Version 2");
+        window::end();
+    };
+    static std::function<void()> draw_about;
+    draw_about = about;
+    static const auto settings = [] {
+        window::begin("settings", t_vec2(0, 0), ui::size);
+        render::titlebar();
+        render::groupbox::area(t_rect(t_vec2(0.f, style::titlebar::height), ui::size));
+        render::groupbox::begin("Settings");
+        widgets::toggle("Wifi", &wifi);
+        widgets::text_box("Name", &name);
+        if (widgets::button("Light"))
+            style::themes::set(style::themes::light, true);
+        if (widgets::button("Ask"))
+            dialog::open("Sure?");
+        if (widgets::button("Say it")) {
+            widgets::toast("Said here", widgets::toast_info, 30.f);
+            std::thread([] { widgets::toast("Said elsewhere", widgets::toast_info, 30.f); }).join();
+        }
+        if (widgets::button("About"))
+            windows::open("About", { 200.f, 120.f }, draw_about, { .resizable = true });
+        widgets::checkbox_map("Remembered");
+        for (int i = 0; i < 60; i++)
+            widgets::text("a line");
+        widgets::button("Last one");
+        render::groupbox::end();
+        second_asked += dialog::confirm("Sure?", "In the settings.", "Yes");
+        window::end();
+    };
+    static const auto main_window = [] {
+        window::begin("main", t_vec2(0, 0), ui::size);
+        render::groupbox::begin("Main");
+        if (widgets::button("Settings"))
+            windows::open("Settings##of the app", { 400.f, 500.f }, settings);
+        widgets::toggle("Wifi too", &wifi);
+        if (widgets::button("Close them"))
+            windows::close("Settings##of the app"), windows::close("About");
+        if (widgets::button("Ask"))
+            dialog::open("Sure?");
+        widgets::text(name.empty() ? "no name" : name.c_str());
+        render::groupbox::end();
+        first_asked += dialog::confirm("Sure?", "In the first.", "Yes");
+        window::end();
+    };
+
+    std::vector<unsigned char> alone;
+    {
+        testing::t_app app(+main_window);
+        testing::t_app& second = app.window("Settings##of the app");
+        report("", !app.is_open("Settings##of the app") && !second.has("Wifi") && !second.click("Wifi") && went_wrong.find("isn't open") != std::string::npos, "a window that isn't open can't be used");
+        went_wrong.clear();
+        alone = app.picture();
+        app.click("Settings");
+        report("", app.is_open("Settings##of the app") && second.has("Wifi") && !app.has("Wifi") && !second.has("Wifi too"), "another window opens and has a ui of its own");
+        std::string title;
+        t_vec2 size;
+        second.use([&] { title = variables::title.name, size = platform::display_size(); });
+        report("", title == "Settings" && size.x == 400.f && size.y == 500.f, "with its own title and size");
+
+        second.click("Wifi");
+        const bool shows = app.on("Wifi too");
+        app.click("Wifi too");
+        report("", shows && !wifi && !second.on("Wifi"), "a click in one shows in the other, both ways");
+        second.fill("Name", "Ada");
+        app.type("x");
+        report("", name == "Ada" && app.has("Ada"), "what's typed goes to the one that has the focus");
+
+        second.click("Ask");
+        const bool blocked = !second.click("Wifi");
+        app.click("Wifi too");
+        const bool free = wifi;
+        app.click("Wifi too");
+        second.click({ "Yes", e_role::button });
+        report("", blocked && free && second_asked == 1 && first_asked == 0, "a dialog is in its own window, the other one can still be used");
+        went_wrong.clear();
+
+        second.click("Say it");
+        report("", second.has("Said here") && !app.has("Said here") && app.has("Said elsewhere") && !second.has("Said elsewhere"), "a message shows in the window it's said in, one from another thread in the first");
+        second.show("Last one");
+        app.click("Settings");
+        report("", second.find("Wifi")->state & accessibility::state_hidden, "opening it again leaves it as it is");
+
+        app.wait(31.0); // the messages are gone
+        second.use([] {
+            variables::config::ints["other"] = 1;
+            style::set_scale(2.f);
+        });
+        app.wait(0.5);
+        float large = 0.f, normal = 0.f, scale = 0.f;
+        second.use([&] { large = style::titlebar::height, scale = style::scale; });
+        app.use([&] { normal = style::titlebar::height; });
+        report("", scale == 2.f && large == normal * 2.f && platform::display_size().x > 0.f, "each has its own scale");
+        name.clear();
+        app.hover("Settings");
+        app.use([] { input::add_mouse_pos(t_vec2(-FLT_MAX, -FLT_MAX)); });
+        app.wait(0.5);
+        report("", app.picture() == alone, "and the first one looks like it did before there was another");
+        second.use([] { style::set_scale(1.f); });
+        second.click("Light");
+        std::string theme;
+        app.use([&] { theme = style::themes::active.name; });
+        report("", theme == style::themes::light.name && variables::config::ints.find("other") == variables::config::ints.end(), "the theme is the app's, for all of its windows");
+
+        second.click("Remembered");
+        second.click("About");
+        testing::t_app& third = app.window("About");
+        report("", app.is_open("About") && third.has("Version 2") && third.click("Close") && !app.is_open("About") && app.is_open("Settings##of the app"), "one can open another, and its button closes it");
+        second.click("About");
+        app.click("Close them");
+        report("", !app.is_open("Settings##of the app") && !app.is_open("About") && !second.has("Wifi"), "the app can close them");
+        app.click("Settings");
+        report("", second.has("Wifi") && !(second.find("Wifi")->state & accessibility::state_hidden) && second.on("Remembered"), "opened again it starts at the top, but knows the app's settings");
+
+        testing::t_app another(+main_window);
+        report("", !another.is_open("Settings##of the app") && another.picture() == alone, "another ui has none of them");
+        another.click("Settings");
+        another.window("Settings##of the app").click("Close");
+        report("", !another.is_open("Settings##of the app") && app.is_open("Settings##of the app") && went_wrong.empty(), "and its own");
+    } // both end with a window that's still open
+
+    testing::on_broken = nullptr;
+    accessibility::reduced_motion = accessibility::follow_system;
+    accessibility::listen(false);
+}
+
 static void made_by_an_app() { // widgets::custom(), beside what examples/own_widgets/ tests
     static float turned, up;
     static int pressed, shown_pressed;
@@ -2349,6 +2489,7 @@ int main(int argc, char** argv) {
     shader_reload();
     states();
     tested();
+    several_windows();
     made_by_an_app();
     lost_device();
     drawing(argc > 1 ? argv[1] : nullptr);

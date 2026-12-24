@@ -1,9 +1,9 @@
 #include "../glfw/ui_glfw.h"
 
-// what glfw can't do on x11: placing the window in one go, and the desktop blurred behind it by the compositor. kwin blurs the parts of a window listed in its
-// _KDE_NET_WM_BLUR_BEHIND_REGION property (x, y, width, height per rectangle, none at all = the whole window) and shows
-// it can by putting the same property on the root window. the window needs an alpha channel for any of it to show,
-// see external/glfw_patch/argb_visual.cmake
+// what glfw can't do on x11: placing the window in one go, a window that belongs to another one, and the desktop blurred
+// behind it by the compositor. kwin blurs the parts of a window listed in its _KDE_NET_WM_BLUR_BEHIND_REGION property (x, y,
+// width, height per rectangle, none at all = the whole window) and shows it can by putting the same property on the root
+// window. the window needs an alpha channel for any of it to show, see external/glfw_patch/argb_visual.cmake
 
 #ifdef _WIN32
 bool celosia_glfw::x11::blur_supported(GLFWwindow*) {
@@ -13,6 +13,7 @@ bool celosia_glfw::x11::blur_supported(GLFWwindow*) {
 void celosia_glfw::x11::set_blur(GLFWwindow*, bool, float) {}
 void* celosia_glfw::x11::handle(GLFWwindow*) { return nullptr; }
 bool celosia_glfw::x11::place(GLFWwindow*, ImRect) { return false; }
+void celosia_glfw::x11::keep_above(GLFWwindow*, GLFWwindow*) {}
 #else
 #define GLFW_EXPOSE_NATIVE_X11
 #include <GLFW/glfw3native.h>
@@ -28,6 +29,11 @@ bool celosia_glfw::x11::place(GLFWwindow* window, ImRect rect) { // glfw can onl
     XMoveResizeWindow(glfwGetX11Display(), glfwGetX11Window(window), (int)rect.Min.x, (int)rect.Min.y, (unsigned int)rect.GetWidth(), (unsigned int)rect.GetHeight());
     XFlush(glfwGetX11Display());
     return true;
+}
+
+void celosia_glfw::x11::keep_above(GLFWwindow* window, GLFWwindow* other) {
+    if (glfwGetPlatform() == GLFW_PLATFORM_X11)
+        XSetTransientForHint(glfwGetX11Display(), glfwGetX11Window(window), glfwGetX11Window(other));
 }
 
 static Atom blur_atom(Display* display, bool create) {

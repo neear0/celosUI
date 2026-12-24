@@ -78,7 +78,6 @@ static void use_sizes(const celosia::style::themes::t_sizes& now, const celosia:
 	const auto whole = [](int& to, float size, float last) { if (size != last) to = (int)IM_ROUND(size * scale); };
 	const auto use = [](float& to, float size, float last) { if (size != last) to = size * scale; };
 	const auto cut = [](float& to, float size, float last) { if (size != last) to = ImTrunc(size * scale + 0.001f); }; // like set_scale() does
-	const int window_before = general::rounding_window;
 	whole(general::rounding, now.rounding, before.rounding);
 	whole(general::rounding_window, now.rounding_window, before.rounding_window);
 	whole(general::rounding_popup, now.rounding_popup, before.rounding_popup);
@@ -96,8 +95,6 @@ static void use_sizes(const celosia::style::themes::t_sizes& now, const celosia:
 	use(titlebar::height, now.titlebar, before.titlebar);
 	use(sidebar::width, now.sidebar, before.sidebar);
 	use(groupbox::height, now.groupbox_title, before.groupbox_title);
-	if (general::rounding_window != window_before && window::background == window::blur)
-		celosia::platform::set_blur(true); // it follows the corners
 }
 
 ImFont* celosia::style::themes::t_font::get() const { return size > 0.f ? resources::fonts::get(name, size) : resources::fonts::get(name); }
@@ -123,7 +120,7 @@ void celosia::style::themes::update() {
 	reload_changed();
 	const t_theme& target = goal_theme();
 	const float close = 0.0005f; // it never gets all the way there otherwise, less than a step of an 8 bit color
-	const float t = 1.f - expf(-animations::delta_time * lerp_speed); // the same share of the way each second, whatever the frame rate
+	const float t = 1.f - expf(-animations::delta_time * ui::shared_step * lerp_speed); // the same share of the way each second, whatever the frame rate and however many windows there are
 	for (ImColor t_theme::* color : colors) {
 		const ImVec4 from = (active.*color).Value, to = (target.*color).Value;
 		if (from.x == to.x && from.y == to.y && from.z == to.z && from.w == to.w)
@@ -204,23 +201,48 @@ void celosia::style::apply() {
 	tones::colors[tones::window] = window::background_color();
 }
 
-// scales a size that is kept in whole pixels. it remembers the size before rounding, so going to another scale and back
-// ends where it started. a size that was changed since the last time is taken as it is now
-struct t_exact { float size, whole; };
-static std::unordered_map<const void*, t_exact> exact_sizes;
-
-template <typename T>
-static void scale_whole(T& value, float factor, float (*to_whole)(float)) {
-	t_exact& exact = exact_sizes.try_emplace(&value, t_exact{ (float)value, (float)value }).first->second;
-	if (exact.whole != (float)value)
-		exact.size = (float)value;
-	exact.size *= factor;
-	exact.whole = to_whole(exact.size);
-	value = (T)exact.whole;
-}
-
 float celosia::style::window::rounding() {
 	return platform::window_state() == platform::window_normal ? (float)general::rounding_window : 0.f;
+}
+
+struct t_scaled { // a size that follows the scale
+	enum e_whole { any, rounded, cut } whole; // pixels
+	float* size = nullptr;
+	int* pixels = nullptr; // or this
+
+	constexpr t_scaled(float& size, e_whole whole = any) : whole(whole), size(&size) {}
+	constexpr t_scaled(int& pixels) : whole(rounded), pixels(&pixels) {}
+	float get() const { return size ? *size : (float)*pixels; }
+	void set(float to) const { size ? (void)(*size = to) : (void)(*pixels = (int)to); }
+};
+namespace {
+	using namespace celosia::style;
+	constexpr t_scaled scaled[] = { // shared by the windows of an app
+		general::rounding, general::rounding_window, general::rounding_popup, general::padding.x, general::padding.y, general::spacing.x, general::spacing.y,
+		{ general::inner_spacing.x, t_scaled::cut }, { general::inner_spacing.y, t_scaled::cut }, { general::popup_margin, t_scaled::cut },
+		scrollbar::width, { scrollbar::rounding, t_scaled::cut }, { scrollbar::grab_min, t_scaled::cut }, window::glass_blur, layout::gap,
+		titlebar::height, titlebar::button_size, titlebar::padding, sidebar::width, frame::size_padding.x, frame::size_padding.y, frame::border_size,
+		frame::tab_switch_animation_max, groupbox::height, groupbox::padding,
+	};
+	constexpr t_scaled scaled_window[] = { { celosia::ui::size.x, t_scaled::rounded }, { celosia::ui::size.y, t_scaled::rounded } };
+}
+
+// for a size in whole pixels: what it was before rounding, so going to another scale and back ends where it started. one that
+// was changed since the last time is taken as it is now
+struct t_exact { float size, whole; };
+static std::array<t_exact, IM_ARRAYSIZE(scaled)> exact{};
+static std::array<t_exact, IM_ARRAYSIZE(scaled_window)> exact_window{};
+
+static void scale_size(const t_scaled& size, t_exact& exact, float factor) {
+	if (size.whole == t_scaled::any) {
+		size.set(size.get() * factor);
+		return;
+	}
+	if (exact.whole != size.get())
+		exact.size = size.get();
+	exact.size *= factor;
+	exact.whole = size.whole == t_scaled::rounded ? (float)IM_ROUND(exact.size) : ImTrunc(exact.size + 0.001f); // a thousandth more before cutting off, or 3 can come back as 2.9999 and be cut to 2
+	size.set(exact.whole);
 }
 
 void celosia::style::set_scale(float new_scale) {
@@ -228,35 +250,44 @@ void celosia::style::set_scale(float new_scale) {
 		return;
 	const float factor = new_scale / scale;
 	scale = new_scale;
-	// a thousandth more before cutting off, or 3 can come back as 2.9999 and be cut to 2
-	const auto round = [factor](auto& value) { scale_whole(value, factor, [](float size) { return (float)IM_ROUND(size); }); };
-	const auto trunc = [factor](float& value) { scale_whole(value, factor, [](float size) { return ImTrunc(size + 0.001f); }); };
-
-	round(general::rounding);
-	round(general::rounding_window);
-	round(general::rounding_popup);
-	general::padding *= factor;
-	general::spacing *= factor;
-	layout::gap *= factor;
-	trunc(general::inner_spacing.x);
-	trunc(general::inner_spacing.y);
-	trunc(general::popup_margin);
-	scrollbar::width *= factor;
-	trunc(scrollbar::rounding);
-	trunc(scrollbar::grab_min);
-	window::glass_blur *= factor;
-	titlebar::height *= factor;
-	titlebar::button_size *= factor;
-	round(titlebar::padding);
-	sidebar::width *= factor;
-	frame::size_padding *= factor;
-	frame::border_size *= factor;
-	frame::tab_switch_animation_max *= factor;
-	groupbox::height *= factor;
-	round(groupbox::padding);
-	round(ui::size.x);
-	round(ui::size.y);
+	for (size_t i = 0; i < exact.size(); i++)
+		scale_size(scaled[i], exact[i], factor);
+	for (size_t i = 0; i < exact_window.size(); i++)
+		scale_size(scaled_window[i], exact_window[i], factor);
 	apply();
 }
 
-static const celosia::ui::t_kept kept(target, exact_sizes);
+// the windows of an app share its sizes, so they're scaled on the way to one that has another scale. always from the ones
+// something set, or going there and back every frame would add up to something
+struct t_sizes_at {
+	float scale;
+	std::array<float, IM_ARRAYSIZE(scaled)> sizes;
+};
+static t_sizes_at last_set{}, last_scaled{};
+static std::array<t_exact, IM_ARRAYSIZE(scaled)> exact_set{};
+
+static t_sizes_at sizes_now(float scale) {
+	t_sizes_at now = { scale };
+	for (size_t i = 0; i < now.sizes.size(); i++)
+		now.sizes[i] = scaled[i].get();
+	return now;
+}
+
+void celosia::style::follow_scale(float from) {
+	if (scale == from)
+		return;
+	const t_sizes_at now = sizes_now(from);
+	if (now.scale != last_scaled.scale || now.sizes != last_scaled.sizes) {
+		last_set = now;
+		exact_set = exact;
+	}
+	exact = exact_set;
+	for (size_t i = 0; i < exact.size(); i++) {
+		scaled[i].set(last_set.sizes[i]);
+		scale_size(scaled[i], exact[i], scale / last_set.scale);
+	}
+	last_scaled = sizes_now(scale);
+}
+
+static const celosia::ui::t_kept shared(celosia::ui::of_app, target, exact, last_set, last_scaled, exact_set);
+static const celosia::ui::t_kept kept(exact_window);

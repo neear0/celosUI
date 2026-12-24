@@ -1,6 +1,7 @@
 #include "../glfw/ui_glfw.h"
 
-// vulkan setup for the glfw window, based on ImGui's example_glfw_vulkan
+// vulkan setup for the glfw windows, based on ImGui's example_glfw_vulkan. they share the device, each has a swapchain and
+// frames of its own (listed at the end)
 
 void celosia_glfw::vulkan::check_result(VkResult err) {
     if (err == VK_SUCCESS)
@@ -22,7 +23,6 @@ uint32_t celosia_glfw::vulkan::memory_type(uint32_t type_bits, VkMemoryPropertyF
             return i;
     return (uint32_t)-1;
 }
-
 
 static bool can_wait = false; // for a frame to show, VK_KHR_present_wait
 
@@ -154,74 +154,112 @@ static bool create_logical_device(bool windowed) {
         return false;
     volkLoadDevice(celosia_glfw::vulkan::device);
     vkGetDeviceQueue(celosia_glfw::vulkan::device, celosia_glfw::vulkan::queue_family, 0, &celosia_glfw::vulkan::queue);
+    return true;
+}
 
-    VkDescriptorPoolSize pool_sizes[] = { { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 16 } }; // the font texture and the effects' backdrop with its levels, images have their own (textures_vulkan.cpp)
-    VkDescriptorPoolCreateInfo pool_info = {};
-    pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    pool_info.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
-    pool_info.maxSets = 8;
-    pool_info.poolSizeCount = (uint32_t)IM_ARRAYSIZE(pool_sizes);
-    pool_info.pPoolSizes = pool_sizes;
-    return vkCreateDescriptorPool(celosia_glfw::vulkan::device, &pool_info, nullptr, &celosia_glfw::vulkan::descriptor_pool) == VK_SUCCESS;
+static bool create_surface(GLFWwindow* window) {
+    using namespace celosia_glfw::vulkan;
+    if (window_data.Surface)
+        return true;
+    if (glfwCreateWindowSurface(instance, window, nullptr, &window_data.Surface) == VK_SUCCESS)
+        return true;
+    window_data.Surface = VK_NULL_HANDLE;
+    std::cerr << "[vulkan] couldn't create a surface for the window" << std::endl;
+    return false;
 }
 
 bool celosia_glfw::vulkan::create_device(GLFWwindow* window) {
+    frame_layout = window ? VK_IMAGE_LAYOUT_PRESENT_SRC_KHR : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
     if (!create_instance(window != nullptr)) {
         std::cerr << "[vulkan] couldn't create an instance" << std::endl;
         return false;
     }
-
-    VkSurfaceKHR surface = VK_NULL_HANDLE;
-    if (window && glfwCreateWindowSurface(instance, window, nullptr, &surface) != VK_SUCCESS) {
-        std::cerr << "[vulkan] couldn't create a surface for the window" << std::endl;
+    if (window && !create_surface(window))
         return false;
-    }
-    window_data.Surface = surface; // destroy() cleans it up from here on
-
-    if (!select_physical_device(surface)) {
+    if (!select_physical_device(window_data.Surface)) {
         std::cerr << "[vulkan] no gpu can draw to the window" << std::endl;
         return false;
     }
-
     if (!create_logical_device(window != nullptr)) {
         std::cerr << "[vulkan] couldn't create the device" << std::endl;
         return false;
     }
-    if (!window)
-        return true;
-
-    const VkFormat formats[] = { VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_B8G8R8_UNORM, VK_FORMAT_R8G8B8_UNORM };
-    window_data.SurfaceFormat = ImGui_ImplVulkanH_SelectSurfaceFormat(physical_device, surface, formats, (size_t)IM_ARRAYSIZE(formats), VK_COLORSPACE_SRGB_NONLINEAR_KHR);
-    VkPresentModeKHR present_modes[] = { VK_PRESENT_MODE_FIFO_KHR }; // vsync, same as the d3d11 swapchain
-    window_data.PresentMode = ImGui_ImplVulkanH_SelectPresentMode(physical_device, surface, present_modes, IM_ARRAYSIZE(present_modes));
-    window_data.ClearValue = {}; // fully transparent, like the d3d11 clear
-
-    int width, height;
-    glfwGetFramebufferSize(window, &width, &height);
-    ImGui_ImplVulkanH_CreateOrResizeWindow(instance, physical_device, device, &window_data, queue_family, nullptr, width, height, min_image_count);
-    return window_data.Swapchain != VK_NULL_HANDLE;
+    return true;
 }
 
+void celosia_glfw::vulkan::destroy_device() { // whatever create_device() got through, once the windows' frames are gone
+    if (device)
+        vkDestroyDevice(device, nullptr);
+    if (instance)
+        vkDestroyInstance(instance, nullptr);
+    frame_format = VK_FORMAT_UNDEFINED;
+    device = VK_NULL_HANDLE;
+    physical_device = VK_NULL_HANDLE;
+    instance = VK_NULL_HANDLE;
+}
+
+static constexpr uint32_t min_image_count = 2;
+static std::vector<ImGui_ImplVulkanH_FrameRenderBuffers> vertices; // one per slot, see render()
 static bool acquired = false;      // the image the next frame goes into
 static uint64_t presented = 0;     // the last frame's number
+static std::chrono::steady_clock::time_point presented_at;
 static bool shown = true;          // it's on screen, or there's no telling
+static bool frame_pending = false; // render() submitted a frame that present() still has to show
 
-void celosia_glfw::vulkan::resize_swapchain(GLFWwindow* window) {
+static bool make_swapchain(GLFWwindow* window) { // as big as the window is now, in place of the one it had
+    using namespace celosia_glfw::vulkan;
     int width, height;
     glfwGetFramebufferSize(window, &width, &height);
-    if (width <= 0 || height <= 0) // minimized
-        return;
-    ImGui_ImplVulkan_SetMinImageCount(min_image_count);
+    if (width <= 0 || height <= 0) // minimized, it's done later
+        return false;
     ImGui_ImplVulkanH_CreateOrResizeWindow(instance, physical_device, device, &window_data, queue_family, nullptr, width, height, min_image_count);
     if (celosia::platform::device_lost)
-        return;
+        return false;
     window_data.FrameIndex = 0;
     window_data.SemaphoreIndex = 0;
-    swapchain_rebuild = false;
     acquired = false; // along with its semaphore
     shown = true;
+    return true;
+}
+
+bool celosia_glfw::vulkan::create_frames(GLFWwindow* window, ImVec2 size) {
+    if (!window)
+        return offscreen::create((int)size.x, (int)size.y);
+    if (!create_surface(window))
+        return false;
+    VkBool32 can_present = false;
+    vkGetPhysicalDeviceSurfaceSupportKHR(physical_device, queue_family, window_data.Surface, &can_present);
+    if (!can_present) {
+        std::cerr << "[vulkan] the gpu the other windows are drawn with can't draw to this one" << std::endl;
+        return false;
+    }
+    const VkFormat formats[] = { VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_B8G8R8_UNORM, VK_FORMAT_R8G8B8_UNORM };
+    const bool is_first = frame_format == VK_FORMAT_UNDEFINED;
+    window_data.SurfaceFormat = ImGui_ImplVulkanH_SelectSurfaceFormat(physical_device, window_data.Surface, is_first ? formats : &frame_format, is_first ? IM_ARRAYSIZE(formats) : 1, VK_COLORSPACE_SRGB_NONLINEAR_KHR);
+    if (is_first)
+        frame_format = window_data.SurfaceFormat.format;
+    if (window_data.SurfaceFormat.format != frame_format) {
+        std::cerr << "[vulkan] the window can't have the format the others have" << std::endl;
+        return false;
+    }
+    VkPresentModeKHR present_modes[] = { VK_PRESENT_MODE_FIFO_KHR }; // vsync, same as the d3d11 swapchain
+    window_data.PresentMode = ImGui_ImplVulkanH_SelectPresentMode(physical_device, window_data.Surface, present_modes, IM_ARRAYSIZE(present_modes));
+    window_data.ClearValue = {}; // fully transparent, like the d3d11 clear
+    swapchain_rebuild = !make_swapchain(window);
+    return !celosia::platform::device_lost;
+}
+
+void celosia_glfw::vulkan::resize_swapchain(GLFWwindow* window) {
+    if (!make_swapchain(window))
+        return;
+    swapchain_rebuild = false;
     effect_renderer::destroy_backdrop(); // the device is idle after the rebuild
     effect_renderer::create_backdrop();
+}
+
+static void rebuild_later() { // before the next frame, this one may not have been shown
+    celosia_glfw::vulkan::swapchain_rebuild = true;
+    celosia::ui::redraw();
 }
 
 static VkQueryPool timestamps = VK_NULL_HANDLE; // where a frame starts and ends on the gpu, two per slot. only made once platform::measure_gpu is on
@@ -269,60 +307,66 @@ static bool acquire(uint64_t timeout) { // waits for the slot and an image to dr
     if (acquired)
         return true;
     ImGui_ImplVulkanH_Window* wd = &window_data;
+    if (!wd->Frames) // it was minimized when it was opened, or when the device was lost
+        return false;
     if (const VkResult err = vkWaitForFences(device, 1, &wd->Frames[wd->SemaphoreIndex].Fence, VK_TRUE, timeout); err == VK_TIMEOUT)
         return false;
     else
         check_result(err);
     if (celosia::platform::device_lost)
         return false;
-    if (wd->Swapchain == VK_NULL_HANDLE) {
+    if (!wd->Surface) {
         wd->FrameIndex = wd->SemaphoreIndex;
         return acquired = true;
     }
     const VkResult err = vkAcquireNextImageKHR(device, wd->Swapchain, timeout, wd->FrameSemaphores[wd->SemaphoreIndex].ImageAcquiredSemaphore, VK_NULL_HANDLE, &wd->FrameIndex);
-    if (err == VK_TIMEOUT)
+    if (err == VK_TIMEOUT || err == VK_NOT_READY)
         return false;
     if (err == VK_ERROR_OUT_OF_DATE_KHR) { // no image, nothing was signaled
-        swapchain_rebuild = true;
+        rebuild_later();
         return false;
     }
     if (err == VK_SUBOPTIMAL_KHR) // an image was still acquired, draw and present it and rebuild afterwards
-        swapchain_rebuild = true;
+        rebuild_later();
     else
         check_result(err);
     return acquired = !celosia::platform::device_lost;
 }
 
-void celosia_glfw::vulkan::wait_until_ready() {
-    if (!celosia::platform::low_latency || swapchain_rebuild || celosia::platform::device_lost)
-        return;
-    const uint64_t longest = 100'000'000; // nanoseconds, a covered window's frames may never show and events still have to be handled
+static constexpr float longest = 0.1f; // seconds to wait for a window, one that's covered may never show its frames and never have an image
+
+bool celosia_glfw::vulkan::ready(float seconds) {
+    if (!celosia::platform::low_latency || !window_data.Swapchain || swapchain_rebuild || celosia::platform::device_lost)
+        return true;
+    const float left = longest - std::chrono::duration<float>(std::chrono::steady_clock::now() - presented_at).count();
+    const uint64_t timeout = (uint64_t)(ImClamp(seconds, 0.f, ImMax(left, 0.f)) * 1e9f);
     if (can_wait && !shown)
-        vkWaitForPresentKHR(device, window_data.Swapchain, presented, longest);
-    shown = true;
-    acquire(longest); // the image is there by now, without the extension this is what waits
+        shown = vkWaitForPresentKHR(device, window_data.Swapchain, presented, timeout) != VK_TIMEOUT;
+    else
+        shown = true;
+    if (shown && acquire(timeout)) // the image is there once it's shown, without the extension this is what waits
+        return true;
+    return left <= 0.f || swapchain_rebuild || celosia::platform::device_lost;
 }
 
-static bool frame_pending = false; // render() submitted a frame that present() still has to show
-
-// frames in flight cycle through slots (wd->SemaphoreIndex), each with its own command buffer, fence and acquire semaphore,
-// and the slot's fence is waited on before any of them is reused. the framebuffer and the render complete semaphore belong
+// frames in flight cycle through slots (wd->SemaphoreIndex), each with its own command buffer, vertices, fence and acquire
+// semaphore, and the slot's fence is waited on before any of them is reused. the framebuffer and the render complete semaphore belong
 // to the swapchain image (wd->FrameIndex), since presenting that image is what waits on the semaphore
 void celosia_glfw::vulkan::render(ImDrawData* draw_data) {
     ImGui_ImplVulkanH_Window* wd = &window_data;
+    if (!acquire(wd->Surface ? (uint64_t)(longest * 1e9f) : UINT64_MAX)) {
+        celosia::ui::redraw(); // the next one tries again
+        return;
+    }
+    acquired = false;
     ImGui_ImplVulkanH_Frame* fd = &wd->Frames[wd->SemaphoreIndex];
     VkSemaphore image_acquired = wd->FrameSemaphores[wd->SemaphoreIndex].ImageAcquiredSemaphore;
-    if (!acquire(UINT64_MAX))
-        return;
-    acquired = false;
-    if (celosia::platform::device_lost)
-        return;
 
     celosia::platform::frame_stats.copied_pixels = 0;
     if (celosia::platform::measure_gpu)
         read_timestamps(wd->SemaphoreIndex);
 
-    const bool windowed = wd->Swapchain != VK_NULL_HANDLE;
+    const bool windowed = wd->Surface != VK_NULL_HANDLE;
     check_result(vkResetFences(device, 1, &fd->Fence));
     VkSemaphore render_complete = wd->FrameSemaphores[wd->FrameIndex].RenderCompleteSemaphore;
 
@@ -332,7 +376,7 @@ void celosia_glfw::vulkan::render(ImDrawData* draw_data) {
     begin_info.flags |= VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     check_result(vkBeginCommandBuffer(fd->CommandBuffer, &begin_info));
     effect_renderer::command_buffer = fd->CommandBuffer;
-    const bool ready = effect_renderer::upload_constants(wd->SemaphoreIndex, wd->ImageCount); // not when it's out of memory, the frame stays empty
+    const bool constants_there = effect_renderer::upload_constants(wd->SemaphoreIndex, wd->ImageCount); // not when it's out of memory, the frame stays empty
     const bool timed = celosia::platform::measure_gpu && begin_timestamps(fd->CommandBuffer, wd->SemaphoreIndex, wd->ImageCount);
 
     VkRenderPassBeginInfo pass_info = {};
@@ -345,8 +389,10 @@ void celosia_glfw::vulkan::render(ImDrawData* draw_data) {
     pass_info.pClearValues = &wd->ClearValue;
     vkCmdBeginRenderPass(fd->CommandBuffer, &pass_info, VK_SUBPASS_CONTENTS_INLINE);
 
-    if (ready)
-        ImGui_ImplVulkan_RenderDrawData(draw_data, fd->CommandBuffer);
+    if (vertices.size() < wd->ImageCount)
+        vertices.resize(wd->ImageCount);
+    if (constants_there)
+        ImGui_ImplVulkan_RenderDrawData(draw_data, fd->CommandBuffer, &vertices[wd->SemaphoreIndex]);
 
     vkCmdEndRenderPass(fd->CommandBuffer);
     if (timed)
@@ -372,7 +418,7 @@ void celosia_glfw::vulkan::present() {
         return;
     frame_pending = false;
     ImGui_ImplVulkanH_Window* wd = &window_data;
-    if (!wd->Swapchain) {
+    if (!wd->Surface) {
         offscreen::next_frame();
         return;
     }
@@ -390,37 +436,37 @@ void celosia_glfw::vulkan::present() {
     if (can_wait)
         info.pNext = &id;
     VkResult err = vkQueuePresentKHR(queue, &info);
+    presented_at = std::chrono::steady_clock::now();
     wd->SemaphoreIndex = (wd->SemaphoreIndex + 1) % wd->ImageCount; // the slot was used either way
     if (err == VK_ERROR_OUT_OF_DATE_KHR || err == VK_SUBOPTIMAL_KHR) {
-        swapchain_rebuild = true;
+        rebuild_later();
         return;
     }
     check_result(err);
     shown = false;
 }
 
-void celosia_glfw::vulkan::destroy() { // whatever create_device() got through
+void celosia_glfw::vulkan::destroy_frames() { // whatever create_frames() got through
     if (device) {
+        vkDeviceWaitIdle(device);
+        effect_renderer::destroy_window();
         destroy_timestamps();
+        for (ImGui_ImplVulkanH_FrameRenderBuffers& buffers : vertices)
+            ImGui_ImplVulkanH_DestroyFrameRenderBuffers(device, &buffers, nullptr);
         if (window_data.Surface)
             ImGui_ImplVulkanH_DestroyWindow(instance, device, &window_data, nullptr); // the surface along with the swapchain
         else
             offscreen::destroy();
-        vkDestroyDescriptorPool(device, descriptor_pool, nullptr);
-        vkDestroyDevice(device, nullptr);
     }
     else if (window_data.Surface)
         vkDestroySurfaceKHR(instance, window_data.Surface, nullptr);
-    if (instance)
-        vkDestroyInstance(instance, nullptr);
     window_data = ImGui_ImplVulkanH_Window();
+    vertices.clear();
     acquired = false;
     shown = true;
     frame_pending = false;
     swapchain_rebuild = false;
     presented = 0;
-    descriptor_pool = VK_NULL_HANDLE;
-    device = VK_NULL_HANDLE;
-    physical_device = VK_NULL_HANDLE;
-    instance = VK_NULL_HANDLE;
 }
+
+static const celosia::ui::t_kept kept(celosia::ui::of_window, celosia_glfw::vulkan::window_data, celosia_glfw::vulkan::swapchain_rebuild, vertices, acquired, presented, presented_at, shown, frame_pending, timestamps, timestamp_slots, timestamps_written);

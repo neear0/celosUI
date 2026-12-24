@@ -395,6 +395,7 @@
     <ClCompile Include="ui\win32\platform_win32.cpp" />
     <ClCompile Include="ui\win32\preview.cpp" />
     <ClCompile Include="ui\window_drag.cpp" />
+    <ClCompile Include="ui\windows.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="external\imgui\dx11\imgui_impl_dx11.h" />

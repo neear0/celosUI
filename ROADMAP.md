@@ -42,6 +42,7 @@ The rules that follow from it:
 - **Glass is blurred at a lower resolution**, a quarter of the time for the same picture. With the software driver a frame of the Widgets tab went from about 48 to 30 ms.
 - **Long lists only build the rows that show** with `widgets::list()`, and a text area only works out the lines around what changed.
 - **Gradients, glows and film grain don't switch shaders**, a frame of the Widgets tab has 35 draws and switches instead of 68.
+- **As many windows as an app needs**, with `windows::open()`. One that rests costs nothing while another moves, six of them at rest take 0.3% of a core.
 
 ## Performance
 
@@ -188,7 +189,7 @@ What the codebase needs to grow in that direction:
 - **Errors that can be recovered from.** *Done.* A lost graphics device is made again in the next frame, with the fonts, images, shaders and textures that were on it. The app doesn't notice.
 - **Testing built in.** *Done.* An app's test clicks, types and presses keys by what's written on things, off-screen and with a fixed time step, and compares pictures (`ui/testing/testing.h`, `examples/testing/`). CelosUI's own tests are in `tests/`.
 - **Swap chain.** *Done.* CelosUI uses Direct3D's newer presentation mode (flip) through DirectComposition, which keeps the window see-through. Where there's no DirectComposition, like in Wine, it uses the older one.
-- **State in one object instead of globals.** *Done.* A `ui::t_state` holds everything a UI remembers: its scale, sizes and theme, input, surfaces, what the widgets keep and `variables::config`. `ui::within in(state)` works on that one until the scope ends. The globals stay the way to use it, they're the UI being worked with, so a frame costs what it did. What several windows still need is a platform layer with more than one window and swap chain.
+- **State in one object instead of globals.** *Done.* A `ui::t_state` holds everything a UI remembers: its scale, sizes and theme, input, surfaces, what the widgets keep and `variables::config`. `ui::within in(state)` works on that one until the scope ends. The globals stay the way to use it, they're the UI being worked with, so a frame costs what it did. An app's other windows are one each (`ui/windows.cpp`), with a window, a swap chain and input of their own and the app's look and values.
 - **Embedded data.** *Done.* The fonts are eight bytes to a number instead of one, which takes less than half the text and compiles faster, and an app only links the ones it uses.
 
 ## Keep as it is
@@ -201,4 +202,4 @@ Once the text box and text work are in, Merope's chat pieces could become an opt
 
 ## Where to start
 
-The numbered items above are done but for what they list as left. Next are several windows in one app.
+The numbered items above are done but for what they list as left. Next is what's left of the text: a UI laid out from the right, and scripts that need a dictionary to wrap.
