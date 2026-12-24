@@ -3,9 +3,10 @@
 // drawing only when there's something new to show. every frame is still built, but one that comes out the same as the last
 // isn't given to the gpu, and once a few in a row did with nothing easing the window waits for an event before it builds
 // another. so nothing has to say that it changed: a hovered button, an app's own animation or a new line of text all end
-// up in the draw lists
+// up in the draw lists. effects that move by themselves say when they go on (animate_in()), in between it waits as well
 
-static uint64_t shown = 0;       // the hash of the frame on screen
+struct t_look_of { uint64_t all, still; }; // hashes of a frame, still: without the times of the effects
+static t_look_of shown = {};     // the frame on screen
 static bool must_show = true;    // redraw()
 static bool easing = false;      // animate()
 static float change_in = FLT_MAX, change_in_next = FLT_MAX; // animate_in(), of the last frame and the one being built
@@ -36,7 +37,7 @@ static uint64_t mix(uint64_t hash, const void* data, size_t size) { // eight byt
     return mix(hash, rest);
 }
 
-static uint64_t hash_frame(const ImDrawData* data) {
+static t_look_of hash_frame(const ImDrawData* data) {
     uint64_t hash = mix(0, &data->DisplaySize, sizeof(data->DisplaySize));
     hash = mix(hash, &data->FramebufferScale, sizeof(data->FramebufferScale));
     celosia::t_texture texture = nullptr;
@@ -62,9 +63,20 @@ static uint64_t hash_frame(const ImDrawData* data) {
             if (used)
                 hash = mix(mix(hash, (uint64_t)(uintptr_t)used), celosia::platform::texture_version(used));
     }
-    hash = mix(hash, celosia::effects::constants.data(), celosia::effects::constants.size() * sizeof(float));
-    hash = mix(hash, celosia::effects::batch.data(), celosia::effects::batch.size() * sizeof(celosia::effects::t_batched));
-    return hash;
+    uint64_t times = 0;
+    const auto add = [&](const float* values, size_t count, bool batched) {
+        size_t from = 0;
+        for (const celosia::effects::t_moving& time : celosia::effects::moving) // in the order they're in there
+            if (time.batched == batched) {
+                hash = mix(hash, values + from, (time.at - from) * sizeof(float));
+                times = mix(times, values + time.at, sizeof(float));
+                from = (size_t)time.at + 1;
+            }
+        hash = mix(hash, values + from, (count - from) * sizeof(float));
+    };
+    add(celosia::effects::constants.data(), celosia::effects::constants.size(), false);
+    add((const float*)celosia::effects::batch.data(), celosia::effects::batch.size() * (sizeof(celosia::effects::t_batched) / sizeof(float)), true);
+    return { mix(hash, times), hash };
 }
 
 void celosia::ui::animate() { easing = true; }
@@ -85,14 +97,14 @@ void celosia::ui::show(bool draw) {
     if (cursor != cursor_shown)
         platform::set_cursor(cursor_shown = cursor);
     follow_title();
-    const uint64_t hash = hash_frame(core::draw_data());
-    const bool same = hash == shown && !must_show;
-    same_frames = same && !easing && !input::pending() ? same_frames + 1 : 0;
+    const t_look_of look = hash_frame(core::draw_data());
+    const bool same = look.all == shown.all && !must_show;
+    same_frames = look.still == shown.still && !must_show && !easing && !input::pending() ? same_frames + 1 : 0;
     easing = false;
     must_show = false;
     change_in = change_in_next;
     change_in_next = FLT_MAX;
-    shown = hash;
+    shown = look;
     built = std::chrono::steady_clock::now();
     waits = wait_time() > 0.f;
     behind |= !same;
