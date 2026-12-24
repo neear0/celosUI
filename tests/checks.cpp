@@ -1,5 +1,4 @@
-#include "../ui/ui.h"
-#include "png.h"
+#include "../ui/testing/testing.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -619,7 +618,7 @@ static void lost_device() {
     for (size_t i = 0; i < dots.size(); i++)
         dots[i] = i % 4 == 3 ? 255 : (unsigned char)(i * 37);
     const std::string path = (std::filesystem::temp_directory_path() / "celosui_checks.png").string();
-    save_png(path, dots, 32, 32);
+    resources::images::save(path, dots, 32, 32);
     std::ifstream file(path, std::ios::binary);
     std::vector<unsigned char> png((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
     file.close();
@@ -787,7 +786,7 @@ static void drawing(const char* save_to) { // through the renderer and back
         off += abs(flat[i] - 40) > 1 || abs(flat[i + 1] - 90) > 1 || abs(flat[i + 2] - 160) > 1 || flat[i + 3] != 255;
     report("", !flat.empty() && off == 0, "a blur of one color is that color, with any radius");
     if (save_to)
-        report("", save_png(save_to, pixels, width, height), std::string("saved ") + save_to);
+        report("", resources::images::save(save_to, pixels, width, height), std::string("saved ") + save_to);
 }
 
 static void type(const char* text, const t_ui& items) {
@@ -1618,6 +1617,99 @@ static void states() { // one ui doesn't notice another being built between its 
     report("", each < 200.0, "going to another ui and back takes " + std::string(took) + " microseconds");
 }
 
+static std::string went_wrong; // testing::on_broken
+
+static void tested() { // the helpers for an app's own tests. what they can do is in examples/testing, this is what goes wrong
+    accessibility::reduced_motion = accessibility::on;
+    accessibility::listen(true);
+    testing::on_broken = [](const char* what, const std::source_location& where) { went_wrong = std::string(what) + "|" + std::to_string(where.line()); };
+    const auto said = [](std::string_view what) {
+        const bool there = went_wrong.find(what) != std::string::npos;
+        if (!there)
+            printf("     it said: %s\n", went_wrong.c_str());
+        went_wrong.clear();
+        return there;
+    };
+    static int saves, deletes;
+    static float amount;
+    static std::string text;
+    saves = deletes = 0, amount = 50.f, text = "before";
+    testing::t_app app([] {
+        window::begin("tested", t_vec2(0, 0), ui::size);
+        render::groupbox::begin("Things");
+        saves += widgets::button("Save");
+        widgets::tooltip("Keeps it");
+        {
+            const widgets::disabled no;
+            widgets::button("Never");
+        }
+        widgets::slider_float("Amount", &amount, 0.f, 100.f);
+        widgets::text_box("Text", &text);
+        if (widgets::button("Delete"))
+            dialog::open("Sure?");
+        for (int i = 0; i < 60; i++)
+            widgets::text("a line");
+        widgets::button("Far down");
+        widgets::list("Rows", 1000, [](int i) { widgets::text(("row " + std::to_string(i)).c_str()); });
+        render::groupbox::end();
+        deletes += dialog::confirm("Sure?", "There's no way back.", "Delete");
+        window::end();
+    });
+
+    report("", !app.click("Sav") && said("there's no \"Sav\", but \"Save\"") && !app.click({ "Save", accessibility::e_role::toggle }) && said("(toggle)"), "a click on what isn't there says what is");
+    const int line = __LINE__ + 1;
+    app.click("Nope");
+    report("", said("|" + std::to_string(line)), "and where in the test it was");
+    report("", !app.click("Never") && said("is disabled") && app.disabled("Never"), "a disabled button can't be clicked");
+    report("", app.click("Save") && saves == 1 && app.double_click("Save") && saves == 3 && went_wrong.empty(), "one that can be is");
+    app.hover("Save");
+    app.wait(1.0);
+    report("", app.find("Save")->help == "Keeps it" && app.show("Far down") && app.click("Far down") && app.find("Save")->state & accessibility::state_hidden, "it's scrolled to what's out of view");
+    app.wheel("Rows", 200.f);
+    report("", !(app.find("Save")->state & accessibility::state_hidden), "the wheel scrolls back");
+    app.set("Amount", 80);
+    const float set = amount;
+    app.drag("Amount", { -1000.f, 0.f });
+    report("", set == 80.f && amount == 0.f && !app.set("Save", 1) && said("isn't a number"), "a slider can be set and dragged");
+    app.fill("Text", "a \xC3\xA9 \xF0\x9F\x98\x80");
+    const std::string filled = text;
+    app.fill("Text", "");
+    report("", filled == "a \xC3\xA9 \xF0\x9F\x98\x80" && text.empty() && !app.fill("Save", "x") && said("isn't something to type in"), "a text box is filled and emptied");
+    app.click("Delete");
+    report("", !app.click("Save") && said("something is over") && app.click("Delete") && deletes == 1, "with a dialog open what's behind it can't be clicked, and its own button goes first");
+
+    const std::string path = (std::filesystem::temp_directory_path() / "celosui_checks_looks.png").string(), another = (std::filesystem::temp_directory_path() / "celosui_checks_looks.new.png").string();
+    std::filesystem::remove(path);
+    std::filesystem::remove(another);
+    const bool first = app.same_as(path) || !said("there was no");
+    const bool again = app.same_as(path);
+    app.set("Amount", 60);
+    const bool changed = app.same_as(path) || !said("looks different") || !std::filesystem::exists(another);
+    app.set("Amount", 0);
+    const bool back = app.same_as(path, 0) && !std::filesystem::exists(another);
+    report("", !first && again && !changed && back, "a picture is compared with the one before, and a different one is saved next to it");
+    std::filesystem::remove(path);
+
+    std::vector<unsigned char> noise(61 * 47 * 4), out; // through every length and distance deflate has
+    unsigned int random = 1;
+    for (size_t i = 0; i < noise.size(); i++) {
+        random = random * 1664525u + 1013904223u;
+        noise[i] = (i / 700) % 3 == 0 ? (unsigned char)(random >> 24) : (i / 700) % 3 == 1 ? 7 : (unsigned char)(noise[i - 1 - (i / 700) * 5] + ((random >> 28) == 0));
+    }
+    bool same = resources::images::save(path, noise, 61, 47);
+    {
+        std::ifstream file(path, std::ios::binary);
+        const std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(file)), {});
+        int width = 0, height = 0;
+        same &= resources::images::decode(bytes.data(), (int)bytes.size(), &width, &height) == noise && width == 61 && height == 47;
+    }
+    std::filesystem::remove(path);
+    report("", same, "a png comes back as it was saved");
+    testing::on_broken = nullptr;
+    accessibility::reduced_motion = accessibility::follow_system;
+    accessibility::listen(false);
+}
+
 int main(int argc, char** argv) {
     initialize::context();
     if (!platform::create_offscreen(ui::size))
@@ -1659,6 +1751,7 @@ int main(int argc, char** argv) {
     idling();
     shader_reload();
     states();
+    tested();
     lost_device();
     drawing(argc > 1 ? argv[1] : nullptr);
     many_effects();

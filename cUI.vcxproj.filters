@@ -218,6 +218,12 @@
     <ClCompile Include="ui\idle.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\resources\save_png.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\testing\testing.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\state.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -323,6 +329,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\ui.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\testing\testing.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\state.h">

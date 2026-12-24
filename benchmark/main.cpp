@@ -1,6 +1,5 @@
 #include "../examples/demo/demo.h"
 #include "../examples/shaders/gallery.h"
-#include "../tests/png.h"
 #include "allocations.h"
 
 #include <algorithm>
@@ -153,7 +152,7 @@ static t_result run(const t_scene& scene, int frames, bool draw, const std::stri
 		std::string file = scene.name;
 		std::replace(file.begin(), file.end(), ' ', '_');
 		std::erase(file, ',');
-		if (!save_png(capture_dir + "/" + file + ".png", platform::capture(), (int)ui::size.x, (int)ui::size.y))
+		if (!resources::images::save(capture_dir + "/" + file + ".png", platform::capture(), (int)ui::size.x, (int)ui::size.y))
 			fprintf(stderr, "couldn't save %s/%s.png\n", capture_dir.c_str(), file.c_str());
 	}
 	return result;

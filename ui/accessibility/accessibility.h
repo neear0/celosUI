@@ -75,6 +75,7 @@ namespace celosia::accessibility {
 		int position = 0, count = 0;
 		int cursor = -1, anchor = -1; // of a text box, in bytes
 		t_rect rect;          // in the window, all of it whether it shows or not
+		t_rect shown;         // the part that does, empty when state_hidden
 		int parent = -1, first = -1, last = -1, next = -1, previous = -1; // in t_tree::nodes
 		bool is_item = false; // it can be used
 		t_id surface = 0;

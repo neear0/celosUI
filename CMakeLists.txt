@@ -107,6 +107,7 @@ set(celosui_sources
     ui/inputsystem.cpp
     ui/ui.cpp
     ui/window_drag.cpp
+    ui/testing/testing.cpp
     ui/render/background.cpp
     ui/render/groupbox.cpp
     ui/render/panel.cpp
@@ -116,6 +117,7 @@ set(celosui_sources
     ui/resources/default_fonts.cpp
     ui/resources/fonts.cpp
     ui/resources/images.cpp
+    ui/resources/save_png.cpp
     ui/resources/textures.cpp
     ui/style/accents.cpp
     ui/style/animations.cpp
@@ -298,15 +300,19 @@ if(MSVC)
     target_compile_options(celosui PRIVATE /MP)
 endif()
 
+if(CELOSUI_BUILD_TESTS)
+    enable_testing()
+endif()
+
 if(CELOSUI_BUILD_EXAMPLES)
     add_subdirectory(examples/custom)
     add_subdirectory(examples/demo)
     add_subdirectory(examples/shaders)
+    add_subdirectory(examples/testing)
     add_subdirectory(examples/widgets)
 endif()
 
 if(CELOSUI_BUILD_TESTS)
-    enable_testing()
     add_subdirectory(tests)
     add_subdirectory(benchmark)
 endif()

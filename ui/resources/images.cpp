@@ -46,6 +46,15 @@ void celosia::resources::images::restore() {
     }
 }
 
+std::vector<unsigned char> celosia::resources::images::decode(const unsigned char* png, int png_size, int* width, int* height) {
+    unsigned char* rgba = stbi_load_from_memory(png, png_size, width, height, nullptr, 4);
+    if (!rgba)
+        return {};
+    std::vector<unsigned char> pixels(rgba, rgba + (size_t)*width * *height * 4);
+    stbi_image_free(rgba);
+    return pixels;
+}
+
 void celosia::resources::images::clear() {
     for (const auto& [name, image] : map)
         platform::destroy_texture(image.texture);

@@ -93,6 +93,8 @@ namespace celosia {
 			const t_image& get(std::string_view name); // one with a null texture when there's none by that name
 			void clear();  // frees every texture, platform::destroy() calls it
 			void restore(); // they're blank, see platform::lose_device()
+			std::vector<unsigned char> decode(const unsigned char* png, int png_size, int* width, int* height); // 4 bytes per pixel (rgba), row after row. empty when it isn't one
+			bool save(const std::string& path, const std::vector<unsigned char>& rgba, int width, int height); // as a png, platform::capture() for example
 			inline t_by_name<t_image> map;
 		}
 
@@ -203,7 +205,7 @@ namespace celosia {
 		void animate_in(float seconds); // the same for something that only changes in a while (the text box's blinking cursor), the window can idle until then
 		void redraw();  // the next frame is drawn even when it's the same
 		bool idle();    // nothing moved for a few frames
-		void show();                        // for begin() and end(), and the platform's poll():
+		void show(bool draw = true);        // for begin() and end(), and the platform's poll(). draw false only looks whether it changed
 		float wait_time();                  // how long it may wait for an event, 0 for not at all
 		void pace(float frame_time);        // keeps frames that aren't drawn from coming faster than the display's
 		void slept();                       // it waited
