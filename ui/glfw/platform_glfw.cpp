@@ -202,6 +202,7 @@ void celosia::platform::destroy() { // also cleans up after a create() that fail
     destroy_device();
     device_lost = false;
     if (glfw_window) {
+        show_preview({});
         glfwDestroyWindow(glfw_window);
         glfw_window = nullptr;
         iconified = maximized = full = false;
@@ -415,6 +416,11 @@ void celosia::platform::minimize() {
 void celosia::platform::close() {
     if (glfw_window)
         glfwSetWindowShouldClose(glfw_window, GLFW_TRUE);
+}
+
+void celosia::platform::show_preview(const t_preview& preview) {
+    if (glfw_window)
+        celosia_glfw::x11::show_preview(preview, window_rect());
 }
 
 void* celosia::platform::native_window() {

@@ -330,8 +330,9 @@ namespace celosia {
 
 		// set these before create()
 		inline bool resizable = false;             // from its edges, and by a double click on the titlebar. see style::window::resize_edge
-		inline bool snapping = true;               // a resizable one dropped at the screen's edge fills that half, a quarter in a corner and all of it at the top
+		inline bool snapping = true;               // a resizable one dropped at the screen's edge fills that half, a quarter in a corner and all of it at the top, and a preview shows it before
 		inline t_vec2 min_size = { 320.f, 200.f }; // the user can't make it smaller, at scale 1
+		inline t_rect maximize_button;             // where the window has one this frame, windows 11 shows its layouts when the mouse is on it. render::titlebar() sets it, for one of your own do it every frame
 
 		enum e_window_state { window_normal, window_maximized, window_fullscreen };
 		e_window_state window_state();
@@ -340,6 +341,20 @@ namespace celosia {
 		void restore();    // from full screen to what it was before, from maximized to its own size
 		void minimize();   // while it is display_size() is 0
 		void close();      // poll() returns false, like when the user closes it
+
+		// a rectangle on the screen, under the window and over all others, that the mouse goes through: where the window goes when it's
+		// let go, see window::drag() and t_look::t_snap. the next call replaces it, opacity 0 takes it away. on linux it's only the border without a compositor
+		struct t_preview {
+			t_rect rect;
+			t_rgba fill = 0, border = 0;
+			float border_size = 0.f, rounding = 0.f; // in pixels
+			float opacity = 0.f;
+			bool same_picture(const t_preview& other) const { // it's only faded
+				return rect.Min == other.rect.Min && rect.Max == other.rect.Max && fill == other.fill && border == other.border && border_size == other.border_size && rounding == other.rounding;
+			}
+		};
+		void show_preview(const t_preview& preview); // every frame while there's one
+		std::vector<uint32_t> preview_corners(const t_preview& preview, int* corner); // for the platform to draw it with: its corners and a pixel between them, 2 * corner + 1 wide and high, 0xAARRGGBB multiplied by the alpha
 
 		void* native_window(); // the HWND, or x11's Window. null off-screen
 		// windows only: every message the window gets, before celosui handles it. for hotkeys, the tray and the like. true when it's

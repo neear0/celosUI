@@ -9,8 +9,8 @@ void celosia::ui::build(void (*window)()) {
     if (ui::active) {
         render::groupbox::area(ImRect(ImVec2(0.f, 0.f), ui::size));
         window();
-        window::drag();
     }
+    window::drag();
 
     animations::functions::tab_switch();
     core::end_frame();

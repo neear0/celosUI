@@ -159,8 +159,8 @@ Merope already had to work around each of these.
    - Thai, Lao, Khmer and Burmese wrap between words, which needs dictionaries
    - Merope's own copy of the missing ranges and its `text.cpp` can go
 
-4. **A proper window.** *Done.* `platform::resizable` lets the user pull its edges, double-click the titlebar to maximize it, and pull it back down from there. There's `maximize()`, `fullscreen()`, `minimize()`, `restore()` and `close()`, the UI rescales when it moves to a monitor with another DPI, and `on_message` sees every Windows message. GitHub tests it with a real window and mouse on both systems (`tests/window.cpp`). A window dropped at the edge of the screen snaps to it, on Linux too, and Win+arrow works on Windows. `style::titlebar::buttons` puts minimize, maximize and close in the titlebar. What's left:
-   - a preview of where the window will go before it's dropped, and Windows 11's layouts over the maximize button
+4. **A proper window.** *Done.* `platform::resizable` lets the user pull its edges, double-click the titlebar to maximize it, and pull it back down from there. There's `maximize()`, `fullscreen()`, `minimize()`, `restore()` and `close()`, the UI rescales when it moves to a monitor with another DPI, and `on_message` sees every Windows message. GitHub tests it with a real window and mouse on both systems (`tests/window.cpp`). A window dropped at the edge of the screen snaps to it, on Linux too, with a preview of where it goes before it's let go, and Win+arrow works on Windows. `style::titlebar::buttons` puts minimize, maximize and close in the titlebar, on Windows 11 with the system's layouts over the maximize button. What's left:
+   - on GNOME and KDE the window can't be pulled past the edge of the screen, their window managers stop one that moves itself there. They could move it instead, with their own snapping (`_NET_WM_MOVERESIZE`)
 
 5. **Idle should mean idle.** *Done.* CelosUI draws a new frame at every screen refresh, forever. Merope only pauses while minimized or covered. Draw only when there's input or a running animation, so an app sitting in the tray uses almost no GPU.
    - The shader background and the sliding groupbox titles never stop moving, so a window with them is never idle. Without changing the design, they pause while the window is minimized, covered or not focused, and pick up where they stopped. In a focused window they keep moving.
@@ -201,4 +201,4 @@ Once the text box and text work are in, Merope's chat pieces could become an opt
 
 ## Where to start
 
-The numbered items above are done but for what they list as left. Next are a preview for snapping windows, and then several windows in one app.
+The numbered items above are done but for what they list as left. Next are several windows in one app.

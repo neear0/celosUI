@@ -47,6 +47,7 @@ namespace celosia_glfw {
 		void* handle(GLFWwindow* window); // x11's Window, null on another platform
 		bool place(GLFWwindow* window, ImRect rect); // moves and resizes it at once, false on another platform
 		void set_blur(GLFWwindow* window, bool enabled, float rounding); // rounding: the window's corners, the blur stays inside them
+		void show_preview(const celosia::platform::t_preview& preview, const ImRect& over); // over: the app's window. see preview_x11.cpp
 	}
 
 	namespace effect_renderer { // vulkan side of celosia::effects, see effects_vulkan.cpp

@@ -4,9 +4,13 @@
 #ifdef _WIN32
 #include <Windows.h>
 #include <UIAutomation.h>
+#include <dwmapi.h>
 #include <wrl/client.h>
 #include <atomic>
 #include <thread>
+#else
+#include <X11/Xlib.h>
+#include <X11/Xutil.h>
 #endif
 
 // checks a real window: its size, maximized and full screen, and moving and resizing it with the real mouse. it takes the
@@ -30,7 +34,15 @@ static void draw() {
     window::end();
 }
 
-static bool run(const std::function<bool()>& until, float seconds = 3.f, void (*window)() = draw) { // frames until it's true, false when it never is
+static void draw_square() { // on the window's see-through background
+    window::begin("window checks", t_vec2(0.f, 0.f), ui::size);
+    core::drawlist()->AddRectFilled(t_vec2(100.f, 100.f), t_vec2(200.f, 200.f), IM_COL32(0, 255, 0, 255));
+    window::end();
+}
+
+static void (*shown)() = draw;
+
+static bool run(const std::function<bool()>& until, float seconds = 3.f, void (*window)() = shown) { // frames until it's true, false when it never is
     const auto start = std::chrono::steady_clock::now();
     while (std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count() < seconds) {
         if (!platform::poll())
@@ -43,17 +55,36 @@ static bool run(const std::function<bool()>& until, float seconds = 3.f, void (*
 }
 
 #ifdef _WIN32
-static void draw_square() { // on the window's see-through background
-    window::begin("window checks", t_vec2(0.f, 0.f), ui::size);
-    core::drawlist()->AddRectFilled(t_vec2(100.f, 100.f), t_vec2(200.f, 200.f), IM_COL32(0, 255, 0, 255));
-    window::end();
-}
-
-static COLORREF on_screen(t_vec2 pos) {
+static const bool see_through = true; // the desktop can show windows that are
+static t_rgba on_screen(t_vec2 pos) {
     const HDC screen = GetDC(nullptr);
     const COLORREF color = GetPixel(screen, (int)pos.x, (int)pos.y);
     ReleaseDC(nullptr, screen);
     return color;
+}
+#else
+static Display* const display = XOpenDisplay(nullptr);
+static const bool see_through = display && XGetSelectionOwner(display, XInternAtom(display, "_NET_WM_CM_S0", False)) != None;
+static t_rgba on_screen(t_vec2 pos) { // red first, like windows has it
+    XImage* image = XGetImage(display, DefaultRootWindow(display), (int)pos.x, (int)pos.y, 1, 1, AllPlanes, ZPixmap);
+    const unsigned long pixel = XGetPixel(image, 0, 0);
+    XDestroyImage(image);
+    return IM_COL32(pixel >> 16 & 0xFF, pixel >> 8 & 0xFF, pixel & 0xFF, 0);
+}
+#endif
+
+#ifdef _WIN32
+static HWND red_window(int x, int y, int width, int height) { // behind ours
+    WNDCLASSW red = {};
+    red.lpfnWndProc = DefWindowProcW;
+    red.hInstance = GetModuleHandle(nullptr);
+    red.hbrBackground = CreateSolidBrush(RGB(255, 0, 0));
+    red.lpszClassName = L"red";
+    static const ATOM registered = RegisterClassW(&red);
+    (void)registered;
+    const HWND behind = CreateWindowExW(WS_EX_TOPMOST, red.lpszClassName, L"", WS_POPUP, x, y, width, height, nullptr, nullptr, red.hInstance, nullptr);
+    SetWindowPos(behind, (HWND)platform::native_window(), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    return behind;
 }
 
 static bool shows_square_over_red() { // on the screen, the background tints what's behind the window
@@ -66,7 +97,7 @@ static bool shows_square_over_red() { // on the screen, the background tints wha
             return true;
     }
     const t_vec2 corner = platform::window_rect().Min;
-    printf("         on the screen: %06lx in the square, %06lx next to it\n", on_screen(corner + t_vec2(150.f, 150.f)), on_screen(corner + t_vec2(300.f, 300.f)));
+    printf("         on the screen: %06x in the square, %06x next to it\n", on_screen(corner + t_vec2(150.f, 150.f)), on_screen(corner + t_vec2(300.f, 300.f)));
     return false;
 }
 
@@ -215,11 +246,15 @@ static void mouse_button(bool down) {
     run([] { return false; }, 0.05f);
 }
 
-static void pull(t_vec2 from, t_vec2 by) {
+static void hold(t_vec2 from, t_vec2 by) {
     mouse_to(from);
     mouse_button(true);
     for (int i = 1; i <= 4; i++)
         mouse_to(from + by * (i / 4.f));
+}
+
+static void pull(t_vec2 from, t_vec2 by) {
+    hold(from, by);
     mouse_button(false);
     settle();
 }
@@ -242,20 +277,11 @@ int main() {
 #ifdef _WIN32
     report(messages > 0, "on_message sees windows' messages");
     platform::set_blur(false);
-    WNDCLASSW red = {};
-    red.lpfnWndProc = DefWindowProcW;
-    red.hInstance = GetModuleHandle(nullptr);
-    red.hbrBackground = CreateSolidBrush(RGB(255, 0, 0));
-    red.lpszClassName = L"red";
-    RegisterClassW(&red);
-    const HWND behind = CreateWindowExW(WS_EX_TOPMOST, red.lpszClassName, L"", WS_POPUP, 50, 50, 700, 600, nullptr, nullptr, red.hInstance, nullptr);
-    SetWindowPos(behind, (HWND)platform::native_window(), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    const HWND behind = red_window(50, 50, 700, 600);
     report(shows_square_over_red(), "what it draws is on the screen, and what's behind shows through the rest");
     platform::lose_device("a check");
     report(shows_square_over_red() && platform::devices_restored == 1, "and again after the graphics device was lost");
     DestroyWindow(behind);
-    UnregisterClassW(red.lpszClassName, red.hInstance);
-    DeleteObject(red.hbrBackground);
     platform::set_blur(true);
 
     std::vector<std::pair<bool, std::string>> results;
@@ -347,9 +373,47 @@ int main() {
     const t_rect now = platform::window_rect();
     report(is(platform::window_normal) && close_to(now.GetSize(), rect.GetSize()) && fabsf(now.GetCenter().x - held.x - 30.f) <= 2.f && fabsf(now.Min.y - maximized.Min.y - 100.f) <= 2.f, "pulling it down brings its own size back, under the mouse");
 
-    // dropped at the screen's edges
+    // held at the edge of the screen
     const platform::t_screen screen = platform::screen_at(rect.Min);
     const t_vec2 center(IM_TRUNC(screen.work.GetCenter().x), IM_TRUNC(screen.work.GetCenter().y));
+    {
+        platform::set_window_rect(rect);
+        settle();
+#ifdef _WIN32
+        const HWND behind = red_window((int)center.x, (int)screen.all.Min.y, (int)(screen.all.Max.x - center.x), (int)screen.all.GetHeight());
+#endif
+        shown = draw_square;
+        settle();
+        const style::t_look::t_snap& look = style::themes::active.snap;
+        const t_vec2 corner = t_vec2(center.x, screen.work.Min.y) + t_vec2(look.gap, look.gap) * style::scale; // of the preview, at the top left of the right half
+        const t_vec2 border = corner + t_vec2(0.f, 60.f), inside = corner + t_vec2(60.f, 60.f);
+        const t_rgba border_before = on_screen(border), inside_before = on_screen(inside);
+        const auto tinted = [](t_rgba now, t_rgba before, const t_vec4& color, bool always = false) { // a compositor mixes them
+            const t_vec4 under = t_color(before).Value, is = t_color(now).Value;
+            const float amount = see_through ? color.w : always ? 1.f : 0.f;
+            const auto close = [&](float is, float under, float color) { return fabsf(is - (under + (color - under) * amount)) < 0.02f; };
+            return close(is.x, under.x, color.x) && close(is.y, under.y, color.y) && close(is.z, under.z, color.z);
+        };
+        const t_vec2 from = rect.Min + t_vec2(200.f, 20.f);
+        hold(from, t_vec2(screen.all.Max.x - 1.f, screen.all.GetCenter().y) - from);
+        const auto report_colors = [&](bool ok, const char* what) {
+            report(ok, what);
+            if (!ok)
+                printf("         on the screen: %06x became %06x at its border, %06x became %06x inside\n", border_before, on_screen(border), inside_before, on_screen(inside));
+        };
+        report_colors(run([&] { return tinted(on_screen(border), border_before, look.border.get(), true) && tinted(on_screen(inside), inside_before, look.fill.get()); }), "held at the right edge a preview shows that half");
+        report(on_screen(platform::window_rect().Min + t_vec2(150.f, 150.f)) == IM_COL32(0, 255, 0, 0), "under the window, not over it");
+        mouse_to(screen.all.GetCenter());
+        report_colors(run([&] { return tinted(on_screen(border), border_before, {}) && tinted(on_screen(inside), inside_before, {}); }), "pulled away it's gone");
+        mouse_button(false);
+        shown = draw;
+#ifdef _WIN32
+        DestroyWindow(behind);
+#endif
+        settle();
+    }
+
+    // and dropped there
     const auto drop = [&](t_vec2 at, t_rect goal, const char* what) {
         platform::set_window_rect(rect);
         settle();
@@ -399,13 +463,23 @@ int main() {
 
     // the titlebar's buttons
     style::titlebar::buttons = true;
-    const auto press = [](int from_right) {
+    const auto button = [](int from_right) {
         const float size = IM_TRUNC(style::titlebar::button_size), gap = IM_TRUNC((style::titlebar::height - size) * 0.5f);
         const t_rect now = platform::window_rect();
-        mouse_to(t_vec2(now.Max.x - gap - size * 0.5f - from_right * (size + IM_TRUNC(gap * 0.5f)), now.Min.y + gap + size * 0.5f));
+        return t_vec2(now.Max.x - gap - size * 0.5f - from_right * (size + IM_TRUNC(gap * 0.5f)), now.Min.y + gap + size * 0.5f);
+    };
+    const auto press = [&](int from_right) {
+        mouse_to(button(from_right));
         mouse_button(true);
         mouse_button(false);
     };
+#ifdef _WIN32
+    settle();
+    const DWORD corners = 1;
+    const bool layouts = SUCCEEDED(DwmSetWindowAttribute((HWND)platform::native_window(), 33, &corners, sizeof(corners))); // since windows 11, see platform::create()
+    const auto part = [&](t_vec2 pos) { return SendMessageW((HWND)platform::native_window(), WM_NCHITTEST, 0, MAKELPARAM((int)pos.x, (int)pos.y)); };
+    report(part(button(1)) == (layouts ? HTMAXBUTTON : HTCLIENT) && part(button(0)) == HTCLIENT && part(button(2)) == HTCLIENT, layouts ? "windows knows where the maximize button is, for its layouts" : "this windows has no layouts");
+#endif
     press(1);
     report(run([] { return is(platform::window_maximized); }), "the titlebar's button maximizes it");
     settle();

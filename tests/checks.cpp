@@ -1708,6 +1708,31 @@ static void small_ones() {
 
 static bool close_to(float a, float b) { return ImFabs(a - b) <= 1.f; }
 
+static void snap_preview() { // the picture the platforms draw it from, see platform::show_preview()
+    platform::t_preview preview;
+    preview.rect = t_rect(10.f, 20.f, 310.f, 220.f);
+    preview.fill = IM_COL32(200, 100, 0, 51);
+    preview.border = IM_COL32(0, 100, 200, 204);
+    preview.border_size = 2.f;
+    preview.rounding = 8.f;
+    int corner = 0;
+    const std::vector<uint32_t> pixels = platform::preview_corners(preview, &corner);
+    const int size = corner * 2 + 1;
+    const auto at = [&](int x, int y) { return pixels[(size_t)y * size + x]; };
+    bool right = corner == 8 && pixels.size() == (size_t)size * size;
+    for (int y = 0; y < size && right; y++)
+        for (int x = 0; x < size; x++)
+            right &= at(x, y) == at(size - 1 - x, y) && at(x, y) == at(x, size - 1 - y) && at(x, y) == at(y, x);
+    right = right && at(0, 0) == 0 && at(corner, 0) == 0xCC0050A0 && at(corner, 1) == 0xCC0050A0 && at(corner, 2) == 0x33281400 && at(corner, corner) == 0x33281400;
+    report("snap preview", right, "round corners, a border and what's inside, with their alphas");
+    for (const t_vec2 small : { t_vec2(1.f, 1.f), t_vec2(2.f, 300.f), t_vec2(9.f, 5.f), t_vec2(16.f, 17.f) }) {
+        preview.rect.Max = preview.rect.Min + small;
+        const size_t count = platform::preview_corners(preview, &corner).size();
+        right &= corner >= 0 && corner * 2 + 1 <= ImMin(small.x, small.y) && count == (size_t)(corner * 2 + 1) * (corner * 2 + 1);
+    }
+    report("snap preview", right, "one smaller than its corners");
+}
+
 static void cells() {
     using namespace layout;
     const float gap = style::layout::gap;
@@ -2263,6 +2288,7 @@ int main(int argc, char** argv) {
     tips_and_toasts();
     suggesting();
     small_ones();
+    snap_preview();
     accessible();
     long_text();
     preferences();
