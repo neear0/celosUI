@@ -71,7 +71,7 @@ namespace {
 
     bool mark(unsigned int c) { // hebrew and arabic vowels, and the signs of the scripts from hindi to burmese
         const auto in = [c](unsigned int first, unsigned int last) { return c >= first && c <= last; };
-        if (c < 0x591 || c > 0x17D3)
+        if (c < 0x591 || c > 0x17D3 || c == 0xB83 || in(0xD54, 0xD56)) // the last ones are letters where others have signs
             return false;
         if (c < 0x900)
             return in(0x591, 0x5BD) || c == 0x5BF || in(0x5C1, 0x5C2) || in(0x5C4, 0x5C5) || c == 0x5C7 || in(0x610, 0x61A) || in(0x64B, 0x65F) || c == 0x670 || in(0x6D6, 0x6DC) || in(0x6DF, 0x6E4)
@@ -80,12 +80,12 @@ namespace {
             const unsigned int at = c & 0x7F;
             return c >= 0xD80 ? in(0xD81, 0xD83) || in(0xDCA, 0xDDF) || in(0xDF2, 0xDF3) : at <= 3 || at == 0x3C || (at >= 0x3E && at <= 0x4D) || (at >= 0x51 && at <= 0x57) || at == 0x62 || at == 0x63 || in(0xA70, 0xA71) || c == 0x93A || c == 0x93B || c == 0x94E || c == 0x94F;
         }
-        return c == 0xE31 || in(0xE34, 0xE3A) || in(0xE47, 0xE4E) || c == 0xEB1 || in(0xEB4, 0xEBC) || in(0xEC8, 0xECE) || in(0x102B, 0x103E) || in(0x1056, 0x1059) || in(0x17B4, 0x17D3);
+        return c == 0xE31 || in(0xE33, 0xE3A) || in(0xE47, 0xE4E) || c == 0xEB1 || in(0xEB3, 0xEBC) || in(0xEC8, 0xECE) || in(0x102B, 0x103E) || in(0x1056, 0x1059) || in(0x17B4, 0x17D3);
     }
-    bool joins_next(unsigned int c) { return c == 0x94D || c == 0x9CD || c == 0xACD || c == 0xB4D || c == 0xC4D || c == 0xD4D || c == 0x17D2; } // the consonant after it is written with the one before
+    bool joins_next(unsigned int c) { return c == 0x94D || c == 0x9CD || c == 0xACD || c == 0xB4D || c == 0xC4D || c == 0xD4D || c == 0x1039 || c == 0x17D2; } // the consonant after it is written with the one before
 
     bool joins(unsigned int c) { // drawn with the character before it: accents, emoji variations and skin tones
-        return mark(c) || (c >= 0x300 && c <= 0x36F) || (c >= 0x1AB0 && c <= 0x1AFF) || (c >= 0x20D0 && c <= 0x20FF) || (c >= 0xFE00 && c <= 0xFE0F) || (c >= 0x1F3FB && c <= 0x1F3FF) || (c >= 0xE0020 && c <= 0xE007F) || c == 0x200D;
+        return mark(c) || (c >= 0x300 && c <= 0x36F) || (c >= 0x1AB0 && c <= 0x1AFF) || (c >= 0x20D0 && c <= 0x20FF) || (c >= 0xFE00 && c <= 0xFE0F) || (c >= 0x1F3FB && c <= 0x1F3FF) || (c >= 0xE0020 && c <= 0xE007F) || c == 0x200C || c == 0x200D;
     }
     bool flag_half(unsigned int c) { return c >= 0x1F1E6 && c <= 0x1F1FF; }
 
@@ -117,6 +117,12 @@ namespace {
         do i = previous_character(text, i); while (inside(text, i));
         return i;
     }
+    int erased_from(const std::string& text, int i) { // where backspace goes: vowels and signs are typed one by one from hebrew to khmer, it takes them back like that
+        const auto one_by_one = [](unsigned int c) { return c >= 0x590 && c < 0x1800; };
+        const int last = previous_character(text, i);
+        const unsigned int c = character_at(text, last);
+        return one_by_one(c) || ((c == 0x200C || c == 0x200D) && one_by_one(character_at(text, previous_character(text, last)))) ? last : left_of(text, i);
+    }
 
     enum e_kind { space, word, sign };
     e_kind kind_of(unsigned int c) {
@@ -124,7 +130,9 @@ namespace {
             return space;
         if (c < 0x80)
             return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' ? word : sign;
-        return (c >= 0xA1 && c <= 0xBF && c != 0xAA && c != 0xB5 && c != 0xBA) || (c >= 0x2010 && c <= 0x206F) || (c >= 0x3001 && c <= 0x3020) ? sign : word;
+        const auto in = [c](unsigned int first, unsigned int last) { return c >= first && c <= last; };
+        return (in(0xA1, 0xBF) && c != 0xAA && c != 0xB5 && c != 0xBA) || in(0x2010, 0x206F) || in(0x3001, 0x3020) || c == 0x5BE || c == 0x5C0 || c == 0x5C3 || in(0x60C, 0x60D) || c == 0x61B
+            || in(0x61E, 0x61F) || in(0x66A, 0x66D) || c == 0x6D4 || in(0x964, 0x965) || in(0x104A, 0x104F) || in(0x17D4, 0x17DA) ? sign : word;
     }
 
     int word_right(const std::string& text, int i) { // to the start of the next word
@@ -200,10 +208,13 @@ namespace {
             }
             return x;
         }
-        int at(const std::string& text, int from, int to, float x) const { // the place between two characters closest to x
+        int at(const std::string& text, int from, int to, float x, int* under) const { // the place between two characters closest to x. under: the one that's there, the last one after the end
+            *under = from;
             for (int i = from; i < to; ) {
                 const int next = ImMin(right_of(text, i), to);
                 const float w = width(text, i, next);
+                if (x >= 0.f)
+                    *under = i;
                 if (x < w * 0.5f)
                     return i;
                 x -= w;
@@ -519,15 +530,21 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         const resources::shaping::t_layout& all = layout_of(font.font, of, l);
         return line_left(of, l) + all.place(all.lines[0], ImClamp(i, l.begin, l.end) - l.begin) * font.scale;
     };
-    const auto at_x = [&](const std::string& of, const t_line& l, float x) { // the place between two characters closest to x
+    const auto at_x = [&](const std::string& of, const t_line& l, float x, int* under) { // like t_font::at()
         if (!l.shaped)
-            return font.at(of, l.begin, l.end, x);
-        const float left = line_left(of, l);
+            return font.at(of, l.begin, l.end, x, under);
+        x -= line_left(of, l);
         const resources::shaping::t_layout& all = layout_of(font.font, of, l);
-        int i = l.begin + all.at(all.lines[0], (x - left) / font.scale);
-        while (i > l.begin && i < l.end && (((unsigned char)of[i] & 0xC0) == 0x80 || inside(of, i)))
-            i--;
-        return i;
+        const auto start = [&](float at) { // of the character it's in
+            int i = l.begin + (int)at;
+            while (i > l.begin && (i >= l.end || ((unsigned char)of[i] & 0xC0) == 0x80 || inside(of, i)))
+                i--;
+            return i;
+        };
+        *under = start(all.at(all.lines[0], (x + 0.5f) / font.scale)); // in the middle of the pixel, an edge belongs to two
+        const float at = all.at(all.lines[0], x / font.scale);
+        const int i = start(at), next = ImMin(right_of(of, i), l.end);
+        return at - (i - l.begin) < (next - l.begin) - at ? i : next;
     };
     const auto each_piece = [&](const std::string& of, const t_line& l, int from, int to, const auto& piece) { // where the characters between them are, from left to right. in a line that goes both ways it's several places
         from = ImMax(from, l.begin);
@@ -558,10 +575,10 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         if (end >= 0.f)
             piece(left + start * font.scale, left + end * font.scale);
     };
-    const auto place_at = [&](ImVec2 pos, bool* line_end) { // in the text, from a place in the window
+    const auto place_at = [&](ImVec2 pos, bool* line_end, int* under) { // in the text, from a place in the window
         const int line = ImClamp((int)floorf((pos.y - text_min.y) / line_height), 0, (int)state.lines.size() - 1);
         const t_line& l = state.lines[line];
-        const int i = at_x(*text, l, pos.x - text_min.x + state.scroll);
+        const int i = at_x(*text, l, pos.x - text_min.x + state.scroll, under);
         *line_end = line + 1 < (int)state.lines.size() && state.lines[line + 1].begin == i;
         return i;
     };
@@ -596,7 +613,8 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
     if (editing && (clicked || held)) {
         lines_of(*text);
         bool line_end;
-        const int at = place_at(input::mouse_pos(), &line_end);
+        int under;
+        const int at = place_at(input::mouse_pos(), &line_end, &under);
         const auto unit = [&](int i, int* first, int* last) { // the word or line it's in
             if (state.unit == 2 && !options.password) {
                 const int size = (int)text->size();
@@ -621,7 +639,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
             if (state.unit == 1)
                 editor.move(at, input::key_down(keys::shift), line_end);
             else {
-                unit(at, &state.unit_from, &state.unit_to);
+                unit(under, &state.unit_from, &state.unit_to);
                 editor.move(state.unit_to, false);
                 state.anchor = state.unit_from;
             }
@@ -632,7 +650,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         }
         else { // on from the word that was clicked, whole words at a time
             int first, last;
-            unit(at, &first, &last);
+            unit(under, &first, &last);
             const bool back = first < state.unit_from;
             const int cursor = back ? first : ImMax(last, state.unit_to);
             if (cursor != state.cursor) {
@@ -667,7 +685,8 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
                 if (to < 0 || to >= (int)state.lines.size())
                     editor.move(to < 0 ? 0 : (int)text->size(), typed.shift);
                 else {
-                    const int i = at_x(*text, state.lines[to], x);
+                    int under;
+                    const int i = at_x(*text, state.lines[to], x, &under);
                     editor.move(i, typed.shift, to + 1 < (int)state.lines.size() && state.lines[to + 1].begin == i);
                 }
                 state.goal_x = x;
@@ -700,7 +719,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
                 editor.move(to, typed.shift, end && line + 1 < (int)state.lines.size() && state.lines[line + 1].begin == to);
                 break;
             }
-            case keys::backspace: remove(left()); break;
+            case keys::backspace: remove(command ? left() : erased_from(*text, state.cursor)); break;
             case keys::del:
                 if (typed.shift && !command)
                     editor.copy();

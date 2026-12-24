@@ -32,7 +32,7 @@ namespace celosia::resources::shaping {
 		float width = 0.f;
 
 		float place(const t_line& line, int i) const; // where the cursor is before the character at i
-		int at(const t_line& line, float x) const;    // the other way around, the start of a part or somewhere in it
+		float at(const t_line& line, float x) const;  // the other way around, it isn't whole inside of a character
 	};
 	enum e_direction { automatic, to_right, to_left }; // of a paragraph, automatic goes by its first letter
 

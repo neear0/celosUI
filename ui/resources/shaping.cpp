@@ -18,15 +18,15 @@ float t_layout::place(const t_line& line, int i) const {
     return i <= line.begin && line.end > line.begin ? (line.back ? line.width : 0.f) : end;
 }
 
-int t_layout::at(const t_line& line, float x) const {
+float t_layout::at(const t_line& line, float x) const {
     if (x < 0.f || x >= line.width || line.parts == line.parts_end)
-        return (x < 0.f) == line.back ? line.end : line.begin;
+        return (float)((x < 0.f) == line.back ? line.end : line.begin);
     int n = line.parts;
     while (n + 1 < line.parts_end && x >= parts[n].right)
         n++;
     const t_part& part = parts[n];
     const float along = part.right > part.left ? ImSaturate((x - part.left) / (part.right - part.left)) : 0.f;
-    return part.begin + (int)((part.back ? 1.f - along : along) * (part.end - part.begin) + 0.5f);
+    return part.begin + (part.back ? 1.f - along : along) * (part.end - part.begin);
 }
 
 #ifndef CELOSUI_SCRIPTS

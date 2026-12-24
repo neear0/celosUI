@@ -875,6 +875,14 @@ static void typing() {
     press_mouse(items);
     press_with({ keys::control }, 'C', items);
     report("", word == "two" && platform::clipboard() == "one two three", "a double click selects a word, a triple one all of it");
+    input::add_mouse_pos(t_vec2(10.f + style::frame::size_padding.x + render::text::size("one two").x - 2.f, 25.f));
+    for (int i = 0; i < 30; i++)
+        frame(items);
+    press_mouse(items);
+    press_mouse(items);
+    press_with({ keys::control }, 'C', items);
+    report("", platform::clipboard() == "two", "also on the far side of its last letter");
+    press_with({ keys::control }, 'A', items);
 
     options.max_length = 5;
     options.allow = [](unsigned int c) { return c != 'b'; };
@@ -1139,12 +1147,21 @@ static void scripts() {
     report("", text == ALEF "x" BET GIMEL, "in a text box the left key goes on in hebrew");
     start(ALEF "\xD6\xB8" BET); // with a vowel
     press_key(keys::left, box);
+    type("x", box);
+    const bool over_it = text == ALEF "\xD6\xB8x" BET;
     press_key(keys::backspace, box);
-    report("", text == BET, "a vowel goes with its letter");
+    press_key(keys::backspace, box);
+    report("", over_it && text == ALEF BET, "the cursor goes over a letter with its vowel, backspace takes the vowel first");
     start("\xE0\xA4\x95\xE0\xA5\x8D\xE0\xA4\xB7\xE0\xA4\xBF" "a"); // kssi
     press_key(keys::right, box);
     type("x", box);
-    report("", text == "\xE0\xA4\x95\xE0\xA5\x8D\xE0\xA4\xB7\xE0\xA4\xBFxa", "so do hindi consonants that are written as one");
+    const bool over_them = text == "\xE0\xA4\x95\xE0\xA5\x8D\xE0\xA4\xB7\xE0\xA4\xBFxa";
+    press_key(keys::backspace, box);
+    press_key(keys::backspace, box);
+    const bool one_less = text == "\xE0\xA4\x95\xE0\xA5\x8D\xE0\xA4\xB7" "a";
+    press_key(keys::home, box);
+    press_key(keys::del, box);
+    report("", over_them && one_less && text == "a", "hindi consonants that are written as one are like that too, delete takes all of it");
     start(ALEF BET GIMEL);
     const t_vec2 pad = style::frame::size_padding;
     t_rect rect;
@@ -1155,10 +1172,47 @@ static void scripts() {
     const bool at_end = text == ALEF BET GIMEL "y";
     text = ALEF BET GIMEL;
     frame(box);
-    const float box_right = rect.Min.x + across - pad.x;
+    const float box_right = rect.Min.x + across - pad.x - style::themes::active.text_box.cursor_width; // there's room for the cursor
     click(t_vec2(box_right - width(ALEF) - 2.f, rect.GetCenter().y), box);
     type("y", box);
-    report("", at_end && text == ALEF "y" BET GIMEL, "it's at the right side, and the mouse finds its letters: " + std::to_string(text.find('y')));
+    const bool after_alef = text == ALEF "y" BET GIMEL;
+    text = ALEF BET GIMEL;
+    for (int i = 0; i < 30; i++) // or it's a double click
+        frame(box);
+    click(t_vec2(box_right - width(ALEF) - width(BET) * 0.65f, rect.GetCenter().y), box);
+    type("y", box);
+    report("", at_end && after_alef && text == ALEF BET "y" GIMEL, "it's at the right side, and the mouse finds the closest side of its letters");
+    start(ALEF BET " " GIMEL);
+    input::add_mouse_pos(t_vec2(box_right - width(ALEF BET) + 2.f, rect.GetCenter().y));
+    for (int i = 0; i < 30; i++)
+        frame(box);
+    press_mouse(box);
+    press_mouse(box);
+    type("y", box);
+    report("", text == "y " GIMEL, "and its words");
+    start("\xD9\x85\xDB\x8C\xE2\x80\x8C\xD8\xAE"); // persian, with a non-joiner
+    press_key(keys::left, box);
+    press_key(keys::left, box);
+    type("x", box);
+    report("", text == "\xD9\x85\xDB\x8C\xE2\x80\x8Cx\xD8\xAE", "what keeps letters from joining isn't a stop of its own");
+    start(SALAM "\xD8\x8C" ALEF); // arabic comma
+    press_with({ keys::control }, keys::left, box);
+    type("x", box);
+    report("", text == SALAM "x\xD8\x8C" ALEF, "a word ends before a comma");
+    static std::string lines;
+    const t_ui area = [] { widgets::text_area("Shaped", &lines, 3, { .width = 200.f }); };
+    lines = "abc\n" ALEF BET "\n\n" GIMEL;
+    core::edit(0);
+    frame([&] { area(); rect = core::last.rect; });
+    click(t_vec2(rect.Min.x + 200.f - pad.x - 2.f, rect.Min.y + pad.y + core::font_size() * 1.5f), area);
+    type("x", area);
+    press_key(keys::end, area);
+    type("y", area);
+    press_key(keys::down, area);
+    press_key(keys::down, area);
+    press_key(keys::home, area);
+    type("z", area);
+    report("", lines == "abc\nx" ALEF BET "y\n\nz" GIMEL, "the lines of an area start at the side their text does");
 
     bool same = true; // bytes that make no sense, in every width
     unsigned int random = 1;
