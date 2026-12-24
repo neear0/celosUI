@@ -33,7 +33,7 @@ namespace {
         FIELD(text_box.scrollbar), FIELD(text_box.cursor_width), FIELD(text_box.blink),
         FIELD(swatch.ring), FIELD(swatch.text), FIELD(swatch.ring_size), FIELD(swatch.ring_gap), FIELD(swatch.glow), FIELD(swatch.glow_size),
         FIELD(picker.square), FIELD(picker.bar), FIELD(picker.gap),
-        FIELD(popup.tint),
+        FIELD(popup.tint), FIELD(popup.border), FIELD(popup.border_size),
         FIELD(tooltip.text), FIELD(tooltip.delay), FIELD(tooltip.width),
         FIELD(menu.row), FIELD(menu.text), FIELD(menu.shortcut), FIELD(menu.check), FIELD(menu.separator), FIELD(menu.delay),
         FIELD(dialog.behind), FIELD(dialog.title),
@@ -45,9 +45,10 @@ namespace {
         FIELD(icon_button.fill), FIELD(icon_button.icon),
         FIELD(scrollbar.track), FIELD(scrollbar.grab),
         FIELD(focus.color), FIELD(focus.gap), FIELD(focus.thickness), FIELD(focus.speed),
-        FIELD(groupbox.fill), FIELD(groupbox.title_start), FIELD(groupbox.title_end), FIELD(groupbox.title_minimal), FIELD(groupbox.text), FIELD(groupbox.slide),
+        FIELD(groupbox.fill), FIELD(groupbox.title_start), FIELD(groupbox.title_end), FIELD(groupbox.title_minimal), FIELD(groupbox.text), FIELD(groupbox.border), FIELD(groupbox.border_size), FIELD(groupbox.slide),
         FIELD(titlebar.fill), FIELD(titlebar.text), FIELD(titlebar.accent), FIELD(titlebar.button), FIELD(titlebar.close), FIELD(titlebar.icon), FIELD(titlebar.close_icon),
         FIELD(snap.fill), FIELD(snap.border), FIELD(snap.border_size), FIELD(snap.rounding), FIELD(snap.gap), FIELD(snap.speed),
+        FIELD(effects.glow), FIELD(effects.glass), FIELD(effects.gradient), FIELD(effects.grain), FIELD(effects.background),
         FIELD(disabled), FIELD(color_speed),
     };
 #undef FIELD
@@ -86,6 +87,10 @@ namespace {
     const char* const roles[] = { "accent", "accent_end", "on_accent", "text", "idle", "hovered", "held", "active", "panel", "frame", "background", "window" };
     static_assert(IM_ARRAYSIZE(roles) == tones::role_count);
     const char* const state_names[] = { ".idle", ".hovered", ".held" };
+
+    const t_theme* built_in(std::string_view name) { // what a file can start from
+        return name == "dark" ? &themes::dark : name == "light" ? &themes::light : name == "graphite" ? &themes::graphite : nullptr;
+    }
 
     std::string_view trim(std::string_view text) {
         while (!text.empty() && (unsigned char)text.front() <= ' ') text.remove_prefix(1);
@@ -320,10 +325,11 @@ namespace {
         else if (key == "glass_floor")
             *right = words.take_number(&theme.glass_floor) && words.done();
         else if (key == "base") {
-            *right = value == "dark" || value == "light";
-            if (*right) {
+            const t_theme* const base = built_in(value);
+            *right = base != nullptr;
+            if (base) {
                 const std::string name = theme.name;
-                theme = value == "dark" ? themes::dark : themes::light;
+                theme = *base;
                 theme.name = name;
             }
         }
@@ -369,7 +375,7 @@ std::string celosia::style::themes::write(const t_theme& theme, const t_theme& b
     const auto number_text = [](float value) { std::string text; put(text, value); return text; };
     if (!theme.name.empty())
         line("name", theme.name);
-    if (base.name == "dark" || base.name == "light")
+    if (built_in(base.name))
         line("base", base.name);
     for (const t_named_color& color : colors) {
         const ImVec4& now = (theme.*color.at).Value;

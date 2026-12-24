@@ -1,9 +1,10 @@
 # the most a frame of each scene may take: draw calls, shader switches, thousands of pixels copied, allocations. see main.cpp
 21 14 719 0 widgets
-36 10 521 0 appearance
+37 10 521 0 appearance
 32 14 719 0 moving
 24 16 744 0 combo open
 6 4 480 0 20,000 rows
 37 36 871 0 shaders
 6 4 480 0 list
 7 4 480 0 typing
+6 0 0 0 flat

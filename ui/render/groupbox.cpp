@@ -60,14 +60,15 @@ void celosia::render::groupbox::body(ImDrawList* drawlist, const ImVec2 offset, 
 		if (!effects::draw(drawlist, offset, ImVec2(offset_max.x, offset.y + height), style::fills::title, { (float)style::general::rounding }))
 			effects::gradient(drawlist, offset, ImVec2(offset_max.x, offset.y + height), a, b, (float)style::general::rounding, 0.f, look.slide); // slowly slides back and forth
 
-		const float text_color_goal = style::themes::text_on(ImLerp(a.Value, b.Value, 0.5f)).Value.x; // against the middle of the bar's gradient
+		const float text_color_goal = style::themes::text_on(ImLerp(a.Value, b.Value, 0.5f * style::themes::active.effects.gradient)).Value.x; // against the middle of the bar's gradient
 
 		const float text_color_fl = animations::set(text_color_key, text_color_goal, 1.f);
 		text_color = ImColor(text_color_fl, text_color_fl, text_color_fl, text_color.Value.w);
 
 		break;
 	}
-	
+	drawlist->AddRect(offset, offset_max, look.border, (float)style::general::rounding, 0, ImMax(1.f, IM_ROUND(look.border_size * style::scale)));
+
 	ImFont* font_default = style::themes::active.fonts.text.get();
 	ImFont* font_default_smaller = style::themes::active.fonts.small_text.get();
 

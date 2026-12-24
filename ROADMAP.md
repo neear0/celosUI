@@ -44,6 +44,7 @@ The rules that follow from it:
 - **Text and images never make a frame wait** for the graphics card on Linux, and only what's new of the text is sent. A frame with new characters takes 0.25 ms instead of 0.55 with the software driver, and doesn't get slower when the card is behind.
 - **Gradients, glows and film grain don't switch shaders**, a frame of the Widgets tab has 35 draws and switches instead of 68.
 - **An app opens right away, however much it has.** Shaders and images are made on other threads while it starts, and a frame only waits for the ones it shows: with twenty 1920x1080 images the first one takes 0.2 s instead of 1.2. The window opens with its first frame in it instead of being empty for 65 ms.
+- **A look without the effects costs a quarter.** The graphite theme is flat: 6 draws a frame instead of 35 draws and shader switches, nothing is copied, and with the software driver it takes 5.5 ms instead of 24. Nothing in it moves by itself, so its window rests while it's in front too.
 - **As many windows as an app needs**, with `windows::open()`. One that rests costs nothing while another moves, six of them at rest take 0.3% of a core.
 
 ## Performance
@@ -172,7 +173,7 @@ Merope already had to work around each of these.
 
 ## Then, polish
 
-- **Theme tokens.** The first step of Customization. Widgets should read named roles instead of each having its own colours: background levels, text (normal, dimmed, disabled), thin borders, accent, and warning and error colours. Ship the graphite theme from Merope's Nocturne interface as a built-in preset. Make glow, glass, gradients and grain optional. The default look stays as it is for now, a flat one is a later decision.
+- **Theme tokens.** *Done.* The first step of Customization. Widgets read named roles instead of each having its own colours: background levels, text (normal, dimmed, disabled), thin borders, accent, and warning and error colours. Glow, glass, gradients, grain and the moving background each have a strength in the theme, at 0 they're not drawn. `themes::graphite` has none of them. It's meant after Merope's Nocturne interface, its greys can still be made the same. The default look stays as it is, a flat one in its place is a later decision.
 - **Widgets Merope needed.** *Done:*
   - tooltips, context menus, dialogs and toasts
   - a list you pick from with the keyboard, like the slash menu: `widgets::suggestions()`

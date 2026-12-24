@@ -41,10 +41,14 @@ static void widgets_tab() {
 static void appearance_tab() {
     using namespace celosia;
     render::groupbox::begin("Style", "Theme, accent, titles, grain and the keyboard");
-    const char* themes[] = { "Dark", "Light" };
-    int theme = style::themes::active.name == style::themes::light.name ? 1 : 0;
+    const char* themes[] = { "Dark", "Light", "Graphite" };
+    const style::themes::t_theme* const all[] = { &style::themes::dark, &style::themes::light, &style::themes::graphite };
+    int theme = 0;
+    for (int i = 0; i < count(all); i++)
+        if (style::themes::active.name == all[i]->name)
+            theme = i;
     if (widgets::segmented("Theme", &theme, themes, count(themes)))
-        style::themes::set(theme == 1 ? style::themes::light : style::themes::dark);
+        style::themes::set(*all[theme]);
 
     widgets::swatches("##accent", color, style::presets::accents, count(style::presets::accents));
     core::same_line(style::general::inner_spacing.x);
@@ -56,14 +60,19 @@ static void appearance_tab() {
     if (widgets::segmented("Titles", &title, titles, count(titles)))
         style::groupbox::title_style = title == 1 ? style::groupbox::minimal : style::groupbox::full;
 
-    bool grain = style::window::noise > 0.f;
-    if (widgets::toggle("Film grain", &grain))
-        style::window::noise = grain ? style::presets::noise : 0.f;
+    const bool flat = style::themes::active.name == style::themes::graphite.name; // it has no grain and no glass
+    {
+        widgets::disabled off(flat);
+        bool grain = style::window::noise > 0.f && !flat;
+        if (widgets::toggle("Film grain", &grain))
+            style::window::noise = grain ? style::presets::noise : 0.f;
+    }
     core::same_line(style::frame::size_padding.x * 2.f);
     widgets::toggle("Keyboard navigation", &core::keyboard_nav); // tab, the arrows, enter, space and escape, see core.h
     render::groupbox::end();
 
     render::groupbox::begin("Glass", "What shows through the window");
+    widgets::disabled off(flat);
     if (platform::blur_supported()) { // otherwise there's only the shader background
         const char* backgrounds[] = { "Blur", "Shader" };
         int background = style::window::background == style::window::shader ? 1 : 0;

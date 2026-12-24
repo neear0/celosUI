@@ -204,11 +204,18 @@ static void scrolled_at_another_scale() { // a window that's moved to another mo
 
 static void picked_row_contrast() {
     float worst = 21.f;
-    for (const style::themes::t_theme* theme : { &style::themes::dark, &style::themes::light })
+    const style::themes::t_theme before = style::themes::active;
+    for (const style::themes::t_theme* theme : { &style::themes::dark, &style::themes::light, &style::themes::graphite })
         for (const t_color& preset : style::presets::accents) {
-            const t_color accent = style::themes::readable(preset, theme->background, style::limits::accent_contrast_min);
-            worst = ImMin(worst, ImMax(style::themes::contrast(style::themes::text_on(accent), accent), style::themes::contrast(theme->text, accent))); // selectable() in combo.cpp takes the better one
+            const style::scoped picked(style::general::main_color, preset);
+            style::themes::set(*theme, true);
+            style::apply();
+            const t_vec4 behind = style::themes::active.popup.tint.get(), row = style::themes::active.combo.row_picked.get();
+            const t_color fill = ImLerp(behind, row, row.w);
+            worst = ImMin(worst, ImMax(style::themes::contrast(style::themes::text_on(fill), fill), style::themes::contrast(theme->text, fill))); // selectable() in combo.cpp takes the better one
         }
+    style::themes::set(before, true);
+    style::apply();
     char text[128];
     ImFormatString(text, IM_ARRAYSIZE(text), "text on a combo's picked row has a contrast of 4.5 with every preset accent: %.1f at worst", worst);
     report("A10", worst >= 4.5f, text);
@@ -686,6 +693,147 @@ static void customizing() {
     report("", while_off == 0 && clicks == 1 && style::opacity == 1.f, "a disabled button can't be pressed with the mouse or the keyboard");
 }
 
+static int picked_part = 0;
+static bool switched_on = true;
+static void with_everything() { // a window with each of the effects in it, a popup too once the combo is open
+    window::begin("effects", t_vec2(0, 0), ui::size);
+    render::background();
+    render::titlebar();
+    render::groupbox::area(t_rect(t_vec2(0, style::titlebar::height), ui::size));
+    render::groupbox::begin("Title", "", render::groupbox::e_group_layout::fullscreen);
+    static const char* const parts[] = { "one", "two", "three" };
+    widgets::combo("Parts", &picked_part, parts, 3);
+    widgets::toggle("On", &switched_on);
+    render::groupbox::end();
+    window::end();
+}
+
+static void strengths() { // of the effects in a theme, see t_look::effects
+    namespace themes = style::themes;
+    const themes::t_theme before = themes::active;
+    const auto set = [](themes::t_theme theme, std::array<float, 5> strengths) { // glow, glass, gradient, grain and background
+        theme.effects = { strengths[0], strengths[1], strengths[2], strengths[3], strengths[4] };
+        themes::set(theme, true);
+        ui::render(with_everything);
+    };
+    static const char* const shaders[] = { "glow", "blur", "gradient", "noise", "background" };
+    const auto counts = [] { // how many of each there are in the frame
+        std::array<int, 5> counts = {};
+        for (const effects::t_command& command : effects::commands)
+            for (int i = 0; i < 5; i++)
+                counts[i] += !strcmp(command.shader->name, shaders[i]);
+        return counts;
+    };
+    input::add_mouse_pos(t_vec2(60, 120));
+    for (int i = 0; i < 2; i++)
+        ui::render(with_everything);
+    input::add_mouse_button(input::left, true);
+    ui::render(with_everything);
+    input::add_mouse_button(input::left, false);
+    for (int i = 0; i < 100; i++)
+        ui::render(with_everything);
+
+    for (const char* batched : { "gradient", "glow", "noise" }) // each as a command of its own, or they're all in one draw
+        effects::find(batched)->reloaded = true;
+    set(themes::dark, { 1.f, 1.f, 1.f, 1.f, 1.f });
+    const std::array<int, 5> all = counts();
+    std::string wrong;
+    for (int i = 0; i < 5; i++) {
+        std::array<float, 5> strengths = { 1.f, 1.f, 1.f, 1.f, 1.f };
+        std::array<int, 5> goal = all;
+        strengths[i] = 0.f;
+        goal[i] = 0;
+        set(themes::dark, strengths);
+        if (counts() != goal || all[i] == 0)
+            wrong += std::string(" ") + shaders[i];
+    }
+    set(themes::graphite, { 0.f, 0.f, 0.f, 0.f, 0.f });
+    const bool none = effects::commands.empty();
+    for (const char* batched : { "gradient", "glow", "noise" })
+        effects::find(batched)->reloaded = false;
+    ui::render(with_everything);
+    report("", core::popup_count() == 1 && wrong.empty() && none && effects::batch.empty(), "each of the effects can be left out by the theme, the rest stays: " + std::to_string(all[0]) + " glows, " + std::to_string(all[1]) + " glasses, " + std::to_string(all[2]) + " gradients, " + std::to_string(all[3]) + " with grain" + wrong);
+
+    core::close_popups(0);
+    std::string parts;
+    bool halves = true;
+    const double time = effects::time;
+    for (int i = 0; i < 5; i++) { // how far the picture is from without to with it, at half of its strength
+        std::vector<unsigned char> pixels[3];
+        for (int k = 0; k < 3; k++) {
+            std::array<float, 5> strengths = { 0.f, 0.f, 0.f, 0.f, 0.f };
+            strengths[i] = k * 0.5f;
+            effects::time = time;
+            set(themes::dark, strengths);
+            pixels[k] = platform::capture();
+        }
+        double share = 0.0, all = 0.0;
+        for (size_t at = 0; at < pixels[0].size(); at++) {
+            const double whole = (double)pixels[2][at] - pixels[0][at];
+            share += ((double)pixels[1][at] - pixels[0][at]) * whole;
+            all += whole * whole;
+        }
+        halves &= all > 0.0 && fabs(share / all - 0.5) < 0.05;
+        parts += std::string(" ") + shaders[i] + " " + (all > 0.0 ? std::to_string(share / all).substr(0, 5) : "none");
+    }
+    report("", halves, "half as strong is half of it:" + parts);
+
+    // graphite
+    input::add_mouse_pos(t_vec2(-FLT_MAX, -FLT_MAX));
+    themes::set(themes::dark, true);
+    ui::render(with_everything);
+    themes::set(themes::graphite);
+    ui::render(with_everything);
+    const float eases = themes::active.effects.glow;
+    int frames = 1;
+    for (; frames < 600 && !ui::idle(); frames++)
+        ui::render(with_everything);
+    report("", eases > 0.f && eases < 1.f && ui::idle() && memcmp((const style::t_look*)&themes::active, (const style::t_look*)&themes::graphite, sizeof(style::t_look)) == 0, "a theme without effects eases in, and the window rests once it's there: after " + std::to_string(frames) + " frames");
+    const style::window::e_background background = style::window::background;
+    style::window::background = style::window::blur; // the desktop shows through where it's less than opaque
+    const auto opaque = [] {
+        ui::redraw();
+        ui::render(with_everything);
+        const std::vector<unsigned char> pixels = platform::capture();
+        for (size_t i = 3; i < pixels.size(); i += 4)
+            if (pixels[i] != 255)
+                return false;
+        return !pixels.empty();
+    };
+    const bool flat = opaque();
+    float worst = 21.f;
+    for (const t_color& fill : { themes::graphite.background, themes::graphite.background_darker, themes::graphite.idle, themes::graphite.hovered, themes::graphite.frame_fill })
+        worst = ImMin(worst, themes::contrast(themes::graphite.text, fill));
+    themes::set(themes::dark, true);
+    report("", flat && !opaque() && worst >= 7.f, "graphite hides the desktop, its text has a contrast of " + std::to_string(worst).substr(0, 4) + " at worst");
+    style::window::background = background;
+
+    // lines around groupboxes and popups
+    themes::t_theme lines = themes::graphite;
+    lines.groupbox.border = t_color(255, 0, 0);
+    lines.groupbox.border_size = 3.f;
+    lines.popup.border = t_color(0, 255, 0);
+    themes::set(lines, true);
+    input::add_mouse_pos(t_vec2(60, 120));
+    for (const bool down : { false, true, false }) {
+        input::add_mouse_button(input::left, down);
+        ui::render(with_everything);
+    }
+    for (int i = 0; i < 3; i++)
+        ui::render(with_everything);
+    const std::vector<unsigned char> pixels = platform::capture();
+    const t_vec4 red(1.f, 0.f, 0.f, 1.f), green(0.f, 1.f, 0.f, 1.f);
+    int below = 150; // the combo, where its popup ends
+    while (below < 400 && !is(pixels, 100, below, green))
+        below++;
+    report("", is(pixels, 400, 55, red) && is(pixels, 10, 300, red) && !is(pixels, 14, 300, red) && below < 400 && is(pixels, 400, below, green) && is(pixels, 20, below - 10, green), "a theme can put a line around the groupboxes and the popups");
+    core::close_popups(0);
+    input::add_mouse_pos(t_vec2(-FLT_MAX, -FLT_MAX));
+    themes::set(before, true);
+    ui::render(with_everything);
+    frame([] {});
+}
+
 static void theme_files() {
     namespace themes = style::themes;
     namespace tones = style::tones;
@@ -715,7 +863,7 @@ static void theme_files() {
     report("", good && same(read, same_in_code), "a theme read from text is the one made in code " + error);
 
     bool round = true;
-    for (const themes::t_theme* base : { &themes::dark, &themes::light }) {
+    for (const themes::t_theme* base : { &themes::dark, &themes::light, &themes::graphite }) {
         themes::t_theme again = *base;
         again.name = "";
         const std::string text = themes::write(same_in_code, *base);
@@ -726,7 +874,7 @@ static void theme_files() {
     for (size_t i = 0; i < sizeof(style::t_look) / sizeof(float); i++)
         values[i] = (float)((i * 7919) % 1000) / 777.f - (i % 3 == 0 ? 0.5f : 0.f);
     round &= themes::read(again, themes::write(odd), &error) && same(again, odd);
-    report("", round && themes::write(themes::dark) == "name = dark\nbase = dark\n", "written and read again it's the same, only what's different is written");
+    report("", round && themes::write(themes::dark) == "name = dark\nbase = dark\n" && themes::write(themes::graphite, themes::graphite) == "name = graphite\nbase = graphite\n", "written and read again it's the same, only what's different is written");
 
     const std::pair<const char*, const char*> mistakes[] = {
         { "text = #FFFFFF\nbuton.fill = accent", "line 2: there's no \"buton.fill\"" }, { "text = white", "line 1: \"white\" isn't something text can be" }, { "\n\nbutton", "line 3: there's no = in it" },
@@ -2356,7 +2504,7 @@ static void preferences() {
 
     high_contrast = accessibility::on;
     float worst = 100.f;
-    for (const style::themes::t_theme* theme : { &style::themes::light, &style::themes::dark })
+    for (const style::themes::t_theme* theme : { &style::themes::light, &style::themes::graphite, &style::themes::dark })
         for (const t_color& accent : style::presets::accents) {
             const style::scoped look(style::general::main_color, accent);
             style::themes::set(*theme, true);
@@ -2364,7 +2512,7 @@ static void preferences() {
             worst = ImMin(worst, ImMin(style::themes::contrast(style::themes::active.text, style::themes::active.background), style::themes::contrast(style::general::accent, style::themes::active.background)));
             worst = ImMin(worst, style::themes::contrast(style::tones::colors[style::tones::on_accent], style::general::accent));
         }
-    report("", worst >= 6.9f && style::window::background_color().Value.w == 1.f, "high contrast has at least 7 with every accent in both themes: " + std::to_string(worst).substr(0, 4));
+    report("", worst >= 6.9f && style::window::background_color().Value.w == 1.f, "high contrast has at least 7 with every accent in every theme: " + std::to_string(worst).substr(0, 4));
     high_contrast = follow_system;
     frame(items);
     for (int i = 0; i < 200; i++)
@@ -2802,6 +2950,7 @@ int main(int argc, char** argv) {
     shader_on_text();
     shader_fills();
     customizing();
+    strengths();
     theme_files();
     typing();
     fonts();

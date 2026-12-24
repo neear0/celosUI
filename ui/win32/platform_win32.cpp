@@ -130,9 +130,10 @@ static bool create_window(const char* title, ImVec2 pos, ImVec2 size, float zoom
 }
 
 static void follow_blur() { // 4 is acrylic blur behind the window, 0 turns it off
-    if (blurred != blur)
-        celosia_win32::window::enable_blur(hwnd, blur ? 4 : 0);
-    blurred = blur;
+    const bool now = blur && celosia::style::themes::active.effects.glass > 0.f;
+    if (blurred != now)
+        celosia_win32::window::enable_blur(hwnd, now ? 4 : 0);
+    blurred = now;
 }
 
 static void finish_window() {

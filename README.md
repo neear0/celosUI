@@ -7,6 +7,8 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 | Dark theme | Light theme, color picker open |
 | ![minimal groupbox titles](assets/preview_minimal.png) | ![combo open with a blue main color](assets/preview_combo.png) |
 | Minimal groupbox titles | A blue main color, combo open |
+| ![graphite theme](assets/preview_graphite.png) | ![shaders on widgets, text and pictures](assets/preview_shaders.png) |
+| Graphite, a flat theme without effects | Shaders on widgets, text and pictures (`examples/shaders/`) |
 
 ## Features
 * A core of its own (`celosia::core`): ids, the mouse over items, layout, and the surfaces items go on, each with its own draw list
@@ -14,7 +16,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * New and improved widgets: buttons, checkboxes, combo, color picker (`widgets::color_edit`), slider (`widgets::slider_float`), images (`widgets::image`), tab buttons, groupboxes
 * Tabs that lay themselves out (`render::tabs`, vertical or horizontal)
 * Map variables: widgets that keep their value in `variables::config` by label (`widgets::checkbox_map`)
-* Themes: dark and light, eased between when switched
+* Themes: dark, light and graphite, a flat one without any effects, eased between when switched
 * Text boxes with selection, undo, the clipboard and input methods, that stay fast with a megabyte of text in them
 * Every color, size and speed of the widgets can be changed, in a theme, for a part of the window or for one widget, and an app can draw a widget itself
 * Shader effects: gradients, glow, frosted glass blur, an animated background and film grain
@@ -85,7 +87,7 @@ Underneath, `ui::fixed_step` makes every frame take the same time, `input::add_*
 The demo is in `examples/demo/`: the window is `demo::window()` in `main_window.cpp`, with the sidebar's tabs in `sidebar.cpp`:
 * **Widgets**: buttons, checkboxes, a combo, a slider and a toggle, and an image, in a 2x2 grid of groupboxes
 * **Appearance**: a settings page for the look, presets first and the picker and sliders for going further, all only as far as `style::limits` lets them (see Effects)
-  * Style: the theme (dark or light), the accent (a row of presets and the color picker, it changes the accent everywhere), the groupbox title style (`style::groupbox::title_style`, full or minimal, the theme leaves it as it is), the film grain and keyboard navigation
+  * Style: the theme (dark, light or graphite), the accent (a row of presets and the color picker, it changes the accent everywhere), the groupbox title style (`style::groupbox::title_style`, full or minimal, the theme leaves it as it is), the film grain and keyboard navigation
   * Glass: the background (the OS blur or the shader background, only where the OS can blur: Windows, and KDE Plasma on Linux), the glass presets (clear, frosted, solid), a slider for how strong the frosted glass blurs and one for how much the window covers the desktop with the OS blur
 
 ## Using it
@@ -213,10 +215,18 @@ mine.icons.check = "\u2713";                // a character in place of the shape
 ```
 A size a theme leaves at its default isn't touched, so what an app sets in `style::general`, `style::frame` and the others itself stays.
 
+How strong the effects are is up to the theme as well, on top of what each widget has:
+```cpp
+mine.effects.glow = 0.5f;                   // half as strong
+mine.effects.glass = 0.f;                   // none: popups, panels and the window hide what's behind them
+mine.popup.border = t_color(90, 90, 90);    // a line around the popups, groupboxes can have one too
+```
+There's `glow`, `glass`, `gradient`, `grain` and `background`, the one that moves. One at 0 isn't drawn at all. `themes::graphite` has none of them: a frame of it is 6 draws instead of 35 draws and shader switches, takes a quarter of the time with a software driver, and the window rests while nothing changes, also when it's in front.
+
 ### Themes in files
 The same as text, a value a line:
 ```
-# everything that isn't here is the dark theme's
+# everything that isn't here is the dark theme's. there's light and graphite too
 base = dark
 accent = #FFB040
 text = #FFE8C8
@@ -405,6 +415,8 @@ Shader effects that draw into any ImGui draw list, in `celosia::effects` (`ui/ui
 * `blur`: frosted glass, blurs what was drawn before it and tints it (the combo and color picker popups, and the panels with the shader background). `style::window::glass_blur` is its radius there
 * `background`: blobs of color drifting over a base color, the window background when `style::window::background` is `shader`
 * `noise`: film grain that lightens and darkens pixels at random, static or changing 24 times a second. `style::window::noise` sets how strong it is over the window background, the panels and the combo popup (0 turns it off)
+
+A theme can turn each of them down or off, see Your own look.
 
 ### A shader of your own
 One file that says what color a pixel is:

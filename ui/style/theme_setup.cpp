@@ -16,12 +16,11 @@ static void raise_contrast(celosia::style::themes::t_theme& theme) {
 	theme.held = ImColor(ImLerp(theme.background.Value, theme.text.Value, 0.35f));
 	theme.glass_floor = 1.f;
 
-	const t_tone text = tones::text, accent = tones::accent, none = t_tone(tones::text).alpha(0.f), faint = t_tone(tones::text).alpha(0.5f);
+	const t_tone text = tones::text, accent = tones::accent, faint = t_tone(tones::text).alpha(0.5f);
 	const t_states border = { text, accent, accent };
 	theme.button.border = theme.tab.border = theme.checkbox.border = theme.combo.border = theme.text_box.border = border;
-	theme.segmented.border = text;
-	theme.button.glow = theme.tab.glow = theme.toggle.glow = theme.toggle.glow_hovered = theme.slider.glow = theme.segmented.glow = none;
-	theme.swatch.glow = 0.f;
+	theme.segmented.border = theme.groupbox.border = theme.popup.border = text;
+	theme.effects = { 0.f, 0.f, 0.f, 0.f, 0.f };
 	theme.toggle.track = theme.slider.track = { faint, faint, faint };
 	theme.progress.track = theme.spinner.track = theme.underline_tabs.track = theme.menu.separator = faint;
 	theme.combo.arrow = theme.menu.shortcut = theme.toggle.knob = text;
@@ -29,9 +28,8 @@ static void raise_contrast(celosia::style::themes::t_theme& theme) {
 	theme.underline_tabs.text = theme.icon_button.icon = theme.titlebar.icon = { text, text, text };
 	theme.text_box.hint = t_tone(tones::text).alpha(0.75f);
 	theme.scrollbar.grab = theme.text_box.scrollbar = { text, accent, accent };
-	theme.groupbox.title_start = theme.groupbox.title_end = accent;
-	theme.groupbox.slide = 0.f;
-	theme.popup.tint = t_tone(tones::panel).alpha(1.f);
+	theme.groupbox.title_start = theme.combo.row_picked = accent;
+	theme.popup.tint = tones::panel;
 	theme.dialog.behind = ImColor(0, 0, 0, 200);
 	theme.snap.border = accent;
 	theme.focus.thickness = ImMax(theme.focus.thickness, 3.f);
@@ -70,6 +68,29 @@ void celosia::style::themes::initialize() {
 	light.frame_border = ImColor(0, 0, 0, 0);
 	light.frame_fill = ImColor(236, 236, 240, 255);
 	light.glass_floor = 0.6f;
+
+	// flat: greys, thin lines and the accent only where something is on or picked. nothing in it moves by itself
+	graphite = dark;
+	graphite.name = "graphite";
+	graphite.text = ImColor(226, 228, 232, 255);
+	graphite.background = ImColor(22, 23, 25, 255);
+	graphite.background_darker = ImColor(30, 31, 34, 255);
+	graphite.idle = ImColor(39, 41, 45, 255);
+	graphite.hovered = ImColor(52, 54, 59, 255);
+	graphite.held = ImColor(33, 35, 38, 255);
+	graphite.active = ImColor(46, 48, 53, 255);
+	graphite.frame_fill = ImColor(37, 38, 42, 255);
+	graphite.sizes.border = 1.f;
+	graphite.effects = { 0.f, 0.f, 0.f, 0.f, 0.f };
+	graphite.groupbox.title_start = graphite.groupbox.title_end = tones::frame;
+	graphite.groupbox.title_minimal = tones::panel;
+	graphite.groupbox.border = t_tone(tones::text).alpha(0.08f);
+	graphite.popup.tint = tones::idle; // over the panels without a shadow, so it's lighter and has more of a line
+	graphite.popup.border = t_tone(tones::text).alpha(0.16f);
+	graphite.combo.row.idle = t_tone(tones::hovered).alpha(0.f);
+	graphite.combo.row_picked = t_tone(tones::accent).alpha(0.3f);
+	graphite.scrollbar.track = t_tone(tones::text).alpha(0.f);
+	graphite.scrollbar.grab = { t_tone(tones::text).alpha(0.16f), t_tone(tones::text).alpha(0.3f), t_tone(tones::text).alpha(0.4f) };
 }
 
 // puts the sizes that are different from before where the widgets read them
@@ -156,10 +177,16 @@ float celosia::style::window::glass_cover() {
 	return ImLerp(themes::active.glass_floor, 1.f, glass_opacity);
 }
 
+float celosia::style::window::glass_alpha(float alpha) {
+	const float glass = themes::active.effects.glass;
+	return glass >= 1.f ? alpha : ImLerp(1.f, alpha, ImMax(glass, 0.f));
+}
+
 ImColor celosia::style::window::background_color() {
 	ImColor color = themes::active.background;
 	if (background == blur) // the theme's alpha alone hides most of the blurred desktop
 		color.Value.w *= glass_cover();
+	color.Value.w = glass_alpha(color.Value.w);
 	return color;
 }
 
