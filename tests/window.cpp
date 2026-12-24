@@ -17,14 +17,14 @@ using namespace celosia;
 static int broken = 0;
 
 static void report(bool ok, const std::string& what) {
-    const ImRect rect = platform::window_rect();
+    const t_rect rect = platform::window_rect();
     printf("%-8s %s (%.0f,%.0f %.0fx%.0f)\n", ok ? "ok" : "BROKEN", what.c_str(), rect.Min.x, rect.Min.y, rect.GetWidth(), rect.GetHeight());
     fflush(stdout);
     broken += !ok;
 }
 
 static void draw() {
-    window::begin("window checks", ImVec2(0.f, 0.f), ui::size);
+    window::begin("window checks", t_vec2(0.f, 0.f), ui::size);
     render::background();
     render::titlebar();
     window::end();
@@ -44,12 +44,12 @@ static bool run(const std::function<bool()>& until, float seconds = 3.f, void (*
 
 #ifdef _WIN32
 static void draw_square() { // on the window's see-through background
-    window::begin("window checks", ImVec2(0.f, 0.f), ui::size);
-    core::drawlist()->AddRectFilled(ImVec2(100.f, 100.f), ImVec2(200.f, 200.f), IM_COL32(0, 255, 0, 255));
+    window::begin("window checks", t_vec2(0.f, 0.f), ui::size);
+    core::drawlist()->AddRectFilled(t_vec2(100.f, 100.f), t_vec2(200.f, 200.f), IM_COL32(0, 255, 0, 255));
     window::end();
 }
 
-static COLORREF on_screen(ImVec2 pos) {
+static COLORREF on_screen(t_vec2 pos) {
     const HDC screen = GetDC(nullptr);
     const COLORREF color = GetPixel(screen, (int)pos.x, (int)pos.y);
     ReleaseDC(nullptr, screen);
@@ -60,13 +60,13 @@ static bool shows_square_over_red() { // on the screen, the background tints wha
     const auto start = std::chrono::steady_clock::now();
     while (std::chrono::steady_clock::now() - start < std::chrono::seconds(3) && platform::poll()) {
         ui::render(draw_square);
-        const ImVec2 corner = platform::window_rect().Min;
-        const COLORREF outside = on_screen(corner + ImVec2(300.f, 300.f));
-        if (on_screen(corner + ImVec2(150.f, 150.f)) == RGB(0, 255, 0) && GetRValue(outside) >= GetGValue(outside) + 50 && GetRValue(outside) >= GetBValue(outside) + 50)
+        const t_vec2 corner = platform::window_rect().Min;
+        const COLORREF outside = on_screen(corner + t_vec2(300.f, 300.f));
+        if (on_screen(corner + t_vec2(150.f, 150.f)) == RGB(0, 255, 0) && GetRValue(outside) >= GetGValue(outside) + 50 && GetRValue(outside) >= GetBValue(outside) + 50)
             return true;
     }
-    const ImVec2 corner = platform::window_rect().Min;
-    printf("         on the screen: %06lx in the square, %06lx next to it\n", on_screen(corner + ImVec2(150.f, 150.f)), on_screen(corner + ImVec2(300.f, 300.f)));
+    const t_vec2 corner = platform::window_rect().Min;
+    printf("         on the screen: %06lx in the square, %06lx next to it\n", on_screen(corner + t_vec2(150.f, 150.f)), on_screen(corner + t_vec2(300.f, 300.f)));
     return false;
 }
 
@@ -76,8 +76,8 @@ static std::string note = "two words";
 static void draw_form() {
     static bool wifi = false;
     static float volume = 20.f;
-    window::begin("window checks", ImVec2(0.f, 0.f), ui::size);
-    render::groupbox::area(ImRect(ImVec2(0.f, 0.f), ui::size));
+    window::begin("window checks", t_vec2(0.f, 0.f), ui::size);
+    render::groupbox::area(t_rect(t_vec2(0.f, 0.f), ui::size));
     render::groupbox::begin("Form");
     pushed += widgets::button("Push");
     widgets::toggle("Wifi", &wifi);
@@ -190,11 +190,11 @@ static void read_form(std::vector<std::pair<bool, std::string>>& results) { // o
 
 static void settle() { run([] { return false; }, 0.3f); }
 
-static bool close_to(ImVec2 a, ImVec2 b) { return fabsf(a.x - b.x) <= 1.f && fabsf(a.y - b.y) <= 1.f; }
-static bool close_to(ImRect a, ImRect b) { return close_to(a.Min, b.Min) && close_to(a.Max, b.Max); }
+static bool close_to(t_vec2 a, t_vec2 b) { return fabsf(a.x - b.x) <= 1.f && fabsf(a.y - b.y) <= 1.f; }
+static bool close_to(t_rect a, t_rect b) { return close_to(a.Min, b.Min) && close_to(a.Max, b.Max); }
 static bool is(platform::e_window_state state) { return platform::window_state() == state && close_to(platform::window_rect().GetSize(), ui::size) && close_to(ui::size, ui::display_size); }
 
-static void mouse_to(ImVec2 pos) { // on the screen
+static void mouse_to(t_vec2 pos) { // on the screen
 #ifdef _WIN32
     SetCursorPos((int)pos.x, (int)pos.y);
     mouse_event(MOUSEEVENTF_MOVE, 0, 0, 0, 0);
@@ -215,7 +215,7 @@ static void mouse_button(bool down) {
     run([] { return false; }, 0.05f);
 }
 
-static void pull(ImVec2 from, ImVec2 by) {
+static void pull(t_vec2 from, t_vec2 by) {
     mouse_to(from);
     mouse_button(true);
     for (int i = 1; i <= 4; i++)
@@ -232,13 +232,13 @@ int main() {
     platform::resizable = true;
     int messages = 0;
     platform::on_message = [&](unsigned int, uintptr_t, intptr_t, intptr_t&) { messages++; return false; };
-    if (!platform::create("CelosUI window checks", ImVec2(100.f, 100.f), ImVec2(500.f, 400.f))) {
+    if (!platform::create("CelosUI window checks", t_vec2(100.f, 100.f), t_vec2(500.f, 400.f))) {
         printf("there's no window to check, skipped\n");
         return 77;
     }
     initialize::fonts();
     settle();
-    report(is(platform::window_normal) && close_to(ui::size, ImVec2(500.f, 400.f) * style::scale), "a window opens at its size");
+    report(is(platform::window_normal) && close_to(ui::size, t_vec2(500.f, 400.f) * style::scale), "a window opens at its size");
 #ifdef _WIN32
     report(messages > 0, "on_message sees windows' messages");
     platform::set_blur(false);
@@ -251,6 +251,8 @@ int main() {
     const HWND behind = CreateWindowExW(WS_EX_TOPMOST, red.lpszClassName, L"", WS_POPUP, 50, 50, 700, 600, nullptr, nullptr, red.hInstance, nullptr);
     SetWindowPos(behind, (HWND)platform::native_window(), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
     report(shows_square_over_red(), "what it draws is on the screen, and what's behind shows through the rest");
+    platform::lose_device("a check");
+    report(shows_square_over_red() && platform::devices_restored == 1, "and again after the graphics device was lost");
     DestroyWindow(behind);
     UnregisterClassW(red.lpszClassName, red.hInstance);
     DeleteObject(red.hbrBackground);
@@ -277,17 +279,22 @@ int main() {
     core::edit(0);
 #endif
 
-    ui::size = ImVec2(600.f, 450.f);
-    report(run([] { return close_to(platform::window_rect().GetSize(), ImVec2(600.f, 450.f)); }) && is(platform::window_normal), "changing ui::size resizes the window");
-    platform::set_window_rect(ImRect(150.f, 120.f, 700.f, 520.f));
-    report(run([] { return close_to(platform::window_rect(), ImRect(150.f, 120.f, 700.f, 520.f)); }), "it can be placed");
+    platform::lose_device("a check");
+    const int restored = platform::devices_restored;
+    report(run([&] { return platform::devices_restored == restored + 1; }) && is(platform::window_normal), "a lost graphics device is made again");
     settle();
-    const ImRect rect = platform::window_rect();
+
+    ui::size = t_vec2(600.f, 450.f);
+    report(run([] { return close_to(platform::window_rect().GetSize(), t_vec2(600.f, 450.f)); }) && is(platform::window_normal), "changing ui::size resizes the window");
+    platform::set_window_rect(t_rect(150.f, 120.f, 700.f, 520.f));
+    report(run([] { return close_to(platform::window_rect(), t_rect(150.f, 120.f, 700.f, 520.f)); }), "it can be placed");
+    settle();
+    const t_rect rect = platform::window_rect();
 
     platform::maximize();
     report(run([&] { return is(platform::window_maximized) && ui::size.x > rect.GetWidth() && ui::size.y > rect.GetHeight(); }), "it's maximized");
     settle();
-    const ImRect maximized = platform::window_rect();
+    const t_rect maximized = platform::window_rect();
     platform::fullscreen();
     report(run([] { return is(platform::window_fullscreen) && close_to(ui::size, platform::screen_size()); }), "full screen is all of the screen");
     settle();
@@ -314,48 +321,48 @@ int main() {
     // the mouse
     platform::set_window_rect(rect);
     settle();
-    const auto expect = [&](ImRect goal, const char* what) {
+    const auto expect = [&](t_rect goal, const char* what) {
         report(close_to(platform::window_rect(), goal) && close_to(ui::size, goal.GetSize()), what);
         platform::set_window_rect(rect);
         settle();
     };
-    pull(rect.Min + ImVec2(200.f, 20.f), ImVec2(40.f, 60.f));
-    expect(ImRect(rect.Min + ImVec2(40.f, 60.f), rect.Max + ImVec2(40.f, 60.f)), "the titlebar moves it");
-    pull(ImVec2(rect.Max.x - 2.f, rect.Min.y + 200.f), ImVec2(80.f, 30.f));
-    expect(ImRect(rect.Min, rect.Max + ImVec2(80.f, 0.f)), "the right edge makes it wider");
-    pull(rect.Min + ImVec2(2.f, 2.f), ImVec2(-60.f, -40.f));
-    expect(ImRect(rect.Min - ImVec2(60.f, 40.f), rect.Max), "the top left corner pulls both, the others stay");
-    pull(rect.Max - ImVec2(2.f, 2.f), ImVec2(-500.f, -500.f));
-    expect(ImRect(rect.Min, rect.Min + platform::min_size * style::scale), "not smaller than its smallest size");
+    pull(rect.Min + t_vec2(200.f, 20.f), t_vec2(40.f, 60.f));
+    expect(t_rect(rect.Min + t_vec2(40.f, 60.f), rect.Max + t_vec2(40.f, 60.f)), "the titlebar moves it");
+    pull(t_vec2(rect.Max.x - 2.f, rect.Min.y + 200.f), t_vec2(80.f, 30.f));
+    expect(t_rect(rect.Min, rect.Max + t_vec2(80.f, 0.f)), "the right edge makes it wider");
+    pull(rect.Min + t_vec2(2.f, 2.f), t_vec2(-60.f, -40.f));
+    expect(t_rect(rect.Min - t_vec2(60.f, 40.f), rect.Max), "the top left corner pulls both, the others stay");
+    pull(rect.Max - t_vec2(2.f, 2.f), t_vec2(-500.f, -500.f));
+    expect(t_rect(rect.Min, rect.Min + platform::min_size * style::scale), "not smaller than its smallest size");
 
-    mouse_to(rect.Min + ImVec2(200.f, 20.f));
+    mouse_to(rect.Min + t_vec2(200.f, 20.f));
     for (int i = 0; i < 2; i++) {
         mouse_button(true);
         mouse_button(false);
     }
     report(run([] { return is(platform::window_maximized); }), "a double click on the titlebar maximizes it");
     settle();
-    const ImVec2 held(maximized.Min.x + maximized.GetWidth() * 0.5f, maximized.Min.y + 20.f);
-    pull(held, ImVec2(30.f, 100.f));
-    const ImRect now = platform::window_rect();
+    const t_vec2 held(maximized.Min.x + maximized.GetWidth() * 0.5f, maximized.Min.y + 20.f);
+    pull(held, t_vec2(30.f, 100.f));
+    const t_rect now = platform::window_rect();
     report(is(platform::window_normal) && close_to(now.GetSize(), rect.GetSize()) && fabsf(now.GetCenter().x - held.x - 30.f) <= 2.f && fabsf(now.Min.y - maximized.Min.y - 100.f) <= 2.f, "pulling it down brings its own size back, under the mouse");
 
     // dropped at the screen's edges
     const platform::t_screen screen = platform::screen_at(rect.Min);
-    const ImVec2 center(IM_TRUNC(screen.work.GetCenter().x), IM_TRUNC(screen.work.GetCenter().y));
-    const auto drop = [&](ImVec2 at, ImRect goal, const char* what) {
+    const t_vec2 center(IM_TRUNC(screen.work.GetCenter().x), IM_TRUNC(screen.work.GetCenter().y));
+    const auto drop = [&](t_vec2 at, t_rect goal, const char* what) {
         platform::set_window_rect(rect);
         settle();
-        const ImVec2 from = rect.Min + ImVec2(200.f, 20.f);
+        const t_vec2 from = rect.Min + t_vec2(200.f, 20.f);
         pull(from, at - from);
         report(close_to(platform::window_rect(), goal) && close_to(ui::size, goal.GetSize()), what);
     };
-    drop(ImVec2(screen.all.Max.x - 1.f, screen.all.GetCenter().y), ImRect(ImVec2(center.x, screen.work.Min.y), screen.work.Max), "dropped at the right edge it fills that half");
-    drop(ImVec2(screen.all.Min.x, screen.all.Min.y + 5.f), ImRect(screen.work.Min, center), "in the top left corner a quarter");
-    drop(ImVec2(screen.all.Min.x, screen.all.GetCenter().y), ImRect(screen.work.Min, ImVec2(center.x, screen.work.Max.y)), "at the left edge that half");
-    pull(screen.work.Min + ImVec2(200.f, 20.f), ImVec2(100.f, 100.f));
+    drop(t_vec2(screen.all.Max.x - 1.f, screen.all.GetCenter().y), t_rect(t_vec2(center.x, screen.work.Min.y), screen.work.Max), "dropped at the right edge it fills that half");
+    drop(t_vec2(screen.all.Min.x, screen.all.Min.y + 5.f), t_rect(screen.work.Min, center), "in the top left corner a quarter");
+    drop(t_vec2(screen.all.Min.x, screen.all.GetCenter().y), t_rect(screen.work.Min, t_vec2(center.x, screen.work.Max.y)), "at the left edge that half");
+    pull(screen.work.Min + t_vec2(200.f, 20.f), t_vec2(100.f, 100.f));
     report(close_to(platform::window_rect().GetSize(), rect.GetSize()), "pulled away it has its own size again");
-    drop(ImVec2(screen.all.GetCenter().x, screen.all.Min.y), maximized, "at the top it's maximized");
+    drop(t_vec2(screen.all.GetCenter().x, screen.all.Min.y), maximized, "at the top it's maximized");
     report(is(platform::window_maximized), "really");
     platform::restore();
     run([] { return is(platform::window_normal); });
@@ -369,7 +376,7 @@ int main() {
         keybd_event(key, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, 0);
         keybd_event(VK_LWIN, 0, KEYEVENTF_KEYUP, 0);
     };
-    mouse_to(rect.Min + ImVec2(200.f, 20.f));
+    mouse_to(rect.Min + t_vec2(200.f, 20.f));
     mouse_button(true); // it has the keyboard then
     mouse_button(false);
     windows_key(VK_UP);
@@ -379,12 +386,12 @@ int main() {
     report(run([&] { return is(platform::window_normal) && close_to(platform::window_rect(), rect); }), "win+down brings it back");
     settle();
     windows_key(VK_LEFT);
-    report(run([&] { return close_to(platform::window_rect(), ImRect(screen.work.Min, ImVec2(center.x, screen.work.Max.y))); }), "win+left snaps it to the left half");
+    report(run([&] { return close_to(platform::window_rect(), t_rect(screen.work.Min, t_vec2(center.x, screen.work.Max.y))); }), "win+left snaps it to the left half");
     settle();
     keybd_event(VK_ESCAPE, 0, 0, 0); // windows may offer other windows for the other half
     keybd_event(VK_ESCAPE, 0, KEYEVENTF_KEYUP, 0);
     settle();
-    pull(platform::window_rect().Min + ImVec2(200.f, 20.f), ImVec2(100.f, 100.f));
+    pull(platform::window_rect().Min + t_vec2(200.f, 20.f), t_vec2(100.f, 100.f));
     report(close_to(platform::window_rect().GetSize(), rect.GetSize()), "and pulling it away gives it its own size");
     platform::set_window_rect(rect);
     settle();
@@ -394,8 +401,8 @@ int main() {
     style::titlebar::buttons = true;
     const auto press = [](int from_right) {
         const float size = IM_TRUNC(style::titlebar::button_size), gap = IM_TRUNC((style::titlebar::height - size) * 0.5f);
-        const ImRect now = platform::window_rect();
-        mouse_to(ImVec2(now.Max.x - gap - size * 0.5f - from_right * (size + IM_TRUNC(gap * 0.5f)), now.Min.y + gap + size * 0.5f));
+        const t_rect now = platform::window_rect();
+        mouse_to(t_vec2(now.Max.x - gap - size * 0.5f - from_right * (size + IM_TRUNC(gap * 0.5f)), now.Min.y + gap + size * 0.5f));
         mouse_button(true);
         mouse_button(false);
     };
@@ -415,6 +422,6 @@ int main() {
     report(!platform::poll(), "the last one closes it, which ends the loop");
     printf("%d broken\n", broken);
     platform::destroy();
-    ImGui::DestroyContext();
+    initialize::destroy();
     return broken ? 1 : 0;
 }

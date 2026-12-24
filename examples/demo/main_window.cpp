@@ -21,15 +21,15 @@ static void widgets_tab() {
 
     render::groupbox::begin("Inputs", "", render::groupbox::e_group_layout::four);
     const char* items[] = { "Item A", "Item B", "Item C" };
-    widgets::combo("Combo", &variables::config::ints["demo_combo"], items, IM_ARRAYSIZE(items), IM_ARRAYSIZE(items));
+    widgets::combo("Combo", &variables::config::ints["demo_combo"], items, count(items), count(items));
     widgets::slider_float("Slider", &variables::config::floats["demo_slider"], 0.f, 100.f, "%.0f");
     widgets::toggle("Toggle", &variables::config::bools["demo_toggle"]);
     widgets::text_box("Text", &variables::config::strings["demo_text"], { .hint = "Type here" });
     render::groupbox::end();
 
     render::groupbox::begin("Image", "", render::groupbox::e_group_layout::four);
-    const ImVec2 picture = resources::images::get("test").size; // as big as fits in the groupbox, keeping its aspect
-    const ImVec2 room = core::available();
+    const t_vec2 picture = resources::images::get("test").size; // as big as fits in the groupbox, keeping its aspect
+    const t_vec2 room = core::available();
     if (picture.x > 0.f && picture.y > 0.f) {
         const float fit = ImMin(1.f, ImMin(room.x / picture.x, room.y / picture.y));
         if (fit > 0.f)
@@ -43,17 +43,17 @@ static void appearance_tab() {
     render::groupbox::begin("Style", "Theme, accent, titles, grain and the keyboard");
     const char* themes[] = { "Dark", "Light" };
     int theme = style::themes::active.name == style::themes::light.name ? 1 : 0;
-    if (widgets::segmented("Theme", &theme, themes, IM_ARRAYSIZE(themes)))
+    if (widgets::segmented("Theme", &theme, themes, count(themes)))
         style::themes::set(theme == 1 ? style::themes::light : style::themes::dark);
 
-    widgets::swatches("##accent", color, style::presets::accents, IM_ARRAYSIZE(style::presets::accents));
+    widgets::swatches("##accent", color, style::presets::accents, count(style::presets::accents));
     core::same_line(style::general::inner_spacing.x);
     widgets::color_edit("Accent", color, false, style::limits::saturation_min, style::limits::value_min);
     style::general::main_color = { color[0], color[1], color[2], color[3] };
 
     const char* titles[] = { "Full", "Minimal" };
     int title = style::groupbox::title_style == style::groupbox::minimal ? 1 : 0;
-    if (widgets::segmented("Titles", &title, titles, IM_ARRAYSIZE(titles)))
+    if (widgets::segmented("Titles", &title, titles, count(titles)))
         style::groupbox::title_style = title == 1 ? style::groupbox::minimal : style::groupbox::full;
 
     bool grain = style::window::noise > 0.f;
@@ -67,17 +67,17 @@ static void appearance_tab() {
     if (platform::blur_supported()) { // otherwise there's only the shader background
         const char* backgrounds[] = { "Blur", "Shader" };
         int background = style::window::background == style::window::shader ? 1 : 0;
-        if (widgets::segmented("Background", &background, backgrounds, IM_ARRAYSIZE(backgrounds))) {
+        if (widgets::segmented("Background", &background, backgrounds, count(backgrounds))) {
             style::window::background = background == 1 ? style::window::shader : style::window::blur;
             platform::set_blur(style::window::background == style::window::blur);
         }
     }
 
-    const char* glass_names[IM_ARRAYSIZE(style::presets::glass)];
-    for (int i = 0; i < IM_ARRAYSIZE(style::presets::glass); i++)
+    const char* glass_names[count(style::presets::glass)];
+    for (int i = 0; i < count(style::presets::glass); i++)
         glass_names[i] = style::presets::glass[i].name;
     int glass = style::presets::glass_current();
-    if (widgets::segmented("Glass", &glass, glass_names, IM_ARRAYSIZE(glass_names)))
+    if (widgets::segmented("Glass", &glass, glass_names, count(glass_names)))
         style::presets::set_glass(style::presets::glass[glass]);
 
     widgets::slider_float("Glass blur", &style::window::glass_blur, style::limits::glass_blur_min * style::scale, style::limits::glass_blur_max * style::scale, "%.0f px");
@@ -92,14 +92,14 @@ void demo::images() {
 
 void demo::window() {
     using namespace celosia;
-    const ImVec2 pos(0.f, 0.f);
+    const t_vec2 pos(0.f, 0.f);
     celosia::window::begin(variables::title.name, pos, ui::size);
 
     render::background();
     render::titlebar();
     demo::sidebar();
 
-    render::groupbox::area(ImRect(ImVec2(style::sidebar::width, style::titlebar::height), ui::size)); // right of the sidebar
+    render::groupbox::area(t_rect(t_vec2(style::sidebar::width, style::titlebar::height), ui::size)); // right of the sidebar
     render::begin_tab_content();
     if (ui::tab_current == "Widgets") // the tab being drawn, see ui::tab_current
         widgets_tab();

@@ -12,38 +12,38 @@ namespace celosia::core {
 
 	// an item's id is its label hashed with the ids pushed in the surface it's in, "##" and what follows included.
 	// every surface starts from its own id, so the same label in two surfaces makes two ids
-	ImGuiID id(const char* label);
-	ImGuiID id(int n);
+	t_id id(const char* label);
+	t_id id(int n);
 	void push_id(const char* label);
 	void push_id(int n);
 	void pop_id();
 
 	// two items with the same id in a frame get in each other's way: only the first can be clicked, and two scroll areas
 	// overwrite each other's content. debug builds log each such id once, tell them apart with "##" or push_id()
-	void repeated_id(ImGuiID id);
+	void repeated_id(t_id id);
 	int repeated_ids(); // how many were logged so far, always 0 in release builds
 
-	ImFont* font();       // what text is drawn in when no font is given, the "default" font
+	t_typeface* font();       // what text is drawn in when no font is given, the "default" font
 	float font_size();
 	float frame_height(); // font_size() with the frame padding above and below it, how tall a frame is
 
 	// layout of the surface being filled. the cursor is where the next item goes, layout() takes the room of an item there
 	// and moves the cursor to the next line, same_line() puts the next item right of the last one instead
-	ImDrawList* drawlist();
-	ImVec2 cursor();
-	void set_cursor(ImVec2 local); // from the surface's top left, scrolled along with its content
+	t_drawlist* drawlist();
+	t_vec2 cursor();
+	void set_cursor(t_vec2 local); // from the surface's top left, scrolled along with its content
 	void same_line(float spacing = -1.f); // spacing -1 is style::general::spacing.x
-	ImVec2 available();  // from the cursor to the right and bottom of the surface's content
-	ImVec2 room();       // the same without the margin a groupbox keeps on its right, for what's as wide as it can be
+	t_vec2 available();  // from the cursor to the right and bottom of the surface's content
+	t_vec2 room();       // the same without the margin a groupbox keeps on its right, for what's as wide as it can be
 	float item_width();  // how wide a frame is by default, 65% of the surface's width
 	float item_width(float label); // the same with a label that wide next to it: in a cell of layout::row() both together fill the cell
 	float fill_width(float width); // how wide something is that fills a cell, width outside of one or in one that fits what's in it
 	float line_end();    // where the surface's content ends on the right
 	float text_offset(); // how far under the cursor the text of the items on this line sits, text after them lines up with it
-	ImVec2 item_size(ImVec2 size, float default_w, float default_h); // a 0 takes the default, a negative is that far from the content's right or bottom
+	t_vec2 item_size(t_vec2 size, float default_w, float default_h); // a 0 takes the default, a negative is that far from the content's right or bottom
 	// text_baseline: how far down the item its text sits, for lining up the text of the items on a line, -1 when it has none
-	void layout(const ImVec2& size, float text_baseline = -1.f);
-	void layout(const ImRect& bb, float text_baseline = -1.f);
+	void layout(const t_vec2& size, float text_baseline = -1.f);
+	void layout(const t_rect& bb, float text_baseline = -1.f);
 
 	// items. add() says where an item is, false when it can't be seen: it's then neither drawn nor can it be used. id 0 for
 	// one that only shows something. button() is the mouse on an item: hovered while the mouse is over it (and no other item is
@@ -51,109 +51,109 @@ namespace celosia::core {
 	// on it. item_no_focus: the keyboard skips it (a scrollbar, a drag area, a row of choices whose choices take it)
 	// item_text: it takes text, see edit()
 	enum e_item_flags { item_none = 0, item_no_focus = 1 << 0, item_text = 1 << 1 };
-	bool add(const ImRect& bb, ImGuiID id, int flags = item_none);
-	bool hoverable(const ImRect& bb, ImGuiID id);
-	struct t_last { ImGuiID id = 0; ImRect rect; struct t_surface* surface = nullptr; bool takes_focus = false; };
+	bool add(const t_rect& bb, t_id id, int flags = item_none);
+	bool hoverable(const t_rect& bb, t_id id);
+	struct t_last { t_id id = 0; t_rect rect; struct t_surface* surface = nullptr; bool takes_focus = false; };
 	inline t_last last;      // the last item added, for what goes with the widget before it: a tooltip, a menu
 	bool over_last();        // the mouse is on it, also when it's disabled or only shows something
-	bool button(const ImRect& bb, ImGuiID id, bool* hovered = nullptr, bool* held = nullptr, int flags = item_none);
-	ImGuiID active();       // the item being held, 0 when there's none
+	bool button(const t_rect& bb, t_id id, bool* hovered = nullptr, bool* held = nullptr, int flags = item_none);
+	t_id active();       // the item being held, 0 when there's none
 	inline bool disabled = false; // items being added can't be used, see widgets::disabled
-	bool activated(ImGuiID id); // it was clicked this frame
-	void hover(ImGuiID id); // hovered whatever button() said, for one dragged outside of itself (the scrollbar)
+	bool activated(t_id id); // it was clicked this frame
+	void hover(t_id id); // hovered whatever button() said, for one dragged outside of itself (the scrollbar)
 	ImGuiStorage* storage(); // values items keep between frames, by id
 
 	// the keyboard: tab and shift+tab go through the items in the order they're drawn, the arrows to the nearest one that way,
 	// enter and space press the one it's on, escape closes the popup it's in and goes back to what opened it. it scrolls what
 	// it moves to into view, a ring in the accent shows where it is. a click puts it on the item clicked and hides the ring
 	inline bool keyboard_nav = true; // off, the keys do nothing but close popups, the demo's Appearance tab switches it
-	bool focused(ImGuiID id);            // the keyboard is on it, with the ring showing
-	bool focus_key(ImGuiID id, int key); // focused(id) and key was pressed, which then doesn't move the keyboard: a slider takes left and right
+	bool focused(t_id id);            // the keyboard is on it, with the ring showing
+	bool focus_key(t_id id, int key); // focused(id) and key was pressed, which then doesn't move the keyboard: a slider takes left and right
 	int item_count();                    // how many items the keyboard can go to were added so far this frame
 	bool keyboard_in(int from);          // it's on one of those added since item_count() was from, whether the ring shows or not
-	void default_focus(ImGuiID id);      // where the keyboard starts in a popup opened with it, the combo's picked item
+	void default_focus(t_id id);      // where the keyboard starts in a popup opened with it, the combo's picked item
 
 	// for accessibility::perform()
-	void press(ImGuiID id);              // like enter on it, in the frame about to start
-	void focus(ImGuiID id);              // the keyboard goes there at the end of the frame
-	void show(ImGuiID surface, const ImRect& rect); // scrolls so that it shows
-	inline ImGuiID reached = 0;          // the item add() is true for this frame wherever it is
-	ImGuiID keyboard_item();             // what it's on, whether the ring shows or not, 0 when that's gone or under a popup
+	void press(t_id id);              // like enter on it, in the frame about to start
+	void focus(t_id id);              // the keyboard goes there at the end of the frame
+	void show(t_id surface, const t_rect& rect); // scrolls so that it shows
+	inline t_id reached = 0;          // the item add() is true for this frame wherever it is
+	t_id keyboard_item();             // what it's on, whether the ring shows or not, 0 when that's gone or under a popup
 
 	// the item being typed into. a click on one with item_text or the keyboard reaching it starts it, a click elsewhere, tab and
 	// escape end it. it gets every other key (input::typed()), so the arrows, enter and space don't move the keyboard then
-	void edit(ImGuiID id);    // from the app: core::edit(core::id("Name")) puts the keyboard in that text box, 0 in none
-	bool editing(ImGuiID id);
+	void edit(t_id id);    // from the app: core::edit(core::id("Name")) puts the keyboard in that text box, 0 in none
+	bool editing(t_id id);
 	// what goes with a text box takes these from it, called every frame: up, down, enter, tab and escape without shift or ctrl
 	void take_keys();
 	const std::vector<int>& taken_keys(); // this frame
 	bool typing();            // something is being typed into, an app's own shortcuts are best left alone then
-	void text_cursor(const ImRect& rect); // where in the window it types, every frame, the input method's window goes there
+	void text_cursor(const t_rect& rect); // where in the window it types, every frame, the input method's window goes there
 
 	// surfaces, what widgets.h's window, scroll_area and popup are made of
 	struct t_surface {
 		enum e_kind { window, scroll_area, popup };
 		e_kind kind = window;
-		ImGuiID id = 0;
+		t_id id = 0;
 		t_surface* parent = nullptr;       // what a scroll area is in
 		std::vector<t_surface*> children;  // the scroll areas in it this frame, in the order they were begun
-		std::vector<ImGuiID> id_stack;
-		ImDrawList drawlist;
+		std::vector<t_id> id_stack;
+		t_drawlist drawlist;
 		int frame = -1;      // the last frame it was begun in
 		bool floating = false; // over everything and under the mouse whatever popups are open: toasts, suggestions
 		t_last before;       // the last item in what was filled before it
 		bool shown = false;  // drawn this frame. a popup isn't on the frame it opens, its size comes from what's in it
 		double last_used = 0.0;
 
-		ImVec2 pos, size, padding;
-		ImRect inner;        // pos to pos + size without the scrollbar
-		ImRect clip;         // what items are clipped to
-		ImRect hover_rect;   // where it can be hovered, cut off where what it's in ends
-		ImRect work;         // where its content goes
+		t_vec2 pos, size, padding;
+		t_rect inner;        // pos to pos + size without the scrollbar
+		t_rect clip;         // what items are clipped to
+		t_rect hover_rect;   // where it can be hovered, cut off where what it's in ends
+		t_rect work;         // where its content goes
 		float item_width = 0.f;
 
 		// scrolling, vertical only. content is what last frame's items took up
-		ImVec2 content;
+		t_vec2 content;
 		float scroll = 0.f, scroll_max = 0.f;
 		float scroll_target = 0.f, scroll_eased = 0.f; // where it's heading and where it is on the way, see surfaces.cpp
 		bool scrollbar = false;
 
 		// the layout's cursor
-		ImVec2 cursor, cursor_start, cursor_max, cursor_line_end; // cursor_line_end: right of the last item, at its line's top
+		t_vec2 cursor, cursor_start, cursor_max, cursor_line_end; // cursor_line_end: right of the last item, at its line's top
 		float line_height = 0.f, line_height_last = 0.f;
 		float line_text_offset = 0.f, line_text_offset_last = 0.f;
 		bool same_line = false;
 		float margin = 0.f;  // kept free on the right by what's as wide as there's room, the scrollbar goes in it
 		bool in_cell = false, cell_fills = false; // see layout::row(). fills: widgets are as wide as the cell
-		ImRect cell;         // where its content goes, scrolled along with it
+		t_rect cell;         // where its content goes, scrolled along with it
 
 		t_surface();
 	};
 	t_surface* surface();          // the one being filled
-	t_surface* find(ImGuiID id);   // a surface by id, null when there's none
-	t_surface* begin_surface(ImGuiID id, t_surface::e_kind kind, ImVec2 pos, ImVec2 size, ImVec2 padding);
+	t_surface* find(t_id id);   // a surface by id, null when there's none
+	t_surface* begin_surface(t_id id, t_surface::e_kind kind, t_vec2 pos, t_vec2 size, t_vec2 padding);
 	void end_surface();
 	// what's added up to end_measure() only takes up room, on a surface like the one being filled: nothing is drawn, nothing
 	// can be used and nothing is remembered of it. see layout::measure()
 	void begin_measure();
-	ImVec2 end_measure(); // how big it was
+	t_vec2 end_measure(); // how big it was
 	bool measuring();
 	struct t_cell_before { // the surface's layout, end_cell() puts it back
-		ImVec2 cursor, cursor_max, cursor_line_end;
+		t_vec2 cursor, cursor_max, cursor_line_end;
 		float line_height, line_height_last, line_text_offset, line_text_offset_last;
 		bool same_line, in_cell, cell_fills;
-		ImRect cell, work;
+		t_rect cell, work;
 	};
-	t_cell_before begin_cell(const ImRect& cell, bool fills); // content goes in there from here on
-	ImVec2 end_cell(const t_cell_before& before);             // how big it was
+	t_cell_before begin_cell(const t_rect& cell, bool fills); // content goes in there from here on
+	t_vec2 end_cell(const t_cell_before& before);             // how big it was
 	void scroll_by(t_surface* surface, float notches); // the mouse wheel, eased, see surfaces.cpp
 	void scrollbar(t_surface* surface);                 // draws it and lets it be dragged, see surfaces.cpp
 
 	// popups open over the window in a stack, a popup opened from inside another one goes over it
-	void open_popup(ImGuiID id, bool keyboard = false, bool modal = false); // keyboard: it goes into it, it does anyway when a key pressed what opened it. modal: a click elsewhere doesn't close it
+	void open_popup(t_id id, bool keyboard = false, bool modal = false); // keyboard: it goes into it, it does anyway when a key pressed what opened it. modal: a click elsewhere doesn't close it
 	int popup_count();               // how many are open
 	bool pressed_by_keyboard();      // what was pressed this frame was with enter or space
-	bool popup_open(ImGuiID id);     // at the level being drawn
+	bool popup_open(t_id id);     // at the level being drawn
 	void close_popup();              // the one being drawn and any over it
 	void close_popups(int level);    // from that level up
 	int modal_level();               // popups under this level can't be used, 0 when none is modal

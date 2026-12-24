@@ -115,6 +115,7 @@ set(celosui_sources
     ui/resources/default_fonts.cpp
     ui/resources/fonts.cpp
     ui/resources/images.cpp
+    ui/resources/textures.cpp
     ui/style/accents.cpp
     ui/style/animations.cpp
     ui/style/presets.cpp

@@ -7,16 +7,16 @@ namespace celosia::style {
 	inline float scale = 1.f;
 
 	namespace general {
-		inline ImColor main_color = { 189, 122, 255,255 }; // the one the user picks
-		inline ImColor accent = main_color; // main_color as it's drawn: lighter or darker where the theme needs it to stand out, apply() works it out
+		inline t_color main_color = { 189, 122, 255,255 }; // the one the user picks
+		inline t_color accent = main_color; // main_color as it's drawn: lighter or darker where the theme needs it to stand out, apply() works it out
 		inline int rounding = 4;
 		inline int rounding_window = 0;
 		inline int rounding_popup = 0;
 		inline float scroll_speed = 15.f;
 		inline float scroll_multiplier = 2.f;
-		inline ImVec2 padding = {10, 10};
-		inline ImVec2 spacing = {0, 4}; // between items
-		inline ImVec2 inner_spacing = {4, 4}; // inside an item, e.g. between a frame and its label
+		inline t_vec2 padding = {10, 10};
+		inline t_vec2 spacing = {0, 4}; // between items
+		inline t_vec2 inner_spacing = {4, 4}; // inside an item, e.g. between a frame and its label
 		inline float popup_margin = 3.f; // kept between a popup and the window's edges
 	}
 	namespace scrollbar {
@@ -33,7 +33,7 @@ namespace celosia::style {
 		float glass_cover(); // glass_opacity from the active theme's glass_floor up to 1, what the window's background and panels are multiplied by
 		inline float resize_edge = 6.f; // how close to the window's edge the mouse resizes it, at scale 1. see platform::resizable
 		float rounding(); // of its corners: general::rounding_window, none while it's maximized or full screen
-		ImColor background_color(); // the active theme's background as the window draws it, see-through by glass_cover() over the os blur
+		t_color background_color(); // the active theme's background as the window draws it, see-through by glass_cover() over the os blur
 	}
 	namespace layout { // see layout::row()
 		inline float gap = 8.f;    // between the cells
@@ -53,7 +53,7 @@ namespace celosia::style {
 	// ready made choices for the values above, all inside limits: what a user picks from first, the sliders and the
 	// color picker are there for going further
 	namespace presets {
-		inline ImColor accents[] = {
+		inline t_color accents[] = {
 			{ 189, 122, 255, 255 }, // violet, the default
 			{ 92, 140, 255, 255 },  // blue
 			{ 38, 198, 180, 255 },  // teal
@@ -82,7 +82,7 @@ namespace celosia::style {
 		inline float width = 165;
 	}
 	namespace frame {
-		inline ImVec2 size_padding = {10,10};
+		inline t_vec2 size_padding = {10,10};
 		inline float border_size = 2.f;
 
 		inline float tab_switch_animation_max = 16; // how far the groupboxes move down while the tab switches
@@ -113,7 +113,7 @@ namespace celosia::style {
 		struct t_font { // one of resources::fonts by its name, size 0 is its own
 			std::string name;
 			float size = 0.f;
-			ImFont* get() const;
+			t_typeface* get() const;
 		};
 		struct t_fonts {
 			t_font text = { "default" };
@@ -131,20 +131,20 @@ namespace celosia::style {
 		struct t_theme : t_look {
 			std::string name;
 
-			ImColor background;
-			ImColor background_darker;
+			t_color background;
+			t_color background_darker;
 
-			ImColor frame_border;
-			ImColor frame_fill;
+			t_color frame_border;
+			t_color frame_fill;
 
-			ImColor idle;
-			ImColor held;
-			ImColor hovered;
-			ImColor active;
+			t_color idle;
+			t_color held;
+			t_color hovered;
+			t_color active;
 
-			ImColor text;
+			t_color text;
 
-			ImColor accent = ImColor(0, 0, 0, 0); // set() makes it the main color, see-through leaves the one the user picked
+			t_color accent = t_color(0, 0, 0, 0); // set() makes it the main color, see-through leaves the one the user picked
 			t_sizes sizes;
 			t_fonts fonts;
 			t_icons icons;
@@ -171,12 +171,12 @@ namespace celosia::style {
 		bool watch(const std::string& path); // sets the theme in it, and again each time it's saved. "" stops that
 		void reload_changed(); // for update()
 
-		ImColor rgb_accent(ImColor clr);
-		ImColor rgb_intensity(ImColor clr, float percentage);
-		float luminance(ImColor clr);
-		float contrast(ImColor a, ImColor b);
-		ImColor readable(ImColor clr, ImColor background, float contrast_min); // clr mixed towards white or black just enough to reach contrast_min against background
-		ImColor text_on(ImColor fill); // dark or white text, whichever stands out more from fill
+		t_color rgb_accent(t_color clr);
+		t_color rgb_intensity(t_color clr, float percentage);
+		float luminance(t_color clr);
+		float contrast(t_color a, t_color b);
+		t_color readable(t_color clr, t_color background, float contrast_min); // clr mixed towards white or black just enough to reach contrast_min against background
+		t_color text_on(t_color fill); // dark or white text, whichever stands out more from fill
 	}
 
 	void keep_in_limits(); // brings the main color, glass and noise back into limits, an opaque main color too. apply() calls it

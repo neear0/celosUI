@@ -34,7 +34,7 @@ static void report(const char* finding, bool ok, const std::string& what) {
 
 static void frame(const t_ui& items) {
     ui::begin();
-    window::begin("checks", ImVec2(0, 0), ui::size);
+    window::begin("checks", t_vec2(0, 0), ui::size);
     items();
     window::end();
     core::end_frame(); // not shown, drawing() is about that
@@ -47,7 +47,7 @@ static void press_mouse(const t_ui& items) {
     frame(items);
 }
 
-static void click(ImVec2 pos, const t_ui& items) {
+static void click(t_vec2 pos, const t_ui& items) {
     input::add_mouse_pos(pos);
     frame(items);
     frame(items); // what the mouse is over comes from where things were last frame
@@ -65,7 +65,7 @@ static void wheel_backlog() {
     float sent = 0.f, got = 0.f;
     const t_ui items = [&] { got += input::wheel(); };
     for (int i = 0; i < 300; i++) {
-        input::add_mouse_pos(ImVec2(100.f + i * 0.1f, 100.f));
+        input::add_mouse_pos(t_vec2(100.f + i * 0.1f, 100.f));
         input::add_wheel(0.1f);
         sent += 0.1f;
         frame(items);
@@ -78,7 +78,7 @@ static void wheel_backlog() {
 
 static void same_label() {
     int second = 0;
-    click(ImVec2(20, 55), [&] {
+    click(t_vec2(20, 55), [&] {
         widgets::button("Save");
         second += widgets::button("Save##2");
     });
@@ -93,7 +93,7 @@ static void same_label() {
 static void same_title() {
     const int before = core::repeated_ids();
     const t_ui items = [] {
-        render::groupbox::area(ImRect(ImVec2(0.f, 0.f), ui::size));
+        render::groupbox::area(t_rect(t_vec2(0.f, 0.f), ui::size));
         render::groupbox::begin("Box");
         widgets::text("a long line in the first groupbox");
         render::groupbox::end();
@@ -122,21 +122,21 @@ static void picker_keyboard() {
     float color[4] = { 0.5f, 0.2f, 0.9f, 1.f };
     const t_ui items = [&] { widgets::color_edit("Color", color); };
     const auto hsv = [&] {
-        ImVec4 out;
+        t_vec4 out;
         ImGui::ColorConvertRGBtoHSV(color[0], color[1], color[2], out.x, out.y, out.z);
         return out;
     };
-    const ImVec4 start = hsv();
+    const t_vec4 start = hsv();
     frame(items);
     press_key(keys::tab, items);
     press_key(keys::enter, items);
     frame(items);
     press_key(keys::right, items);
     press_key(keys::down, items);
-    const ImVec4 square = hsv();
+    const t_vec4 square = hsv();
     press_key(keys::tab, items);
     press_key(keys::down, items);
-    const ImVec4 hue = hsv();
+    const t_vec4 hue = hsv();
     press_key(keys::tab, items);
     press_key(keys::down, items);
     const auto near = [](float a, float b) { return fabsf(a - b) < 0.002f; };
@@ -156,8 +156,8 @@ static void scale_round_trip() {
 static void picked_row_contrast() {
     float worst = 21.f;
     for (const style::themes::t_theme* theme : { &style::themes::dark, &style::themes::light })
-        for (const ImColor& preset : style::presets::accents) {
-            const ImColor accent = style::themes::readable(preset, theme->background, style::limits::accent_contrast_min);
+        for (const t_color& preset : style::presets::accents) {
+            const t_color accent = style::themes::readable(preset, theme->background, style::limits::accent_contrast_min);
             worst = ImMin(worst, ImMax(style::themes::contrast(style::themes::text_on(accent), accent), style::themes::contrast(theme->text, accent))); // selectable() in combo.cpp takes the better one
         }
     char text[128];
@@ -166,16 +166,16 @@ static void picked_row_contrast() {
 }
 
 static void layout_rules() {
-    ImVec2 first, second, right, wrapped;
+    t_vec2 first, second, right, wrapped;
     frame([&] {
-        core::set_cursor(ImVec2(10.f, 20.f));
+        core::set_cursor(t_vec2(10.f, 20.f));
         first = core::cursor();
-        core::layout(ImVec2(50.f, 30.f));
+        core::layout(t_vec2(50.f, 30.f));
         second = core::cursor();
-        core::layout(ImVec2(40.f, 10.f));
+        core::layout(t_vec2(40.f, 10.f));
         core::same_line(7.f);
         right = core::cursor();
-        core::layout(ImVec2(5.f, 25.f));
+        core::layout(t_vec2(5.f, 25.f));
         wrapped = core::cursor();
     });
     const float spacing = style::general::spacing.y;
@@ -212,19 +212,19 @@ static void long_lists() {
     for (size_t i = 0; i < heights.size(); i++)
         heights[i] = 10.f + (float)(i * 7919 % 50);
     int count = (int)heights.size(), built = 0, pressed = -1;
-    std::vector<ImRect> shown(heights.size());
+    std::vector<t_rect> shown(heights.size());
     std::vector<int> drawn;
-    ImGuiID area = 0;
+    t_id area = 0;
     bool follow = false;
     const t_ui items = [&] {
         built = 0;
         drawn.clear();
-        scroll_area::begin("area", ImVec2(200.f, 300.f));
+        scroll_area::begin("area", t_vec2(200.f, 300.f));
         area = core::surface()->id;
         widgets::list("rows", count, [&](int i) {
             built++;
-            const ImRect rect(core::cursor(), core::cursor() + ImVec2(150.f, heights[i]));
-            const ImGuiID id = core::id("row");
+            const t_rect rect(core::cursor(), core::cursor() + t_vec2(150.f, heights[i]));
+            const t_id id = core::id("row");
             core::layout(rect);
             shown[i] = rect;
             if (core::add(rect, id))
@@ -296,7 +296,7 @@ static void long_lists() {
     count += 3;
     settle();
     report("", gapless() && drawn.back() == count - 1, "one that follows stays at the end when rows are added");
-    input::add_mouse_pos(shown[drawn.front()].GetCenter() + ImVec2(0.f, 50.f));
+    input::add_mouse_pos(shown[drawn.front()].GetCenter() + t_vec2(0.f, 50.f));
     frame(items);
     input::add_wheel(3.f);
     settle();
@@ -327,14 +327,14 @@ static void many_effects() {
         for (const char* name : { "gradient", "glow", "noise" })
             effects::find(name)->reloaded = alone;
         ui::render([] {
-            window::begin("checks", ImVec2(0, 0), ui::size);
+            window::begin("checks", t_vec2(0, 0), ui::size);
             for (int i = 0; i < gradients; i++) {
-                const ImVec2 pos((float)(i % 40) * 15.f, (float)(i / 40) * 15.f);
-                effects::gradient(core::drawlist(), pos, pos + ImVec2(13.f, 13.f), ImColor(255, i % 200, 0), ImColor(0, 0, 255, 100), 4.f, i * 0.1f);
+                const t_vec2 pos((float)(i % 40) * 15.f, (float)(i / 40) * 15.f);
+                effects::gradient(core::drawlist(), pos, pos + t_vec2(13.f, 13.f), t_color(255, i % 200, 0), t_color(0, 0, 255, 100), 4.f, i * 0.1f);
             }
-            effects::glow(core::drawlist(), ImVec2(150, 50), ImVec2(200, 80), ImColor(0, 255, 0), 5.f, 10.f);
-            effects::noise(core::drawlist(), ImVec2(0, 0), ui::size, 0.2f, 20.f);
-            effects::noise(core::drawlist(), ImVec2(0, 0), ImVec2(200, 200), 0.2f, 20.f, 3.f);
+            effects::glow(core::drawlist(), t_vec2(150, 50), t_vec2(200, 80), t_color(0, 255, 0), 5.f, 10.f);
+            effects::noise(core::drawlist(), t_vec2(0, 0), ui::size, 0.2f, 20.f);
+            effects::noise(core::drawlist(), t_vec2(0, 0), t_vec2(200, 200), 0.2f, 20.f, 3.f);
             window::end();
         });
         return std::pair(platform::capture(), effects::commands.size());
@@ -348,7 +348,7 @@ static void many_effects() {
 
 static void text() {
     using namespace render::text;
-    const ImVec2 one = size("a"), two = size("aa");
+    const t_vec2 one = size("a"), two = size("aa");
     report("", one.x > 0.f && two.x > one.x && one.y == two.y, "longer text is wider and as tall");
     const char* label = "Save##2";
     report("", size(label, label_end(label)).x == size("Save").x, "what's after ## takes no room");
@@ -364,15 +364,15 @@ static std::vector<unsigned char> picture(void (*items)()) {
     drawn = items;
     ui::redraw();
     ui::render([] {
-        window::begin("checks", ImVec2(0, 0), ui::size);
-        core::drawlist()->AddRectFilled(ImVec2(0, 0), ui::size, IM_COL32(20, 20, 20, 255));
+        window::begin("checks", t_vec2(0, 0), ui::size);
+        core::drawlist()->AddRectFilled(t_vec2(0, 0), ui::size, IM_COL32(20, 20, 20, 255));
         drawn();
         window::end();
     });
     return platform::capture();
 }
 
-static bool is(const std::vector<unsigned char>& pixels, int x, int y, ImVec4 color) { // about, the renderer rounds and dithers
+static bool is(const std::vector<unsigned char>& pixels, int x, int y, t_vec4 color) { // about, the renderer rounds and dithers
     if (pixels.empty())
         return false;
     const unsigned char* at = &pixels[((size_t)y * (int)ui::size.x + x) * 4];
@@ -381,43 +381,43 @@ static bool is(const std::vector<unsigned char>& pixels, int x, int y, ImVec4 co
 
 static void shader_parameters() {
     const std::vector<unsigned char> first = picture([] {
-        effects::draw(core::drawlist(), ImVec2(100, 100), ImVec2(200, 200), shaders::probe{}, { 0.f, 0.4f, 0.6f });
-        effects::draw(core::drawlist(), ImVec2(300, 100), ImVec2(400, 200), shaders::probe{ .one = 0.9f, .two = ImVec2(0.8f, 0.7f), .yes = false, .count = 5, .tint = ImColor(0, 255, 0) }, { 50.f });
+        effects::draw(core::drawlist(), t_vec2(100, 100), t_vec2(200, 200), shaders::probe{}, { 0.f, 0.4f, 0.6f });
+        effects::draw(core::drawlist(), t_vec2(300, 100), t_vec2(400, 200), shaders::probe{ .one = 0.9f, .two = t_vec2(0.8f, 0.7f), .yes = false, .count = 5, .tint = t_color(0, 255, 0) }, { 50.f });
     });
-    report("", is(first, 150, 105, ImVec4(0.25f, 0.5f, 0.75f, 1.f)) && is(first, 150, 115, ImVec4(1.f, 0.3f, 0.1f, 1.f)) && is(first, 150, 125, ImVec4(0.1f, 0.2f, 0.3f, 1.f)),
+    report("", is(first, 150, 105, t_vec4(0.25f, 0.5f, 0.75f, 1.f)) && is(first, 150, 115, t_vec4(1.f, 0.3f, 0.1f, 1.f)) && is(first, 150, 125, t_vec4(0.1f, 0.2f, 0.3f, 1.f)),
         "a shader's parameters have the defaults its file gives them");
     report("", is(first, 150, 135, style::general::accent.Value), "a color can default to one of the theme's");
-    report("", is(first, 150, 160, ImVec4(0.5f, 0.4f, 0.6f, 1.f)), "it knows where on the shape it is, and how far it's hovered and held");
-    report("", is(first, 350, 105, ImVec4(0.9f, 0.8f, 0.7f, 1.f)) && is(first, 350, 115, ImVec4(0.f, 0.5f, 0.1f, 1.f)) && is(first, 350, 135, ImVec4(0.f, 1.f, 0.f, 1.f)),
+    report("", is(first, 150, 160, t_vec4(0.5f, 0.4f, 0.6f, 1.f)), "it knows where on the shape it is, and how far it's hovered and held");
+    report("", is(first, 350, 105, t_vec4(0.9f, 0.8f, 0.7f, 1.f)) && is(first, 350, 115, t_vec4(0.f, 0.5f, 0.1f, 1.f)) && is(first, 350, 135, t_vec4(0.f, 1.f, 0.f, 1.f)),
         "and the ones the app sets");
-    report("", is(first, 303, 103, ImVec4(20 / 255.f, 20 / 255.f, 20 / 255.f, 1.f)), "its corners are cut off for it");
+    report("", is(first, 303, 103, t_vec4(20 / 255.f, 20 / 255.f, 20 / 255.f, 1.f)), "its corners are cut off for it");
 
     const effects::t_shader* probe = effects::find("probe");
     report("", probe && probe->uses == 0 && shaders::moving::uses == (effects::uses_time | effects::uses_mouse) && shaders::swapped::uses == effects::uses_backdrop,
         "what a shader uses is found in its code, comments aside");
 
     const std::vector<unsigned char> behind = picture([] {
-        core::drawlist()->AddRectFilled(ImVec2(100, 100), ImVec2(200, 200), IM_COL32(255, 128, 0, 255));
-        report("", effects::draw(core::drawlist(), ImVec2(120, 120), ImVec2(180, 180), shaders::swapped{ .reach = 0.f }) && !effects::draw(core::drawlist(), ImVec2(0, 0), ImVec2(9, 9), {}),
+        core::drawlist()->AddRectFilled(t_vec2(100, 100), t_vec2(200, 200), IM_COL32(255, 128, 0, 255));
+        report("", effects::draw(core::drawlist(), t_vec2(120, 120), t_vec2(180, 180), shaders::swapped{ .reach = 0.f }) && !effects::draw(core::drawlist(), t_vec2(0, 0), t_vec2(9, 9), {}),
             "drawing says whether there was a shader to draw");
     });
-    report("", is(behind, 150, 150, ImVec4(0.5f, 0.f, 1.f, 1.f)) && is(behind, 110, 110, ImVec4(1.f, 0.5f, 0.f, 1.f)), "a shader can change what's behind it");
+    report("", is(behind, 150, 150, t_vec4(0.5f, 0.f, 1.f, 1.f)) && is(behind, 110, 110, t_vec4(1.f, 0.5f, 0.f, 1.f)), "a shader can change what's behind it");
 }
 
 static void shader_fills() {
     const auto buttons = [] {
-        core::set_cursor(ImVec2(100, 100));
-        widgets::button("##plain", ImVec2(100, 40));
+        core::set_cursor(t_vec2(100, 100));
+        widgets::button("##plain", t_vec2(100, 40));
         {
-            style::scoped look(style::fills::button, shaders::edited{ .tint = ImColor(0, 0, 255) });
-            core::set_cursor(ImVec2(100, 200));
-            widgets::button("##filled", ImVec2(100, 40));
+            style::scoped look(style::fills::button, shaders::edited{ .tint = t_color(0, 0, 255) });
+            core::set_cursor(t_vec2(100, 200));
+            widgets::button("##filled", t_vec2(100, 40));
         }
-        core::set_cursor(ImVec2(100, 300));
-        widgets::button("##after", ImVec2(100, 40));
+        core::set_cursor(t_vec2(100, 300));
+        widgets::button("##after", t_vec2(100, 40));
     };
     const std::vector<unsigned char> pixels = picture(buttons);
-    const ImVec4 blue(0.f, 0.f, 1.f, 1.f);
+    const t_vec4 blue(0.f, 0.f, 1.f, 1.f);
     report("", is(pixels, 150, 220, blue) && !is(pixels, 150, 120, blue) && !is(pixels, 150, 320, blue), "a button takes a shader as its fill, only inside the scope");
 }
 
@@ -426,24 +426,24 @@ static void customizing() {
     namespace themes = style::themes;
     namespace tones = style::tones;
     namespace drawing = style::drawing;
-    const auto near = [](const ImVec4& a, const ImVec4& b) { return fabsf(a.x - b.x) + fabsf(a.y - b.y) + fabsf(a.z - b.z) + fabsf(a.w - b.w) < 0.002f; };
-    const ImVec4 text = themes::active.text.Value, idle = themes::active.idle.Value;
-    ImVec4 mixed = ImLerp(idle, text, 0.25f);
+    const auto near = [](const t_vec4& a, const t_vec4& b) { return fabsf(a.x - b.x) + fabsf(a.y - b.y) + fabsf(a.z - b.z) + fabsf(a.w - b.w) < 0.002f; };
+    const t_vec4 text = themes::active.text.Value, idle = themes::active.idle.Value;
+    t_vec4 mixed = ImLerp(idle, text, 0.25f);
     mixed.w = 0.5f;
-    report("", near(t_tone(tones::idle).mix(tones::text, 0.25f).alpha(0.5f).get(), mixed) && near(t_tone(ImColor(255, 0, 0)).brightness(0.5f).get(), ImVec4(0.5f, 0.f, 0.f, 1.f)), "a tone mixes the theme's colors");
+    report("", near(t_tone(tones::idle).mix(tones::text, 0.25f).alpha(0.5f).get(), mixed) && near(t_tone(t_color(255, 0, 0)).brightness(0.5f).get(), t_vec4(0.5f, 0.f, 0.f, 1.f)), "a tone mixes the theme's colors");
 
     // a theme of the app's own: everything eases over, a tone made of the theme's colors follows them
     const themes::t_theme before = themes::active;
     themes::t_theme mine = themes::light;
     mine.name = "mine";
     mine.button.glow_size = 20.f;
-    mine.button.fill.idle = ImColor(255, 0, 0);
+    mine.button.fill.idle = t_color(255, 0, 0);
     themes::set(mine);
     frame([] {});
     const float part = themes::active.button.glow_size;
     for (int i = 0; i < 300; i++)
         frame([] {});
-    report("", part > 8.f && part < 20.f && themes::active.button.glow_size == 20.f && near(themes::active.button.fill.idle.get(), ImVec4(1.f, 0.f, 0.f, 1.f)), "a theme eases over with its sizes and tones");
+    report("", part > 8.f && part < 20.f && themes::active.button.glow_size == 20.f && near(themes::active.button.fill.idle.get(), t_vec4(1.f, 0.f, 0.f, 1.f)), "a theme eases over with its sizes and tones");
     report("", near(themes::active.slider.text.get(), themes::light.text.Value), "what it leaves alone follows its palette");
     themes::set(before, true);
     frame([] {});
@@ -454,17 +454,17 @@ static void customizing() {
     static bool on;
     static int clicks, toggled;
     const std::vector<unsigned char> pixels = picture([] {
-        core::set_cursor(ImVec2(100, 100));
+        core::set_cursor(t_vec2(100, 100));
         {
-            scoped red(themes::active.button.fill.idle, t_tone(ImColor(255, 0, 0)));
-            widgets::button("##red", ImVec2(100, 40));
+            scoped red(themes::active.button.fill.idle, t_tone(t_color(255, 0, 0)));
+            widgets::button("##red", t_vec2(100, 40));
         }
-        core::set_cursor(ImVec2(100, 200));
-        widgets::button("##plain", ImVec2(100, 40));
+        core::set_cursor(t_vec2(100, 200));
+        widgets::button("##plain", t_vec2(100, 40));
     });
-    report("", is(pixels, 150, 120, ImVec4(1.f, 0.f, 0.f, 1.f)) && !is(pixels, 150, 220, ImVec4(1.f, 0.f, 0.f, 1.f)), "a scope changes one widget");
+    report("", is(pixels, 150, 120, t_vec4(1.f, 0.f, 0.f, 1.f)) && !is(pixels, 150, 220, t_vec4(1.f, 0.f, 0.f, 1.f)), "a scope changes one widget");
     const t_ui items = [] {
-        core::set_cursor(ImVec2(10, 10));
+        core::set_cursor(t_vec2(10, 10));
         scoped custom(drawing::toggle, [](const widgets::t_item& item) {
             drawn++;
             amount = item.amount;
@@ -472,7 +472,7 @@ static void customizing() {
         });
         toggled += widgets::toggle("Mine", &on);
     };
-    click(ImVec2(20, 30), items);
+    click(t_vec2(20, 30), items);
     for (int i = 0; i < 120; i++)
         frame(items);
     report("", drawn > 100 && toggled == 1 && on && amount == 1.f, "a toggle the app draws still works as one");
@@ -480,17 +480,17 @@ static void customizing() {
     // disabled
     static bool off;
     const t_ui buttons = [] {
-        core::set_cursor(ImVec2(10, 10));
+        core::set_cursor(t_vec2(10, 10));
         widgets::disabled disabled(off);
         clicks += widgets::button("Button");
     };
     off = true;
-    click(ImVec2(20, 30), buttons);
+    click(t_vec2(20, 30), buttons);
     press_key(keys::tab, buttons);
     press_key(keys::enter, buttons);
     const int while_off = clicks;
     off = false;
-    click(ImVec2(20, 30), buttons);
+    click(t_vec2(20, 30), buttons);
     report("", while_off == 0 && clicks == 1 && style::opacity == 1.f, "a disabled button can't be pressed with the mouse or the keyboard");
 }
 
@@ -499,7 +499,7 @@ static void theme_files() {
     namespace tones = style::tones;
     using style::t_tone;
     const auto same = [](const themes::t_theme& a, const themes::t_theme& b) {
-        return memcmp((const style::t_look*)&a, (const style::t_look*)&b, sizeof(style::t_look)) == 0 && memcmp(&a.sizes, &b.sizes, sizeof(a.sizes)) == 0 && memcmp(&a.background, &b.background, sizeof(ImColor)) == 0 && a.name == b.name && a.fonts.text.name == b.fonts.text.name && a.fonts.text.size == b.fonts.text.size && a.icons.check == b.icons.check;
+        return memcmp((const style::t_look*)&a, (const style::t_look*)&b, sizeof(style::t_look)) == 0 && memcmp(&a.sizes, &b.sizes, sizeof(a.sizes)) == 0 && memcmp(&a.background, &b.background, sizeof(t_color)) == 0 && a.name == b.name && a.fonts.text.name == b.fonts.text.name && a.fonts.text.size == b.fonts.text.size && a.icons.check == b.icons.check;
     };
     std::string error;
     themes::t_theme read = themes::dark;
@@ -507,10 +507,10 @@ static void theme_files() {
         "button.glow = accent mix text 0.25 brightness 0.5\r\nslider.track_height=8\r\nsize.rounding = 9\r\nsize.frame_padding = 12 6\r\nsize.spacing = 7\r\nfont.text = mono 18\r\nicon.check = \xE2\x9C\x93\r\ntoast.error = accent", &error);
     themes::t_theme same_in_code = themes::light;
     same_in_code.name = "mine";
-    same_in_code.background = ImColor(0x10, 0x20, 0x30);
+    same_in_code.background = t_color(0x10, 0x20, 0x30);
     t_tone fill = t_tone(tones::accent).mix(tones::text, 0.5f).alpha(0.1f);
     fill.opacity[tones::idle] = 0.25f;
-    same_in_code.button.fill = { fill, fill, ImColor(255, 0, 0, 128) };
+    same_in_code.button.fill = { fill, fill, t_color(255, 0, 0, 128) };
     same_in_code.button.glow = t_tone(tones::accent).mix(tones::text, 0.25f).brightness(0.5f);
     same_in_code.slider.track_height = 8.f;
     same_in_code.sizes.rounding = 9.f;
@@ -553,16 +553,16 @@ static void theme_files() {
     // sizes, fonts and icons reach the widgets
     const themes::t_theme before = themes::active;
     const float gap = style::layout::gap;
-    const ImColor accent = style::general::main_color;
-    ImVec2 plain, bigger;
-    const t_ui items = [&] { core::set_cursor(ImVec2(10, 10)); widgets::button("Size"); bigger = core::last.rect.GetSize(); };
+    const t_color accent = style::general::main_color;
+    t_vec2 plain, bigger;
+    const t_ui items = [&] { core::set_cursor(t_vec2(10, 10)); widgets::button("Size"); bigger = core::last.rect.GetSize(); };
     frame(items);
     plain = bigger;
     style::layout::gap = 21.f; // the app's own, no theme says anything about it
     themes::t_theme mine = themes::dark;
     mine.sizes.frame_padding_y = 20.f;
     mine.sizes.rounding = 12.f;
-    mine.accent = ImColor(255, 120, 0);
+    mine.accent = t_color(255, 120, 0);
     mine.fonts.text = { "mono", 20.f };
     themes::set(mine);
     frame(items);
@@ -578,7 +578,7 @@ static void theme_files() {
     style::set_scale(1.f);
     report("", scaled && style::frame::size_padding.y == 10.f && style::general::rounding == 4, "they follow the scale");
     style::layout::gap = gap;
-    void (*check)() = [] { static bool on = true; core::set_cursor(ImVec2(10, 10)); widgets::checkbox("##check", &on); };
+    void (*check)() = [] { static bool on = true; core::set_cursor(t_vec2(10, 10)); widgets::checkbox("##check", &on); };
     for (int i = 0; i < 60; i++)
         frame(check);
     const std::vector<unsigned char> drawn = picture(check);
@@ -614,11 +614,65 @@ static void theme_files() {
     frame([] {});
 }
 
+static void lost_device() {
+    std::vector<unsigned char> dots(32 * 32 * 4);
+    for (size_t i = 0; i < dots.size(); i++)
+        dots[i] = i % 4 == 3 ? 255 : (unsigned char)(i * 37);
+    const std::string path = (std::filesystem::temp_directory_path() / "celosui_checks.png").string();
+    save_png(path, dots, 32, 32);
+    std::ifstream file(path, std::ios::binary);
+    std::vector<unsigned char> png((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    file.close();
+    std::filesystem::remove(path);
+    resources::images::add("dots", png.data(), (int)png.size());
+    std::fill(png.begin(), png.end(), (unsigned char)0); // the app's may be gone as well
+
+    static t_texture kept, blank;
+    kept = platform::create_texture(dots.data(), 32, 32);
+    blank = platform::create_texture(dots.data(), 32, 32, false);
+    const unsigned char red[] = { 255, 0, 0, 255 };
+    platform::update_texture(kept, red, 1, 5, 5, 1, 1);
+    const auto all = [] {
+        core::set_cursor(t_vec2(100, 100));
+        widgets::image("dots", t_vec2(64, 64));
+        core::drawlist()->AddImage(kept, t_vec2(200, 100), t_vec2(264, 164));
+        effects::gradient(core::drawlist(), t_vec2(300, 100), t_vec2(400, 200), t_color(255, 0, 0), t_color(0, 0, 255), 8.f);
+        effects::blur(core::drawlist(), t_vec2(150, 120), t_vec2(350, 180), t_color(20, 20, 20, 100), 8.f);
+        core::set_cursor(t_vec2(100, 250));
+        widgets::button("Still here");
+        effects::draw(core::drawlist(), t_vec2(100, 300), t_vec2(200, 400), shaders::swapped{});
+    };
+    picture(all);
+    const std::vector<unsigned char> before = picture(all);
+    static int told;
+    platform::on_device_restored = [] { told++; };
+    const int restored = platform::devices_restored;
+    bool same = true;
+    for (int i = 0; i < 3; i++) {
+        platform::lose_device("a check");
+        same &= picture(all) == before && !platform::device_lost;
+    }
+    report("", same && told == 3 && platform::devices_restored == restored + 3, "a lost graphics device is made again, with the same text, images, shaders and glass");
+
+    const auto blank_one = [] { core::drawlist()->AddImage(blank, t_vec2(200, 100), t_vec2(264, 164)); };
+    const bool empty = is(picture(blank_one), 230, 130, t_vec4(20 / 255.f, 20 / 255.f, 20 / 255.f, 1.f));
+    const bool filled = platform::update_texture(blank, dots.data(), 32, 0, 0, 32, 32) && !is(picture(blank_one), 230, 130, t_vec4(20 / 255.f, 20 / 255.f, 20 / 255.f, 1.f));
+    report("", empty && filled, "a texture without a copy is blank then, and can be filled again");
+
+    platform::lose_device("a check"); // in between, before the frame that makes it again
+    platform::destroy_texture(blank);
+    blank = platform::create_texture(dots.data(), 32, 32);
+    report("", blank && !is(picture(blank_one), 230, 130, t_vec4(20 / 255.f, 20 / 255.f, 20 / 255.f, 1.f)), "one made while there's no device is there once it's back");
+    platform::on_device_restored = nullptr;
+    platform::destroy_texture(kept);
+    platform::destroy_texture(blank);
+}
+
 static void shader_reload() {
 #ifdef CELOSUI_SHADER_RELOAD
-    const auto shows = [](ImVec4 color, int tries) { // looks at the file a few times a second
+    const auto shows = [](t_vec4 color, int tries) { // looks at the file a few times a second
         for (; tries > 0; tries--) {
-            if (is(picture([] { effects::draw(core::drawlist(), ImVec2(100, 100), ImVec2(200, 200), shaders::edited{}); }), 150, 150, color))
+            if (is(picture([] { effects::draw(core::drawlist(), t_vec2(100, 100), t_vec2(200, 200), shaders::edited{}); }), 150, 150, color))
                 return true;
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
         }
@@ -627,13 +681,13 @@ static void shader_reload() {
     const auto save = [](const char* body) {
         std::ofstream(EDITED_SHADER) << "parameter(color, tint, float4(1.0, 0.0, 0.0, 1.0))\nfloat4 effect_main(float2 uv, float2 pixel) { " << body << " }\n";
     };
-    const bool before = shows(ImVec4(1.f, 0.f, 0.f, 1.f), 1);
+    const bool before = shows(t_vec4(1.f, 0.f, 0.f, 1.f), 1);
     save("return tint.gbra;");
-    report("", before && shows(ImVec4(0.f, 0.f, 1.f, 1.f), 200), "saving a shader's file shows the change");
+    report("", before && shows(t_vec4(0.f, 0.f, 1.f, 1.f), 200), "saving a shader's file shows the change");
     save("return tint.nothing;");
-    report("", !shows(ImVec4(1.f, 0.f, 0.f, 1.f), 20) && shows(ImVec4(0.f, 0.f, 1.f, 1.f), 1), "a mistake in it keeps the last version that worked");
+    report("", !shows(t_vec4(1.f, 0.f, 0.f, 1.f), 20) && shows(t_vec4(0.f, 0.f, 1.f, 1.f), 1), "a mistake in it keeps the last version that worked");
     save("return tint;");
-    report("", shows(ImVec4(1.f, 0.f, 0.f, 1.f), 200), "and fixing it goes on");
+    report("", shows(t_vec4(1.f, 0.f, 0.f, 1.f), 200), "and fixing it goes on");
 #endif
 }
 
@@ -641,9 +695,9 @@ static void idling() {
     static float value;
     static bool background, extra;
     const auto window = [] {
-        window::begin("idle", ImVec2(0, 0), ui::size);
+        window::begin("idle", t_vec2(0, 0), ui::size);
         if (background)
-            effects::background(core::drawlist(), ImVec2(0, 0), ui::size, ImColor(0, 0, 0), ImColor(255, 0, 0), ImColor(0, 0, 255));
+            effects::background(core::drawlist(), t_vec2(0, 0), ui::size, t_color(0, 0, 0), t_color(255, 0, 0), t_color(0, 0, 255));
         widgets::slider_float("Slider", &value, 0.f, 1.f);
         if (extra)
             widgets::text("new");
@@ -654,10 +708,10 @@ static void idling() {
     const auto idles = [&](const effects::t_fill& with) {
         fill = with;
         for (int i = 0; i < 60; i++) {
-            input::add_mouse_pos(ImVec2(300.f + i, 300.f)); // over nothing else
+            input::add_mouse_pos(t_vec2(300.f + i, 300.f)); // over nothing else
             ui::render([] {
-                window::begin("idle", ImVec2(0, 0), ui::size);
-                effects::draw(core::drawlist(), ImVec2(0, 0), ui::size, fill);
+                window::begin("idle", t_vec2(0, 0), ui::size);
+                effects::draw(core::drawlist(), t_vec2(0, 0), ui::size, fill);
                 window::end();
             });
         }
@@ -672,12 +726,12 @@ static void idling() {
         }
         return -1;
     };
-    input::add_mouse_pos(ImVec2(-FLT_MAX, -FLT_MAX));
+    input::add_mouse_pos(t_vec2(-FLT_MAX, -FLT_MAX));
     report("", frames_to_idle(120) > 0, "a window where nothing moves goes idle");
-    input::add_mouse_pos(ImVec2(700, 500));
+    input::add_mouse_pos(t_vec2(700, 500));
     ui::render(window);
     report("", ui::idle(), "the mouse over nothing leaves it idle");
-    input::add_mouse_pos(ImVec2(20, 20));
+    input::add_mouse_pos(t_vec2(20, 20));
     ui::render(window);
     ui::render(window);
     report("", !ui::idle(), "the mouse over the slider wakes it up");
@@ -697,11 +751,11 @@ static void idling() {
 static void drawing(const char* save_to) { // through the renderer and back
     const auto picture = [] {
         ui::render([] {
-            window::begin("checks", ImVec2(0, 0), ui::size);
-            core::drawlist()->AddRectFilled(ImVec2(0, 0), ui::size, IM_COL32(20, 20, 20, 255));
-            core::drawlist()->AddRectFilled(ImVec2(100, 100), ImVec2(200, 200), IM_COL32(255, 0, 0, 255));
-            effects::gradient(core::drawlist(), ImVec2(300, 100), ImVec2(400, 200), ImColor(0, 0, 255), ImColor(0, 255, 0));
-            effects::blur(core::drawlist(), ImVec2(150, 100), ImVec2(250, 200), ImColor(0, 0, 0, 0), 0.f, 20.f);
+            window::begin("checks", t_vec2(0, 0), ui::size);
+            core::drawlist()->AddRectFilled(t_vec2(0, 0), ui::size, IM_COL32(20, 20, 20, 255));
+            core::drawlist()->AddRectFilled(t_vec2(100, 100), t_vec2(200, 200), IM_COL32(255, 0, 0, 255));
+            effects::gradient(core::drawlist(), t_vec2(300, 100), t_vec2(400, 200), t_color(0, 0, 255), t_color(0, 255, 0));
+            effects::blur(core::drawlist(), t_vec2(150, 100), t_vec2(250, 200), t_color(0, 0, 0, 0), 0.f, 20.f);
             window::end();
         });
         return platform::capture();
@@ -720,11 +774,11 @@ static void drawing(const char* save_to) { // through the renderer and back
 
     // glass over one color is that color, for every size it's blurred at. what a blur missed would still have the picture above
     ui::render([] {
-        window::begin("checks", ImVec2(0, 0), ui::size);
-        core::drawlist()->AddRectFilled(ImVec2(0, 0), ui::size, IM_COL32(40, 90, 160, 255));
+        window::begin("checks", t_vec2(0, 0), ui::size);
+        core::drawlist()->AddRectFilled(t_vec2(0, 0), ui::size, IM_COL32(40, 90, 160, 255));
         const float radius[] = { 1.f, 6.f, 12.f, 25.f, 60.f, 12.f };
         for (int i = 0; i < IM_ARRAYSIZE(radius); i++) // up to the frame's edges
-            effects::blur(core::drawlist(), ImVec2(ui::size.x * i / 6.f, 0), ImVec2(ui::size.x * (i + 1) / 6.f - 3.f, ui::size.y), ImColor(0, 0, 0, 0), 0.f, radius[i]);
+            effects::blur(core::drawlist(), t_vec2(ui::size.x * i / 6.f, 0), t_vec2(ui::size.x * (i + 1) / 6.f - 3.f, ui::size.y), t_color(0, 0, 0, 0), 0.f, radius[i]);
         window::end();
     });
     const std::vector<unsigned char> flat = platform::capture();
@@ -758,7 +812,7 @@ static void typing() {
     static int submitted, changes;
     static float value;
     const t_ui items = [] {
-        core::set_cursor(ImVec2(10, 10));
+        core::set_cursor(t_vec2(10, 10));
         const widgets::t_text_result result = widgets::text_box("Text", &text, options);
         changes += result;
         submitted += result.submitted;
@@ -768,7 +822,7 @@ static void typing() {
         widgets::text_box("Secret", &secret, { .password = true });
     };
     const float row = core::frame_height() + style::general::spacing.y;
-    const ImVec2 first(300, 25), second(300, 25 + row), third(300, 25 + row * 2.f);
+    const t_vec2 first(300, 25), second(300, 25 + row), third(300, 25 + row * 2.f);
 
     type("nobody", items);
     report("", text.empty() && !core::typing(), "nothing is typed before a text box is clicked");
@@ -810,7 +864,7 @@ static void typing() {
     report("", text.size() == 13 && text.find('!') != std::string::npos, "the app can change the text while it's typed in");
 
     text = "one two three";
-    input::add_mouse_pos(ImVec2(10.f + style::frame::size_padding.x + render::text::size("one tw").x, 25.f));
+    input::add_mouse_pos(t_vec2(10.f + style::frame::size_padding.x + render::text::size("one tw").x, 25.f));
     for (int i = 0; i < 30; i++)
         frame(items);
     press_mouse(items);
@@ -841,7 +895,7 @@ static void typing() {
     press_key(keys::enter, items);
     type("y", items);
     report("", out && text == "y", "escape leaves it, enter goes back in");
-    input::add_mouse_pos(ImVec2(700, 550));
+    input::add_mouse_pos(t_vec2(700, 550));
     frame(items);
     frame(items);
     press_mouse(items);
@@ -916,7 +970,7 @@ static void typing() {
 
 static void fonts() {
     using namespace resources::font_data;
-    ImFont* font = resources::fonts::get("default");
+    t_typeface* font = resources::fonts::get("default");
     const auto has = [&](unsigned int c) { return font->FindGlyph(c)->Visible && font->FindGlyph(c)->U0 != font->FindGlyph(0xFFFD)->U0; };
     bool every = true;
     for (const unsigned int c : { 0x41u, 0xE9u, 0x3A9u, 0x416u, 0x1EA5u, 0x20ACu, 0x2192u, 0x2211u, 0x2502u, 0x2713u, 0x2605u, 0x1F680u })
@@ -926,20 +980,20 @@ static void fonts() {
     report("", font->GetCharAdvance(0x200D) == 0.f && font->GetCharAdvance(0xFE0F) == 0.f && font->GetCharAdvance('\t') == font->GetCharAdvance(' ') * 4.f, "joiners and variants take no room, a tab takes four spaces");
 
     void (*const items)() = [] {
-        render::text::draw(core::drawlist(), ImVec2(20.f, 60.f), IM_COL32_WHITE, "The same \xD0\x96 \xE2\x86\x92 \xF0\x9F\x9A\x80");
-        render::text::draw(core::drawlist(), ImVec2(20.f, 100.f), IM_COL32_WHITE, "in every size", nullptr, resources::fonts::get("default", 37.f));
-        core::drawlist()->AddLine(ImVec2(20.f, 160.f), ImVec2(300.f, 190.f), IM_COL32_WHITE, 3.f);
+        render::text::draw(core::drawlist(), t_vec2(20.f, 60.f), IM_COL32_WHITE, "The same \xD0\x96 \xE2\x86\x92 \xF0\x9F\x9A\x80");
+        render::text::draw(core::drawlist(), t_vec2(20.f, 100.f), IM_COL32_WHITE, "in every size", nullptr, resources::fonts::get("default", 37.f));
+        core::drawlist()->AddLine(t_vec2(20.f, 160.f), t_vec2(300.f, 190.f), IM_COL32_WHITE, 3.f);
     };
     const auto before = picture(items);
-    const ImTextureID texture = font->ContainerAtlas->TexID;
-    ImFont* large = resources::fonts::get("title", 90.f);
+    const t_texture texture = font->ContainerAtlas->TexID;
+    t_typeface* large = resources::fonts::get("title", 90.f);
     for (unsigned int c = 0x21; c < 0x580; c++)
         large->FindGlyph(c);
     const bool same = picture(items) == before;
     report("", same && font->ContainerAtlas->TexID != texture, "text looks the same after the texture it's in was filled up and grew");
 
     const float width = font->GetCharAdvance('W');
-    ImFont* replaced = resources::fonts::add("default", { jetbrains_mono, jetbrains_mono_size, 16.f });
+    t_typeface* replaced = resources::fonts::add("default", { jetbrains_mono, jetbrains_mono_size, 16.f });
     const bool mono = replaced == font && font->GetCharAdvance('W') == font->GetCharAdvance('i');
     resources::fonts::add("default", { poppins_regular, poppins_regular_size, 16.f });
     report("", mono && font->GetCharAdvance('W') == width && picture(items) == before, "a font added by a name that's taken replaces it, everywhere it's used");
@@ -956,10 +1010,10 @@ static void fonts() {
 
 static void menus() {
     static int saved = 0, opened = 0, off = 0;
-    ImRect file, save, recent, old, label;
+    t_rect file, save, recent, old, label;
     bool menu_open = false, sub_open = false;
     const t_ui items = [&] {
-        core::set_cursor(ImVec2(100, 100));
+        core::set_cursor(t_vec2(100, 100));
         if (widgets::button("File"))
             menu::open("file");
         file = core::last.rect;
@@ -977,7 +1031,7 @@ static void menus() {
             off += menu::item("Close", nullptr, false, false);
             menu::end();
         }
-        core::set_cursor(ImVec2(100, 300));
+        core::set_cursor(t_vec2(100, 300));
         widgets::text("A row");
         label = core::last.rect;
         if (menu::context()) {
@@ -1044,7 +1098,7 @@ static void menus() {
 static void dialogs() {
     static int confirmed = 0, clicked = 0;
     const t_ui items = [&] {
-        core::set_cursor(ImVec2(10, 10));
+        core::set_cursor(t_vec2(10, 10));
         clicked += widgets::button("Under it");
         if (dialog::confirm("Sure?", "A text that is long enough to be wrapped over a few lines, so the buttons go further down."))
             confirmed++;
@@ -1052,7 +1106,7 @@ static void dialogs() {
     dialog::open("Sure?");
     for (int i = 0; i < 4; i++) frame(items);
     const bool opened = core::popup_count() == 1;
-    click(ImVec2(20, 20), items);
+    click(t_vec2(20, 20), items);
     report("", opened && clicked == 0 && core::popup_count() == 1, "a dialog keeps the window under it from being used, a click there doesn't close it");
     press_key(keys::escape, items);
     report("", core::popup_count() == 0 && confirmed == 0, "escape does, without a yes");
@@ -1064,28 +1118,28 @@ static void dialogs() {
     press_key(keys::enter, items);
     frame(items);
     report("", confirmed == 1 && core::popup_count() == 0, "its buttons answer it, from the keyboard too");
-    click(ImVec2(20, 20), items);
+    click(t_vec2(20, 20), items);
     report("", clicked == 1, "and the window can be used again");
 }
 
 static void tips_and_toasts() {
     const auto floating = [](const char* name) { const core::t_surface* s = core::find(ImHashStr(name)); return s && s->frame == core::frame(); };
-    ImRect button;
+    t_rect button;
     const t_ui items = [&] {
-        core::set_cursor(ImVec2(100, 100));
+        core::set_cursor(t_vec2(100, 100));
         widgets::disabled off;
         widgets::button("What");
         widgets::tooltip("Something about it");
         button = core::last.rect;
     };
-    input::add_mouse_pos(ImVec2(400, 400));
+    input::add_mouse_pos(t_vec2(400, 400));
     frame(items);
     input::add_mouse_pos(button.GetCenter());
     for (int i = 0; i < 10; i++) frame(items);
     const bool early = floating("##tooltip");
     for (int i = 0; i < 40; i++) frame(items);
     const bool shows = floating("##tooltip");
-    input::add_mouse_pos(ImVec2(400, 400));
+    input::add_mouse_pos(t_vec2(400, 400));
     for (int i = 0; i < 3; i++) frame(items);
     report("", !early && shows && !floating("##tooltip"), "a tooltip comes after a moment, on something disabled too, and goes with the mouse");
 
@@ -1099,7 +1153,7 @@ static void tips_and_toasts() {
     };
     int clicks = 0;
     const t_ui under = [&] {
-        core::set_cursor(ImVec2(0, 0));
+        core::set_cursor(t_vec2(0, 0));
         clicks += widgets::button("##everything", ui::size);
     };
     std::thread([] { widgets::toast("From a thread", widgets::toast_success, 60.f); }).join();
@@ -1108,7 +1162,7 @@ static void tips_and_toasts() {
     const int both = count();
     for (int i = 0; i < 120; i++) frame(under);
     const int one = count();
-    click(ui::size - ImVec2(60.f, 25.f), under);
+    click(ui::size - t_vec2(60.f, 25.f), under);
     for (int i = 0; i < 90; i++) frame(under);
     report("", both == 2 && one == 1 && count() == 0 && clicks == 0, "toasts come from any thread, go by themselves or by a click, which what's under them doesn't get");
 }
@@ -1117,9 +1171,9 @@ static void suggesting() {
     static std::string text;
     static const char* const all[] = { "one", "two", "three" };
     int picked = -1, submitted = 0;
-    ImRect box;
+    t_rect box;
     const t_ui items = [&] {
-        core::set_cursor(ImVec2(100, 100));
+        core::set_cursor(t_vec2(100, 100));
         submitted += widgets::text_box("##box", &text).submitted;
         box = core::last.rect;
         if (const int now = widgets::suggestions("##list", all, text.empty() ? 0 : 3); now >= 0)
@@ -1145,7 +1199,7 @@ static void suggesting() {
     press_key(keys::enter, items);
     report("", still && picked == -1 && submitted == 2, "escape only hides them");
     type('t');
-    click(ImVec2(box.Min.x + 30.f, box.Max.y + 4.f + style::frame::size_padding.y * 0.5f + (core::font_size() + style::general::spacing.y) * 1.5f), items);
+    click(t_vec2(box.Min.x + 30.f, box.Max.y + 4.f + style::frame::size_padding.y * 0.5f + (core::font_size() + style::general::spacing.y) * 1.5f), items);
     report("", picked == 1 && core::typing(), "one can be clicked, the keyboard stays in the text box");
     core::edit(0);
     frame(items);
@@ -1153,12 +1207,12 @@ static void suggesting() {
 
 static void small_ones() {
     int tab = 0;
-    ImRect tabs, icon;
+    t_rect tabs, icon;
     float height = 0.f;
     bool icon_pressed = false;
     const char* const names[] = { "First", "Second" };
     const t_ui items = [&] {
-        core::set_cursor(ImVec2(100, 100));
+        core::set_cursor(t_vec2(100, 100));
         widgets::underline_tabs("##tabs", &tab, names, 2);
         tabs = core::last.rect;
         icon_pressed |= widgets::icon_button("x##icon");
@@ -1170,7 +1224,7 @@ static void small_ones() {
         height = core::last.rect.GetHeight();
     };
     frame(items);
-    click(ImVec2(tabs.Min.x + render::text::size("First").x + style::themes::active.underline_tabs.gap * style::scale + 5.f, tabs.GetCenter().y), items);
+    click(t_vec2(tabs.Min.x + render::text::size("First").x + style::themes::active.underline_tabs.gap * style::scale + 5.f, tabs.GetCenter().y), items);
     click(icon.GetCenter(), items);
     report("", tab == 1 && icon_pressed && height >= core::font_size() * 2.f, "underlined tabs and icon buttons are clicked, a paragraph wraps");
 }
@@ -1180,13 +1234,13 @@ static bool close_to(float a, float b) { return ImFabs(a - b) <= 1.f; }
 static void cells() {
     using namespace layout;
     const float gap = style::layout::gap;
-    ImRect a, b, c, after;
+    t_rect a, b, c, after;
     std::string text = "text";
     float value = 0.5f;
     const auto last = [] { return core::last.rect; };
     frame([&] {
-        core::set_cursor(ImVec2(100, 100));
-        const ImVec2 room = core::available();
+        core::set_cursor(t_vec2(100, 100));
+        const t_vec2 room = core::available();
         layout::row({ fixed(90.f), grow(), fit() },
             [&] { widgets::button("One"); a = last(); },
             [&] { widgets::text_box("##two", &text); b = last(); },
@@ -1198,20 +1252,20 @@ static void cells() {
         report("", after.Min.x < 100.f && after.Min.y >= a.Max.y, "what comes after a row is under it");
     });
 
-    ImRect narrow[3];
+    t_rect narrow[3];
     frame([&] {
-        core::set_cursor(ImVec2(0, 100));
+        core::set_cursor(t_vec2(0, 100));
         layout::row({ grow(1.f), grow(3.f), grow(1.f, 300.f) },
             [&] { widgets::button("1"); narrow[0] = last(); }, [&] { widgets::button("2"); narrow[1] = last(); }, [&] { widgets::button("3"); narrow[2] = last(); });
         report("", close_to(narrow[2].GetWidth(), 300.f) && ImFabs(narrow[1].GetWidth() - narrow[0].GetWidth() * 3.f) <= 3.f && close_to(narrow[2].Max.x, core::available().x), "cells grow by their share, one at its least leaves the rest to the others");
-        core::set_cursor(ImVec2(0, 200));
+        core::set_cursor(t_vec2(0, 200));
         layout::row({ grow(1.f, 0.f, 100.f), grow() }, [&] { widgets::button("1"); narrow[0] = last(); }, [&] { widgets::button("2"); narrow[1] = last(); });
         report("", close_to(narrow[0].GetWidth(), 100.f) && close_to(narrow[1].Max.x, core::available().x), "and one at its most");
     });
 
-    ImRect slider, label, tall;
+    t_rect slider, label, tall;
     frame([&] {
-        core::set_cursor(ImVec2(0, 100));
+        core::set_cursor(t_vec2(0, 100));
         layout::row({ grow(), fit(), fixed(100.f) },
             [&] { widgets::slider_float("Volume", &value, 0.f, 1.f); slider = last(); },
             [&] { widgets::text("Middle"); label = last(); },
@@ -1220,24 +1274,24 @@ static void cells() {
     report("", close_to(slider.Max.x + gap, label.Min.x), "a widget fills its cell together with its label");
     report("", close_to(label.GetCenter().y, tall.GetCenter().y) && close_to(slider.GetCenter().y, tall.GetCenter().y), "lower cells are in the middle of the row");
 
-    ImRect header, middle, footer, inner;
+    t_rect header, middle, footer, inner;
     frame([&] {
-        core::set_cursor(ImVec2(0, 0));
+        core::set_cursor(t_vec2(0, 0));
         const float bottom = core::available().y;
         layout::column({ fit(), grow(), fixed(40.f) },
             [&] { widgets::text("Header"); header = last(); },
             [&] {
-                middle = ImRect(core::cursor(), core::cursor() + core::available());
-                layout::row({ fixed(50.f), grow() }, [] {}, [&] { inner = ImRect(core::cursor(), core::cursor() + core::available()); });
+                middle = t_rect(core::cursor(), core::cursor() + core::available());
+                layout::row({ fixed(50.f), grow() }, [] {}, [&] { inner = t_rect(core::cursor(), core::cursor() + core::available()); });
             },
-            [&] { footer = ImRect(core::cursor(), core::cursor() + core::available()); });
+            [&] { footer = t_rect(core::cursor(), core::cursor() + core::available()); });
         report("", close_to(middle.Min.y, header.Max.y + gap) && close_to(footer.Min.y, middle.Max.y + gap) && close_to(footer.GetHeight(), 40.f) && close_to(footer.Max.y, bottom), "a column shares the height the same way");
         report("", close_to(inner.Min.x, 50.f + gap) && close_to(inner.Max.x, middle.Max.x) && close_to(inner.Max.y, middle.Max.y), "a row goes in a column");
     });
 
-    ImRect tiles[7];
+    t_rect tiles[7];
     frame([&] {
-        core::set_cursor(ImVec2(0, 0));
+        core::set_cursor(t_vec2(0, 0));
         layout::grid(180.f, 7, [&](int i) { widgets::button("Tile"); tiles[i] = last(); });
     });
     const int columns = (int)((ui::size.x + gap) / (180.f + gap));
@@ -1248,8 +1302,8 @@ static void measuring() {
     int pressed = 0, runs = 0;
     std::string text = "abc";
     float number = 1.f;
-    ImVec2 measured, real;
-    ImRect button;
+    t_vec2 measured, real;
+    t_rect button;
     const auto content = [&] {
         runs++;
         widgets::paragraph("Some text that has to wrap a few times when there isn't a lot of room for it, like in this card.");
@@ -1257,18 +1311,18 @@ static void measuring() {
         button = core::last.surface ? core::last.rect : button;
         widgets::text_box("Box", &text);
         widgets::number("Number", &number);
-        scroll_area::begin("area", ImVec2(100, 50));
+        scroll_area::begin("area", t_vec2(100, 50));
         widgets::text("Inside");
         scroll_area::end();
     };
     int repeated = 0;
     const t_ui items = [&] {
-        core::set_cursor(ImVec2(50, 50));
+        core::set_cursor(t_vec2(50, 50));
         const int before = core::item_count();
         measured = layout::measure(content, 200.f);
         repeated += core::item_count() - before;
-        const ImVec2 pos = core::cursor();
-        const core::t_cell_before cell = core::begin_cell(ImRect(pos, pos + ImVec2(200.f, 500.f)), false);
+        const t_vec2 pos = core::cursor();
+        const core::t_cell_before cell = core::begin_cell(t_rect(pos, pos + t_vec2(200.f, 500.f)), false);
         content();
         real = core::end_cell(cell);
     };
@@ -1278,10 +1332,10 @@ static void measuring() {
     click(button.GetCenter(), items);
     report("", pressed == 1 && repeated == 0 && core::repeated_ids() == logged, "what's measured can't be used, what's drawn can once");
 
-    input::add_mouse_pos(ImVec2(-10, -10));
-    ImRect box;
+    input::add_mouse_pos(t_vec2(-10, -10));
+    t_rect box;
     const t_ui typing = [&] {
-        core::set_cursor(ImVec2(0, 100));
+        core::set_cursor(t_vec2(0, 100));
         layout::row({ layout::grow(), layout::fit() }, [&] { widgets::text_box("##typed", &text); box = core::last.surface ? core::last.rect : box; }, [&] { widgets::number("##number", &number); });
     };
     text.clear();
@@ -1313,7 +1367,7 @@ static void accessible() {
     on = false, box = true, amount = 25.f, picked = 1, side = 0, tab = 0, pressed = 0, name = "Ada", secret = "hunter2";
     static const char* const fruit[] = { "Apple", "Pear", "Plum" };
     const t_ui items = [] {
-        render::groupbox::area(ImRect(ImVec2(0.f, 0.f), ui::size));
+        render::groupbox::area(t_rect(t_vec2(0.f, 0.f), ui::size));
         render::groupbox::begin("Settings", "All of them");
         pressed += widgets::button("Save##1");
         widgets::tooltip("Writes it down");
@@ -1424,7 +1478,7 @@ static void preferences() {
     high_contrast = accessibility::on;
     float worst = 100.f;
     for (const style::themes::t_theme* theme : { &style::themes::light, &style::themes::dark })
-        for (const ImColor& accent : style::presets::accents) {
+        for (const t_color& accent : style::presets::accents) {
             const style::scoped look(style::general::main_color, accent);
             style::themes::set(*theme, true);
             frame(items);
@@ -1479,11 +1533,12 @@ int main(int argc, char** argv) {
     preferences();
     idling();
     shader_reload();
+    lost_device();
     drawing(argc > 1 ? argv[1] : nullptr);
     many_effects();
 
     printf("%d broken\n", broken);
     platform::destroy();
-    ImGui::DestroyContext();
+    initialize::destroy();
     return broken ? 1 : 0;
 }

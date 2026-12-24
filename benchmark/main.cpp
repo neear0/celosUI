@@ -39,9 +39,9 @@ static double median(std::vector<double> values) {
 }
 
 static void long_list() { // the window with one groupbox of 20,000 items, nearly all of them scrolled out of view
-	window::begin("long list", ImVec2(0.f, 0.f), ui::size);
+	window::begin("long list", t_vec2(0.f, 0.f), ui::size);
 	render::titlebar();
-	render::groupbox::area(ImRect(ImVec2(0.f, style::titlebar::height), ui::size));
+	render::groupbox::area(t_rect(t_vec2(0.f, style::titlebar::height), ui::size));
 	render::groupbox::begin("20,000 rows", "", render::groupbox::fullscreen);
 	static bool on = false;
 	for (int i = 0; i < 20000; i++) {
@@ -54,9 +54,9 @@ static void long_list() { // the window with one groupbox of 20,000 items, nearl
 }
 
 static void list() { // the same with widgets::list(), and five times the rows
-	window::begin("list", ImVec2(0.f, 0.f), ui::size);
+	window::begin("list", t_vec2(0.f, 0.f), ui::size);
 	render::titlebar();
-	render::groupbox::area(ImRect(ImVec2(0.f, style::titlebar::height), ui::size));
+	render::groupbox::area(t_rect(t_vec2(0.f, style::titlebar::height), ui::size));
 	render::groupbox::begin("100,000 rows", "", render::groupbox::fullscreen);
 	static bool on = false;
 	widgets::list("Rows", 100000, [](int) { widgets::checkbox("Row", &on); });
@@ -71,7 +71,7 @@ struct t_scene {
 	std::function<void(int)> input;  // before frame n, counted from the scene's first
 };
 
-static void click(int frame, int at, ImVec2 pos) { // moves there and clicks, over a few frames
+static void click(int frame, int at, t_vec2 pos) { // moves there and clicks, over a few frames
 	if (frame == at) input::add_mouse_pos(pos);
 	if (frame == at + 2) input::add_mouse_button(input::left, true);
 	if (frame == at + 3) input::add_mouse_button(input::left, false);
@@ -81,15 +81,15 @@ static const std::vector<t_scene> scenes = {
 	{ "widgets", demo::window, "Widgets", [](int) {} },
 	{ "appearance", demo::window, "Appearance", [](int) {} },
 	{ "moving", demo::window, "Widgets", [](int frame) { // the mouse goes up and down the buttons while they scroll
-		input::add_mouse_pos(ImVec2(215.f, 200.f + 80.f * sinf(frame * 0.2f)));
+		input::add_mouse_pos(t_vec2(215.f, 200.f + 80.f * sinf(frame * 0.2f)));
 		if (frame % 10 == 0)
 			input::add_wheel(frame % 80 < 40 ? -1.f : 1.f);
 	} },
-	{ "combo open", demo::window, "Widgets", [](int frame) { click(frame, 5, ImVec2(260.f, 390.f)); } },
+	{ "combo open", demo::window, "Widgets", [](int frame) { click(frame, 5, t_vec2(260.f, 390.f)); } },
 	{ "20,000 rows", long_list, "", [](int) {} },
-	{ "shaders", gallery::window, "", [](int) { input::add_mouse_pos(ImVec2(120.f, 420.f)); } },
+	{ "shaders", gallery::window, "", [](int) { input::add_mouse_pos(t_vec2(120.f, 420.f)); } },
 	{ "list", list, "", [](int frame) { // scrolling through it
-		input::add_mouse_pos(ImVec2(400.f, 300.f));
+		input::add_mouse_pos(t_vec2(400.f, 300.f));
 		input::add_wheel(frame % 120 < 60 ? -3.f : 3.f);
 	} },
 };
@@ -162,21 +162,21 @@ static t_result run(const t_scene& scene, int frames, bool draw, const std::stri
 static const effects::t_shader* covering = nullptr; // what cover() draws
 
 static void cover() {
-	window::begin("cover", ImVec2(0.f, 0.f), ui::size);
-	core::drawlist()->AddRectFilled(ImVec2(0.f, 0.f), ui::size, style::themes::active.background_darker);
+	window::begin("cover", t_vec2(0.f, 0.f), ui::size);
+	core::drawlist()->AddRectFilled(t_vec2(0.f, 0.f), ui::size, style::themes::active.background_darker);
 	if (covering && covering->make) {
 		effects::t_fill fill(*covering);
 		if (!fill.image)
 			fill.image = resources::images::get("test").texture;
-		effects::draw(core::drawlist(), ImVec2(0.f, 0.f), ui::size, fill);
+		effects::draw(core::drawlist(), t_vec2(0.f, 0.f), ui::size, fill);
 	}
 	else if (covering && !strcmp(covering->name, "blur")) // more than its shader, most of it runs before that
-		effects::blur(core::drawlist(), ImVec2(0.f, 0.f), ui::size, ImColor(0.5f, 0.5f, 0.5f, 0.5f), 0.f, 10.f);
+		effects::blur(core::drawlist(), t_vec2(0.f, 0.f), ui::size, t_color(0.5f, 0.5f, 0.5f, 0.5f), 0.f, 10.f);
 	else if (covering) {
 		effects::t_constants look = {};
-		look.color_a = look.color_b = look.color_c = ImVec4(0.5f, 0.5f, 0.5f, 0.5f);
-		look.params = ImVec4(0.f, 10.f, 0.5f, 0.f);
-		effects::draw(core::drawlist(), *covering, ImVec2(0.f, 0.f), ui::size, look);
+		look.color_a = look.color_b = look.color_c = t_vec4(0.5f, 0.5f, 0.5f, 0.5f);
+		look.params = t_vec4(0.f, 10.f, 0.5f, 0.f);
+		effects::draw(core::drawlist(), *covering, t_vec2(0.f, 0.f), ui::size, look);
 	}
 	window::end();
 }
@@ -284,7 +284,7 @@ int main(int argc, char** argv) {
 	SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 #endif
 	initialize::context();
-	if (!(windowed ? platform::create("CelosUI benchmark", ImVec2(0, 0), ui::size) : platform::create_offscreen(ui::size)))
+	if (!(windowed ? platform::create("CelosUI benchmark", t_vec2(0, 0), ui::size) : platform::create_offscreen(ui::size)))
 		return 1;
 	const t_clock::time_point created = t_clock::now();
 	initialize::fonts();
@@ -299,7 +299,7 @@ int main(int argc, char** argv) {
 	if (shaders) {
 		shader_costs(frames);
 		platform::destroy();
-		ImGui::DestroyContext();
+		initialize::destroy();
 		return 0;
 	}
 	std::vector<t_result> results;
@@ -319,6 +319,6 @@ int main(int argc, char** argv) {
 		code = 1;
 	}
 	platform::destroy();
-	ImGui::DestroyContext();
+	initialize::destroy();
 	return code;
 }

@@ -37,30 +37,30 @@ namespace celosia::effects {
 	const t_shader* find(std::string_view name); // null when there's none by that name
 
 	namespace theme { // the theme's colors for a shader's parameters. given as they are, effects::theme::accent, they follow the theme
-		ImColor accent();
-		ImColor accent_end(); // the other end of the accent's gradient, on the groupbox titles
-		ImColor background();
-		ImColor panel();
-		ImColor text();
+		t_color accent();
+		t_color accent_end(); // the other end of the accent's gradient, on the groupbox titles
+		t_color background();
+		t_color panel();
+		t_color text();
 	}
 
-	struct t_color { // a color, or one of the theme's that's looked up when it's drawn
-		ImVec4 value;
-		ImColor (*from)() = nullptr;
-		t_color(const ImColor& color) : value(color.Value) {}
-		t_color(const ImVec4& color) : value(color) {}
-		t_color(ImU32 color) : value(ImColor(color).Value) {}
-		t_color(ImColor (*from)()) : from(from) {}
-		ImVec4 get() const { return from ? from().Value : value; }
+	struct t_tint { // a color, or one of the theme's that's looked up when it's drawn
+		t_vec4 value;
+		t_color (*from)() = nullptr;
+		t_tint(const t_color& color) : value(color.Value) {}
+		t_tint(const t_vec4& color) : value(color) {}
+		t_tint(t_rgba color) : value(t_color(color).Value) {}
+		t_tint(t_color (*from)()) : from(from) {}
+		t_vec4 get() const { return from ? from().Value : value; }
 	};
 
 	// for the structs celosui_add_shader() makes, they put their parameters into the shader's constants with these
 	inline void put(float* out, float value) { *out = value; }
 	inline void put(float* out, int value) { memcpy(out, &value, sizeof(value)); }
 	inline void put(float* out, bool value) { put(out, value ? 1 : 0); }
-	inline void put(float* out, const ImVec2& value) { memcpy(out, &value, sizeof(value)); }
-	inline void put(float* out, const ImVec4& value) { memcpy(out, &value, sizeof(value)); }
-	inline void put(float* out, const t_color& value) { put(out, value.get()); }
+	inline void put(float* out, const t_vec2& value) { memcpy(out, &value, sizeof(value)); }
+	inline void put(float* out, const t_vec4& value) { memcpy(out, &value, sizeof(value)); }
+	inline void put(float* out, const t_tint& value) { put(out, value.get()); }
 	float to_pixels(float size); // framebuffer pixels from units of the ui
 
 	// a shader with its parameters, any of the structs in celosia::shaders turns into one. an empty one draws nothing
@@ -70,7 +70,7 @@ namespace celosia::effects {
 
 		const t_shader* shader = nullptr;
 		int floats = 0;
-		ImTextureID image = nullptr;
+		t_texture image = nullptr;
 		float reach = FLT_MAX; // in pixels at scale 1
 		void (*write)(const void* look, float* out) = nullptr;
 		alignas(8) unsigned char look[max_look];
@@ -96,31 +96,31 @@ namespace celosia::effects {
 
 	// any shader over min-max, false when it can't: there's none, it has no image, or the renderer can't give it what's behind it.
 	//   effects::draw(core::drawlist(), min, max, shaders::aurora{ .speed = 2.f }, { .rounding = 8.f });
-	bool draw(ImDrawList* drawlist, ImVec2 min, ImVec2 max, const t_fill& fill, const t_shape& shape = {});
+	bool draw(t_drawlist* drawlist, t_vec2 min, t_vec2 max, const t_fill& fill, const t_shape& shape = {});
 
 	// positions, rounding and radius are in units of ui::size like the rest of the draw list
-	void gradient(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColor a, ImColor b, float rounding = 0.f, float angle = 0.f, float speed = 0.f); // a to b along angle (radians), speed > 0 slides it back and forth
-	void glow(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColor color, float rounding = 0.f, float radius = 12.f); // around min-max, nothing inside it, draw it before the item
-	void blur(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColor tint, float rounding = 0.f, float radius = 10.f); // frosted glass over what's already drawn there, tint alpha is how much tint
-	void background(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColor base, ImColor one, ImColor two, float rounding = 0.f); // blobs of one and two drifting over base, their alpha is their strength
-	void noise(ImDrawList* drawlist, ImVec2 min, ImVec2 max, float strength = 0.05f, float rounding = 0.f, float size = 1.f, bool animated = false); // film grain over what's already drawn, size is how big a grain is, animated changes the pattern 24 times a second
+	void gradient(t_drawlist* drawlist, t_vec2 min, t_vec2 max, t_color a, t_color b, float rounding = 0.f, float angle = 0.f, float speed = 0.f); // a to b along angle (radians), speed > 0 slides it back and forth
+	void glow(t_drawlist* drawlist, t_vec2 min, t_vec2 max, t_color color, float rounding = 0.f, float radius = 12.f); // around min-max, nothing inside it, draw it before the item
+	void blur(t_drawlist* drawlist, t_vec2 min, t_vec2 max, t_color tint, float rounding = 0.f, float radius = 10.f); // frosted glass over what's already drawn there, tint alpha is how much tint
+	void background(t_drawlist* drawlist, t_vec2 min, t_vec2 max, t_color base, t_color one, t_color two, float rounding = 0.f); // blobs of one and two drifting over base, their alpha is their strength
+	void noise(t_drawlist* drawlist, t_vec2 min, t_vec2 max, float strength = 0.05f, float rounding = 0.f, float size = 1.f, bool animated = false); // film grain over what's already drawn, size is how big a grain is, animated changes the pattern 24 times a second
 
 	// what a shader with its own main() gets, effect_constants in shaders/effect.hlsli
 	struct t_constants {
-		ImVec4 rect;     // min x, min y, max x, max y in framebuffer pixels
-		ImVec4 color_a;
-		ImVec4 color_b;
-		ImVec4 color_c;
-		ImVec4 params;   // x is the corner rounding in pixels, the rest depends on the effect
+		t_vec4 rect;     // min x, min y, max x, max y in framebuffer pixels
+		t_vec4 color_a;
+		t_vec4 color_b;
+		t_vec4 color_c;
+		t_vec4 params;   // x is the corner rounding in pixels, the rest depends on the effect
 	};
 	// constants gets its rect filled in, colors and params are the shader's own. params.x is the rounding and it's in units
 	// of ui::size, the rest goes to the shader as it is
-	void draw(ImDrawList* drawlist, const t_shader& shader, ImVec2 min, ImVec2 max, t_constants constants = {});
+	void draw(t_drawlist* drawlist, const t_shader& shader, t_vec2 min, t_vec2 max, t_constants constants = {});
 
 	// and what one with an effect_main() gets, the parameters come after it
 	struct t_inputs {
-		ImVec4 rect;
-		ImVec2 size, mouse;
+		t_vec4 rect;
+		t_vec2 size, mouse;
 		float time, rounding, hovered, held, scale;
 	};
 
@@ -129,17 +129,17 @@ namespace celosia::effects {
 		int first, floats;  // its constants in effects::constants
 		float reach = 0.f;  // for a shader reading the backdrop: how many framebuffer pixels past its shape it looks
 		int level = 0;      // for the blur: which of the backdrop's levels it reads the blurred frame from
-		ImRect copy;        // the part of the frame to copy into the backdrop before it, in framebuffer pixels. empty when it's there already, see prepare()
+		t_rect copy;        // the part of the frame to copy into the backdrop before it, in framebuffer pixels. empty when it's there already, see prepare()
 		int soften = -1;    // with a copy: the blur that needs it blurred, by index. -1 when none does
-		ImRect soft;        // the part to blur, in framebuffer pixels
+		t_rect soft;        // the part to blur, in framebuffer pixels
 	};
 	// gradients, glows and film grain are drawn by the shader that draws everything else too (shaders/drawing.hlsl), so they
 	// don't interrupt a draw. it finds one's constants by the vertices' texture coordinate, x is batched_uv + where it is in batch
 	struct t_batched {
-		ImVec4 rect;     // like t_constants
-		ImVec4 color_a;
-		ImVec4 color_b;
-		ImVec4 params;
+		t_vec4 rect;     // like t_constants
+		t_vec4 color_a;
+		t_vec4 color_b;
+		t_vec4 params;
 	};
 	inline constexpr int max_batched = 256;       // in a frame, as much as every renderer can look into at once. more are drawn with their own shader
 	inline constexpr float batched_uv = 65536.f;

@@ -1,5 +1,11 @@
 #include "../ui.h"
 
+celosia::t_color celosia::t_color::HSV(float h, float s, float v, float a) {
+	t_color color(0.f, 0.f, 0.f, a);
+	ImGui::ColorConvertHSVtoRGB(h, s, v, color.Value.x, color.Value.y, color.Value.z);
+	return color;
+}
+
 ImColor celosia::style::themes::rgb_accent(ImColor clr) { // a neighbouring hue, a little more saturated, for gradients from the main color
 	float h, s, v;
 	ImGui::ColorConvertRGBtoHSV(clr.Value.x, clr.Value.y, clr.Value.z, h, s, v);

@@ -2,9 +2,9 @@
 
 namespace celosia::render {
 	struct t_tab_content { // what the open tab drew this frame, the tab switch fades it out and in
-		ImDrawList* drawlist = nullptr; // the window's, from vtx_begin to vtx_end: the groupbox panels and titles
+		t_drawlist* drawlist = nullptr; // the window's, from vtx_begin to vtx_end: the groupbox panels and titles
 		int vtx_begin = 0, vtx_end = 0;
-		ImVector<ImDrawList*> children; // the groupboxes' child windows, all of them
+		ImVector<t_drawlist*> children; // the groupboxes' child windows, all of them
 	};
 	inline t_tab_content tab_content; // cleared every frame, filled by begin_tab_content() and groupbox::begin()
 	void begin_tab_content(); // what's drawn from here to end_tab_content() is the open tab, ui::tab_current
@@ -12,18 +12,18 @@ namespace celosia::render {
 
 	void background(); // of the whole window, call it first: style::fills::window, or what style::window::background says, and the film grain
 	void titlebar(); // variables::title across the top of the window, style::titlebar::height tall
-	void panel(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColor color, float rounding); // glass with the shader background, a flat fill otherwise
+	void panel(t_drawlist* drawlist, t_vec2 min, t_vec2 max, t_color color, float rounding); // glass with the shader background, a flat fill otherwise
 
-	bool icon(ImDrawList* drawlist, const std::string& icon, ImVec2 center, float size, ImU32 color); // one of the theme's (style::themes::t_icons), as tall as a line of that size. false when it's empty, a shape goes there then
+	bool icon(t_drawlist* drawlist, const std::string& icon, t_vec2 center, float size, t_rgba color); // one of the theme's (style::themes::t_icons), as tall as a line of that size. false when it's empty, a shape goes there then
 
 	// text in any draw list, font nullptr is the current font. text_end nullptr goes to the end of the string, a label's
 	// shown part ends at label_end(), what's after "##" only makes its id
 	namespace text {
 		const char* label_end(const char* label);
-		ImVec2 size(const char* text, const char* text_end = nullptr, ImFont* font = nullptr); // width rounded up to whole pixels
-		void draw(ImDrawList* drawlist, ImVec2 pos, ImU32 color, const char* text, const char* text_end = nullptr, ImFont* font = nullptr);
+		t_vec2 size(const char* text, const char* text_end = nullptr, t_typeface* font = nullptr); // width rounded up to whole pixels
+		void draw(t_drawlist* drawlist, t_vec2 pos, t_rgba color, const char* text, const char* text_end = nullptr, t_typeface* font = nullptr);
 		// in the current font, placed in min..max by align (0 left/top, 1 right/bottom) and cut off at clip (min..max when nullptr)
-		void draw_aligned(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImVec2 align, ImU32 color, const char* text, const char* text_end = nullptr, const ImVec2* known_size = nullptr, const ImRect* clip = nullptr);
+		void draw_aligned(t_drawlist* drawlist, t_vec2 min, t_vec2 max, t_vec2 align, t_rgba color, const char* text, const char* text_end = nullptr, const t_vec2* known_size = nullptr, const t_rect* clip = nullptr);
 	}
 
 	enum class e_tabs_layout { vertical, horizontal };
@@ -33,11 +33,11 @@ namespace celosia::render {
 
 	namespace groupbox {
 		enum e_group_layout { fullscreen, two, four };
-		inline ImRect room;   // what the groupboxes share, the whole window until area() is called
+		inline t_rect room;   // what the groupboxes share, the whole window until area() is called
 		inline int index = 0; // position of the next groupbox, area() starts over
-		void area(const ImRect& room); // the groupboxes after this go in room, with style::frame::size_padding around them
+		void area(const t_rect& room); // the groupboxes after this go in room, with style::frame::size_padding around them
 		float title_height(const char* description = ""); // of the title at the top, grows when the text needs it
-		void body(ImDrawList* drawlist, const ImVec2 offset, const ImVec2 offset_max, const char* title = "", const char* description = "");
+		void body(t_drawlist* drawlist, const t_vec2 offset, const t_vec2 offset_max, const char* title = "", const char* description = "");
 		// layout: fullscreen fills the area, two stack in it, four make a 2x2 grid. groupbox::index picks the cell
 		void begin(const char* title, const char* description = "", e_group_layout layout = e_group_layout::two);
 		void end();

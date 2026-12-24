@@ -76,6 +76,8 @@ bool celosia_win32::effect_renderer::create() {
 }
 
 void celosia_win32::effect_renderer::update_backdrop() {
+    if (!d3d::render_target_view)
+        return;
     ID3D11Resource* back_buffer = nullptr; // the swapchain's, or the texture drawn into off-screen
     d3d::render_target_view->GetResource(&back_buffer);
     D3D11_TEXTURE2D_DESC desc;
@@ -234,5 +236,5 @@ void celosia::platform::draw_effect(const ImDrawList*, const ImDrawCmd* command)
 }
 
 ImTextureID celosia::platform::backdrop_texture() {
-    return (ImTextureID)backdrop_view;
+    return backdrop_view ? &backdrop_view : nullptr;
 }

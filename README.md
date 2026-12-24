@@ -86,17 +86,17 @@ The demo is then left out, `CELOSUI_BUILD_EXAMPLES` turns it back on. `main.cpp`
 #include <ui/ui.h>
 
 static void window() { // the app's window, drawn every frame
-    celosia::window::begin("app", ImVec2(0, 0), celosia::ui::size);
+    celosia::window::begin("app", { 0, 0 }, celosia::ui::size);
     celosia::render::background();
     celosia::render::titlebar();
-    celosia::render::groupbox::area(ImRect(ImVec2(0, celosia::style::titlebar::height), celosia::ui::size)); // where the groupboxes go
+    celosia::render::groupbox::area({ { 0, celosia::style::titlebar::height }, celosia::ui::size }); // where the groupboxes go
     // ...
     celosia::window::end();
 }
 
 int main() {
     celosia::initialize::context();
-    if (!celosia::platform::create("My app", ImVec2(0, 0), celosia::ui::size))
+    if (!celosia::platform::create("My app", { 0, 0 }, celosia::ui::size))
         return 1;
     celosia::initialize::fonts(); // the default ones, or add your own (see Fonts and images)
 
@@ -104,7 +104,7 @@ int main() {
         celosia::ui::render(window);
 
     celosia::platform::destroy();
-    ImGui::DestroyContext();
+    celosia::initialize::destroy();
 }
 ```
 Frames are only drawn when they differ from the last. Once nothing moves, `platform::poll()` waits for an event before the next one, at most `ui::idle_interval` seconds (0.1), after which the UI is built once to see if the app has something new to show. `ui::wake()` ends the wait right away, from any thread. The animated background and the sliding titles pause while the window isn't focused.
@@ -119,7 +119,7 @@ render::groupbox::begin("Groupbox B", "Checkboxes"); // two stacked in the area,
 widgets::checkbox_map("Checkbox 0");             // value lives in variables::config::bools["Checkbox 0"]
 widgets::color_edit("Main Color", color);        // float[4]
 widgets::slider_float("Size", &size, 0.f, 10.f); // float, dragged between 0 and 10
-widgets::image("test", ImVec2(0, 0), 8.f);       // 0, 0 is the image's own size
+widgets::image("test", { 0, 0 }, 8.f);       // 0, 0 is the image's own size
 render::groupbox::end();
 ```
 Text is typed into a `std::string` of the app's, which it can change at any time:
@@ -136,7 +136,7 @@ layout::row({ layout::fit(), layout::grow(), layout::fixed(90.f) },
     [&] { widgets::text_box("##name", &name); },
     [&] { widgets::button("Save"); });
 layout::grid(140.f, (int)files.size(), [&](int i) { widgets::button(files[i].c_str()); }); // as many columns as fit, at least 140 wide
-const ImVec2 size = layout::measure([&] { card(); }, 300.f);                                // how big it's going to be, without drawing it
+const t_vec2 size = layout::measure([&] { card(); }, 300.f);                                // how big it's going to be, without drawing it
 ```
 `layout::grow(2.f, 100.f)` takes two shares and at least 100. `layout::column()` shares the height instead, for a header and a footer with the rest between them. Cells can have rows and columns in them again.
 
@@ -157,6 +157,7 @@ if (dialog::confirm("Delete the file?", "There's no way back.", "Delete")) widge
 
 Where things are:
 * `ui/ui.h`: the public namespaces (`platform`, `effects`, `resources`, `animations`, `variables`, ...)
+* `ui/types.h`: positions, colors, rectangles and ids (`t_vec2`, `t_color`, `t_rect`, `t_id`). ImGui's names for them (`ImVec2`, `ImColor`, `ImRect`, `ImGuiID`) are the same types and work too
 * `ui/render/`: the window parts (titlebar, tabs, groupboxes, panels, text)
 * `ui/core/`: what the widgets are built on (`core.h`): ids, the mouse over items, layout, and the window, scroll areas and popups
 * `ui/accessibility/`: what screen readers are told, reduced motion and high contrast
@@ -175,16 +176,16 @@ Where things are:
 A theme is one struct: a palette, and what each widget makes of it (`style::t_look` in `ui/style/tokens.h` lists all of it). Copy one, change it and set it, everything eases over:
 ```cpp
 style::themes::t_theme mine = style::themes::dark;
-mine.background = ImColor(24, 18, 12);
+mine.background = t_color(24, 18, 12);
 mine.button.fill.hovered = style::tones::accent;
 mine.slider.track_height = 8.f; // sizes are in pixels at scale 1
 style::themes::set(mine);
 ```
-Colors are tones, made of the theme's own so they follow them: `t_tone(tones::text).alpha(0.25f)`, `t_tone(tones::idle).mix(tones::accent, 0.2f)`, `t_tone(tones::accent).brightness(0.5f)`, or any `ImColor`. What reacts to the mouse has an `idle`, a `hovered` and a `held` one.
+Colors are tones, made of the theme's own so they follow them: `t_tone(tones::text).alpha(0.25f)`, `t_tone(tones::idle).mix(tones::accent, 0.2f)`, `t_tone(tones::accent).brightness(0.5f)`, or any `t_color`. What reacts to the mouse has an `idle`, a `hovered` and a `held` one.
 
 The sizes all widgets share, the fonts and the icons are part of it too:
 ```cpp
-mine.accent = ImColor(255, 176, 64);        // without one it's the color the user picked
+mine.accent = t_color(255, 176, 64);        // without one it's the color the user picked
 mine.sizes.rounding = 8.f;
 mine.sizes.gap = 12.f;                      // t_sizes in ui/style/style.h has all of them
 mine.fonts.text = { "mono", 15.f };         // a name from Fonts and images, and a size if it isn't the font's own
@@ -218,7 +219,7 @@ The names are the ones in C++, with `size.`, `font.` and `icon.` for the shared 
 For a part of the window or one widget, `style::scoped` changes any value up to the end of the scope:
 ```cpp
 {
-    style::scoped red(style::themes::active.button.fill.idle, ImColor(150, 40, 30));
+    style::scoped red(style::themes::active.button.fill.idle, t_color(150, 40, 30));
     widgets::button("Delete");
 }
 widgets::disabled off(!connected); // and these can't be used, faded, up to the end of theirs
@@ -238,7 +239,7 @@ That goes for buttons, tabs, checkboxes, toggles, sliders and combos, for all of
 ```cpp
 celosia::platform::resizable = true;                  // by its edges, and a double click on the titlebar maximizes it
 celosia::style::titlebar::buttons = true;             // minimize, maximize and close
-celosia::platform::min_size = ImVec2(600.f, 420.f);   // the user can't make it smaller
+celosia::platform::min_size = { 600.f, 420.f };   // the user can't make it smaller
 ```
 `ui::size` is the window's size, use it to lay out the window and it follows when the user resizes it. Setting it resizes the window. `platform::maximize()`, `fullscreen()`, `minimize()` and `restore()` do what they say, `window_state()` tells which it is, and `close()` ends the loop. Pulling a maximized window down brings its own size back under the mouse. Dropped at the edge of the screen a resizable window fills that half, in a corner a quarter and at the top all of it, `platform::snapping = false` turns that off. Win+arrow works on Windows too. Moved to a monitor with another DPI, the window and everything in it is scaled for that one (on Linux X11 has one scale for all of them).
 
@@ -280,7 +281,9 @@ A character is drawn into the fonts' texture the first time it shows, and the te
 
 The files in `assets/` are in the repository as `ui/resources/font_data/` and `examples/demo/image_data.cpp`. After changing one, write those again with `cmake -P ui/resources/embed_resources.cmake`.
 
-Images are PNGs, decoded with [stb_image](https://github.com/nothings/stb) (`external/stb/`, built for PNG only and without file access) and uploaded as textures by `resources::images::add(name, data, size)` once the window exists. `widgets::image(name, size, rounding)` draws one as an item, `resources::images::get(name).texture` works with any draw list's `AddImage()`.
+Images are PNGs, decoded with [stb_image](https://github.com/nothings/stb) (`external/stb/`, built for PNG only and without file access) and uploaded as textures by `resources::images::add(name, data, size)` once the window exists. `widgets::image(name, size, rounding)` draws one as an item, `resources::images::get(name).texture` works with any draw list's `AddImage()`. `platform::create_texture()` makes one from pixels.
+
+When the graphics device is lost while the app runs (the driver was updated or restarted), the next frame makes it again with everything that was on it, and a texture keeps its `t_texture`. `platform::create_texture()` keeps a copy of the pixels for that. For big ones pass `keep` as false and fill them again in `platform::on_device_restored`. `platform::lose_device("trying it")` shows what an app does then.
 
 Text goes through `render::text` (`ui/render/text.cpp`): `size()` measures it with the width rounded up to whole pixels, `draw()` puts it in any draw list in any font, `draw_aligned()` places it in a box and cuts it off where it doesn't fit, and `label_end()` is where a label's shown part ends (what's after "##" only makes its id). `widgets::text()` is a line of text as an item.
 
@@ -331,7 +334,7 @@ effects::draw(core::drawlist(), min, max, shaders::plasma{ .speed = 2.f }, { .ro
 
 style::fills::button = shaders::plasma{};                          // every button
 {
-    style::scoped look(style::fills::button, shaders::plasma{ .color_a = ImColor(255, 96, 96) });
+    style::scoped look(style::fills::button, shaders::plasma{ .color_a = t_color(255, 96, 96) });
     widgets::button("Delete");                                     // only the ones in this scope
 }
 ```

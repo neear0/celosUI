@@ -29,6 +29,7 @@ namespace celosia_win32 {
 		bool create_swapchain(HWND hwnd);
 		void wait_until_ready(); // before input is read, until the last frame is on its way to the screen. see platform::low_latency
 		void present();
+		void look_for_loss(); // something failed, or a frame's done off-screen: platform::lose_device() when the device is gone
 		bool create_offscreen_device(int width, int height); // drawing into a texture, there's no swapchain
 		void resize(ImVec2 size); // the swapchain, when it's another size
 		void begin_timer(); // around a frame, for platform::frame_stats.gpu_ms

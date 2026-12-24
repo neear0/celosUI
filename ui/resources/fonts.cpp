@@ -298,7 +298,7 @@ void celosia::resources::fonts::new_frame() {
 
     if (atlas.TexID && !grows)
         return;
-    const ImTextureID texture = platform::create_texture((const unsigned char*)pixels.data(), width, height);
+    const ImTextureID texture = platform::create_texture((const unsigned char*)pixels.data(), width, height, false);
     if (!texture)
         std::cerr << "[fonts] a texture of " << width << "x" << height << " pixels for the text couldn't be made" << std::endl;
     release();
@@ -314,6 +314,12 @@ void celosia::resources::fonts::upload() {
         changed[0] = changed[1] = INT_MAX;
         changed[2] = changed[3] = 0;
     }
+}
+
+void celosia::resources::fonts::restore() {
+    changed[0] = changed[1] = 0;
+    changed[2] = width;
+    changed[3] = height;
 }
 
 void celosia::resources::fonts::release() {

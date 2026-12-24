@@ -11,19 +11,22 @@
 #define STB_IMAGE_IMPLEMENTATION
 #include "../../external/stb/stb_image.h"
 
+static std::unordered_map<std::string, std::vector<unsigned char>> pngs; // what the images were made from, for restore()
+
 bool celosia::resources::images::add(const std::string& name, const unsigned char* png, int png_size) {
     int width, height;
     unsigned char* rgba = stbi_load_from_memory(png, png_size, &width, &height, nullptr, 4);
     if (!rgba)
         return false;
-    const ImTextureID texture = platform::create_texture(rgba, width, height);
+    const t_texture texture = platform::create_texture(rgba, width, height, false);
     stbi_image_free(rgba);
     if (!texture)
         return false;
 
     if (const auto it = map.find(name); it != map.end())
         platform::destroy_texture(it->second.texture);
-    map[name] = { texture, ImVec2((float)width, (float)height) };
+    map[name] = { texture, t_vec2((float)width, (float)height) };
+    pngs[name].assign(png, png + png_size);
     return true;
 }
 
@@ -33,8 +36,19 @@ const celosia::resources::images::t_image& celosia::resources::images::get(std::
     return it != map.end() ? it->second : none;
 }
 
+void celosia::resources::images::restore() {
+    for (const auto& [name, png] : pngs) {
+        int width, height;
+        if (unsigned char* rgba = stbi_load_from_memory(png.data(), (int)png.size(), &width, &height, nullptr, 4)) {
+            platform::update_texture(get(name).texture, rgba, width, 0, 0, width, height);
+            stbi_image_free(rgba);
+        }
+    }
+}
+
 void celosia::resources::images::clear() {
     for (const auto& [name, image] : map)
         platform::destroy_texture(image.texture);
     map.clear();
+    pngs.clear();
 }

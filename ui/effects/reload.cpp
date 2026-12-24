@@ -84,6 +84,13 @@ void celosia::effects::reload_changed() {
     }
     if (now - looked < std::chrono::milliseconds(200))
         return;
+    static int devices = 0;
+    if (devices != platform::devices_restored) { // it has the ones that are compiled in again
+        devices = platform::devices_restored;
+        for (const t_shader* shader : all())
+            if (shader->reloaded)
+                watched[shader->index].compiled = (t_file_time::min)();
+    }
     looked = now;
     for (const t_shader* shader : all()) {
         if (!shader->reload)

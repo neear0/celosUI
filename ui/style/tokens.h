@@ -20,11 +20,11 @@ namespace celosia::style {
 			window,            // the background as the window draws it, see window::background_color()
 			role_count
 		};
-		inline ImVec4 colors[role_count]; // what they are this frame, style::apply() fills it in
+		inline t_vec4 colors[role_count]; // what they are this frame, style::apply() fills it in
 	}
 
 	// a color made of the theme's: it follows when they change, also while a theme eases into another.
-	//   t_tone(tones::text).alpha(0.25f), t_tone(tones::idle).mix(tones::text, 0.12f), or any ImColor
+	//   t_tone(tones::text).alpha(0.25f), t_tone(tones::idle).mix(tones::text, 0.12f), or any t_color
 	struct t_tone {
 		float color[tones::role_count] = {};   // how much of each of the theme's colors is in it
 		float opacity[tones::role_count] = {}; // and of their alphas
@@ -32,14 +32,14 @@ namespace celosia::style {
 
 		t_tone() {}
 		t_tone(tones::e_role role) { color[role] = opacity[role] = 1.f; }
-		t_tone(const ImVec4& own) { add[0] = own.x; add[1] = own.y; add[2] = own.z; add[3] = own.w; }
-		t_tone(const ImColor& own) : t_tone(own.Value) {}
+		t_tone(const t_vec4& own) { add[0] = own.x; add[1] = own.y; add[2] = own.z; add[3] = own.w; }
+		t_tone(const t_color& own) : t_tone(own.Value) {}
 		t_tone alpha(float alpha) const;                   // the same color with this alpha
 		t_tone mix(const t_tone& other, float amount) const; // some of the way to other, with its own alpha
 		t_tone brightness(float factor) const;
-		ImVec4 get() const; // what it is this frame, faded by style::opacity
-		operator ImColor() const { return get(); }
-		operator ImU32() const { return ImGui::ColorConvertFloat4ToU32(get()); }
+		t_vec4 get() const; // what it is this frame, faded by style::opacity
+		operator t_color() const { return get(); }
+		operator t_rgba() const { return ImGui::ColorConvertFloat4ToU32(get()); }
 	};
 	inline float opacity = 1.f; // of what's drawn with tones, widgets::disabled lowers it
 
@@ -164,12 +164,12 @@ namespace celosia::style {
 			float delay = 0.2f; // seconds until a sub menu opens
 		} menu;
 		struct t_dialog {
-			t_tone behind = ImColor(0, 0, 0, 130); // over the rest of the window
+			t_tone behind = t_color(0, 0, 0, 130); // over the rest of the window
 			t_tone title = tones::text;
 		} dialog;
 		struct t_toast {
 			t_tone text = tones::text;
-			t_tone kinds[4] = { tones::accent, ImColor(80, 180, 100), ImColor(230, 170, 50), ImColor(220, 70, 70) }; // the bar on the left, by e_toast
+			t_tone kinds[4] = { tones::accent, t_color(80, 180, 100), t_color(230, 170, 50), t_color(220, 70, 70) }; // the bar on the left, by e_toast
 			float width = 300.f;
 			float bar = 3.f;
 			float gap = 8.f; // between two
@@ -204,7 +204,7 @@ namespace celosia::style {
 		} icon_button;
 		struct t_scrollbar {
 			t_tone track = tones::panel;
-			t_states grab = { tones::idle, ImVec4(0.41f, 0.41f, 0.41f, 1.f), ImVec4(0.51f, 0.51f, 0.51f, 1.f) };
+			t_states grab = { tones::idle, t_vec4(0.41f, 0.41f, 0.41f, 1.f), t_vec4(0.51f, 0.51f, 0.51f, 1.f) };
 		} scrollbar;
 		struct t_ring { // around the item the keyboard is on
 			t_tone color = tones::accent;
@@ -225,9 +225,9 @@ namespace celosia::style {
 			t_tone text = tones::text;
 			t_tone accent = tones::accent; // variables::title::accent
 			t_states button = { t(tones::hovered).alpha(0.f), tones::hovered, tones::held }; // behind minimize and maximize, see style::titlebar::buttons
-			t_states close = { t(ImColor(200, 50, 50)).alpha(0.f), ImColor(200, 50, 50), ImColor(160, 40, 40) };
+			t_states close = { t(t_color(200, 50, 50)).alpha(0.f), t_color(200, 50, 50), t_color(160, 40, 40) };
 			t_states icon = { t(tones::text).alpha(0.7f), tones::text, tones::text };
-			t_tone close_icon = ImColor(255, 255, 255); // while it's hovered
+			t_tone close_icon = t_color(255, 255, 255); // while it's hovered
 		} titlebar;
 		float disabled = 0.4f;    // how much of a disabled widget shows
 		float color_speed = 10.f; // hover and press colors ease by this, most of the way in about a quarter second

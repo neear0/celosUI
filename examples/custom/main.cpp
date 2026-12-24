@@ -12,18 +12,18 @@ using namespace celosia;
 static void draw_toggle(const widgets::t_item& item) { // a lever in a box, where it is and how far it's on is worked out already
 	const style::t_tone accent = style::tones::accent, text = style::tones::text;
 	const float scale = style::scale, rounding = 3.f * scale;
-	const ImRect& box = item.frame;
+	const t_rect& box = item.frame;
 	item.drawlist->AddRect(box.Min, box.Max, accent.alpha(0.4f + 0.6f * ImMax(item.amount, item.hovered)), rounding, 0, 1.5f * scale);
 	const float half = box.GetWidth() * 0.5f, x = box.Min.x + half * item.amount;
-	item.drawlist->AddRectFilled(ImVec2(x + 3.f * scale, box.Min.y + 3.f * scale), ImVec2(x + half - 3.f * scale, box.Max.y - 3.f * scale), text.alpha(0.3f).mix(accent, item.amount).alpha(0.3f + 0.7f * item.amount), rounding);
-	render::text::draw(item.drawlist, ImVec2(box.Max.x + 8.f * scale, box.GetCenter().y - render::text::size("a").y * 0.5f), text, item.label, render::text::label_end(item.label));
+	item.drawlist->AddRectFilled(t_vec2(x + 3.f * scale, box.Min.y + 3.f * scale), t_vec2(x + half - 3.f * scale, box.Max.y - 3.f * scale), text.alpha(0.3f).mix(accent, item.amount).alpha(0.3f + 0.7f * item.amount), rounding);
+	render::text::draw(item.drawlist, t_vec2(box.Max.x + 8.f * scale, box.GetCenter().y - render::text::size("a").y * 0.5f), text, item.label, render::text::label_end(item.label));
 }
 
 static void draw_window() {
-	window::begin("custom", ImVec2(0.f, 0.f), ui::size);
+	window::begin("custom", t_vec2(0.f, 0.f), ui::size);
 	render::background();
 	render::titlebar();
-	render::groupbox::area(ImRect(ImVec2(0.f, style::titlebar::height), ui::size));
+	render::groupbox::area(t_rect(t_vec2(0.f, style::titlebar::height), ui::size));
 
 	static bool connected = true, sounds = true;
 	static float volume = 60.f;
@@ -38,14 +38,14 @@ static void draw_window() {
 		core::same_line(8.f * style::scale);
 		style::scoped red(style::themes::active.button, [] { // and this one is red
 			style::t_look::t_button look = style::themes::active.button;
-			look.fill.idle = ImColor(150, 40, 30);
-			look.fill.hovered = ImColor(200, 60, 45);
-			look.text = ImColor(255, 255, 255);
-			look.border.idle = look.border.hovered = look.glow = ImColor(255, 100, 80);
+			look.fill.idle = t_color(150, 40, 30);
+			look.fill.hovered = t_color(200, 60, 45);
+			look.text = t_color(255, 255, 255);
+			look.border.idle = look.border.hovered = look.glow = t_color(255, 100, 80);
 			return look;
 		}());
 		widgets::button("Disconnect all");
-		widgets::segmented("Quality", &quality, qualities, IM_ARRAYSIZE(qualities));
+		widgets::segmented("Quality", &quality, qualities, count(qualities));
 	}
 	render::groupbox::end();
 
@@ -67,8 +67,8 @@ int main(int argc, char** argv) {
 	style::themes::watch(argc > 1 ? argv[1] : CUSTOM_THEME); // sets it, and again when it's saved. celos_custom <file> shows another one
 	style::drawing::toggle = draw_toggle;
 	platform::resizable = true;
-	platform::min_size = ImVec2(600.f, 420.f);
-	if (!platform::create("CelosUI with a look of its own", ImVec2(0, 0), ui::size))
+	platform::min_size = t_vec2(600.f, 420.f);
+	if (!platform::create("CelosUI with a look of its own", t_vec2(0, 0), ui::size))
 		return 1;
 	initialize::fonts();
 
@@ -76,6 +76,6 @@ int main(int argc, char** argv) {
 		ui::render(draw_window);
 
 	platform::destroy();
-	ImGui::DestroyContext();
+	initialize::destroy();
 	return 0;
 }
