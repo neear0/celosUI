@@ -37,6 +37,12 @@ void celosia::render::text::draw(ImDrawList* drawlist, ImVec2 pos, ImU32 color, 
 	drawlist->AddText(font, font ? font->FontSize : 0.f, pos, color, text, text_end); // font nullptr: the draw list's, the current one
 }
 
+void celosia::render::text::draw(ImDrawList* drawlist, ImVec2 pos, const effects::t_fill& fill, const char* text, const char* text_end, ImFont* font) {
+	const bool filled = effects::begin(drawlist, ImTrunc(pos), ImTrunc(pos) + size(text, text_end, font), fill);
+	draw(drawlist, pos, filled ? IM_COL32_WHITE : (ImU32)style::t_tone(style::tones::text), text, text_end, font);
+	effects::end(drawlist);
+}
+
 void celosia::render::text::draw_aligned(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImVec2 align, ImU32 color, const char* text, const char* text_end, const ImVec2* known_size, const ImRect* clip) {
 	if (text == text_end || !*text)
 		return;

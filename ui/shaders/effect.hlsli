@@ -34,6 +34,8 @@ effect_buffer { // matches celosia::effects::t_inputs, the parameters come after
     float hovered;      // 0 to 1, eased, when the shader fills a widget
     float held;         // the same while it's pressed
     float scale;        // of the ui on this display, a line two pixels wide at scale 1 is 2 * scale
+    float effect_own_shape; // what's drawn has a shape of its own, see effects::begin()
+    float effect_alpha;
     EFFECT_PARAMETERS
 };
 

@@ -35,7 +35,7 @@ The rules that follow from it:
 - **The benchmark**, off-screen drawing, tests and CI on Linux and Windows.
 - **The window isn't asked for its size and position every frame.** Building a frame in a real window went from 1.3 to 0.07 ms, and from 40 memory allocations to none (Linux, virtual display).
 - **Idle means idle.** A frame that would look the same isn't drawn, and the window waits for events once nothing moves. The animated background and sliding titles pause while the window isn't focused: the demo then takes about 0% of a core.
-- **A shader is one function in one file**, with named parameters that become a C++ struct, on any widget, reloaded while a debug build runs. See Shaders.
+- **A shader is one function in one file**, with named parameters that become a C++ struct, on any widget, text or shape of your own, reloaded while a debug build runs. See Shaders.
 - **Text boxes:** one line, many lines, passwords and numbers, with selection, undo, the clipboard and input methods.
 - **The look can be changed all the way down:** in a theme, for a scope or for one widget, and an app can draw a widget itself. See Customization.
 - **Glass only copies what it looks at**, and shares a copy where the picture stays exactly the same: 0.72 million pixels a frame instead of 2.88 million on the Widgets tab.
@@ -121,7 +121,7 @@ What it took:
 2. **The boring parts are done for you:** *Done.* the entry point, rounded corners, antialiased edges, clipping and fading along with a tab. A shader only says what color a pixel is.
 3. **Named parameters**, with one declaration for the shader and the C++ side so they can't drift apart. *Done.* On Vulkan the constants moved from push constants, which only had room for 112 bytes, to a buffer.
 4. **Inputs to play with:** *Done.* time, the mouse, hovered and held amounts, the theme's colors, two images or one and what's behind the shape, and how far the shape's edge is.
-5. **On any widget.** *Done.* A button, panel, title or the window's background takes a shader as its fill (`style::fills`), for the whole app or one scope. It can go on around the widget, for a glow or a shadow.
+5. **On any widget, and on text.** *Done.* A button, panel, title or the window's background takes a shader as its fill (`style::fills`), for the whole app or one scope. It can go on around the widget, for a glow or a shadow, and text, icons and any other shape take one in place of a color.
 6. **Reload while running, in development builds only.** *Done.* Save the file and the window shows it, and a mistake prints the compiler's message and keeps the last version that worked. Release builds still compile nothing at runtime.
 7. **Costs in sight.** *Done.* `celosui_benchmark --shaders` shows GPU time for each shader. A shader that uses time counts as an animation, so the window knows when it can idle.
 8. **Examples to start from:** *Done.* A gallery in `examples/shaders/` and a guide in the README.

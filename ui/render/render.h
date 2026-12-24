@@ -1,5 +1,7 @@
 #pragma once
 
+namespace celosia::effects { struct t_fill; }
+
 namespace celosia::render {
 	struct t_tab_content { // what the open tab drew this frame, the tab switch fades it out and in
 		t_drawlist* drawlist = nullptr; // the window's, from vtx_begin to vtx_end: the groupbox panels and titles
@@ -22,6 +24,8 @@ namespace celosia::render {
 		const char* label_end(const char* label);
 		t_vec2 size(const char* text, const char* text_end = nullptr, t_typeface* font = nullptr); // width rounded up to whole pixels
 		void draw(t_drawlist* drawlist, t_vec2 pos, t_rgba color, const char* text, const char* text_end = nullptr, t_typeface* font = nullptr);
+		// a shader in place of the color, spread over the room the text takes. draw(core::drawlist(), pos, shaders::aurora{}, "Hello")
+		void draw(t_drawlist* drawlist, t_vec2 pos, const effects::t_fill& fill, const char* text, const char* text_end = nullptr, t_typeface* font = nullptr);
 		// in the current font, placed in min..max by align (0 left/top, 1 right/bottom) and cut off at clip (min..max when nullptr)
 		void draw_aligned(t_drawlist* drawlist, t_vec2 min, t_vec2 max, t_vec2 align, t_rgba color, const char* text, const char* text_end = nullptr, const t_vec2* known_size = nullptr, const t_rect* clip = nullptr);
 	}

@@ -78,6 +78,8 @@ int celosia::effects::passes(const t_command& command, int width, int height, t_
     return last;
 }
 
+static std::vector<std::pair<ImDrawList*, int>> open; // the begin()s without an end() yet and their commands, -1 for one that couldn't
+
 static float* add_command(const celosia::effects::t_shader& shader, int floats, float reach) { // returns where its constants go
     using namespace celosia::effects;
     const size_t first = constants.size();
@@ -91,7 +93,15 @@ static void start(ImDrawList* drawlist) { // what's put into the draw list from 
 }
 
 static void stop(ImDrawList* drawlist) {
+    using celosia::effects::commands;
     drawlist->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
+    for (size_t i = open.size(); i-- > 0;)
+        if (open[i].first == drawlist && open[i].second >= 0) { // it was inside of a begin(), which goes on. as another command, the backdrop it needs is another one
+            const celosia::effects::t_command again = commands[open[i].second];
+            commands.push_back(again);
+            start(drawlist);
+            return;
+        }
 }
 
 static void add(ImDrawList* drawlist, const celosia::effects::t_shader& shader, const celosia::effects::t_constants& c, ImVec2 min, ImVec2 max, ImTextureID texture = nullptr, float reach = 0.f) { // one with its own main()
@@ -104,10 +114,17 @@ static void add(ImDrawList* drawlist, const celosia::effects::t_shader& shader, 
     stop(drawlist);
 }
 
+static bool inside(const ImDrawList* drawlist) { // of a begin()
+    for (const auto& [list, command] : open)
+        if (list == drawlist && command >= 0)
+            return true;
+    return false;
+}
+
 // one of batched.hlsli's, kind is which: 0 gradient, 1 glow, 2 noise. shader is it by itself
 static void add_batched(ImDrawList* drawlist, int kind, const celosia::effects::t_shader& shader, const celosia::effects::t_constants& c, ImVec2 min, ImVec2 max) {
     using namespace celosia::effects;
-    if (shader.reloaded || batch.size() >= max_batched) {
+    if (shader.reloaded || batch.size() >= max_batched || inside(drawlist)) {
         add(drawlist, shader, c, min, max);
         return;
     }
@@ -122,6 +139,7 @@ void celosia::effects::new_frame() {
     constants.clear();
     batch.clear();
     batch.reserve(max_batched);
+    open.clear();
 #ifdef CELOSUI_SHADER_RELOAD
     reload_changed();
 #endif
@@ -180,7 +198,10 @@ void celosia::effects::prepare(const ImDrawData* data, const ImVec2& image) {
             if (!(effect.shader->uses & uses_backdrop))
                 continue;
 
-            const ImRect area = drawn_area(list, list->CmdBuffer[i + 1]); // the shape, it's the next draw
+            ImRect area(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX); // up to the next callback, it's what the effect draws
+            for (int k = i + 1; k < list->CmdBuffer.Size && !list->CmdBuffer[k].UserCallback; k++)
+                if (list->CmdBuffer[k].ElemCount > 0)
+                    area.Add(drawn_area(list, list->CmdBuffer[k]));
             if (area.GetWidth() <= 0.f || area.GetHeight() <= 0.f)
                 continue;
             ImRect needed = frame;
@@ -218,7 +239,7 @@ void celosia::effects::prepare(const ImDrawData* data, const ImVec2& image) {
     }
 }
 
-static bool add_command(const celosia::effects::t_fill& fill, ImVec2 min, ImVec2 max, const celosia::effects::t_shape& shape) { // false when it can't be drawn
+static bool add_command(const celosia::effects::t_fill& fill, ImVec2 min, ImVec2 max, const celosia::effects::t_shape& shape, bool own_shape) { // false when it can't be drawn
     using namespace celosia;
     using namespace celosia::effects;
     if (!fill)
@@ -247,6 +268,8 @@ static bool add_command(const celosia::effects::t_fill& fill, ImVec2 min, ImVec2
     in.hovered = shape.hovered;
     in.held = shape.held;
     in.scale = to_pixels(style::scale);
+    in.own_shape = own_shape ? 1.f : 0.f;
+    in.alpha = shape.alpha * style::opacity;
 
     float* out = add_command(*fill.shader, fill.floats, fill.reach < FLT_MAX ? to_pixels(fill.reach * style::scale) : FLT_MAX);
     memcpy(commands.back().textures, textures, sizeof(textures));
@@ -256,7 +279,7 @@ static bool add_command(const celosia::effects::t_fill& fill, ImVec2 min, ImVec2
 }
 
 bool celosia::effects::draw(ImDrawList* drawlist, ImVec2 min, ImVec2 max, const t_fill& fill, const t_shape& shape) {
-    if (!add_command(fill, min, max, shape))
+    if (!add_command(fill, min, max, shape, false))
         return false;
     const float outside = ImMax(fill.outside * style::scale, 0.f);
     if (outside > 0.f) { // it may go past the panel it's in, but not where the panel cuts off the shape itself
@@ -268,11 +291,28 @@ bool celosia::effects::draw(ImDrawList* drawlist, ImVec2 min, ImVec2 max, const 
         drawlist->PushClipRect(clip_min, clip_max);
     }
     start(drawlist);
-    drawlist->AddRectFilled(min - ImVec2(outside, outside), max + ImVec2(outside, outside), ImColor(1.f, 1.f, 1.f, shape.alpha * style::opacity));
+    drawlist->AddRectFilled(min - ImVec2(outside, outside), max + ImVec2(outside, outside), IM_COL32_WHITE);
     stop(drawlist);
     if (outside > 0.f)
         drawlist->PopClipRect();
     return true;
+}
+
+bool celosia::effects::begin(ImDrawList* drawlist, ImVec2 min, ImVec2 max, const t_fill& fill, const t_shape& shape) {
+    const bool can = add_command(fill, min, max, shape, true);
+    open.push_back({ drawlist, can ? (int)commands.size() - 1 : -1 });
+    if (can)
+        start(drawlist);
+    return can;
+}
+
+void celosia::effects::end(ImDrawList* drawlist) {
+    if (open.empty())
+        return;
+    const bool could = open.back().second >= 0;
+    open.pop_back();
+    if (could)
+        stop(drawlist);
 }
 
 void celosia::effects::draw(ImDrawList* drawlist, const t_shader& shader, ImVec2 min, ImVec2 max, t_constants c) {

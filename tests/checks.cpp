@@ -537,6 +537,65 @@ static void shader_pictures() {
     platform::destroy_texture(blue);
 }
 
+static int different(const std::vector<unsigned char>& a, const std::vector<unsigned char>& b, int by) { // pixels
+    int out = 0;
+    for (size_t i = 0; i + 3 < a.size() && a.size() == b.size(); i += 4)
+        out += abs(a[i] - b[i]) > by || abs(a[i + 1] - b[i + 1]) > by || abs(a[i + 2] - b[i + 2]) > by;
+    return a.size() == b.size() ? out : INT_MAX;
+}
+
+static void shader_on_text() {
+    static const char* const words = "Filled by a shader\nin two lines";
+    static const t_vec2 pos(100.5f, 100.f);
+    const std::vector<unsigned char> filled = picture([] { render::text::draw(core::drawlist(), pos, shaders::plain{}, words); });
+    const std::vector<unsigned char> colored = picture([] { render::text::draw(core::drawlist(), pos, IM_COL32(255, 128, 0, 255), words); });
+    const std::vector<unsigned char> nothing = picture([] {});
+    report("", different(filled, colored, 3) == 0 && different(filled, nothing, 3) > 200, "text takes a shader in place of a color");
+    static t_texture red, blue;
+    red = one_color(IM_COL32(255, 0, 0, 255));
+    blue = one_color(IM_COL32(0, 0, 255, 255));
+    const std::vector<unsigned char> across = picture([] { render::text::draw(core::drawlist(), pos, shaders::halves{ .left = red, .right = blue }, words); });
+    const int width = (int)render::text::size(words).x;
+    int wrong = 0, first = 0, last = 0;
+    for (int i = 0; i < (int)across.size(); i += 4) {
+        const int x = i / 4 % (int)ui::size.x - 100;
+        wrong += x < width / 2 - 1 ? across[i + 2] > 22 : x > width / 2 + 1 && across[i] > 22;
+        first += across[i] > 200;
+        last += across[i + 2] > 200;
+    }
+    platform::destroy_texture(red);
+    platform::destroy_texture(blue);
+    report("", wrong == 0 && first > 20 && last > 20, "it's spread over the text");
+    report("", different(picture([] { render::text::draw(core::drawlist(), pos, shaders::multiplied{}, words); }), picture([] { render::text::draw(core::drawlist(), pos, style::themes::active.text, words); }), 0) == 0,
+        "one that can't be drawn leaves the text in the theme's color");
+
+    const std::vector<unsigned char> shapes = picture([] {
+        t_drawlist* const list = core::drawlist();
+        effects::begin(list, t_vec2(100, 100), t_vec2(400, 200), shaders::plain{});
+        list->AddCircleFilled(t_vec2(150, 150), 40.f, IM_COL32_WHITE);
+        effects::gradient(list, t_vec2(200, 100), t_vec2(300, 200), t_color(0, 0, 255), t_color(0, 0, 255)); // with a look of its own
+        list->AddRectFilled(t_vec2(310, 110), t_vec2(390, 190), IM_COL32(255, 255, 255, 128));
+        effects::end(list);
+        list->AddRectFilled(t_vec2(410, 110), t_vec2(490, 190), IM_COL32(255, 0, 0, 255));
+    });
+    const t_vec4 orange(1.f, 0.5f, 0.f, 1.f);
+    report("", is(shapes, 150, 150, orange) && is(shapes, 115, 115, background_color) && is(shapes, 350, 150, t_vec4((255 + 20) / 510.f, (128 + 20) / 510.f, 10 / 255.f, 1.f)),
+        "whatever is drawn between begin() and end() has its colors and keeps its shape");
+    report("", is(shapes, 250, 150, t_vec4(0.f, 0.f, 1.f, 1.f)) && is(shapes, 450, 150, t_vec4(1.f, 0.f, 0.f, 1.f)), "apart from other effects, and what comes after it");
+
+    const std::vector<unsigned char> over = picture([] {
+        t_drawlist* const list = core::drawlist();
+        list->AddRectFilled(t_vec2(100, 100), t_vec2(400, 200), IM_COL32(255, 128, 0, 255));
+        effects::begin(list, t_vec2(100, 100), t_vec2(400, 200), shaders::swapped{ .reach = 0.f }); // copies what's behind it for each part
+        list->AddCircleFilled(t_vec2(150, 150), 40.f, IM_COL32_WHITE);
+        effects::blur(list, t_vec2(210, 110), t_vec2(290, 190), t_color(0, 0, 255), 0.f);
+        list->AddCircleFilled(t_vec2(350, 150), 40.f, IM_COL32_WHITE);
+        effects::end(list);
+    });
+    const t_vec4 swapped(0.5f, 0.f, 1.f, 1.f);
+    report("", is(over, 150, 150, swapped) && is(over, 350, 150, swapped) && is(over, 105, 105, orange) && is(over, 250, 150, t_vec4(0.f, 0.f, 1.f, 1.f)), "they can also change what's behind them");
+}
+
 static void shader_fills() {
     const auto buttons = [] {
         core::set_cursor(t_vec2(100, 100));
@@ -1524,7 +1583,10 @@ static bool measures_the_same() { // one line of plain text takes a shortcut, a 
 static void fonts() {
     using namespace resources::font_data;
     t_typeface* font = resources::fonts::get("default");
-    const auto has = [&](unsigned int c) { return font->FindGlyph(c)->Visible && font->FindGlyph(c)->U0 != font->FindGlyph(0xFFFD)->U0; };
+    const auto has = [&](unsigned int c) { // not the picture for one that's missing
+        const ImFontGlyph shown = *font->FindGlyph(c), missing = *font->FindGlyph(0xFFFD);
+        return shown.Visible && (shown.U0 != missing.U0 || shown.V0 != missing.V0);
+    };
     bool every = true;
     for (const unsigned int c : { 0x41u, 0xE9u, 0x3A9u, 0x416u, 0x1EA5u, 0x20ACu, 0x2192u, 0x2211u, 0x2502u, 0x2713u, 0x2605u, 0x1F680u })
         every &= has(c);
@@ -2737,6 +2799,7 @@ int main(int argc, char** argv) {
     shader_parameters();
     shader_outside();
     shader_pictures();
+    shader_on_text();
     shader_fills();
     customizing();
     theme_files();

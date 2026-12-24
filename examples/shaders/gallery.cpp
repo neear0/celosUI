@@ -7,10 +7,11 @@
 #include <shaders/neon.h>
 #include <shaders/relief.h>
 #include <shaders/ripple.h>
+#include <shaders/shine.h>
 #include <shaders/spotlight.h>
 #include <shaders/stripes.h>
 
-// what a shader can do in CelosUI: be the background of the window, fill the widgets, draw a picture, bend what's behind it.
+// what a shader can do in CelosUI: be the background of the window, fill the widgets and text, draw a picture, bend what's behind it.
 // save one of the files in shaders/ while a debug build runs and the window shows the change
 
 using namespace celosia;
@@ -46,6 +47,10 @@ static void widgets_box() {
 static void drawing_box() {
 	render::groupbox::begin("Drawn by hand", "", render::groupbox::four);
 	const float rounding = 8.f * style::scale;
+	t_typeface* const font = style::themes::active.fonts.title.get();
+	const t_vec2 pos = core::cursor();
+	core::layout(render::text::size("On text", nullptr, font));
+	render::text::draw(core::drawlist(), pos, shaders::shine{}, "On text", nullptr, font);
 	const t_rect dots = tile(90.f), stripes = tile(50.f);
 	effects::draw(core::drawlist(), dots.Min, dots.Max, shaders::dots{}, { rounding });
 	effects::draw(core::drawlist(), stripes.Min, stripes.Max, shaders::stripes{ .color_a = t_color(255, 176, 64), .color_b = t_color(40, 40, 40), .width = 16.f }, { rounding });
