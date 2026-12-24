@@ -1710,6 +1710,45 @@ static void tested() { // the helpers for an app's own tests. what they can do i
     accessibility::listen(false);
 }
 
+static void made_by_an_app() { // widgets::custom(), beside what examples/own_widgets/ tests
+    static float turned, up;
+    static int pressed, shown_pressed;
+    static t_rect frame_of, rect_of;
+    static bool seen;
+    turned = 150.f, up = 0.5f, pressed = shown_pressed = 0;
+    const t_ui items = [] {
+        widgets::t_custom w = widgets::custom("Knob", { .size = { 50.f, 40.f }, .about = { .max = 100.f } });
+        w.slide(&turned, widgets::slide_turn);
+        frame_of = w.frame, rect_of = w.rect;
+        w = widgets::custom("Upright", { .size = { 20.f, 100.f }, .about = { .min = 0.f, .max = 1.f }, .label = false });
+        w.slide(&up, widgets::slide_up);
+        pressed += w.pressed;
+        shown_pressed += widgets::custom("Shows", { .size = { 20.f, 20.f }, .shows_only = true }).pressed;
+        core::set_cursor(t_vec2(0.f, 5000.f));
+        seen = widgets::custom("Out of view").visible;
+    };
+    style::set_scale(2.f);
+    frame(items);
+    const bool scaled = frame_of.GetWidth() == 100.f && frame_of.GetHeight() == 80.f && rect_of.GetWidth() > 100.f;
+    style::set_scale(1.f);
+    frame(items);
+    report("", scaled && frame_of.GetWidth() == 50.f && !seen, "a widget of an app's own is scaled, has its label and isn't drawn out of view");
+    click(frame_of.GetCenter(), items);
+    const bool left_alone = turned == 150.f;
+    input::add_mouse_button(input::left, true);
+    frame(items);
+    input::add_mouse_pos(frame_of.GetCenter() + t_vec2(0.f, 75.f));
+    frame(items);
+    input::add_mouse_button(input::left, false);
+    frame(items);
+    report("", left_alone && fabsf(turned - 50.f) < 0.01f, "a knob outside of its range stays there until it's turned, 75 pixels are half of it");
+    const float top = rect_of.Max.y + style::general::spacing.y;
+    click(t_vec2(rect_of.Min.x + 10.f, top + 25.f), items);
+    report("", fabsf(up - 0.75f) < 0.011f && pressed == 1, "an upright one goes to where the mouse is");
+    click(t_vec2(rect_of.Min.x + 10.f, top + 100.f + style::general::spacing.y + 10.f), items);
+    report("", shown_pressed == 0, "one that only shows something can't be clicked");
+}
+
 int main(int argc, char** argv) {
     initialize::context();
     if (!platform::create_offscreen(ui::size))
@@ -1752,6 +1791,7 @@ int main(int argc, char** argv) {
     shader_reload();
     states();
     tested();
+    made_by_an_app();
     lost_device();
     drawing(argc > 1 ? argv[1] : nullptr);
     many_effects();

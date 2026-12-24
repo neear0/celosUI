@@ -278,6 +278,9 @@
     <ClCompile Include="ui\layout\layout.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\widgets\custom.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\widgets\dialog.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

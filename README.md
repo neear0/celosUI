@@ -184,7 +184,7 @@ Where things are:
 * `ui/shaders/`: the effect shaders
 * `ui/resources/`: fonts compiled into the binary, drawing their characters, loading images
 * `cmake/`: `celosui_add_shader()`
-* `examples/demo/`: the demo, `examples/shaders/`: the shader gallery, `examples/custom/`: a look of its own, `examples/widgets/`: menus, dialogs, toasts and the like, `examples/testing/`: a form and its test
+* `examples/demo/`: the demo, `examples/shaders/`: the shader gallery, `examples/custom/`: a look of its own, `examples/widgets/`: menus, dialogs, toasts and the like, `examples/own_widgets/`: widgets made by an app, `examples/testing/`: a form and its test
 * `tests/` and `benchmark/`
 * `external/`: ImGui and its D3D11 and Vulkan renderers, stb_image, the FreeType config
 
@@ -248,7 +248,35 @@ style::drawing::toggle = [](const widgets::t_item& item) {
     item.drawlist->AddRect(item.frame.Min, item.frame.Max, style::t_tone(style::tones::accent).alpha(0.4f + 0.6f * item.amount));
 };
 ```
-That goes for buttons, tabs, checkboxes, toggles, sliders and combos, for all of them or in a scope. For a widget of your own, `widgets::item()` fills in the same struct. `examples/custom/` (`build/celos_custom`) does all of this, and `style::fills` puts shaders on widgets, see Effects.
+That goes for buttons, tabs, checkboxes, toggles, sliders and combos, for all of them or in a scope. `examples/custom/` (`build/celos_custom`) does all of this, and `style::fills` puts shaders on widgets, see Effects.
+
+## A widget of your own
+`widgets::custom()` does what all widgets have in common: its place and its label, the mouse, the keyboard with its ring, being disabled, and what screen readers and tests are told. What's left is drawing it:
+```cpp
+bool lamp(const char* label, bool* on) {
+    widgets::t_custom w = widgets::custom(label, {
+        .size = { 24.f, 24.f },                    // at scale 1, without the label
+        .role = accessibility::e_role::toggle,
+        .about = { .state = *on ? accessibility::state_on : 0u },
+    });
+    if (w.pressed)                                 // clicked, or enter or space
+        *on = !*on;
+    if (w.visible)
+        w.drawlist->AddCircleFilled(w.frame.GetCenter(), 10.f * style::scale, w.ease("light", *on ? style::tones::accent : style::tones::idle));
+    return w.pressed;
+}
+```
+It works in rows, lists, popups and disabled scopes like the built-in ones.
+
+* **Where:** `w.frame` is the part to draw on, `w.rect` has the label too. A size of 0 is as wide as a combo and as tall as a button, one below 0 goes to that far from the end of the room there is.
+* **Reacting:** `w.hovered` and `w.held` go from 0 to 1, eased. `w.ease("name", goal)` eases a number or a color of yours, nothing has to be kept for it. `w.mouse()` is where the mouse is on it.
+* **Colors:** tones follow the theme and fade when the widget is disabled, `style::t_tone(style::tones::accent).alpha(0.5f)`. A struct of tones and sizes gives it a look that `style::scoped` can change.
+* **A value:** give `.about` what it goes from and to, then `w.slide(&value)` has the mouse, the arrow keys and screen readers change it. `slide_up` is for an upright one and `slide_turn` for a knob.
+* **Other keys:** `core::focus_key(w.id, keys::del)` is true when the keyboard is on it and one is pressed.
+* **Only showing something:** `.shows_only = true`.
+* **Shaders:** `effects::draw(w.drawlist, w.frame.Min, w.frame.Max, shaders::plasma{}, { .rounding = 8.f, .hovered = w.hovered })`.
+
+Sizes you draw with are times `style::scale`. `examples/own_widgets/` (`build/celos_own`) has this lamp, a line of values, a rating with stars and a knob, with their test. What `custom()` is made of is in `core/core.h`, for widgets with more than one part like the color picker.
 
 ## The window
 `platform::create()` opens it. Set these before, they're off by default:

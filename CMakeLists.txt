@@ -137,6 +137,7 @@ set(celosui_sources
     ui/widgets/segmented.cpp
     ui/widgets/slider.cpp
     ui/widgets/swatches.cpp
+    ui/widgets/custom.cpp
     ui/widgets/dialog.cpp
     ui/widgets/icon_button.cpp
     ui/widgets/menu.cpp
@@ -308,6 +309,7 @@ if(CELOSUI_BUILD_EXAMPLES)
     add_subdirectory(examples/custom)
     add_subdirectory(examples/demo)
     add_subdirectory(examples/shaders)
+    add_subdirectory(examples/own_widgets)
     add_subdirectory(examples/testing)
     add_subdirectory(examples/widgets)
 endif()
