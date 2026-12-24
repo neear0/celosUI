@@ -40,7 +40,7 @@ static VkDescriptorSet current_constants = VK_NULL_HANDLE; // the frame's
 static constexpr VkDeviceSize constants_range = celosia::effects::max_batched * sizeof(celosia::effects::t_batched); // what a shader can see, 16 kb is as much as every device has to allow
 static_assert(constants_range <= 16384 && celosia::effects::t_fill::max_floats * sizeof(float) <= constants_range);
 
-static VkDescriptorSet backdrop_set = VK_NULL_HANDLE; // the ImTextureID the blur is drawn with, null when the frame can't be copied
+static VkDescriptorSet backdrop_set = VK_NULL_HANDLE; // what the blur is drawn with, null when the frame can't be copied
 
 static VkImageMemoryBarrier barrier(VkImage image, VkImageLayout from, VkImageLayout to, VkAccessFlags src_access, VkAccessFlags dst_access, uint32_t level = 0, uint32_t level_count = VK_REMAINING_MIP_LEVELS) {
     VkImageMemoryBarrier b = {};
@@ -424,5 +424,5 @@ void celosia::platform::draw_effect(const ImDrawList*, const ImDrawCmd* command)
 }
 
 ImTextureID celosia::platform::backdrop_texture() {
-    return (ImTextureID)backdrop_set;
+    return backdrop_set ? &backdrop_set : nullptr;
 }

@@ -53,7 +53,7 @@ namespace celosia::accessibility {
 
 	// what's described up to end() is in it
 	enum e_place { place_here, place_in_last, place_on_top }; // in what's being filled, in the last item (a combo's list), or in the window whatever it's drawn in
-	void begin(ImGuiID id, e_role role, const char* label, const t_about& about = {}, e_place place = place_here);
+	void begin(t_id id, e_role role, const char* label, const t_about& about = {}, e_place place = place_here);
 	void end();
 
 	void announce(const char* text, bool now = false); // read out loud once, now: over what's being read
@@ -67,17 +67,17 @@ namespace celosia::accessibility {
 
 	// the reader's side
 	struct t_node {
-		ImGuiID id = 0;       // unique, and the same from frame to frame. an item's own
+		t_id id = 0;       // unique, and the same from frame to frame. an item's own
 		e_role role = e_role::text;
 		unsigned int state = 0;
 		std::string name, value, help;
 		float amount = 0.f, min = 0.f, max = 0.f, step = 0.f;
 		int position = 0, count = 0;
 		int cursor = -1, anchor = -1; // of a text box, in bytes
-		ImRect rect;          // in the window, all of it whether it shows or not
+		t_rect rect;          // in the window, all of it whether it shows or not
 		int parent = -1, first = -1, last = -1, next = -1, previous = -1; // in t_tree::nodes
 		bool is_item = false; // it can be used
-		ImGuiID surface = 0;
+		t_id surface = 0;
 		int level = 0;        // the popup level it's in
 		bool floating = false;
 		int unnamed = 0;      // how many of its children have no id of their own
@@ -85,8 +85,8 @@ namespace celosia::accessibility {
 	struct t_tree {
 		std::vector<t_node> nodes; // the first count of them are in use, the first is the window. what something is in comes before it
 		int count = 0;
-		std::vector<std::pair<ImGuiID, int>> ids; // sorted
-		const t_node* find(ImGuiID id) const;
+		std::vector<std::pair<t_id, int>> ids; // sorted
+		const t_node* find(t_id id) const;
 		const t_node* focused() const;
 	};
 	inline std::mutex tree_mutex;  // for threads other than the ui's
@@ -95,7 +95,7 @@ namespace celosia::accessibility {
 	enum class e_action { none, press, open, close, focus, show, set_number, set_text, select };
 	struct t_action {
 		e_action what = e_action::none;
-		ImGuiID id = 0;
+		t_id id = 0;
 		std::string text = {};
 		double number = 0.0;
 		int from = 0, to = 0; // select, in bytes
@@ -103,9 +103,9 @@ namespace celosia::accessibility {
 	void perform(t_action action); // from any thread, in one of the next frames
 
 	// the widgets' side of the last three, asked every frame. true when it's for them
-	bool given_number(ImGuiID id, double* number);
-	bool given_text(ImGuiID id, std::string* text);
-	bool given_selection(ImGuiID id, int* from, int* to);
+	bool given_number(t_id id, double* number);
+	bool given_text(t_id id, std::string* text);
+	bool given_selection(t_id id, int* from, int* to);
 
 	void new_frame(); // for ui::begin()
 	void end_frame(); // for core::end_frame()

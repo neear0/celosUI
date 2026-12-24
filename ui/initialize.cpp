@@ -9,6 +9,10 @@ void celosia::initialize::context() {
     // platform::create() switches style::window::background to the shader when nothing can blur the desktop
 }
 
+void celosia::initialize::destroy() {
+    ImGui::DestroyContext();
+}
+
 void celosia::ui::begin() {
     static const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     const double now = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
@@ -35,6 +39,7 @@ void celosia::ui::begin() {
     effects::new_frame();
     style::themes::update();
 
+    platform::recover_device();
     platform::new_frame();
     resources::fonts::new_frame(); // core needs its texture
     core::new_frame();

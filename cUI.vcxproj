@@ -364,6 +364,7 @@
       <AdditionalIncludeDirectories>$(FreeTypeIncludes);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <ClCompile Include="ui\resources\images.cpp" />
+    <ClCompile Include="ui\resources\textures.cpp" />
     <ClCompile Include="examples\demo\image_data.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ForcedIncludeFiles></ForcedIncludeFiles>
@@ -403,6 +404,7 @@
     <ClInclude Include="ui\style\tokens.h" />
     <ClInclude Include="ui\pch.h" />
     <ClInclude Include="ui\effects\effects.h" />
+    <ClInclude Include="ui\types.h" />
     <ClInclude Include="ui\ui.h" />
     <ClInclude Include="ui\win32\ui_win32.h" />
   </ItemGroup>

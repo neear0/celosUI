@@ -62,8 +62,8 @@ namespace {
     }
     static_assert(all_there(), "a value of t_look is missing in fields, or in another place");
 
-    struct t_color { const char* name; ImColor t_theme::* at; };
-    const t_color colors[] = {
+    struct t_named_color { const char* name; ImColor t_theme::* at; };
+    const t_named_color colors[] = {
         { "accent", &t_theme::accent }, { "background", &t_theme::background }, { "background_darker", &t_theme::background_darker }, { "frame_border", &t_theme::frame_border },
         { "frame_fill", &t_theme::frame_fill }, { "idle", &t_theme::idle }, { "held", &t_theme::held }, { "hovered", &t_theme::hovered }, { "active", &t_theme::active }, { "text", &t_theme::text },
     };
@@ -284,7 +284,7 @@ namespace {
                     return true;
                 }
         }
-        for (const t_color& color : colors)
+        for (const t_named_color& color : colors)
             if (key == color.name) {
                 *right = read_hex(value, &(theme.*color.at).Value);
                 return true;
@@ -370,7 +370,7 @@ std::string celosia::style::themes::write(const t_theme& theme, const t_theme& b
         line("name", theme.name);
     if (base.name == "dark" || base.name == "light")
         line("base", base.name);
-    for (const t_color& color : colors) {
+    for (const t_named_color& color : colors) {
         const ImVec4& now = (theme.*color.at).Value;
         if (memcmp(&now, &(base.*color.at).Value, sizeof(now)) != 0)
             line(color.name, hex(now, true));

@@ -3,17 +3,17 @@
 // our widgets, built on core (core/core.h)
 namespace celosia::widgets {
 	// widgets
-	bool button(const char* label, const ImVec2& size = ImVec2(0, 0)); // size 0 fits the text, true when it was clicked
+	bool button(const char* label, const t_vec2& size = t_vec2(0, 0)); // size 0 fits the text, true when it was clicked
 	bool checkbox(const char* label, bool* v); // a box with a check mark that eases in and out, true when it was flipped
 	bool combo(const char* label, int* current, const char* const items[], int count, int max_items = -1); // a frame opening a popup to pick one of items from, max_items rows before it scrolls (-1 is 8). true when the pick changed
-	bool tab_button(const char* label, const ImVec2& size = ImVec2(0, 0)); // render::tabs() lays these out, size 0 is the sidebar's width and the text's height
+	bool tab_button(const char* label, const t_vec2& size = t_vec2(0, 0)); // render::tabs() lays these out, size 0 is the sidebar's width and the text's height
 	bool checkbox_map(const char* label); // checkbox() on variables::config::bools[label]
-	void image(const char* name, ImVec2 size = ImVec2(0, 0), float rounding = 0.f); // a resources::images image as an item, size 0 is its own size
+	void image(const char* name, t_vec2 size = t_vec2(0, 0), float rounding = 0.f); // a resources::images image as an item, size 0 is its own size
 	bool color_edit(const char* label, float col[4], bool alpha = true, float saturation_min = 0.f, float value_min = 0.f); // swatch that opens a color picker popup, true when the color changed
 	bool color_picker(const char* label, float col[4], bool alpha = true, float saturation_min = 0.f, float value_min = 0.f); // saturation/value square, hue bar and alpha bar. the square only spans saturations and values from the mins up
 	bool slider_float(const char* label, float* v, float min, float max, const char* format = "%.1f"); // dragged along a track, true when the value changed. format shows the value
 	bool segmented(const char* label, int* current, const char* const items[], int count); // side by side choices in one frame, the picked one in the accent, current -1 picks none. true when one was clicked
-	bool swatches(const char* label, float col[4], const ImColor* colors, int count); // a row of round color choices, sets col to the clicked one and rings the one col is, true when it changed
+	bool swatches(const char* label, float col[4], const t_color* colors, int count); // a row of round color choices, sets col to the clicked one and rings the one col is, true when it changed
 	bool toggle(const char* label, bool* v); // an on/off switch, true when it was flipped
 	void text(const char* text); // a line of text as an item
 	void paragraph(const char* text); // text that wraps to the room there is
@@ -83,25 +83,25 @@ namespace celosia::widgets {
 	// what there is to draw of a widget, for an app that draws its own (style::drawing). where it is, the mouse, the keyboard
 	// and the value are taken care of already
 	struct t_item {
-		ImDrawList* drawlist;
-		ImGuiID id;          // for animations::key() of its own
+		t_drawlist* drawlist;
+		t_id id;          // for animations::key() of its own
 		const char* label;   // up to render::text::label_end()
-		ImRect rect;         // all of the item, with its label
-		ImRect frame;        // the part without the label: a checkbox's box, a slider's track from its lowest value to its highest
+		t_rect rect;         // all of the item, with its label
+		t_rect frame;        // the part without the label: a checkbox's box, a slider's track from its lowest value to its highest
 		float hovered, held; // 0 to 1, eased
 		float amount = 0.f;  // 0 to 1. how far a toggle or checkbox is on, a tab is active or a combo is open, eased. where a slider is, as it is
 		const char* value = nullptr; // a slider's text, a combo's picked item, null when there's none
 		bool focused, disabled;      // the keyboard is on it, it can't be used. fade what isn't drawn with a t_tone by style::opacity
 	};
-	t_item item(ImGuiID id, const char* label, const ImRect& rect, const ImRect& frame, bool hovered, bool held); // fills one in, for widgets of your own as well
+	t_item item(t_id id, const char* label, const t_rect& rect, const t_rect& frame, bool hovered, bool held); // fills one in, for widgets of your own as well
 
 	// drawing
-	void add_rect_filled_half_rounded(ImDrawList* drawlist, const ImVec2& min, const ImVec2& max, const ImColor& clr, float rounding);
+	void add_rect_filled_half_rounded(t_drawlist* drawlist, const t_vec2& min, const t_vec2& max, const t_color& clr, float rounding);
 
 	// item frames, functions/. id is the item's, the animated ones ease their color per item
-	void render_frame_border_color(ImVec2 p_min, ImVec2 p_max, ImColor clr, float rounding = 0.0f);
-	void render_frame_border_animated(ImGuiID id, ImVec2 p_min, ImVec2 p_max, ImColor fill_col, float rounding = 0.0f);
-	void render_frame_animated(ImGuiID id, ImVec2 p_min, ImVec2 p_max, ImColor fill_col, float rounding = 0.0f);
+	void render_frame_border_color(t_vec2 p_min, t_vec2 p_max, t_color clr, float rounding = 0.0f);
+	void render_frame_border_animated(t_id id, t_vec2 p_min, t_vec2 p_max, t_color fill_col, float rounding = 0.0f);
+	void render_frame_animated(t_id id, t_vec2 p_min, t_vec2 p_max, t_color fill_col, float rounding = 0.0f);
 }
 
 // functions that draw a widget in place of CelosUI, null keeps its look. for all of a kind, or for a scope:
@@ -119,27 +119,27 @@ namespace celosia::style::drawing {
 
 // the surfaces widgets go on, core's surfaces (core/surfaces.cpp)
 namespace celosia::window {
-	void begin(const char* name, ImVec2 pos, ImVec2 size); // the window the ui fills: no title bar, can't be moved or resized by itself
+	void begin(const char* name, t_vec2 pos, t_vec2 size); // the window the ui fills: no title bar, can't be moved or resized by itself
 	void end();
 }
 namespace celosia::scroll_area {
-	void begin(ImGuiID id, ImVec2 size); // a region at the cursor that scrolls smoothly when its content doesn't fit
-	void begin(const char* name, ImVec2 size);
+	void begin(t_id id, t_vec2 size); // a region at the cursor that scrolls smoothly when its content doesn't fit
+	void begin(const char* name, t_vec2 size);
 	void end();
 }
 namespace celosia::popup {
-	void open(ImGuiID id);
-	bool is_open(ImGuiID id);
+	void open(t_id id);
+	bool is_open(t_id id);
 	// while popup id is open: a frosted window over the ui under anchor (above it when there's no room below), padding
 	// inside it, at least min_width wide and at most max_height tall, sized to what's in it. end() only when it returns true
-	bool begin(ImGuiID id, const ImRect& anchor, ImVec2 padding, float min_width = 0.f, float max_height = FLT_MAX);
+	bool begin(t_id id, const t_rect& anchor, t_vec2 padding, float min_width = 0.f, float max_height = FLT_MAX);
 	void end();
 	void close_current(); // the popup being drawn, e.g. once one of its items was picked
 
 	// for popups of your own
-	bool begin_centered(ImGuiID id, ImVec2 padding, float width); // in the middle of the window, as tall as what's in it
-	core::t_surface* begin_floating(ImGuiID id, ImVec2 pos, ImVec2 size, ImVec2 padding, bool under_mouse); // not one that opens and closes, there while it's begun. core::end_surface() ends it
-	ImVec2 place(const ImRect& anchor, ImVec2 size); // where popup::begin() would put one
+	bool begin_centered(t_id id, t_vec2 padding, float width); // in the middle of the window, as tall as what's in it
+	core::t_surface* begin_floating(t_id id, t_vec2 pos, t_vec2 size, t_vec2 padding, bool under_mouse); // not one that opens and closes, there while it's begun. core::end_surface() ends it
+	t_vec2 place(const t_rect& anchor, t_vec2 size); // where popup::begin() would put one
 	void glass(core::t_surface* surface); // its background
 }
 

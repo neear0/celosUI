@@ -125,6 +125,9 @@
     <ClCompile Include="ui\resources\images.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\resources\textures.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="examples\demo\image_data.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -311,6 +314,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\pch.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\types.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\ui.h">

@@ -10,6 +10,7 @@ static celosia::platform::e_window_state before_full = celosia::platform::window
 static ImRect normal_rect; // while it's maximized or full screen, the size is at scale 1
 static UINT window_dpi = USER_DEFAULT_SCREEN_DPI;
 static bool closing = false; // close()
+static bool composed = false; // the window only shows what goes through directcomposition, see d3d::composed()
 static float frame_time = 1.f / 60.f; // of the monitor the window opened on
 static HWINEVENTHOOK foreground_hook = nullptr;
 
@@ -81,7 +82,7 @@ bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
         destroy(); // undoes whatever got made so far
         return false;
     }
-    const bool composed = celosia_win32::d3d::composed(); // the window has nothing of its own to show then
+    composed = celosia_win32::d3d::composed();
     hwnd = celosia_win32::window::create(title_wide.c_str(), pos, size, (topmost ? WS_EX_TOPMOST : 0) | (composed ? WS_EX_NOREDIRECTIONBITMAP : WS_EX_LAYERED));
     if (!hwnd) {
         destroy();
@@ -224,7 +225,8 @@ bool celosia::platform::poll() {
     if (!hwnd)
         return true;
     ui::pace(frame_time);
-    celosia_win32::d3d::wait_until_ready(); // presenting would wait for it, with input that's old by then
+    if (!device_lost)
+        celosia_win32::d3d::wait_until_ready(); // presenting would wait for it, with input that's old by then
     if (const float wait = ui::wait_time(); wait > 0.f) {
         MsgWaitForMultipleObjectsEx(0, nullptr, (DWORD)(wait * 1000.f), QS_ALLINPUT, MWMO_INPUTAVAILABLE);
         ui::slept();
@@ -247,12 +249,19 @@ void celosia::platform::wake() {
 }
 
 void celosia::platform::new_frame() {
-    celosia_win32::d3d::resize(client_size);
+    if (!device_lost) {
+        celosia_win32::d3d::resize(client_size);
+        recover_device(); // when that found it's gone
+    }
+    if (device_lost)
+        return;
     celosia_win32::effect_renderer::update_backdrop();
     ImGui_ImplDX11_NewFrame();
 }
 
 void celosia::platform::present() {
+    if (device_lost)
+        return;
     resources::fonts::upload();
     const float clear_color_with_alpha[4] = { 0,0,0,0 };
     frame_stats.copied_pixels = 0;
@@ -268,8 +277,10 @@ void celosia::platform::present() {
         celosia_win32::d3d::end_timer();
     if (celosia_win32::d3d::swapchain)
         celosia_win32::d3d::present();
-    else
+    else {
         celosia_win32::d3d::device_context->Flush();
+        celosia_win32::d3d::look_for_loss();
+    }
     celosia_win32::d3d::report_debug_messages();
 }
 
@@ -300,6 +311,22 @@ std::vector<unsigned char> celosia::platform::capture() {
     return pixels;
 }
 
+static void destroy_device() { // with everything on it
+    if (backends) {
+        ImGui_ImplDX11_Shutdown();
+        backends = false;
+    }
+    celosia_win32::effect_renderer::destroy();
+    celosia_win32::d3d::destroy_device();
+}
+
+bool celosia::platform::renew_device() {
+    destroy_device();
+    if (!hwnd)
+        return celosia_win32::d3d::create_offscreen_device((int)client_size.x, (int)client_size.y) && create_renderer();
+    return celosia_win32::d3d::create_device(client_size) && celosia_win32::d3d::composed() == composed && celosia_win32::d3d::create_swapchain(hwnd) && create_renderer();
+}
+
 void celosia::platform::destroy() {
     if (hwnd)
         celosia_win32::ui_automation::destroy(hwnd);
@@ -309,12 +336,9 @@ void celosia::platform::destroy() {
     }
     resources::images::clear();
     resources::fonts::release();
-    if (backends) {
-        ImGui_ImplDX11_Shutdown();
-        backends = false;
-    }
-    celosia_win32::effect_renderer::destroy();
-    celosia_win32::d3d::destroy_device();
+    destroy_textures();
+    destroy_device();
+    device_lost = false;
     celosia_win32::window::destroy();
     hwnd = nullptr;
     state = window_normal;
@@ -467,7 +491,7 @@ void celosia::platform::set_blur(bool enabled) { // 4 is acrylic blur behind the
         celosia_win32::window::enable_blur(hwnd, enabled ? 4 : 0);
 }
 
-ImTextureID celosia::platform::create_texture(const unsigned char* rgba, int width, int height) { // the ImTextureID is the shader resource view, as ImGui's dx11 backend expects
+void* celosia::platform::make_texture(const unsigned char* rgba, int width, int height) { // the shader resource view, ImGui's dx11 backend draws with it
     D3D11_TEXTURE2D_DESC desc = {};
     desc.Width = width;
     desc.Height = height;
@@ -475,29 +499,30 @@ ImTextureID celosia::platform::create_texture(const unsigned char* rgba, int wid
     desc.ArraySize = 1;
     desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
     desc.SampleDesc.Count = 1;
-    desc.Usage = D3D11_USAGE_DEFAULT; // update_texture() changes it
+    desc.Usage = D3D11_USAGE_DEFAULT; // change_texture()
     desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
     D3D11_SUBRESOURCE_DATA data = { rgba, (UINT)width * 4, 0 };
 
     ID3D11Texture2D* texture = nullptr;
-    if (FAILED(celosia_win32::d3d::device->CreateTexture2D(&desc, &data, &texture)))
+    if (FAILED(celosia_win32::d3d::device->CreateTexture2D(&desc, &data, &texture))) {
+        celosia_win32::d3d::look_for_loss();
         return nullptr;
+    }
     ID3D11ShaderResourceView* view = nullptr;
     celosia_win32::d3d::device->CreateShaderResourceView(texture, nullptr, &view);
     texture->Release(); // the view keeps it alive
-    return (ImTextureID)view;
+    return view;
 }
 
-bool celosia::platform::update_texture(ImTextureID texture, const unsigned char* rgba, int image_width, int x, int y, int width, int height) {
+bool celosia::platform::change_texture(void* native, const unsigned char* rgba, int image_width, int x, int y, int width, int height) {
     ID3D11Resource* resource = nullptr;
-    ((ID3D11ShaderResourceView*)texture)->GetResource(&resource);
+    ((ID3D11ShaderResourceView*)native)->GetResource(&resource);
     const D3D11_BOX box = { (UINT)x, (UINT)y, 0, (UINT)(x + width), (UINT)(y + height), 1 };
     celosia_win32::d3d::device_context->UpdateSubresource(resource, 0, &box, rgba + ((size_t)y * image_width + x) * 4, (UINT)image_width * 4, 0);
     resource->Release();
     return true;
 }
 
-void celosia::platform::destroy_texture(ImTextureID texture) {
-    if (texture)
-        ((ID3D11ShaderResourceView*)texture)->Release();
+void celosia::platform::free_texture(void* native) {
+    ((ID3D11ShaderResourceView*)native)->Release();
 }

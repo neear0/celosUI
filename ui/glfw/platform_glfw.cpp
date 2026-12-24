@@ -137,7 +137,7 @@ bool celosia::platform::poll() {
     }
     else
         glfwPollEvents();
-    if (celosia_glfw::vulkan::swapchain_rebuild) {
+    if (celosia_glfw::vulkan::swapchain_rebuild && !device_lost) {
         celosia_glfw::vulkan::resize_swapchain(glfw_window);
         ui::redraw(); // the frame it was noticed in may not have been shown
     }
@@ -165,6 +165,8 @@ ImVec2 celosia::platform::framebuffer_scale() { // the last one known while the 
 }
 
 void celosia::platform::present() {
+    if (device_lost)
+        return;
     resources::fonts::upload();
     ImDrawData* draw_data = core::draw_data();
     if (draw_data->DisplaySize.x <= 0.0f || draw_data->DisplaySize.y <= 0.0f) // minimized
@@ -174,11 +176,9 @@ void celosia::platform::present() {
     celosia_glfw::vulkan::present();
 }
 
-void celosia::platform::destroy() { // also cleans up after a create() that failed partway
+static void destroy_device() { // with everything on it
     if (celosia_glfw::vulkan::device)
         vkDeviceWaitIdle(celosia_glfw::vulkan::device);
-    resources::images::clear();
-    resources::fonts::release();
     celosia_glfw::textures::destroy();
     celosia_glfw::effect_renderer::destroy();
     if (backends) {
@@ -186,6 +186,21 @@ void celosia::platform::destroy() { // also cleans up after a create() that fail
         backends = false;
     }
     celosia_glfw::vulkan::destroy();
+}
+
+bool celosia::platform::renew_device() {
+    destroy_device();
+    return celosia_glfw::vulkan::create_device(glfw_window) && (glfw_window || celosia_glfw::offscreen::create((int)window_size.x, (int)window_size.y)) && create_renderer();
+}
+
+void celosia::platform::destroy() { // also cleans up after a create() that failed partway
+    if (celosia_glfw::vulkan::device)
+        vkDeviceWaitIdle(celosia_glfw::vulkan::device);
+    resources::images::clear();
+    resources::fonts::release();
+    destroy_textures();
+    destroy_device();
+    device_lost = false;
     if (glfw_window) {
         glfwDestroyWindow(glfw_window);
         glfw_window = nullptr;

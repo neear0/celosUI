@@ -534,7 +534,10 @@ void ImGui_ImplVulkan_RenderDrawData(ImDrawData* draw_data, VkCommandBuffer comm
                 vkCmdSetScissor(command_buffer, 0, 1, &scissor);
 
                 // Bind DescriptorSet with font or user texture
-                VkDescriptorSet desc_set[1] = { (VkDescriptorSet)pcmd->TextureId };
+                // celosia: a texture's id is the address of its descriptor set, see celosia::platform::create_texture()
+                VkDescriptorSet desc_set[1] = { pcmd->TextureId ? *(VkDescriptorSet*)pcmd->TextureId : VK_NULL_HANDLE };
+                if (desc_set[0] == VK_NULL_HANDLE)
+                    continue;
                 vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, bd->PipelineLayout, 0, 1, desc_set, 0, nullptr);
 
                 // Draw
@@ -1215,6 +1218,15 @@ void ImGui_ImplVulkanH_CreateWindowSwapChain(VkPhysicalDevice physical_device, V
         }
         err = vkCreateSwapchainKHR(device, &info, allocator, &wd->Swapchain);
         check_vk_result(err);
+        if (err != VK_SUCCESS) // celosia: the device or the surface is lost, there's no window until they're made again
+        {
+            if (old_swapchain)
+                vkDestroySwapchainKHR(device, old_swapchain, allocator);
+            wd->Swapchain = VK_NULL_HANDLE;
+            wd->RenderPass = VK_NULL_HANDLE;
+            wd->Pipeline = VK_NULL_HANDLE;
+            return;
+        }
         err = vkGetSwapchainImagesKHR(device, wd->Swapchain, &wd->ImageCount, nullptr);
         check_vk_result(err);
         VkImage backbuffers[16] = {};

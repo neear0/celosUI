@@ -5,6 +5,10 @@
 void celosia_glfw::vulkan::check_result(VkResult err) {
     if (err == VK_SUCCESS)
         return;
+    if (err == VK_ERROR_DEVICE_LOST || err == VK_ERROR_SURFACE_LOST_KHR) { // both are made again
+        celosia::platform::lose_device(err == VK_ERROR_DEVICE_LOST ? "the gpu's driver says so" : "the window can't be drawn to anymore");
+        return;
+    }
     std::cerr << "[vulkan] error: VkResult = " << err << std::endl;
     if (err < 0)
         abort();
@@ -195,7 +199,7 @@ bool celosia_glfw::vulkan::create_device(GLFWwindow* window) {
     int width, height;
     glfwGetFramebufferSize(window, &width, &height);
     ImGui_ImplVulkanH_CreateOrResizeWindow(instance, physical_device, device, &window_data, queue_family, nullptr, width, height, min_image_count);
-    return true;
+    return window_data.Swapchain != VK_NULL_HANDLE;
 }
 
 static bool acquired = false;      // the image the next frame goes into
@@ -209,6 +213,8 @@ void celosia_glfw::vulkan::resize_swapchain(GLFWwindow* window) {
         return;
     ImGui_ImplVulkan_SetMinImageCount(min_image_count);
     ImGui_ImplVulkanH_CreateOrResizeWindow(instance, physical_device, device, &window_data, queue_family, nullptr, width, height, min_image_count);
+    if (celosia::platform::device_lost)
+        return;
     window_data.FrameIndex = 0;
     window_data.SemaphoreIndex = 0;
     swapchain_rebuild = false;
@@ -267,6 +273,8 @@ static bool acquire(uint64_t timeout) { // waits for the slot and an image to dr
         return false;
     else
         check_result(err);
+    if (celosia::platform::device_lost)
+        return false;
     if (wd->Swapchain == VK_NULL_HANDLE) {
         wd->FrameIndex = wd->SemaphoreIndex;
         return acquired = true;
@@ -282,11 +290,11 @@ static bool acquire(uint64_t timeout) { // waits for the slot and an image to dr
         swapchain_rebuild = true;
     else
         check_result(err);
-    return acquired = true;
+    return acquired = !celosia::platform::device_lost;
 }
 
 void celosia_glfw::vulkan::wait_until_ready() {
-    if (!celosia::platform::low_latency || swapchain_rebuild)
+    if (!celosia::platform::low_latency || swapchain_rebuild || celosia::platform::device_lost)
         return;
     const uint64_t longest = 100'000'000; // nanoseconds, a covered window's frames may never show and events still have to be handled
     if (can_wait && !shown)
@@ -307,6 +315,8 @@ void celosia_glfw::vulkan::render(ImDrawData* draw_data) {
     if (!acquire(UINT64_MAX))
         return;
     acquired = false;
+    if (celosia::platform::device_lost)
+        return;
 
     celosia::platform::frame_stats.copied_pixels = 0;
     if (celosia::platform::measure_gpu)
@@ -354,7 +364,7 @@ void celosia_glfw::vulkan::render(ImDrawData* draw_data) {
     submit_info.signalSemaphoreCount = windowed ? 1 : 0;
     submit_info.pSignalSemaphores = &render_complete;
     check_result(vkQueueSubmit(queue, 1, &submit_info, fd->Fence));
-    frame_pending = true;
+    frame_pending = !celosia::platform::device_lost;
 }
 
 void celosia_glfw::vulkan::present() {
@@ -406,6 +416,9 @@ void celosia_glfw::vulkan::destroy() { // whatever create_device() got through
     window_data = ImGui_ImplVulkanH_Window();
     acquired = false;
     shown = true;
+    frame_pending = false;
+    swapchain_rebuild = false;
+    presented = 0;
     descriptor_pool = VK_NULL_HANDLE;
     device = VK_NULL_HANDLE;
     physical_device = VK_NULL_HANDLE;

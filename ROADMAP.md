@@ -187,8 +187,8 @@ What the codebase needs to grow in that direction:
 
 - **CI** that builds Windows and Linux, Debug and Release. *Done.* There is none, and the startup crash above is what it would have caught.
 - **A clear line between library and demo.** *Done.* `ui::render()` calls the demo's `main_window()` itself, and groupboxes place themselves by the demo's sidebar and title bar. The app should pass in its own window, and groupboxes should take the room they're given.
-- **A public API without ImGui's names.** `ImVec2`, `ImColor`, `ImRect` and `ImGuiID` are all over it. Types of our own, with aliases for a while so Merope keeps building, are easiest before more is built on top.
-- **Errors that can be recovered from.** A lost graphics device ends the program on Linux and goes unnoticed on Windows. Both should create it again.
+- **A public API without ImGui's names.** *Done for the types and everything an app needs to start.* `ui/types.h` has `t_vec2`, `t_color`, `t_rect`, `t_id` and the like, ImGui's names are aliases for them so Merope keeps building. The functions of a draw list are still ImGui's (`AddRectFilled()`), as are the members `Min`, `Max` and `Value`.
+- **Errors that can be recovered from.** *Done.* A lost graphics device is made again in the next frame, with the fonts, images, shaders and textures that were on it. The app doesn't notice.
 - **Testing built in:**
   - drawing off-screen, so tests never open a window
   - a fixed time step per frame

@@ -21,6 +21,12 @@ void celosia_win32::d3d::report_debug_messages() {
 #endif
 }
 
+template<class T> static void release(T*& object) {
+    if (object)
+        object->Release();
+    object = nullptr;
+}
+
 static bool create() { // the device
     using namespace celosia_win32;
     UINT flags = 0;
@@ -121,12 +127,11 @@ void celosia_win32::d3d::resize(ImVec2 size) {
     if (!swapchain || size.x <= 0.f || size.y <= 0.f || FAILED(swapchain->GetDesc(&desc)) || (desc.BufferDesc.Width == (UINT)size.x && desc.BufferDesc.Height == (UINT)size.y))
         return;
     device_context->OMSetRenderTargets(0, nullptr, nullptr); // nothing may hold on to the old one
-    render_target_view->Release();
-    render_target_view = nullptr;
+    release(render_target_view);
     if (FAILED(swapchain->ResizeBuffers(0, (UINT)size.x, (UINT)size.y, DXGI_FORMAT_UNKNOWN, desc.Flags)))
         std::cerr << "[d3d11] the swapchain couldn't be resized to " << size.x << "x" << size.y << std::endl;
     if (!create_view())
-        std::abort(); // the device is gone, nothing can be drawn anymore
+        celosia::platform::lose_device("the window's frames couldn't be resized");
     celosia::ui::redraw();
 }
 
@@ -136,12 +141,6 @@ static IDCompositionTarget* composition_target = nullptr;
 static IDCompositionVisual* composition_visual = nullptr;
 static HANDLE frame_shown = nullptr; // counts the frames that made room for another one
 static int frames_waiting = 0;       // what it's still to be waited for
-
-template<class T> static void release(T*& object) {
-    if (object)
-        object->Release();
-    object = nullptr;
-}
 
 static bool create_composed(IDXGIDevice1* dxgi, IDXGIFactory2* factory, ImVec2 size) {
     using namespace celosia_win32;
@@ -179,6 +178,7 @@ static void destroy_swapchain() {
     release(composition_visual);
     release(composition);
     release(celosia_win32::d3d::swapchain);
+    frames_waiting = 0;
 }
 
 bool celosia_win32::d3d::create_device(ImVec2 size) {
@@ -232,8 +232,15 @@ void celosia_win32::d3d::wait_until_ready() {
 }
 
 void celosia_win32::d3d::present() {
-    swapchain->Present(1, 0); // with vsync
+    const HRESULT res = swapchain->Present(1, 0); // with vsync
+    if (res == DXGI_ERROR_DEVICE_REMOVED || res == DXGI_ERROR_DEVICE_RESET)
+        celosia::platform::lose_device("the gpu's driver says so");
     frames_waiting++;
+}
+
+void celosia_win32::d3d::look_for_loss() {
+    if (FAILED(device->GetDeviceRemovedReason()))
+        celosia::platform::lose_device("the gpu's driver says so");
 }
 
 void celosia_win32::d3d::destroy_device() {

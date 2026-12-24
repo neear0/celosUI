@@ -278,7 +278,8 @@ void ImGui_ImplDX11_RenderDrawData(ImDrawData* draw_data)
                 ctx->RSSetScissorRects(1, &r);
 
                 // Bind texture, Draw
-                ID3D11ShaderResourceView* texture_srv = (ID3D11ShaderResourceView*)pcmd->GetTexID();
+                // celosia: a texture's id is the address of its view, see celosia::platform::create_texture()
+                ID3D11ShaderResourceView* texture_srv = pcmd->GetTexID() ? *(ID3D11ShaderResourceView**)pcmd->GetTexID() : nullptr;
                 ctx->PSSetShaderResources(0, 1, &texture_srv);
                 ctx->DrawIndexed(pcmd->ElemCount, pcmd->IdxOffset + global_idx_offset, pcmd->VtxOffset + global_vtx_offset);
             }

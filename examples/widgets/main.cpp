@@ -32,7 +32,7 @@ static void files() {
 	core::same_line();
 	if (widgets::icon_button("\xE2\x9C\x8E##edit", "Write something")) widgets::toast("Nothing to write yet", widgets::toast_warning);
 
-	for (int i = 0; i < IM_ARRAYSIZE(names); i++) {
+	for (int i = 0; i < count(names); i++) {
 		core::push_id(i);
 		widgets::text(names[i]);
 		if (menu::context()) {
@@ -55,7 +55,7 @@ static void working() {
 	const char* const tabs[] = { "Copying", "Waiting" };
 
 	render::groupbox::begin("Working");
-	widgets::underline_tabs("##tabs", &tab, tabs, IM_ARRAYSIZE(tabs));
+	widgets::underline_tabs("##tabs", &tab, tabs, count(tabs));
 	if (tab == 0) {
 		const float done = (float)fmod(ui::time * 0.1, 1.2);
 		widgets::progress("Copying", ImMin(done, 1.f));
@@ -98,19 +98,19 @@ static void contact() {
 		[] { widgets::text("Mail"); },
 		[] { widgets::text_box("##mail", &mail); },
 		[] { if (widgets::button("Send")) widgets::toast("Sent, or so it says", widgets::toast_success); });
-	layout::grid(90.f, IM_ARRAYSIZE(tags), [](int i) { widgets::button(tags[i]); });
+	layout::grid(90.f, count(tags), [](int i) { widgets::button(tags[i]); });
 	render::groupbox::end();
 }
 
 static void draw_window() {
-	window::begin("widgets", ImVec2(0.f, 0.f), ui::size);
+	window::begin("widgets", t_vec2(0.f, 0.f), ui::size);
 	render::background();
 	render::titlebar();
 	const float half = IM_TRUNC(ui::size.x * 0.5f);
-	render::groupbox::area(ImRect(ImVec2(0.f, style::titlebar::height), ImVec2(half, ui::size.y)));
+	render::groupbox::area(t_rect(t_vec2(0.f, style::titlebar::height), t_vec2(half, ui::size.y)));
 	files();
 	working();
-	render::groupbox::area(ImRect(ImVec2(half, style::titlebar::height), ui::size));
+	render::groupbox::area(t_rect(t_vec2(half, style::titlebar::height), ui::size));
 	commands();
 	contact();
 	window::end();
@@ -124,9 +124,9 @@ int main() {
 	initialize::context();
 	variables::title = { "celos", "Widgets" };
 	platform::resizable = true;
-	platform::min_size = ImVec2(600.f, 420.f);
+	platform::min_size = t_vec2(600.f, 420.f);
 	style::titlebar::buttons = true;
-	if (!platform::create("CelosUI widgets", ImVec2(0, 0), ui::size))
+	if (!platform::create("CelosUI widgets", t_vec2(0, 0), ui::size))
 		return 1;
 	initialize::fonts();
 
@@ -134,6 +134,6 @@ int main() {
 		ui::render(draw_window);
 
 	platform::destroy();
-	ImGui::DestroyContext();
+	initialize::destroy();
 	return 0;
 }

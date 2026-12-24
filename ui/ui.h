@@ -1,7 +1,4 @@
 #pragma once
-#ifndef IMGUI_DEFINE_MATH_OPERATORS
-#define IMGUI_DEFINE_MATH_OPERATORS
-#endif
 #ifndef _CRT_SECURE_NO_WARNINGS
 #define _CRT_SECURE_NO_WARNINGS
 #endif
@@ -47,6 +44,7 @@ namespace celosia {
 
 	namespace initialize {
 		void context();
+		void destroy(); // what it made, last of all
 		void fonts(); // the fonts the ui is drawn with: "default", "default_smaller", "title", "italic" and "mono", and the ones for characters those don't have
 	}
 
@@ -69,9 +67,9 @@ namespace celosia {
 				bool pixelated = false;    // no smooth edges, for pixel fonts
 			};
 
-			ImFont* add(const std::string& name, const t_font& font); // at any time. one by the same name is replaced, everything drawn with it changes. null when it isn't a font
-			ImFont* get(std::string_view name); // the first one added when there's none by that name
-			ImFont* get(std::string_view name, float size); // the same font at another size (at scale 1)
+			t_typeface* add(const std::string& name, const t_font& font); // at any time. one by the same name is replaced, everything drawn with it changes. null when it isn't a font
+			t_typeface* get(std::string_view name); // the first one added when there's none by that name
+			t_typeface* get(std::string_view name, float size); // the same font at another size (at scale 1)
 
 			// where characters a font doesn't have come from, the first one added is looked in first. it's drawn as big as the
 			// text around it, times scale. false when it isn't a font
@@ -81,17 +79,19 @@ namespace celosia {
 			void new_frame(); // follows style::scale, and makes the texture bigger when it's full
 			void upload();    // what was drawn into the texture since the last time
 			void release();   // the texture, platform::destroy() calls it
+			void restore();   // it's blank, all of it has to be uploaded again
 		}
 
 		namespace images {
 			struct t_image {
-				ImTextureID texture = nullptr;
-				ImVec2 size;   // in pixels
+				t_texture texture = nullptr;
+				t_vec2 size;   // in pixels
 			};
 
 			bool add(const std::string& name, const unsigned char* png, int png_size); // decodes a compiled in png and uploads it, after platform::create()
 			const t_image& get(std::string_view name); // one with a null texture when there's none by that name
 			void clear();  // frees every texture, platform::destroy() calls it
+			void restore(); // they're blank, see platform::lose_device()
 			inline t_by_name<t_image> map;
 		}
 
@@ -127,7 +127,7 @@ namespace celosia {
 			inline t_by_name<int> ints;
 			inline t_by_name<float> floats;
 			inline t_by_name<bool> bools;
-			inline t_by_name<ImVec2> vec2;
+			inline t_by_name<t_vec2> vec2;
 			inline t_by_name<std::string> strings;
 		}
 
@@ -135,17 +135,17 @@ namespace celosia {
 			inline t_by_name<int> ints;
 			inline t_by_name<float> floats;
 			inline t_by_name<bool> bools;
-			inline t_by_name<ImVec2> vec2;
+			inline t_by_name<t_vec2> vec2;
 			inline t_by_name<std::string> strings;
 		}
 	}
 
 	namespace animations {
 		struct t_value {
-			ImVec4 value;            // floats use x and ImVec2 uses x, y
+			t_vec4 value;            // floats use x and t_vec2 uses x, y
 			double last_used = 0.0;  // ui::time when it was last set
 		};
-		inline std::unordered_map<ImGuiID, t_value> values; // one entry per animated value
+		inline std::unordered_map<t_id, t_value> values; // one entry per animated value
 		inline double forget_after = 10.0; // seconds a value can go unused before it's dropped, it starts at its goal again when it's back
 		inline float base_speed = 2.f;
 		inline float delta_time = 0.f; // the frame time animations step by, ui::delta_time evened out, see new_frame()
@@ -163,25 +163,25 @@ namespace celosia {
 
 		// items key their animations by their id (core::id()), so items with the same label in different surfaces don't share one:
 		// key("button_glow", id). things that exist once can use a name: key("groupbox_active_spacing")
-		ImGuiID key(std::string_view name, ImGuiID seed = 0);
-		float get(ImGuiID id);              // 0 when there's nothing by that key
-		void snap(ImGuiID id, float value); // sets it at once, without easing
+		t_id key(std::string_view name, t_id seed = 0);
+		float get(t_id id);              // 0 when there's nothing by that key
+		void snap(t_id id, float value); // sets it at once, without easing
 
 		// eases the value towards goal_value a step and returns it, a new value starts at goal_value
-		float set(ImGuiID id, const float goal_value, float speed = 0, e_method method = e_method::smooth);
-		ImVec2 set(ImGuiID id, const ImVec2 goal_value, float speed = 0, e_method method = e_method::smooth);
-		ImVec4 set(ImGuiID id, const ImVec4 goal_value, float speed = 0, e_method method = e_method::smooth);
+		float set(t_id id, const float goal_value, float speed = 0, e_method method = e_method::smooth);
+		t_vec2 set(t_id id, const t_vec2 goal_value, float speed = 0, e_method method = e_method::smooth);
+		t_vec4 set(t_id id, const t_vec4 goal_value, float speed = 0, e_method method = e_method::smooth);
 	}
 
 	namespace ui {
-		inline ImVec2 size = { 800, 600 }; // the window's, it follows when this is changed and this follows when the user resizes it
+		inline t_vec2 size = { 800, 600 }; // the window's, it follows when this is changed and this follows when the user resizes it
 		inline bool active = true;
 
 		inline double time = 0.0;          // seconds since the first frame, begin() moves it on
 		inline float delta_time = 0.f;     // seconds the last frame took
 		inline float fixed_step = 0.f;     // every frame takes this long whatever the clock says, for tests. 0 follows the clock
-		inline ImVec2 display_size;        // the window's drawable area, 0 while it's minimized. begin() asks the platform
-		inline ImVec2 framebuffer_scale = { 1.f, 1.f }; // framebuffer pixels per unit of ui::size
+		inline t_vec2 display_size;        // the window's drawable area, 0 while it's minimized. begin() asks the platform
+		inline t_vec2 framebuffer_scale = { 1.f, 1.f }; // framebuffer pixels per unit of ui::size
 
 		enum e_cursor { cursor_arrow, cursor_text, cursor_resize_x, cursor_resize_y, cursor_resize_down, cursor_resize_up }; // the last two are diagonal, falling and rising to the right
 		inline e_cursor cursor = cursor_arrow; // the mouse's this frame, an arrow unless something under it asks for another
@@ -210,7 +210,7 @@ namespace celosia {
 	}
 
 	namespace functions {
-		ImVec2 mouse_vec2();
+		t_vec2 mouse_vec2();
 	}
 
 	namespace inputsystem {
@@ -238,7 +238,7 @@ namespace celosia {
 		enum e_button { left, right, middle, button_count };
 
 		// the platform's side, as the events come in
-		void add_mouse_pos(ImVec2 pos);   // in the window, -FLT_MAX once the mouse left it
+		void add_mouse_pos(t_vec2 pos);   // in the window, -FLT_MAX once the mouse left it
 		void add_mouse_button(int button, bool down);
 		void add_wheel(float notches);    // positive is away from the user, scrolling up
 		void add_key(int key, bool down); // celosia::keys code, a key held down comes again as it repeats
@@ -251,7 +251,7 @@ namespace celosia {
 		void new_frame();
 
 		// the ui's side, the same answers for the whole frame
-		ImVec2 mouse_pos();
+		t_vec2 mouse_pos();
 		bool mouse_down(int button);
 		bool mouse_clicked(int button);  // went down this frame
 		bool mouse_released(int button); // went up this frame
@@ -286,14 +286,14 @@ namespace celosia {
 	}
 
 	namespace platform { // one implementation per backend: win32/ (Win32 + D3D11) and glfw/ (GLFW + Vulkan)
-		bool create(const char* title, ImVec2 pos, ImVec2 size); // window, device and ImGui's renderer, call after initialize::context(). size is at scale 1, it becomes ui::size times style::scale (the window and the layout), see style::set_scale()
-		bool create_offscreen(ImVec2 size); // the same without a window, for tests and benchmarks: frames are drawn into an image that capture() reads. there's no input but what's added to celosia::input
+		bool create(const char* title, t_vec2 pos, t_vec2 size); // window, device and ImGui's renderer, call after initialize::context(). size is at scale 1, it becomes ui::size times style::scale (the window and the layout), see style::set_scale()
+		bool create_offscreen(t_vec2 size); // the same without a window, for tests and benchmarks: frames are drawn into an image that capture() reads. there's no input but what's added to celosia::input
 		bool poll();         // handles window events, false once the window has been closed
 		void new_frame();
 		void wake();         // ends poll()'s wait, from any thread
 		void present();      // renders core::draw_data() and shows it
-		ImVec2 display_size();      // the window's drawable area in units of ui::size, 0 while it's minimized
-		ImVec2 framebuffer_scale(); // framebuffer pixels per unit
+		t_vec2 display_size();      // the window's drawable area in units of ui::size, 0 while it's minimized
+		t_vec2 framebuffer_scale(); // framebuffer pixels per unit
 		void destroy();
 
 		std::vector<unsigned char> capture(); // the last frame presented off-screen, 4 bytes per pixel (rgba, multiplied by the alpha), row after row. empty with a window
@@ -305,23 +305,23 @@ namespace celosia {
 		inline t_frame_stats frame_stats;
 
 		bool key_held(int key);  // celosia::keys code, works while the window isn't focused where the platform allows it
-		ImVec2 cursor_pos();     // screen coordinates
-		ImRect window_rect();    // screen coordinates
-		ImVec2 screen_size();
+		t_vec2 cursor_pos();     // screen coordinates
+		t_rect window_rect();    // screen coordinates
+		t_vec2 screen_size();
 		struct t_screen {
-			ImRect all, work;  // work is without the taskbar
+			t_rect all, work;  // work is without the taskbar
 			bool snaps = true; // windows' own snapping is switched on
 		};
-		t_screen screen_at(ImVec2 pos); // the monitor there, or the nearest one
-		ImVec2 size_before_snap();      // while the system has it snapped to a part of the screen (win+arrow), otherwise 0
-		void move(ImVec2 pos);
-		void resize(ImVec2 size);          // changing ui::size does the same. not while it's maximized or full screen
-		void set_window_rect(ImRect rect); // both at once
+		t_screen screen_at(t_vec2 pos); // the monitor there, or the nearest one
+		t_vec2 size_before_snap();      // while the system has it snapped to a part of the screen (win+arrow), otherwise 0
+		void move(t_vec2 pos);
+		void resize(t_vec2 size);          // changing ui::size does the same. not while it's maximized or full screen
+		void set_window_rect(t_rect rect); // both at once
 
 		// set these before create()
 		inline bool resizable = false;             // from its edges, and by a double click on the titlebar. see style::window::resize_edge
 		inline bool snapping = true;               // a resizable one dropped at the screen's edge fills that half, a quarter in a corner and all of it at the top
-		inline ImVec2 min_size = { 320.f, 200.f }; // the user can't make it smaller, at scale 1
+		inline t_vec2 min_size = { 320.f, 200.f }; // the user can't make it smaller, at scale 1
 
 		enum e_window_state { window_normal, window_maximized, window_fullscreen };
 		e_window_state window_state();
@@ -345,7 +345,7 @@ namespace celosia {
 		std::string clipboard(); // the text in it, utf-8
 		void set_clipboard(const std::string& text);
 		void set_cursor(ui::e_cursor cursor);       // the mouse's over the window, ui::cursor
-		void set_text_input(const ImRect* cursor);  // where text is being typed, in the window, for the input method's window. null when nothing takes text, the input method is off then
+		void set_text_input(const t_rect* cursor);  // where text is being typed, in the window, for the input method's window. null when nothing takes text, the input method is off then
 		void end_composition();                     // the input method drops what it's putting together
 
 		bool blur_supported(); // the os can blur what's behind the window (windows, kwin on x11), known once create() ran, see style::window::background
@@ -354,21 +354,37 @@ namespace celosia {
 		struct t_preferences { // what the user set up in the system, see accessibility::follow_system. windows only, the rest has none
 			bool reduced_motion = false;
 			bool high_contrast = false;
-			ImColor background, text, accent; // for high contrast, when text isn't see-through
+			t_color background, text, accent; // for high contrast, when text isn't see-through
 		};
 		const t_preferences& preferences();
 		void describe(const accessibility::t_tree& before, const accessibility::t_tree& now); // tells screen readers what changed, after each frame that was described
 		void announce(const char* text, bool now);
 
 		// textures for images, after create(). rgba is 4 bytes per pixel, row after row
-		ImTextureID create_texture(const unsigned char* rgba, int width, int height); // null when it couldn't be made
-		bool update_texture(ImTextureID texture, const unsigned char* rgba, int image_width, int x, int y, int width, int height); // changes a part of it. rgba is the whole image, image_width wide, false when it couldn't be done
-		void destroy_texture(ImTextureID texture);
+		// a copy is kept to make it again when the graphics device is lost. without keep it's blank then until update_texture(), see on_device_restored
+		t_texture create_texture(const unsigned char* rgba, int width, int height, bool keep = true); // null when it couldn't be made
+		bool update_texture(t_texture texture, const unsigned char* rgba, int image_width, int x, int y, int width, int height); // changes a part of it. rgba is the whole image, image_width wide, false when it couldn't be done
+		void destroy_texture(t_texture texture);
+
+		// the graphics device can be lost while the app runs: the driver is updated or restarts, or the gpu is unplugged. the next
+		// frame makes it and everything on it again then, a t_texture stays the same
+		inline bool device_lost = false;
+		inline int devices_restored = 0;
+		inline void (*on_device_restored)() = nullptr; // for textures made without keep
+		void lose_device(const char* why); // the renderers call it. call it yourself to try what happens
+		void recover_device(); // ui::begin() calls it
+
+		// renderer side of that
+		bool renew_device(); // the device and everything the renderer has on it, but no textures. false when it couldn't be made, it can be called again
+		void* make_texture(const unsigned char* rgba, int width, int height); // the renderer's own handle, a t_texture points at one
+		bool change_texture(void* native, const unsigned char* rgba, int image_width, int x, int y, int width, int height);
+		void free_texture(void* native);
+		void destroy_textures(); // all that are left, for destroy()
 
 		// renderer side of effects
 		bool replace_shader(const effects::t_shader& shader, const void* code, size_t size); // draws with this code from now on, false when it's not a shader the renderer can use and the old one stays
-		void draw_effect(const ImDrawList* drawlist, const ImDrawCmd* command); // ImDrawCallback, switches to the shader of effects::commands[command->UserCallbackData]
-		ImTextureID backdrop_texture(); // copy of the frame drawn so far, refreshed by every blur. null when the renderer can't copy the frame
+		void draw_effect(const t_drawlist* drawlist, const ImDrawCmd* command); // ImDrawCallback, switches to the shader of effects::commands[command->UserCallbackData]
+		t_texture backdrop_texture(); // copy of the frame drawn so far, refreshed by every blur. null when the renderer can't copy the frame
 	}
 
 	namespace window {

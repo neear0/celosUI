@@ -2,7 +2,6 @@
 // only add headers that rarely change here, editing this file rebuilds everything
 
 #pragma once
-#define IMGUI_DEFINE_MATH_OPERATORS
 #define _CRT_SECURE_NO_WARNINGS
 
 #ifdef _WIN32

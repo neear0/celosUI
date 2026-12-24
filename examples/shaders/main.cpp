@@ -12,8 +12,8 @@ int main() {
 	celosia::initialize::context();
 	celosia::variables::title = { "shader", "s" };
 	celosia::platform::resizable = true;
-	celosia::platform::min_size = ImVec2(600.f, 420.f);
-	if (!celosia::platform::create("CelosUI shaders", ImVec2(0, 0), celosia::ui::size))
+	celosia::platform::min_size = celosia::t_vec2(600.f, 420.f);
+	if (!celosia::platform::create("CelosUI shaders", celosia::t_vec2(0, 0), celosia::ui::size))
 		return 1;
 	celosia::initialize::fonts();
 	gallery::images();
@@ -22,6 +22,6 @@ int main() {
 		celosia::ui::render(gallery::window);
 
 	celosia::platform::destroy();
-	ImGui::DestroyContext();
+	celosia::initialize::destroy();
 	return 0;
 }

@@ -2,7 +2,7 @@
 
 // vulkan side of platform::create_texture(): the pixels go through a staging buffer into a device local image,
 // uploaded with a one off command buffer and waited on. that's rare: images are made at startup, and the fonts' texture
-// only changes when a character shows for the first time. the ImTextureID is the
+// only changes when a character shows for the first time. what a t_texture points at is the
 // descriptor set ImGui's vulkan backend binds for the image. they come from pools of our own, another one is made when
 // they're all full, so there can be as many images as fit in memory
 
@@ -12,20 +12,20 @@ struct t_pool {
 };
 static constexpr uint32_t pool_size = 64; // textures per pool
 
-struct t_texture {
+struct t_image {
     VkImage image = VK_NULL_HANDLE;
     VkDeviceMemory memory = VK_NULL_HANDLE;
     VkImageView view = VK_NULL_HANDLE;
     VkDescriptorSet set = VK_NULL_HANDLE;
     size_t pool = 0; // the one in pools set is from
 };
-static std::vector<t_texture> list;
+static std::vector<t_image> list;
 static std::vector<t_pool> pools;
 static VkDescriptorSetLayout set_layout = VK_NULL_HANDLE; // the same as the backend's own, which makes its sets fit the pipelines
 static VkSampler sampler = VK_NULL_HANDLE;
 static VkCommandPool command_pool = VK_NULL_HANDLE;
 
-static void release(t_texture& t) {
+static void release(t_image& t) {
     if (t.set) {
         vkFreeDescriptorSets(celosia_glfw::vulkan::device, pools[t.pool].pool, 1, &t.set);
         pools[t.pool].used--;
@@ -70,7 +70,7 @@ static bool create_shared() { // the sampler, set layout and command pool every 
     return vkCreateCommandPool(celosia_glfw::vulkan::device, &pool, nullptr, &command_pool) == VK_SUCCESS;
 }
 
-static bool create_set(t_texture& t) { // from a pool with room, or a new one
+static bool create_set(t_image& t) { // from a pool with room, or a new one
     size_t index = 0;
     while (index < pools.size() && pools[index].used == pool_size)
         index++;
@@ -198,7 +198,7 @@ static bool upload(const unsigned char* rgba, int image_width, int x, int y, int
 }
 
 void celosia_glfw::textures::destroy() {
-    for (t_texture& t : list)
+    for (t_image& t : list)
         release(t);
     list.clear();
     for (const t_pool& pool : pools)
@@ -209,11 +209,16 @@ void celosia_glfw::textures::destroy() {
     if (command_pool) { vkDestroyCommandPool(celosia_glfw::vulkan::device, command_pool, nullptr); command_pool = VK_NULL_HANDLE; }
 }
 
-ImTextureID celosia::platform::create_texture(const unsigned char* rgba, int width, int height) {
+static void look_for_loss() { // something failed, was it because the device is gone
+    if (vkDeviceWaitIdle(celosia_glfw::vulkan::device) == VK_ERROR_DEVICE_LOST)
+        celosia_glfw::vulkan::check_result(VK_ERROR_DEVICE_LOST);
+}
+
+static VkDescriptorSet make(const unsigned char* rgba, int width, int height) {
     if (!create_shared())
         return nullptr;
 
-    t_texture t;
+    t_image t;
     VkImageCreateInfo image = {};
     image.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
     image.imageType = VK_IMAGE_TYPE_2D;
@@ -250,19 +255,30 @@ ImTextureID celosia::platform::create_texture(const unsigned char* rgba, int wid
     }
 
     list.push_back(t);
-    return (ImTextureID)t.set;
+    return t.set;
 }
 
-bool celosia::platform::update_texture(ImTextureID texture, const unsigned char* rgba, int image_width, int x, int y, int width, int height) {
-    for (const t_texture& t : list)
-        if ((ImTextureID)t.set == texture)
-            return upload(rgba, image_width, x, y, width, height, t.image, false); // after the frames before it, the barrier waits for them
+void* celosia::platform::make_texture(const unsigned char* rgba, int width, int height) {
+    const VkDescriptorSet set = make(rgba, width, height);
+    if (!set)
+        look_for_loss();
+    return (void*)set;
+}
+
+bool celosia::platform::change_texture(void* native, const unsigned char* rgba, int image_width, int x, int y, int width, int height) {
+    for (const t_image& t : list)
+        if ((void*)t.set == native) {
+            const bool changed = upload(rgba, image_width, x, y, width, height, t.image, false); // after the frames before it, the barrier waits for them
+            if (!changed)
+                look_for_loss();
+            return changed;
+        }
     return false;
 }
 
-void celosia::platform::destroy_texture(ImTextureID texture) {
+void celosia::platform::free_texture(void* native) {
     for (size_t i = 0; i < list.size(); i++)
-        if ((ImTextureID)list[i].set == texture) {
+        if ((void*)list[i].set == native) {
             vkDeviceWaitIdle(celosia_glfw::vulkan::device); // frames in flight may still be drawing it
             release(list[i]);
             list.erase(list.begin() + i);
