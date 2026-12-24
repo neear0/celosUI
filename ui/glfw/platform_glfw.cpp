@@ -532,18 +532,24 @@ void celosia::platform::fullscreen() {
     glfwSetWindowMonitor(glfw_window, monitor, 0, 0, mode->width, mode->height, mode->refreshRate);
 }
 
+static bool bring_back() { // when it's minimized
+    if (!glfwGetWindowAttrib(glfw_window, GLFW_ICONIFIED))
+        return false;
+    if (!celosia_glfw::x11::map(glfw_window)) // glfw waits until the window shows, and never stops when gnome says something else first
+        glfwRestoreWindow(glfw_window);
+    glfwFocusWindow(glfw_window); // gnome only brings it back for this
+    return true;
+}
+
 void celosia::platform::restore() {
-    if (!glfw_window)
+    if (!glfw_window || bring_back())
         return;
     if (full) {
         full = false;
         glfwSetWindowMonitor(glfw_window, nullptr, (int)normal_rect.Min.x, (int)normal_rect.Min.y, (int)normal_rect.GetWidth(), (int)normal_rect.GetHeight(), GLFW_DONT_CARE);
     }
-    else {
+    else
         glfwRestoreWindow(glfw_window);
-        if (iconified) // gnome doesn't take that for a minimized one
-            glfwFocusWindow(glfw_window);
-    }
 }
 
 void celosia::platform::minimize() {
@@ -556,11 +562,8 @@ void celosia::platform::minimize() {
 }
 
 void celosia::platform::focus() {
-    if (!glfw_window)
-        return;
-    if (iconified)
-        glfwRestoreWindow(glfw_window);
-    glfwFocusWindow(glfw_window);
+    if (glfw_window && !bring_back())
+        glfwFocusWindow(glfw_window);
 }
 
 void celosia::platform::close() { closing = true; }

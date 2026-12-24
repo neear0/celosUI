@@ -13,6 +13,7 @@ bool celosia_glfw::x11::blur_supported(GLFWwindow*) {
 void celosia_glfw::x11::set_blur(GLFWwindow*, bool, float) {}
 void* celosia_glfw::x11::handle(GLFWwindow*) { return nullptr; }
 bool celosia_glfw::x11::place(GLFWwindow*, ImRect) { return false; }
+bool celosia_glfw::x11::map(GLFWwindow*) { return false; }
 void celosia_glfw::x11::keep_above(GLFWwindow*, GLFWwindow*) {}
 #else
 #define GLFW_EXPOSE_NATIVE_X11
@@ -27,6 +28,14 @@ bool celosia_glfw::x11::place(GLFWwindow* window, ImRect rect) { // glfw can onl
     if (glfwGetPlatform() != GLFW_PLATFORM_X11)
         return false;
     XMoveResizeWindow(glfwGetX11Display(), glfwGetX11Window(window), (int)rect.Min.x, (int)rect.Min.y, (unsigned int)rect.GetWidth(), (unsigned int)rect.GetHeight());
+    XFlush(glfwGetX11Display());
+    return true;
+}
+
+bool celosia_glfw::x11::map(GLFWwindow* window) {
+    if (glfwGetPlatform() != GLFW_PLATFORM_X11)
+        return false;
+    XMapWindow(glfwGetX11Display(), glfwGetX11Window(window));
     XFlush(glfwGetX11Display());
     return true;
 }
