@@ -976,7 +976,7 @@ static void fonts() {
     for (const unsigned int c : { 0x41u, 0xE9u, 0x3A9u, 0x416u, 0x1EA5u, 0x20ACu, 0x2192u, 0x2211u, 0x2502u, 0x2713u, 0x2605u, 0x1F680u })
         every &= has(c);
     report("", every, "accents, greek, cyrillic, arrows, math, symbols and emoji show in the default font");
-    report("", !has(0x13A0) && font->FindGlyph(0x13A0)->Visible, "a character no font has shows as the replacement character");
+    report("", !has(0x10FFFE) && font->FindGlyph(0x10FFFE)->Visible, "a character no font has shows as the replacement character");
     report("", font->GetCharAdvance(0x200D) == 0.f && font->GetCharAdvance(0xFE0F) == 0.f && font->GetCharAdvance('\t') == font->GetCharAdvance(' ') * 4.f, "joiners and variants take no room, a tab takes four spaces");
 
     void (*const items)() = [] {
