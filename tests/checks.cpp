@@ -940,6 +940,12 @@ static void typing() {
     press_key(keys::home, items); // of the last line on screen, not of the text's line
     type("|", items);
     report("", area.find('|') > end - 80 && area.find('|') < end, "long lines wrap");
+    area = "a\xE0\xA4\nb";
+    frame(items);
+    press_with({ keys::control }, keys::home, items);
+    press_key(keys::down, items);
+    type("|", items);
+    report("", area == "a\xE0\xA4\n|b", "half a character doesn't take the end of its line with it");
 
     press_key(keys::tab, items);
     type("2,5", items);

@@ -224,13 +224,14 @@ namespace {
         namespace shaping = resources::shaping;
         static std::vector<float> widths; // of the characters of a paragraph that's shaped
         bool shaped = false, back = false;
-        int paragraph = 0;
+        int paragraph = 0, paragraph_end = 0;
         const auto start_paragraph = [&](int at) {
             const size_t newline = text.find('\n', (size_t)at);
             const int end = newline == std::string::npos ? (int)text.size() : (int)newline;
             shaped = shaping::needed(text.data() + at, text.data() + end);
             back = false;
             paragraph = at;
+            paragraph_end = end;
             if (!shaped)
                 return;
             const shaping::t_layout& all = shaping::layout(font.font, std::string_view(text).substr(at, end - at));
@@ -248,7 +249,7 @@ namespace {
         for (const char* at = start; at < end; ) {
             const int i = (int)(at - start);
             unsigned int c = (unsigned char)*at;
-            const int length = c < 0x80 && (at + 1 == end || (unsigned char)at[1] < 0x80) ? 1 : resources::fonts::next(at, end, &c);
+            const int length = c < 0x80 && (at + 1 == end || (unsigned char)at[1] < 0x80) ? 1 : resources::fonts::next(at, start + ImMax(paragraph_end, i + 1), &c); // half a character doesn't take the newline after it with it
             at += length;
             if (c == '\n') {
                 end_line(line, i);
