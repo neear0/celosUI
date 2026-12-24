@@ -1,4 +1,7 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.21)
+if(POLICY CMP0135)
+    cmake_policy(SET CMP0135 NEW) # what's downloaded below gets the time it was unpacked at, newer versions of cmake warn about it otherwise
+endif()
 project(celosui LANGUAGES C CXX)
 
 # win32: Win32 window + D3D11, keeps the acrylic blur (windows only)
