@@ -66,7 +66,7 @@ namespace celosia::widgets {
 		operator bool() const { return changed; }
 	};
 	t_text_result text_box(const char* label, std::string* text, const t_text_options& options = {});              // one line
-	t_text_result text_area(const char* label, std::string* text, int lines = 4, const t_text_options& options = {}); // wraps to its width and scrolls when there's more than its lines
+	t_text_result text_area(const char* label, std::string* text, int lines = 4, const t_text_options& options = {}); // wraps to its width and scrolls when there's more than its lines. 0 is as many as there's room for
 	bool number(const char* label, float* v, float min = -FLT_MAX, float max = FLT_MAX, float step = 1.f, const char* format = "%g"); // typed, or stepped with the up and down arrows, ten steps with shift. true when it changed: on enter or once the keyboard leaves, escape drops what was typed
 	bool number(const char* label, int* v, int min = INT_MIN, int max = INT_MAX, int step = 1);
 

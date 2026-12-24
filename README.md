@@ -142,7 +142,7 @@ Text is typed into a `std::string` of the app's, which it can change at any time
 ```cpp
 if (widgets::text_box("Search", &query, { .hint = "Name or tag" }).submitted) search(query); // enter was pressed, the result itself is true when the text changed
 widgets::text_box("Password", &password, { .password = true });
-widgets::text_area("Notes", &notes, 6);          // 6 lines, it wraps and scrolls
+widgets::text_area("Notes", &notes, 6);          // 6 lines, it wraps and scrolls. 0 is as many as there's room for
 widgets::number("Port", &port, 1, 65535);        // int or float, typed or stepped with the up and down arrows
 ```
 The cursor stays where it was in the text when the app changes it, so it can put the spaces into a card number while that's typed in. A megabyte in a `text_area()` costs a frame about as much as a short text, only the lines around what changed are worked out again.
