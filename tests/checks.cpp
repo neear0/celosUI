@@ -403,16 +403,20 @@ static void find_shader() {
     report("", blur && (blur->uses & effects::uses_backdrop) && effects::find("gradient") && !effects::find("nothing"), "shaders are found by their file's name");
 }
 
-static void picture_later(void (*items)()) { // it's still being drawn when this returns
+static void draw_changed(void (*items)()) { // only when the frame isn't the same as the last one
     static void (*drawn)();
     drawn = items;
-    ui::redraw();
     ui::render([] {
         window::begin("checks", t_vec2(0, 0), ui::size);
         core::drawlist()->AddRectFilled(t_vec2(0, 0), ui::size, IM_COL32(20, 20, 20, 255));
         drawn();
         window::end();
     });
+}
+
+static void picture_later(void (*items)()) { // it's still being drawn when this returns
+    ui::redraw();
+    draw_changed(items);
 }
 
 static std::vector<unsigned char> picture(void (*items)()) {
@@ -772,6 +776,38 @@ static void on_their_way() { // nothing waits for the gpu, so what a frame needs
         platform::destroy_texture(image);
     images.clear();
     picture([] {});
+}
+
+static void changed_images() { // a frame's draw lists only say which image it is
+    static const t_rgba red = IM_COL32(255, 0, 0, 255), green = IM_COL32(0, 255, 0, 255), blue = IM_COL32(0, 0, 255, 255);
+    static t_texture image;
+    static const auto draw = [] { core::drawlist()->AddImage(image, t_vec2(40.f, 40.f), t_vec2(80.f, 80.f)); };
+    static const auto make = [](const t_rgba& color) { image = platform::create_texture((const unsigned char*)&color, 1, 1); };
+    const auto shows = [](t_rgba color) {
+        draw_changed([] { draw(); });
+        return is(platform::capture(), 60, 60, t_color(color));
+    };
+    make(red);
+    bool ok = shows(red);
+    platform::update_texture(image, (const unsigned char*)&blue, 1, 0, 0, 1, 1);
+    report("", ok && shows(blue), "an image that changes is drawn again");
+
+    ok = true;
+    for (int i = 0; i < 10; i++) { // the new one may be where the old one was
+        platform::destroy_texture(image);
+        make(i % 2 ? red : green);
+        ok &= shows(i % 2 ? red : green);
+    }
+    report("", ok, "so is another one in its place");
+
+    draw_changed([] {
+        draw();
+        platform::destroy_texture(image);
+        make(blue);
+    });
+    ok = is(platform::capture(), 60, 60, t_color(red));
+    report("", ok && shows(blue), "an image can be replaced in the frame that draws it");
+    platform::destroy_texture(image);
 }
 
 static void shader_reload() {
@@ -2555,6 +2591,7 @@ int main(int argc, char** argv) {
     made_by_an_app();
     lost_device();
     on_their_way();
+    changed_images();
     drawing(argc > 1 ? argv[1] : nullptr);
     many_effects();
 #ifdef WITH_SCRIPTS
