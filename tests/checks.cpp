@@ -12,6 +12,7 @@
 #include <shaders/multiplied.h>
 #include <shaders/plain.h>
 #include <shaders/probe.h>
+#include <shaders/slow.h>
 #include <shaders/swapped.h>
 
 #include <atomic>
@@ -1182,11 +1183,43 @@ static void idling() {
     ui::render(window);
     report("", !ui::idle(), "something new to show wakes it up without an event");
     background = true;
-    report("", frames_to_idle(60) == -1, "a moving shader keeps it going");
+    const auto steps_in = [&](void (*window)(), int frames) { // how often what moves went on
+        int steps = 0;
+        float last = -1.f;
+        for (int i = 0; i < frames; i++) {
+            ui::render(window);
+            const float now = effects::moving.empty() ? -1.f : effects::constants[effects::moving[0].at];
+            steps += now != last;
+            last = now;
+        }
+        return steps;
+    };
+    const auto about = [](int steps, int goal) { return abs(steps - goal) <= 1; };
+    steps_in(window, 30);
+    const int slow = steps_in(window, 120);
+    report("", about(slow, 60) && ui::idle() && ui::wait_time() > 0.f && ui::wait_time() < 0.034f, "the background moves 30 times a second and the window rests in between: " + std::to_string(slow) + " in two seconds");
     input::add_focus(false);
-    report("", frames_to_idle(400) > 0, "until the window loses the focus");
+    steps_in(window, 10);
+    const double stands = effects::time;
+    report("", steps_in(window, 300) == 1 && effects::time == stands && ui::wait_time() >= 0.1f, "until the window loses the focus");
     input::add_focus(true);
-    report("", frames_to_idle(60) == -1, "and it carries on when it's back");
+    steps_in(window, 1);
+    report("", about(steps_in(window, 60), 30), "and it carries on when it's back");
+    const int own = steps_in([] {
+        window::begin("idle", t_vec2(0, 0), ui::size);
+        effects::draw(core::drawlist(), t_vec2(0, 0), ui::size, shaders::slow{});
+        window::end();
+    }, 120);
+    report("", about(own, 20) && ui::idle() && ui::wait_time() > 0.f && ui::wait_time() < 0.101f, "a shader of the app's own can say how often: " + std::to_string(own) + " in two seconds");
+    ui::fixed_step = 0.f; // by the clock
+    ui::render(window);
+    ui::render(window);
+    const double begun = ui::time, moved = effects::time;
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    ui::render(window);
+    report("", ui::time - begun > 0.049 && fabs((effects::time - moved) - (ui::time - begun)) < 0.001, "the wait is part of its time");
+    ui::fixed_step = 1.f / 60.f;
+    ui::render(window);
 }
 
 static const t_rgba early_color = IM_COL32(200, 100, 50, 255);

@@ -76,6 +76,7 @@ namespace celosia::effects {
 		t_texture image[max_textures] = {};
 		float reach = FLT_MAX; // both in pixels at scale 1
 		float outside = 0.f;
+		float fps = 0.f; // of one that uses the time
 		void (*write)(const void* look, float* out) = nullptr;
 		alignas(8) unsigned char look[max_look];
 
@@ -89,6 +90,7 @@ namespace celosia::effects {
 			images = T::images;
 			if constexpr (requires { from.reach; }) reach = from.reach;
 			if constexpr (requires { from.outside; }) outside = from.outside;
+			if constexpr (requires { from.fps; }) fps = from.fps;
 		}
 		explicit operator bool() const { return shader != nullptr; }
 		bool has_edge() const { return shader && outside > 0.f; } // it draws around its shape, a widget leaves out its own border and glow then
@@ -163,8 +165,13 @@ namespace celosia::effects {
 	inline constexpr float batched_uv = 65536.f;
 	inline std::vector<t_batched> batch;          // this frame's
 	inline double time = 0.0; // seconds the shaders have been moving, it stands still while the window isn't focused
+	// the background and the sliding titles move this often a second, whatever the display does. they're so slow that a pixel
+	// changes by one step of its 8 bits from one to the next, or not at all, so more often looks the same. the window rests in between
+	inline constexpr float slow_fps = 30.f;
 	inline std::vector<t_command> commands; // this frame's effects, the callbacks refer to them by index
 	inline std::vector<float> constants;    // of all of them
+	struct t_moving { bool batched; int at; }; // a time, by where it is: which float of batch or of constants
+	inline std::vector<t_moving> moving;    // all of this frame's. a frame where nothing else changed leaves the window idle, see ui::show()
 
 	void new_frame(); // forgets last frame's effects, called by ui::begin()
 	void prepare(const ImDrawData* data, const t_vec2& image = t_vec2(FLT_MAX, FLT_MAX)); // works out which parts of the frame the backdrop needs and when, the renderers call it before drawing. image: the size of what it's drawn into, in pixels, when that can be another one

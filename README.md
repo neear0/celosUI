@@ -125,7 +125,7 @@ int main() {
     celosia::initialize::destroy();
 }
 ```
-Frames are only drawn when they differ from the last. Once nothing moves, `platform::poll()` waits for an event before the next one, at most `ui::idle_interval` seconds (0.1), after which the UI is built once to see if the app has something new to show. `ui::wake()` ends the wait right away, from any thread. The animated background and the sliding titles pause while the window isn't focused.
+Frames are only drawn when they differ from the last. Once nothing moves, `platform::poll()` waits for an event before the next one, at most `ui::idle_interval` seconds (0.1), after which the UI is built once to see if the app has something new to show. `ui::wake()` ends the wait right away, from any thread. The animated background and the sliding titles move 30 times a second, and pause while the window isn't focused.
 
 The window opens with its first frame in it. What it shows is ready by then: shaders and images are made on other threads while the app starts, and a frame only waits for the ones it shows. So however many an app has, it doesn't start later.
 
@@ -457,7 +457,7 @@ Rounded corners, smooth edges, clipping, banding and fading along with a tab are
 **What every shader has:**
 | | |
 |---|---|
-| `time` | seconds, stands still while the window isn't focused |
+| `time` | seconds, stands still while the window isn't focused. `.fps` is how often a second it goes on, 0 is in every frame. What moves slowly looks the same with 30, and the window rests in between |
 | `mouse` | where the mouse is, like `uv`. `(-10, -10)` while it isn't over the window |
 | `hovered`, `held` | 0 to 1 and eased, when it fills a widget |
 | `size`, `rounding`, `scale` | of the shape in pixels, of its corners, of the UI on this display |
@@ -466,7 +466,7 @@ Rounded corners, smooth edges, clipping, banding and fading along with a tab are
 | `behind(uv)` | what's drawn under it. `.reach` is how far past its edges it looks, less is cheaper |
 | `rounded_rect_distance()`, `coverage()`, `dither()` | see `ui/shaders/effect.hlsli` |
 
-Pictures can have names: `parameter(image, photo, none)` is `.photo` in C++ and read with `photo(uv)`. A shader has up to two, or one and `behind()`. What it returns is blended by its alpha, except with `behind()`, where it takes the place of what's there. One that uses `time` keeps the window drawing while it shows, the others don't.
+Pictures can have names: `parameter(image, photo, none)` is `.photo` in C++ and read with `photo(uv)`. A shader has up to two, or one and `behind()`. What it returns is blended by its alpha, except with `behind()`, where it takes the place of what's there. One that uses `time` keeps the window drawing while it shows, the others don't, and a line like `parameter(float, fps, 30)` says how often.
 
 **Around its shape:** with a parameter called `outside` a shader draws that far past its shape too, for a glow, a shadow or a ring. A widget filled with one leaves out its own border and glow. It may leave the panel it's in, but not where the panel cuts off the shape itself, like one that's scrolled halfway out.
 ```hlsl
