@@ -1,4 +1,5 @@
 #include "../win32/ui_win32.h"
+#include "../resources/loading.h"
 #include "shaders/cover_dxbc.h"
 #include "shaders/halve_dxbc.h"
 #include "shaders/soften_dxbc.h"
@@ -6,7 +7,7 @@
 // d3d11 side of celosia::effects: every effect is a pixel shader that the draw list callback swaps in,
 // ImGui's vertex shader, input layout and blending stay as they are (except for those reading the backdrop, which don't blend)
 
-static std::vector<ID3D11PixelShader*> shaders; // by t_shader::index
+static std::vector<celosia::t_loading<ID3D11PixelShader*>> shaders; // by t_shader::index, made while the app starts. some drivers take long for one they don't know yet
 static ID3D11Buffer* constant_buffer = nullptr;
 static ID3D11Buffer* batch_buffer = nullptr;       // for the effects drawn along with everything else, see effects::batch
 static ID3D11SamplerState* clamp_sampler = nullptr; // the blur reads the backdrop's smaller levels, ImGui's sampler only the first
@@ -37,13 +38,15 @@ void celosia_win32::effect_renderer::destroy_backdrop() {
     if (backdrop) { backdrop->Release(); backdrop = nullptr; }
 }
 
+static ID3D11PixelShader* make_shader(const void* code, size_t size) {
+    ID3D11PixelShader* made = nullptr;
+    celosia_win32::d3d::device->CreatePixelShader(code, size, nullptr, &made);
+    return made;
+}
+
 bool celosia_win32::effect_renderer::create() {
-    for (const celosia::effects::t_shader* shader : celosia::effects::all()) {
-        ID3D11PixelShader* made = nullptr;
-        if (FAILED(d3d::device->CreatePixelShader(shader->code, shader->size, nullptr, &made)))
-            return false;
-        shaders.push_back(made);
-    }
+    for (const celosia::effects::t_shader* shader : celosia::effects::all())
+        shaders.emplace_back([shader] { return make_shader(shader->code, shader->size); });
     if (FAILED(d3d::device->CreateVertexShader(cover_dxbc, sizeof(cover_dxbc), nullptr, &cover)) ||
         FAILED(d3d::device->CreatePixelShader(halve_dxbc, sizeof(halve_dxbc), nullptr, &halve)) ||
         FAILED(d3d::device->CreatePixelShader(soften_dxbc, sizeof(soften_dxbc), nullptr, &soften)))
@@ -126,8 +129,10 @@ void celosia_win32::effect_renderer::update_backdrop() { // without it the blur 
 }
 
 void celosia_win32::effect_renderer::destroy() {
-    for (ID3D11PixelShader* shader : shaders)
-        shader->Release();
+    for (celosia::t_loading<ID3D11PixelShader*>& shader : shaders)
+        shader.stop(); // no thread should begin with another one while the first ones are waited for
+    for (celosia::t_loading<ID3D11PixelShader*>& shader : shaders)
+        if (shader.get()) shader.get()->Release();
     shaders.clear();
     if (constant_buffer) { constant_buffer->Release(); constant_buffer = nullptr; }
     if (batch_buffer) { batch_buffer->Release(); batch_buffer = nullptr; }
@@ -218,15 +223,20 @@ static void bind(const celosia::effects::t_command& effect) {
         }
     }
     upload_constants(effect);
-    context->PSSetShader(shaders[effect.shader->index], nullptr, 0);
+    ID3D11PixelShader* const shader = shaders[effect.shader->index].get();
+    if (!shader) // it doesn't show then
+        celosia_win32::d3d::look_for_loss();
+    context->PSSetShader(shader, nullptr, 0);
 }
 
 bool celosia::platform::replace_shader(const effects::t_shader& shader, const void* code, size_t size) {
-    ID3D11PixelShader* made = nullptr;
-    if (!celosia_win32::d3d::device || (size_t)shader.index >= shaders.size() || FAILED(celosia_win32::d3d::device->CreatePixelShader(code, size, nullptr, &made)))
+    ID3D11PixelShader* const made = (size_t)shader.index < shaders.size() ? make_shader(code, size) : nullptr;
+    if (!made)
         return false;
-    shaders[shader.index]->Release();
-    shaders[shader.index] = made;
+    ID3D11PixelShader*& old = shaders[shader.index].get();
+    if (old)
+        old->Release();
+    old = made;
     return true;
 }
 

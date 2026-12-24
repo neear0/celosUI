@@ -200,6 +200,7 @@ float celosia::platform::zoom() { return style::scale / content_scale; }
 bool celosia::platform::ready(float seconds) { return celosia_glfw::vulkan::ready(seconds); }
 
 void celosia::platform::handle_events(float seconds) {
+    celosia_glfw::vulkan::send_uploads(); // the last frame took them along, unless it was the same as the one before
     if (seconds > 0.05f) { // nothing moves, so there may be no next frame that what's left would be freed after
         celosia_glfw::vulkan::finish();
         celosia_glfw::textures::release_spare(0);
@@ -243,6 +244,7 @@ void celosia::platform::present() {
         return;
     resources::fonts::upload();
     ImDrawData* draw_data = core::draw_data();
+    finish_textures(draw_data);
     if (draw_data->DisplaySize.x <= 0.0f || draw_data->DisplaySize.y <= 0.0f) // minimized
         return;
     const ImGui_ImplVulkanH_Window& window = celosia_glfw::vulkan::window_data;

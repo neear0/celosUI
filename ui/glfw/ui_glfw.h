@@ -36,6 +36,7 @@ namespace celosia_glfw {
 		// what goes to the gpu, for all windows. see queue_vulkan.cpp
 		VkCommandBuffer before_frame();          // to record what the next frame needs to be there, whichever window's it is. null when there's no memory for it
 		uint64_t send(VkCommandBuffer frame, VkSemaphore image, VkSemaphore drawn, VkFence fence); // a frame, with what was recorded for it. its number, for done()
+		void send_uploads();                     // what was recorded, when there's no frame for it to go along with
 		void later(std::function<void()> free);  // calls it once the gpu is done with the next frame, up to that one something may be in use
 		void done(uint64_t number);              // the gpu is, with the frame of that number and all before it
 		void finish();                           // waits for everything, when something is left to be freed or recorded
@@ -67,6 +68,7 @@ namespace celosia_glfw {
 
 		bool create();           // what all windows share, after ImGui_ImplVulkan_Init()
 		void destroy();
+		VkPipeline drawing_pipeline(); // for all that isn't an effect. null when the device is lost
 		bool upload_constants(uint32_t slot, uint32_t slots); // effects::constants for the frame about to be recorded, once the slot's last one is finished
 		void create_backdrop();  // sized like the window's swapchain, call again after it's rebuilt. without it the blur draws plain panels
 		void destroy_backdrop();

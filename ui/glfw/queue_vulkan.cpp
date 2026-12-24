@@ -82,9 +82,13 @@ uint64_t celosia_glfw::vulkan::send(VkCommandBuffer frame, VkSemaphore image, Vk
     return ++sent;
 }
 
-void celosia_glfw::vulkan::finish() {
+void celosia_glfw::vulkan::send_uploads() {
     if (first)
         send(VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE);
+}
+
+void celosia_glfw::vulkan::finish() {
+    send_uploads();
     if (unused.empty())
         return;
     vkQueueWaitIdle(queue); // when the device is lost the next frame notices

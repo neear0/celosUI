@@ -374,9 +374,14 @@ A character is drawn into the fonts' texture the first time it shows, and the te
 
 The files in `assets/` are in the repository as `ui/resources/font_data/` and `examples/demo/image_data.cpp`, but for the fonts in `assets/scripts/`, which CMake compiles in with `CELOSUI_SCRIPTS`. After changing one, write those again with `cmake -P ui/resources/embed_resources.cmake`.
 
-Images are PNGs, decoded with [stb_image](https://github.com/nothings/stb) (`external/stb/`, built for PNG only and without file access) and uploaded as textures by `resources::images::add(name, data, size)` once the window exists. `widgets::image(name, size, rounding)` draws one as an item, `resources::images::get(name).texture` works with any draw list's `AddImage()`. `platform::create_texture()` makes one from pixels, `update_texture()` changes a part of it, for a video or a live picture. Neither waits for the graphics card, and an image can be replaced or destroyed in the frame that draws it.
+Images are PNGs, decoded with [stb_image](https://github.com/nothings/stb) (`external/stb/`, built for PNG only and without file access) by `resources::images::add(name, data, size)` on another thread. Added before `platform::create()`, they're decoded while the window is made. `widgets::image(name, size, rounding)` draws one as an item, `resources::images::get(name).texture` works with any draw list's `AddImage()`. `platform::create_texture()` makes one from pixels, `update_texture()` changes a part of it, for a video or a live picture. Neither waits for the graphics card, and an image can be replaced or destroyed in the frame that draws it.
 
-When the graphics device is lost while the app runs (the driver was updated or restarted), the next frame makes it again with everything that was on it, and a texture keeps its `t_texture`. `platform::create_texture()` keeps a copy of the pixels for that. For big ones pass `keep` as false and fill them again in `platform::on_device_restored`. `platform::lose_device("trying it")` shows what an app does then.
+For pixels that take a while, from a file in another format for example, give it a function. It runs on another thread, so it should only use what it brings along:
+```cpp
+t_texture cover = platform::create_texture(width, height, [file] { return my_decoder(file); }); // a std::vector<unsigned char>, 4 bytes per pixel
+```
+
+When the graphics device is lost while the app runs (the driver was updated or restarted), the next frame makes it again with everything that was on it, and a texture keeps its `t_texture`. `platform::create_texture()` keeps a copy of the pixels for that, or calls the function again. For big ones pass `keep` as false and fill them again in `platform::on_device_restored`. `platform::lose_device("trying it")` shows what an app does then.
 
 Text goes through `render::text` (`ui/render/text.cpp`): `size()` measures it with the width rounded up to whole pixels, `draw()` puts it in any draw list in any font, `draw_aligned()` places it in a box and cuts it off where it doesn't fit, and `label_end()` is where a label's shown part ends (what's after "##" only makes its id). `widgets::text()` is a line of text as an item.
 

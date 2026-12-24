@@ -10,6 +10,7 @@
 #include <shaders/probe.h>
 #include <shaders/swapped.h>
 
+#include <atomic>
 #include <fstream>
 #include <functional>
 #include <thread>
@@ -666,16 +667,21 @@ static void theme_files() {
     frame([] {});
 }
 
-static void lost_device() {
-    std::vector<unsigned char> dots(32 * 32 * 4);
-    for (size_t i = 0; i < dots.size(); i++)
-        dots[i] = i % 4 == 3 ? 255 : (unsigned char)(i * 37);
+static std::vector<unsigned char> png_of(const std::vector<unsigned char>& rgba, int width, int height) {
     const std::string path = (std::filesystem::temp_directory_path() / "celosui_checks.png").string();
-    resources::images::save(path, dots, 32, 32);
+    resources::images::save(path, rgba, width, height);
     std::ifstream file(path, std::ios::binary);
     std::vector<unsigned char> png((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
     file.close();
     std::filesystem::remove(path);
+    return png;
+}
+
+static void lost_device() {
+    std::vector<unsigned char> dots(32 * 32 * 4);
+    for (size_t i = 0; i < dots.size(); i++)
+        dots[i] = i % 4 == 3 ? 255 : (unsigned char)(i * 37);
+    std::vector<unsigned char> png = png_of(dots, 32, 32);
     resources::images::add("dots", png.data(), (int)png.size());
     std::fill(png.begin(), png.end(), (unsigned char)0); // the app's may be gone as well
 
@@ -894,6 +900,79 @@ static void idling() {
     report("", frames_to_idle(400) > 0, "until the window loses the focus");
     input::add_focus(true);
     report("", frames_to_idle(60) == -1, "and it carries on when it's back");
+}
+
+static const t_rgba early_color = IM_COL32(200, 100, 50, 255);
+
+static void add_early() { // before there's a device
+    std::vector<t_rgba> pixels(8 * 8, early_color);
+    const std::vector<unsigned char> png = png_of(std::vector<unsigned char>((unsigned char*)pixels.data(), (unsigned char*)(pixels.data() + pixels.size())), 8, 8);
+    resources::images::add("early", png.data(), (int)png.size());
+}
+
+static void loading_images() { // other threads make their pixels, a frame waits for the ones it shows
+    static const t_rgba red = IM_COL32(255, 0, 0, 255), blue = IM_COL32(0, 0, 255, 255), nothing = IM_COL32(20, 20, 20, 255);
+    static t_texture first, second;
+    static const auto draw = [](t_texture image, float x) { core::drawlist()->AddImage(image, t_vec2(x, 40.f), t_vec2(x + 40.f, 80.f)); };
+    static const auto draw_first = [] { draw(first, 40.f); };
+    static const auto draw_both = [] { draw(first, 40.f); draw(second, 140.f); };
+    static std::atomic<bool> go;
+    static std::atomic<int> made;
+    const auto make = [](t_rgba color, bool waits) {
+        return platform::create_texture(2, 2, [=] {
+            while (waits && !go)
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            made++;
+            const t_rgba pixels[] = { color, color, color, color };
+            return std::vector<unsigned char>((const unsigned char*)pixels, (const unsigned char*)(pixels + 4));
+        });
+    };
+    const auto settle = [] { // the ones no frame shows
+        for (int i = 0; i < 500 && platform::textures_loading(); i++) {
+            picture([] {});
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        return !platform::textures_loading();
+    };
+    settle();
+    report("", is(picture([] { draw(resources::images::get("early").texture, 40.f); }), 60, 60, t_color(early_color)), "an image that's added before there's a window shows");
+
+    go = false;
+    made = 0;
+    second = make(blue, true); // there may be only one other thread, which this one keeps busy
+    first = make(red, false);
+    bool ok = is(picture(draw_first), 60, 60, t_color(red)) && platform::textures_loading() && ui::wait_time() == 0.f;
+    go = true;
+    ok &= is(picture(draw_both), 160, 60, t_color(blue)) && made == 2 && settle();
+    report("", ok, "a frame waits for the images it shows and for no others, and the window doesn't rest before all are there");
+
+    platform::lose_device("a check");
+    const std::vector<unsigned char> again = picture(draw_both);
+    report("", is(again, 60, 60, t_color(red)) && is(again, 160, 60, t_color(blue)) && made == 4, "they're made again with the graphics device");
+
+    platform::destroy_texture(first);
+    first = make(red, false);
+    platform::update_texture(first, (const unsigned char*)&blue, 1, 0, 0, 1, 1);
+    const std::vector<unsigned char> changed = picture(draw_first);
+    report("", is(changed, 42, 42, t_color(blue)) && is(changed, 78, 78, t_color(red)), "one that's changed at once shows that");
+
+    platform::destroy_texture(first);
+    first = make(blue, false);
+    ok = is(picture([] { draw_first(); platform::destroy_texture(first); }), 60, 60, t_color(blue));
+    go = false;
+    first = make(red, true);
+    platform::destroy_texture(first); // it isn't waited for
+    ok &= is(picture([] {}), 60, 60, t_color(nothing)) && !platform::textures_loading();
+    go = true;
+    report("", ok, "one can be destroyed before it's there");
+
+    std::vector<unsigned char> png = png_of(std::vector<unsigned char>(64 * 64 * 4, 255), 64, 64);
+    ok = !resources::images::add("cut", png.data(), (int)png.size() - 13) && !resources::images::get("cut").texture;
+    std::fill(png.begin() + 50, png.end() - 20, (unsigned char)0xFF);
+    ok &= resources::images::add("broken", png.data(), (int)png.size()) && resources::images::get("broken").size.x == 64.f;
+    ok &= is(picture([] { draw(resources::images::get("broken").texture, 40.f); }), 60, 60, t_color(nothing));
+    report("", ok, "half a png isn't taken, one that's broken inside shows nothing");
+    platform::destroy_texture(second);
 }
 
 static void drawing(const char* save_to) { // through the renderer and back
@@ -2550,6 +2629,7 @@ static void made_by_an_app() { // widgets::custom(), beside what examples/own_wi
 
 int main(int argc, char** argv) {
     initialize::context();
+    add_early();
     if (!platform::create_offscreen(ui::size))
         return 1;
     initialize::fonts();
@@ -2598,6 +2678,7 @@ int main(int argc, char** argv) {
     lost_device();
     on_their_way();
     changed_images();
+    loading_images();
     drawing(argc > 1 ? argv[1] : nullptr);
     many_effects();
 #ifdef WITH_SCRIPTS

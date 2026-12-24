@@ -2,7 +2,7 @@
 #include "shaders/cover_spirv.h"
 #include "shaders/halve_spirv.h"
 #include "shaders/soften_spirv.h"
-
+#include "../resources/loading.h"
 
 // vulkan side of celosia::effects: every effect is a pipeline made from ImGui's own (same vertex shader, layout and blending,
 // except those reading the backdrop, which don't blend) with the effect's fragment shader, which the draw list callback binds. the constants of all of a frame's effects
@@ -11,7 +11,16 @@
 // is copied into the backdrop image, and drawing resumes in a render pass that keeps what's there. in between the copy is
 // blurred, in render passes of their own into the backdrop's smaller levels.
 
-static std::vector<VkPipeline> pipelines;         // one per shader, by t_shader::index
+// the driver takes a few milliseconds for each, many more when it's a shader it doesn't know yet, so they're made while the app starts
+namespace {
+    struct t_pipeline {
+        VkResult result = VK_SUCCESS;
+        VkPipeline handle = VK_NULL_HANDLE;
+    };
+}
+enum { drawing, halve, soften, shaders }; // ImGui's own and the blur's, then one per shader by t_shader::index
+static std::vector<celosia::t_loading<t_pipeline>> pipelines;
+
 static VkSampler sampler = VK_NULL_HANDLE;        // the blur reads near the frame's edges, ImGui's sampler repeats
 static VkImage backdrop = VK_NULL_HANDLE;         // copy of the frame the blur reads from
 static VkDeviceMemory backdrop_memory = VK_NULL_HANDLE;
@@ -24,7 +33,6 @@ struct t_level { // of the backdrop, the blur draws into the smaller ones. see e
 static std::vector<t_level> levels;
 static VkDescriptorPool backdrop_pool = VK_NULL_HANDLE;
 static VkRenderPass level_pass = VK_NULL_HANDLE;
-static VkPipeline halve = VK_NULL_HANDLE, soften = VK_NULL_HANDLE;
 struct t_constant_buffer {
     VkBuffer buffer = VK_NULL_HANDLE;
     VkDeviceMemory memory = VK_NULL_HANDLE;
@@ -65,31 +73,51 @@ static VkShaderModule make_module(const void* code, size_t size) {
     return vkCreateShaderModule(celosia_glfw::vulkan::device, &info, nullptr, &module) == VK_SUCCESS ? module : VK_NULL_HANDLE;
 }
 
-static VkPipeline make_level_pipeline(const void* code, size_t size) { // for drawing into the backdrop's levels
+static t_pipeline make_pipeline(VkRenderPass pass, VkShaderModule fragment = VK_NULL_HANDLE, bool blend = true, VkShaderModule vertex = VK_NULL_HANDLE) {
+    t_pipeline out;
+    out.result = ImGui_ImplVulkan_CreatePipeline(&out.handle, pass, fragment, blend, vertex);
+    return out;
+}
+
+static t_pipeline make_level_pipeline(const void* code, size_t size) { // for drawing into the backdrop's levels
     const VkShaderModule vertex = make_module(cover_spirv, sizeof(cover_spirv)), fragment = make_module(code, size);
-    const VkPipeline pipeline = vertex && fragment ? ImGui_ImplVulkan_CreatePipelineWithFragmentShader(level_pass, fragment, false, vertex) : VK_NULL_HANDLE;
+    const t_pipeline out = vertex && fragment ? make_pipeline(level_pass, fragment, false, vertex) : t_pipeline{ VK_ERROR_OUT_OF_HOST_MEMORY };
     vkDestroyShaderModule(celosia_glfw::vulkan::device, vertex, nullptr);
     vkDestroyShaderModule(celosia_glfw::vulkan::device, fragment, nullptr);
-    return pipeline;
+    return out;
 }
 
-static VkPipeline make_pipeline(const celosia::effects::t_shader& shader, const void* code, size_t size) {
+static t_pipeline make_effect_pipeline(const celosia::effects::t_shader& shader, const void* code, size_t size) {
     const VkShaderModule module = make_module(code, size);
     if (module == VK_NULL_HANDLE)
-        return VK_NULL_HANDLE;
-    const VkPipeline pipeline = ImGui_ImplVulkan_CreatePipelineWithFragmentShader(celosia_glfw::vulkan::resume_pass, module, !(shader.uses & celosia::effects::uses_backdrop));
+        return { VK_ERROR_OUT_OF_HOST_MEMORY };
+    const t_pipeline out = make_pipeline(celosia_glfw::vulkan::resume_pass, module, !(shader.uses & celosia::effects::uses_backdrop));
     vkDestroyShaderModule(celosia_glfw::vulkan::device, module, nullptr); // the pipeline doesn't need it anymore
-    return pipeline;
+    return out;
 }
 
+static VkPipeline get(size_t index) { // null when it couldn't be made, the device is lost then
+    const t_pipeline& p = pipelines[index].get();
+    celosia_glfw::vulkan::check_result(p.result);
+    return p.handle;
+}
+
+static void bind(size_t index) {
+    if (const VkPipeline pipeline = get(index))
+        vkCmdBindPipeline(celosia_glfw::effect_renderer::command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+}
+
+VkPipeline celosia_glfw::effect_renderer::drawing_pipeline() { return get(drawing); }
+
 bool celosia::platform::replace_shader(const effects::t_shader& shader, const void* code, size_t size) {
-    if ((size_t)shader.index >= pipelines.size())
+    const size_t index = shaders + (size_t)shader.index;
+    if (index >= pipelines.size())
         return false;
-    const VkPipeline pipeline = make_pipeline(shader, code, size);
-    if (pipeline == VK_NULL_HANDLE)
+    const t_pipeline made = make_effect_pipeline(shader, code, size);
+    if (made.result != VK_SUCCESS)
         return false;
-    celosia_glfw::vulkan::later([old = pipelines[shader.index]] { vkDestroyPipeline(celosia_glfw::vulkan::device, old, nullptr); });
-    pipelines[shader.index] = pipeline;
+    celosia_glfw::vulkan::later([old = get(index)] { vkDestroyPipeline(celosia_glfw::vulkan::device, old, nullptr); });
+    pipelines[index].get() = made;
     return true;
 }
 
@@ -203,15 +231,11 @@ bool celosia_glfw::effect_renderer::create() {
     alignment = ImMax(properties.limits.minUniformBufferOffsetAlignment, (VkDeviceSize)16);
 
     level_pass = ImGui_ImplVulkanH_CreateRenderPass(celosia_glfw::vulkan::device, celosia_glfw::vulkan::frame_format, false, false, nullptr);
-    for (const celosia::effects::t_shader* shader : celosia::effects::all()) {
-        pipelines.push_back(make_pipeline(*shader, shader->code, shader->size));
-        if (pipelines.back() == VK_NULL_HANDLE)
-            return false;
-    }
-    halve = make_level_pipeline(halve_spirv, sizeof(halve_spirv));
-    soften = make_level_pipeline(soften_spirv, sizeof(soften_spirv));
-    if (halve == VK_NULL_HANDLE || soften == VK_NULL_HANDLE)
-        return false;
+    pipelines.emplace_back([] { return make_pipeline(celosia_glfw::vulkan::resume_pass); });
+    pipelines.emplace_back([] { return make_level_pipeline(halve_spirv, sizeof(halve_spirv)); });
+    pipelines.emplace_back([] { return make_level_pipeline(soften_spirv, sizeof(soften_spirv)); });
+    for (const celosia::effects::t_shader* shader : celosia::effects::all())
+        pipelines.emplace_back([shader] { return make_effect_pipeline(*shader, shader->code, shader->size); });
 
     VkSamplerCreateInfo info = {};
     info.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
@@ -329,11 +353,11 @@ void celosia_glfw::effect_renderer::destroy_window() { // the device has to be i
 }
 
 void celosia_glfw::effect_renderer::destroy() { // after the windows'
-    for (VkPipeline pipeline : pipelines)
-        vkDestroyPipeline(celosia_glfw::vulkan::device, pipeline, nullptr);
+    for (celosia::t_loading<t_pipeline>& p : pipelines)
+        p.stop(); // no thread should begin with another one while the first ones are waited for
+    for (celosia::t_loading<t_pipeline>& p : pipelines)
+        vkDestroyPipeline(celosia_glfw::vulkan::device, p.get().handle, nullptr);
     pipelines.clear();
-    if (halve) { vkDestroyPipeline(celosia_glfw::vulkan::device, halve, nullptr); halve = VK_NULL_HANDLE; }
-    if (soften) { vkDestroyPipeline(celosia_glfw::vulkan::device, soften, nullptr); soften = VK_NULL_HANDLE; }
     if (level_pass) { vkDestroyRenderPass(celosia_glfw::vulkan::device, level_pass, nullptr); level_pass = VK_NULL_HANDLE; }
     if (sampler) { vkDestroySampler(celosia_glfw::vulkan::device, sampler, nullptr); sampler = VK_NULL_HANDLE; }
 }
@@ -361,7 +385,7 @@ static void blur_backdrop(const celosia::effects::t_command& effect) { // after 
         const VkViewport viewport = { 0.f, 0.f, (float)size.width, (float)size.height, 0.f, 1.f };
         vkCmdSetViewport(commands, 0, 1, &viewport);
         vkCmdSetScissor(commands, 0, 1, &info.renderArea);
-        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pass.soften ? soften : halve);
+        bind(pass.soften ? soften : halve);
         const VkDescriptorSet sets[2] = { levels[pass.level - 1].set, current_constants };
         vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 2, sets, 1, &offsets[effect.soften]);
         vkCmdDraw(commands, 3, 1, 0, 0);
@@ -422,7 +446,7 @@ void celosia::platform::draw_effect(const ImDrawList*, const ImDrawCmd* command)
     if (effect.copy.GetWidth() > 0.f && effect.copy.GetHeight() > 0.f)
         copy_frame(effect);
     const VkCommandBuffer commands = celosia_glfw::effect_renderer::command_buffer;
-    vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines[effect.shader->index]);
+    bind(shaders + effect.shader->index);
     vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, ImGui_ImplVulkan_GetPipelineLayout(), 1, 1, &current_constants, 1, &offsets[index]);
 }
 

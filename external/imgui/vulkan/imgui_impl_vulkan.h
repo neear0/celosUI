@@ -90,7 +90,7 @@ struct ImGui_ImplVulkanH_FrameRenderBuffers
 IMGUI_IMPL_API bool         ImGui_ImplVulkan_Init(ImGui_ImplVulkan_InitInfo* info, VkRenderPass render_pass);
 IMGUI_IMPL_API void         ImGui_ImplVulkan_Shutdown();
 IMGUI_IMPL_API void         ImGui_ImplVulkan_NewFrame();
-IMGUI_IMPL_API void         ImGui_ImplVulkan_RenderDrawData(ImDrawData* draw_data, VkCommandBuffer command_buffer, ImGui_ImplVulkanH_FrameRenderBuffers* buffers, VkPipeline pipeline = VK_NULL_HANDLE);
+IMGUI_IMPL_API void         ImGui_ImplVulkan_RenderDrawData(ImDrawData* draw_data, VkCommandBuffer command_buffer, ImGui_ImplVulkanH_FrameRenderBuffers* buffers, VkPipeline pipeline);
 
 // Register a texture (VkDescriptorSet == ImTextureID)
 // FIXME: This is experimental in the sense that we are unsure how to best design/tackle this problem
@@ -101,12 +101,13 @@ IMGUI_IMPL_API VkDescriptorSet ImGui_ImplVulkan_AddTexture(VkDescriptorPool pool
 // This is only useful with IMGUI_IMPL_VULKAN_NO_PROTOTYPES / VK_NO_PROTOTYPES
 IMGUI_IMPL_API bool         ImGui_ImplVulkan_LoadFunctions(PFN_vkVoidFunction(*loader_func)(const char* function_name, void* user_data), void* user_data = nullptr);
 
-// celosia: custom fragment shaders on top of ImGui's pipeline (same vertex shader, vertex layout, blending and render pass).
+// celosia: the pipeline for RenderDrawData(), and others like it with a fragment shader of their own (same vertex shader, vertex
+// layout, blending and render pass). After ImGui_ImplVulkan_Init(), it can be called on several threads at once.
 // Without blend the shader's output replaces what's in the framebuffer, for shaders that blend by themselves.
 // With a vertex shader of its own it gets no vertices, only how many to make up.
 // Its constants are a uniform buffer, binding 0 of set 1, that's bound with a dynamic offset. The set is made with
 // GetConstantsSetLayout(). Bind the pipeline and the set from a draw list callback.
-IMGUI_IMPL_API VkPipeline       ImGui_ImplVulkan_CreatePipelineWithFragmentShader(VkRenderPass render_pass, VkShaderModule fragment_shader, bool blend = true, VkShaderModule vertex_shader = VK_NULL_HANDLE);
+IMGUI_IMPL_API VkResult         ImGui_ImplVulkan_CreatePipeline(VkPipeline* pipeline, VkRenderPass render_pass, VkShaderModule fragment_shader = VK_NULL_HANDLE, bool blend = true, VkShaderModule vertex_shader = VK_NULL_HANDLE);
 IMGUI_IMPL_API VkPipelineLayout ImGui_ImplVulkan_GetPipelineLayout();
 IMGUI_IMPL_API VkDescriptorSetLayout ImGui_ImplVulkan_GetConstantsSetLayout();
 IMGUI_IMPL_API void             ImGui_ImplVulkan_SetConstants(VkDescriptorSet constants, uint32_t offset); // for ImGui's own pipeline, before every RenderDrawData()

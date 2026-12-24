@@ -98,6 +98,8 @@ void celosia::ui::show(bool draw) {
         behind = false;
         platform::present();
     }
+    else
+        platform::finish_textures(nullptr);
     platform::free_destroyed_textures();
 }
 
@@ -107,7 +109,7 @@ float celosia::ui::wait_time() {
     const float longest = 3600.f; // what the system's waits can take for sure
     if (display_size.x <= 0.f || display_size.y <= 0.f) // minimized, whatever still moves
         return ImClamp(idle_interval, 0.1f, longest);
-    return idle() ? ImClamp(ImMin(idle_interval, change_in), 0.001f, longest) : 0.f;
+    return idle() && !platform::textures_loading() ? ImClamp(ImMin(idle_interval, change_in), 0.001f, longest) : 0.f;
 }
 
 float celosia::ui::due_in(float frame_time, bool came) {
