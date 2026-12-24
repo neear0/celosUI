@@ -83,7 +83,9 @@ static uint32_t draw_queue_family(VkPhysicalDevice gpu, VkSurfaceKHR surface) { 
     return (uint32_t)-1;
 }
 
-static bool select_physical_device(VkSurfaceKHR surface) { // first discrete gpu that can draw to the window, otherwise the first other one that can
+// the first gpu that can draw to the window. the system lists the one it wants to be used first (DRI_PRIME=1 changes that), with two of
+// them in a laptop that's the one the screen is connected to: the other one takes more power, and every frame has to be copied
+static bool select_physical_device(VkSurfaceKHR surface) {
     uint32_t gpu_count = 0;
     vkEnumeratePhysicalDevices(celosia_glfw::vulkan::instance, &gpu_count, nullptr);
     ImVector<VkPhysicalDevice> gpus;
@@ -91,7 +93,6 @@ static bool select_physical_device(VkSurfaceKHR surface) { // first discrete gpu
     if (gpu_count == 0 || vkEnumeratePhysicalDevices(celosia_glfw::vulkan::instance, &gpu_count, gpus.Data) < 0)
         return false;
 
-    bool found_discrete = false;
     for (VkPhysicalDevice gpu : gpus) {
         const uint32_t family = draw_queue_family(gpu, surface);
         if (family == (uint32_t)-1) // e.g. a compute card or a gpu without the display attached
@@ -99,12 +100,13 @@ static bool select_physical_device(VkSurfaceKHR surface) { // first discrete gpu
 
         VkPhysicalDeviceProperties properties;
         vkGetPhysicalDeviceProperties(gpu, &properties);
-        const bool discrete = properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
-        if (celosia_glfw::vulkan::physical_device == VK_NULL_HANDLE || (discrete && !found_discrete)) {
-            celosia_glfw::vulkan::physical_device = gpu;
-            celosia_glfw::vulkan::queue_family = family;
-            found_discrete = discrete;
-        }
+        const bool software = properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU; // only when there's nothing else
+        if (software && celosia_glfw::vulkan::physical_device != VK_NULL_HANDLE)
+            continue;
+        celosia_glfw::vulkan::physical_device = gpu;
+        celosia_glfw::vulkan::queue_family = family;
+        if (!software)
+            break;
     }
     return celosia_glfw::vulkan::physical_device != VK_NULL_HANDLE;
 }
