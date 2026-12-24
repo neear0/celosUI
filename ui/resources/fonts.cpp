@@ -43,6 +43,7 @@ namespace {
     };
     struct t_shelf { // a row of characters about as tall as each other
         int y, height, used;
+        int sent; // the texture has it up to there
     };
 
     FT_Library library = nullptr;
@@ -57,7 +58,7 @@ namespace {
     std::vector<ImU32> pixels;
     std::vector<t_shelf> shelves;
     int shelves_end = 0;
-    int changed[4] = { INT_MAX, INT_MAX, 0, 0 }; // left, top, right, bottom of what upload() has to send
+    bool send_all = false;        // the texture has nothing of it
     bool full = false;            // something didn't fit
 
     // emoji in color, see use_emoji(). what's put together from several characters gets a number after all of unicode's
@@ -97,7 +98,7 @@ static bool place(int w, int h, int* x, int* y) { // finds room in the texture
         if (shelf.height >= h && shelf.used + w <= width && (!best || shelf.height < best->height))
             best = &shelf;
     if ((!best || best->height > h + h / 4 + 2) && shelves_end + h <= height && gap + w <= width) { // a row of its own wastes less
-        shelves.push_back({ shelves_end, h, gap });
+        shelves.push_back({ shelves_end, h, gap, gap });
         shelves_end += h;
         best = &shelves.back();
     }
@@ -106,10 +107,6 @@ static bool place(int w, int h, int* x, int* y) { // finds room in the texture
     *x = best->used;
     *y = best->y;
     best->used += w;
-    changed[0] = ImMin(changed[0], *x);
-    changed[1] = ImMin(changed[1], *y);
-    changed[2] = ImMax(changed[2], *x + w - gap);
-    changed[3] = ImMax(changed[3], *y + h - gap);
     return true;
 }
 
@@ -144,10 +141,14 @@ static void clear_texture() { // empties it, but for what the draw lists need to
         pixels[(size_t)(y + i / 2) * width + x + i % 2] = IM_COL32_WHITE;
     atlas.TexUvWhitePixel = ImVec2((x + 0.5f) * texel.x, (y + 0.5f) * texel.y);
 
-    changed[0] = changed[1] = 0; // all of it
-    changed[2] = width;
-    changed[3] = height;
+    send_all = true;
     celosia::ui::redraw(); // the same place in it isn't the same picture anymore
+}
+
+static void all_sent() {
+    send_all = false;
+    for (t_shelf& shelf : shelves)
+        shelf.sent = shelf.used;
 }
 
 static t_face* open(const unsigned char* data, int size) {
@@ -567,24 +568,23 @@ void celosia::resources::fonts::new_frame() {
         std::cerr << "[fonts] a texture of " << width << "x" << height << " pixels for the text couldn't be made" << std::endl;
     release();
     atlas.TexID = texture;
-    changed[0] = changed[1] = INT_MAX;
-    changed[2] = changed[3] = 0;
+    all_sent();
 }
 
 void celosia::resources::fonts::upload() {
-    if (!atlas.TexID || changed[2] <= changed[0])
+    if (!atlas.TexID)
         return;
-    if (platform::update_texture(atlas.TexID, (const unsigned char*)pixels.data(), width, changed[0], changed[1], changed[2] - changed[0], changed[3] - changed[1])) {
-        changed[0] = changed[1] = INT_MAX;
-        changed[2] = changed[3] = 0;
-    }
+    const unsigned char* const rgba = (const unsigned char*)pixels.data();
+    if (send_all && platform::update_texture(atlas.TexID, rgba, width, 0, 0, width, height))
+        all_sent();
+    if (send_all) // it couldn't be, the next frame tries again
+        return;
+    for (t_shelf& shelf : shelves) // only what's new
+        if (shelf.used > shelf.sent && platform::update_texture(atlas.TexID, rgba, width, shelf.sent, shelf.y, shelf.used - shelf.sent, shelf.height))
+            shelf.sent = shelf.used;
 }
 
-void celosia::resources::fonts::restore() {
-    changed[0] = changed[1] = 0;
-    changed[2] = width;
-    changed[3] = height;
-}
+void celosia::resources::fonts::restore() { send_all = true; }
 
 void celosia::resources::fonts::release() {
     if (atlas.TexID)
