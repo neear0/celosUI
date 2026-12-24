@@ -143,6 +143,9 @@
     <ClCompile Include="ui\functions.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\style\theme_file.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\style\theme_setup.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

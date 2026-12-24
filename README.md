@@ -182,6 +182,39 @@ style::themes::set(mine);
 ```
 Colors are tones, made of the theme's own so they follow them: `t_tone(tones::text).alpha(0.25f)`, `t_tone(tones::idle).mix(tones::accent, 0.2f)`, `t_tone(tones::accent).brightness(0.5f)`, or any `ImColor`. What reacts to the mouse has an `idle`, a `hovered` and a `held` one.
 
+The sizes all widgets share, the fonts and the icons are part of it too:
+```cpp
+mine.accent = ImColor(255, 176, 64);        // without one it's the color the user picked
+mine.sizes.rounding = 8.f;
+mine.sizes.gap = 12.f;                      // t_sizes in ui/style/style.h has all of them
+mine.fonts.text = { "mono", 15.f };         // a name from Fonts and images, and a size if it isn't the font's own
+mine.icons.check = "\u2713";                // a character in place of the shape, mine.fonts.icons is the font it's from
+```
+A size a theme leaves at its default isn't touched, so what an app sets in `style::general`, `style::frame` and the others itself stays.
+
+### Themes in files
+The same as text, a value a line:
+```
+# everything that isn't here is the dark theme's
+base = dark
+accent = #FFB040
+text = #FFE8C8
+button.fill = accent alpha 0.14
+button.fill.hovered = accent alpha 0.3
+button.text = accent mix text 0.4
+slider.track_height = 8
+size.rounding = 8
+size.padding = 12 8
+font.text = mono 15
+icon.check = ✓
+```
+```cpp
+style::themes::watch("amber.theme"); // sets it, and again each time the file is saved while the app runs
+```
+The names are the ones in C++, with `size.`, `font.` and `icon.` for the shared ones (`font.text`, `font.small`, `font.title`, `font.icons`). A color is `#RRGGBB`, `#RRGGBBAA` or, for the widgets, one of the theme's: `accent`, `accent_end`, `on_accent`, `text`, `idle`, `hovered`, `held`, `active`, `panel`, `frame`, `background` and `window`. They can be put together, `0.8 idle + 0.2 text`, and changed after that with `alpha`, `mix` and `brightness`. Without `.idle`, `.hovered` or `.held` a line sets all three.
+
+`themes::load()` reads a file into a theme without setting it and `themes::save()` writes one, `read()` and `write()` do that with text. A mistake leaves the theme as it was and says which line it's on, `watch()` prints that. `examples/custom/amber.theme` is one to start from.
+
 For a part of the window or one widget, `style::scoped` changes any value up to the end of the scope:
 ```cpp
 {

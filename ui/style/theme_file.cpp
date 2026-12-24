@@ -1,0 +1,457 @@
+#include "../ui.h"
+#include <charconv>
+#include <cmath>
+#include <cstddef>
+#include <filesystem>
+#include <fstream>
+
+// themes as text, a value a line: "button.fill.hovered = accent alpha 0.3". see "Themes in files" in the README
+
+using namespace celosia::style;
+using themes::t_theme;
+
+namespace {
+    enum e_kind { number, tone, states };
+    template<class T> constexpr e_kind kind_of = number;
+    template<> constexpr e_kind kind_of<t_tone> = tone;
+    template<> constexpr e_kind kind_of<t_states> = states;
+    struct t_field { const char* name; size_t offset; e_kind kind; };
+#define FIELD(name) { #name, offsetof(t_look, name), kind_of<decltype(t_look().name)> }
+#define FIELD_AS(name, as) { as, offsetof(t_look, name), kind_of<std::remove_reference_t<decltype(t_look().name)>> }
+    constexpr t_field fields[] = { // all of t_look, in its order
+        FIELD(button.fill), FIELD(button.border), FIELD(button.text), FIELD(button.glow), FIELD(button.glow_size),
+        FIELD(tab.border), FIELD(tab.border_active), FIELD(tab.text), FIELD(tab.glow), FIELD(tab.glow_size),
+        FIELD(checkbox.border), FIELD(checkbox.border_on), FIELD(checkbox.mark), FIELD(checkbox.text), FIELD(checkbox.size),
+        FIELD(toggle.track), FIELD(toggle.track_on), FIELD(toggle.knob), FIELD(toggle.knob_on), FIELD(toggle.text), FIELD(toggle.glow), FIELD(toggle.glow_hovered),
+        FIELD(toggle.glow_size), FIELD(toggle.height), FIELD(toggle.width), FIELD(toggle.knob_gap), FIELD(toggle.knob_held), FIELD(toggle.speed),
+        FIELD(slider.track), FIELD(slider.fill), FIELD(slider.knob), FIELD(slider.knob_border), FIELD(slider.text), FIELD(slider.value), FIELD(slider.glow),
+        FIELD(slider.glow_size), FIELD(slider.track_height), FIELD(slider.knob_size), FIELD(slider.knob_size_held), FIELD(slider.knob_border_size),
+        FIELD(segmented.fill), FIELD(segmented.border), FIELD(segmented.hover), FIELD(segmented.pill), FIELD(segmented.text), FIELD(segmented.text_on), FIELD(segmented.glow),
+        FIELD(segmented.glow_size), FIELD(segmented.pill_gap), FIELD(segmented.speed),
+        FIELD(combo.fill), FIELD(combo.border), FIELD(combo.border_open), FIELD(combo.arrow), FIELD(combo.arrow_open), FIELD(combo.text), FIELD(combo.row), FIELD(combo.row_picked),
+        FIELD(text_box.fill), FIELD(text_box.border), FIELD(text_box.border_editing), FIELD(text_box.text), FIELD(text_box.hint), FIELD(text_box.selection), FIELD(text_box.cursor),
+        FIELD(text_box.scrollbar), FIELD(text_box.cursor_width), FIELD(text_box.blink),
+        FIELD(swatch.ring), FIELD(swatch.text), FIELD(swatch.ring_size), FIELD(swatch.ring_gap), FIELD(swatch.glow), FIELD(swatch.glow_size),
+        FIELD(picker.square), FIELD(picker.bar), FIELD(picker.gap),
+        FIELD(popup.tint),
+        FIELD(tooltip.text), FIELD(tooltip.delay), FIELD(tooltip.width),
+        FIELD(menu.row), FIELD(menu.text), FIELD(menu.shortcut), FIELD(menu.check), FIELD(menu.separator), FIELD(menu.delay),
+        FIELD(dialog.behind), FIELD(dialog.title),
+        FIELD(toast.text), FIELD_AS(toast.kinds[0], "toast.info"), FIELD_AS(toast.kinds[1], "toast.success"), FIELD_AS(toast.kinds[2], "toast.warning"), FIELD_AS(toast.kinds[3], "toast.error"),
+        FIELD(toast.width), FIELD(toast.bar), FIELD(toast.gap), FIELD(toast.speed),
+        FIELD(progress.track), FIELD(progress.fill), FIELD(progress.text), FIELD(progress.height), FIELD(progress.speed),
+        FIELD(spinner.track), FIELD(spinner.arc), FIELD(spinner.text), FIELD(spinner.thickness), FIELD(spinner.speed),
+        FIELD(underline_tabs.text), FIELD(underline_tabs.text_active), FIELD(underline_tabs.line), FIELD(underline_tabs.track), FIELD(underline_tabs.thickness), FIELD(underline_tabs.gap), FIELD(underline_tabs.speed),
+        FIELD(icon_button.fill), FIELD(icon_button.icon),
+        FIELD(scrollbar.track), FIELD(scrollbar.grab),
+        FIELD(focus.color), FIELD(focus.gap), FIELD(focus.thickness), FIELD(focus.speed),
+        FIELD(groupbox.fill), FIELD(groupbox.title_start), FIELD(groupbox.title_end), FIELD(groupbox.title_minimal), FIELD(groupbox.text), FIELD(groupbox.slide),
+        FIELD(titlebar.fill), FIELD(titlebar.text), FIELD(titlebar.accent), FIELD(titlebar.button), FIELD(titlebar.close), FIELD(titlebar.icon), FIELD(titlebar.close_icon),
+        FIELD(disabled), FIELD(color_speed),
+    };
+#undef FIELD
+#undef FIELD_AS
+    constexpr bool all_there() {
+        size_t end = 0;
+        for (const t_field& field : fields) {
+            if (field.offset != end)
+                return false;
+            end += field.kind == number ? sizeof(float) : field.kind == tone ? sizeof(t_tone) : sizeof(t_states);
+        }
+        return end == sizeof(t_look);
+    }
+    static_assert(all_there(), "a value of t_look is missing in fields, or in another place");
+
+    struct t_color { const char* name; ImColor t_theme::* at; };
+    const t_color colors[] = {
+        { "accent", &t_theme::accent }, { "background", &t_theme::background }, { "background_darker", &t_theme::background_darker }, { "frame_border", &t_theme::frame_border },
+        { "frame_fill", &t_theme::frame_fill }, { "idle", &t_theme::idle }, { "held", &t_theme::held }, { "hovered", &t_theme::hovered }, { "active", &t_theme::active }, { "text", &t_theme::text },
+    };
+    struct t_size { const char* name; float themes::t_sizes::* x; float themes::t_sizes::* y; }; // y: it's two numbers
+    using themes::t_sizes;
+    const t_size sizes[] = {
+        { "size.rounding", &t_sizes::rounding, nullptr }, { "size.rounding_window", &t_sizes::rounding_window, nullptr }, { "size.rounding_popup", &t_sizes::rounding_popup, nullptr },
+        { "size.padding", &t_sizes::padding_x, &t_sizes::padding_y }, { "size.spacing", &t_sizes::spacing_x, &t_sizes::spacing_y }, { "size.inner_spacing", &t_sizes::inner_spacing_x, &t_sizes::inner_spacing_y },
+        { "size.frame_padding", &t_sizes::frame_padding_x, &t_sizes::frame_padding_y }, { "size.border", &t_sizes::border, nullptr }, { "size.scrollbar", &t_sizes::scrollbar, nullptr },
+        { "size.gap", &t_sizes::gap, nullptr }, { "size.titlebar", &t_sizes::titlebar, nullptr }, { "size.sidebar", &t_sizes::sidebar, nullptr }, { "size.groupbox_title", &t_sizes::groupbox_title, nullptr },
+    };
+    struct t_font_at { const char* name; themes::t_font themes::t_fonts::* at; };
+    const t_font_at fonts[] = { { "font.text", &themes::t_fonts::text }, { "font.small", &themes::t_fonts::small_text }, { "font.title", &themes::t_fonts::title }, { "font.icons", &themes::t_fonts::icons } };
+    struct t_icon_at { const char* name; std::string themes::t_icons::* at; };
+    const t_icon_at icons[] = {
+        { "icon.check", &themes::t_icons::check }, { "icon.down", &themes::t_icons::down }, { "icon.right", &themes::t_icons::right }, { "icon.minimize", &themes::t_icons::minimize },
+        { "icon.maximize", &themes::t_icons::maximize }, { "icon.restore", &themes::t_icons::restore }, { "icon.close", &themes::t_icons::close },
+    };
+    const char* const roles[] = { "accent", "accent_end", "on_accent", "text", "idle", "hovered", "held", "active", "panel", "frame", "background", "window" };
+    static_assert(IM_ARRAYSIZE(roles) == tones::role_count);
+    const char* const state_names[] = { ".idle", ".hovered", ".held" };
+
+    std::string_view trim(std::string_view text) {
+        while (!text.empty() && (unsigned char)text.front() <= ' ') text.remove_prefix(1);
+        while (!text.empty() && (unsigned char)text.back() <= ' ') text.remove_suffix(1);
+        return text;
+    }
+
+    struct t_words { // of a value, one after the other
+        std::string_view left;
+        std::string_view peek() const {
+            const std::string_view text = trim(left);
+            return text.substr(0, ImMin(text.find_first_of(" \t"), text.size()));
+        }
+        std::string_view take() {
+            const std::string_view word = peek();
+            left = trim(left).substr(word.size());
+            return word;
+        }
+        bool done() const { return trim(left).empty(); }
+        bool take_if(std::string_view word) {
+            if (peek() != word)
+                return false;
+            take();
+            return true;
+        }
+        bool take_number(float* out) {
+            const std::string_view word = peek();
+            const auto [end, error] = std::from_chars(word.data(), word.data() + word.size(), *out);
+            if (word.empty() || error != std::errc() || end != word.data() + word.size() || !std::isfinite(*out))
+                return false;
+            take();
+            return true;
+        }
+    };
+
+    bool read_hex(std::string_view word, ImVec4* out) { // #RRGGBB or #RRGGBBAA
+        unsigned int value = 0;
+        if ((word.size() != 7 && word.size() != 9) || word[0] != '#')
+            return false;
+        const auto [end, error] = std::from_chars(word.data() + 1, word.data() + word.size(), value, 16);
+        if (error != std::errc() || end != word.data() + word.size())
+            return false;
+        if (word.size() == 7)
+            value = value << 8 | 0xFF;
+        *out = ImColor((int)(value >> 24), (int)(value >> 16 & 0xFF), (int)(value >> 8 & 0xFF), (int)(value & 0xFF));
+        return true;
+    }
+
+    int role_of(std::string_view word) {
+        for (int i = 0; i < tones::role_count; i++)
+            if (word == roles[i])
+                return i;
+        return -1;
+    }
+
+    // a role or a color, some of it when there's a number before it: "accent", "0.5 text", "#FF8000", "rgb 0.1 0.2 0.3"
+    bool read_term(t_words& words, t_tone* out) {
+        float amount = 1.f;
+        words.take_number(&amount);
+        ImVec4 own;
+        if (const int role = role_of(words.peek()); role >= 0) {
+            *out = (tones::e_role)role;
+            words.take();
+        }
+        else if (read_hex(words.peek(), &own)) {
+            *out = own;
+            words.take();
+        }
+        else if (words.take_if("rgb")) {
+            own.w = 1.f;
+            if (!words.take_number(&own.x) || !words.take_number(&own.y) || !words.take_number(&own.z))
+                return false;
+            *out = own;
+        }
+        else
+            return false;
+        *out = out->brightness(amount);
+        return true;
+    }
+
+    // terms put together with +, then what's done to them one after the other: "alpha 0.3", "mix text 0.2", "brightness 0.5".
+    // the alpha can be put together too, "alpha 0.5 text + 0.2"
+    bool read_tone(std::string_view text, t_tone* out) {
+        t_words words{ text };
+        t_tone tone;
+        if (!read_term(words, &tone))
+            return false;
+        while (words.take_if("+")) {
+            t_tone more;
+            if (!read_term(words, &more))
+                return false;
+            for (int i = 0; i < tones::role_count; i++)
+                tone.color[i] += more.color[i];
+            for (int i = 0; i < 3; i++)
+                tone.add[i] += more.add[i];
+        }
+        while (!words.done()) {
+            float amount;
+            if (words.take_if("alpha")) {
+                tone = tone.alpha(0.f);
+                do {
+                    const bool has_amount = words.take_number(&amount);
+                    if (const int role = role_of(words.peek()); role >= 0) {
+                        tone.opacity[role] += has_amount ? amount : 1.f;
+                        words.take();
+                    }
+                    else if (has_amount)
+                        tone.add[3] += amount;
+                    else
+                        return false;
+                } while (words.take_if("+"));
+            }
+            else if (words.take_if("mix")) {
+                t_tone other;
+                if (!read_term(words, &other) || !words.take_number(&amount))
+                    return false;
+                tone = tone.mix(other, amount);
+            }
+            else if (words.take_if("brightness")) {
+                if (!words.take_number(&amount))
+                    return false;
+                tone = tone.brightness(amount);
+            }
+            else
+                return false;
+        }
+        *out = tone;
+        return true;
+    }
+
+    void put(std::string& out, float value) { // as short as reads back the same
+        char text[32];
+        out.append(text, std::to_chars(text, text + sizeof(text), value).ptr);
+    }
+
+    std::string hex(const ImVec4& color, bool alpha) {
+        const ImU32 c = ImGui::ColorConvertFloat4ToU32(color);
+        char text[16];
+        ImFormatString(text, sizeof(text), alpha ? "#%02X%02X%02X%02X" : "#%02X%02X%02X", c & 0xFF, c >> 8 & 0xFF, c >> 16 & 0xFF, c >> 24);
+        return text;
+    }
+
+    bool same(const t_tone& a, const t_tone& b) { return memcmp(&a, &b, sizeof(t_tone)) == 0; }
+
+    std::string write_tone(const t_tone& tone) {
+        const auto reads_back = [&](const std::string& text) { t_tone read; return read_tone(text, &read) && same(read, tone); };
+        const ImVec4 own(tone.add[0], tone.add[1], tone.add[2], tone.add[3]);
+        for (const bool alpha : { false, true })
+            if (const std::string text = hex(own, alpha); reads_back(text))
+                return text;
+        std::string out;
+        const auto term = [&](float amount, const char* name) {
+            if (!out.empty() && out.back() != ' ')
+                out += " + ";
+            if (amount != 1.f || !name)
+                put(out, amount);
+            if (name)
+                out += amount != 1.f ? std::string(" ") + name : name;
+        };
+        for (int i = 0; i < tones::role_count; i++)
+            if (tone.color[i] != 0.f)
+                term(tone.color[i], roles[i]);
+        if (own.x != 0.f || own.y != 0.f || own.z != 0.f || out.empty()) {
+            out += out.empty() ? "rgb " : " + rgb ";
+            put(out, own.x), out += ' ', put(out, own.y), out += ' ', put(out, own.z);
+        }
+        if (reads_back(out))
+            return out;
+        out += " alpha ";
+        for (int i = 0; i < tones::role_count; i++)
+            if (tone.opacity[i] != 0.f)
+                term(tone.opacity[i], roles[i]);
+        if (own.w != 0.f || out.back() == ' ')
+            term(own.w, nullptr);
+        return out;
+    }
+
+    // true when there's a value by that name. right: it could be read
+    bool read_value(t_theme& theme, std::string_view key, std::string_view value, bool* right) {
+        t_words words{ value };
+        for (const t_field& field : fields) {
+            const std::string_view name = field.name;
+            if (!key.starts_with(name))
+                continue;
+            char* const at = (char*)static_cast<t_look*>(&theme) + field.offset;
+            if (key.size() == name.size()) {
+                if (field.kind == number)
+                    *right = words.take_number((float*)at) && words.done();
+                else if (t_tone all; (*right = read_tone(value, &all)))
+                    for (size_t i = 0; i < (field.kind == states ? 3u : 1u); i++)
+                        ((t_tone*)at)[i] = all;
+                return true;
+            }
+            for (int i = 0; field.kind == states && i < 3; i++)
+                if (key.substr(name.size()) == state_names[i]) {
+                    *right = read_tone(value, (t_tone*)at + i);
+                    return true;
+                }
+        }
+        for (const t_color& color : colors)
+            if (key == color.name) {
+                *right = read_hex(value, &(theme.*color.at).Value);
+                return true;
+            }
+        for (const t_size& size : sizes)
+            if (key == size.name) {
+                float x, y;
+                *right = words.take_number(&x) && x >= 0.f && (words.done() || (size.y && words.take_number(&y) && y >= 0.f && words.done()));
+                if (*right) {
+                    theme.sizes.*size.x = x;
+                    if (size.y)
+                        theme.sizes.*size.y = trim(value).find_first_of(" \t") == std::string_view::npos ? x : y; // one number is both
+                }
+                return true;
+            }
+        for (const t_font_at& font : fonts)
+            if (key == font.name) { // the name it was added with, and a size
+                themes::t_font read;
+                read.name = words.take();
+                *right = !read.name.empty() && (words.done() || (words.take_number(&read.size) && read.size > 0.f && words.done()));
+                if (*right)
+                    theme.fonts.*font.at = read;
+                return true;
+            }
+        for (const t_icon_at& icon : icons)
+            if (key == icon.name) {
+                theme.icons.*icon.at = value;
+                return true;
+            }
+        if (key == "name")
+            theme.name = value;
+        else if (key == "glass_floor")
+            *right = words.take_number(&theme.glass_floor) && words.done();
+        else if (key == "base") {
+            *right = value == "dark" || value == "light";
+            if (*right) {
+                const std::string name = theme.name;
+                theme = value == "dark" ? themes::dark : themes::light;
+                theme.name = name;
+            }
+        }
+        else
+            return false;
+        return true;
+    }
+
+    struct t_watched { std::string path; std::filesystem::file_time_type saved; bool on = false; } watched;
+    std::filesystem::path path_of(const std::string& utf8) { return std::filesystem::path(std::u8string(utf8.begin(), utf8.end())); }
+}
+
+bool celosia::style::themes::read(t_theme& theme, std::string_view text, std::string* error) {
+    t_theme out = theme;
+    bool started = false; // something was set, base would take it back
+    if (text.starts_with("\xEF\xBB\xBF")) // some editors start a file with it
+        text.remove_prefix(3);
+    for (int line = 1; !text.empty(); line++) {
+        const size_t end = ImMin(text.find('\n'), text.size());
+        const std::string_view all = trim(text.substr(0, end));
+        text.remove_prefix(ImMin(end + 1, text.size()));
+        if (all.empty() || all[0] == '#') // a comment
+            continue;
+        const size_t equals = all.find('=');
+        const std::string_view key = trim(all.substr(0, ImMin(equals, all.size()))), value = equals < all.size() ? trim(all.substr(equals + 1)) : std::string_view();
+        bool right = true;
+        const bool late = key == "base" && started;
+        const bool known = equals < all.size() && read_value(out, key, value, &right);
+        started |= key != "name";
+        if (known && right && !late)
+            continue;
+        if (error)
+            *error = "line " + std::to_string(line) + ": " + (equals >= all.size() ? "there's no = in it" : late ? "base has to come before the rest" : !known ? "there's no \"" + std::string(key) + "\"" : "\"" + std::string(value) + "\" isn't something " + std::string(key) + " can be");
+        return false;
+    }
+    theme = std::move(out);
+    return true;
+}
+
+std::string celosia::style::themes::write(const t_theme& theme, const t_theme& base) {
+    std::string out;
+    const auto line = [&](const std::string& key, const std::string& value) { out += key + " = " + value + "\n"; };
+    const auto number_text = [](float value) { std::string text; put(text, value); return text; };
+    if (!theme.name.empty())
+        line("name", theme.name);
+    if (base.name == "dark" || base.name == "light")
+        line("base", base.name);
+    for (const t_color& color : colors) {
+        const ImVec4& now = (theme.*color.at).Value;
+        if (memcmp(&now, &(base.*color.at).Value, sizeof(now)) != 0)
+            line(color.name, hex(now, true));
+    }
+    if (theme.glass_floor != base.glass_floor)
+        line("glass_floor", number_text(theme.glass_floor));
+    for (const t_size& size : sizes) {
+        const bool same_y = !size.y || theme.sizes.*size.y == base.sizes.*size.y;
+        if (theme.sizes.*size.x != base.sizes.*size.x || !same_y)
+            line(size.name, number_text(theme.sizes.*size.x) + (size.y ? " " + number_text(theme.sizes.*size.y) : ""));
+    }
+    for (const t_font_at& font : fonts) {
+        const t_font& now = theme.fonts.*font.at, & before = base.fonts.*font.at;
+        if (now.name != before.name || now.size != before.size)
+            line(font.name, now.name + (now.size > 0.f ? " " + number_text(now.size) : ""));
+    }
+    for (const t_icon_at& icon : icons)
+        if (theme.icons.*icon.at != base.icons.*icon.at)
+            line(icon.name, theme.icons.*icon.at);
+    for (const t_field& field : fields) {
+        const char* const now = (const char*)static_cast<const t_look*>(&theme) + field.offset, * const before = (const char*)static_cast<const t_look*>(&base) + field.offset;
+        if (field.kind == number) {
+            if (*(const float*)now != *(const float*)before)
+                line(field.name, number_text(*(const float*)now));
+            continue;
+        }
+        for (int i = 0; i < (field.kind == states ? 3 : 1); i++)
+            if (!same(((const t_tone*)now)[i], ((const t_tone*)before)[i]))
+                line(std::string(field.name) + (field.kind == states ? state_names[i] : ""), write_tone(((const t_tone*)now)[i]));
+    }
+    return out;
+}
+
+bool celosia::style::themes::load(const std::string& path, t_theme& theme, std::string* error) {
+    std::ifstream file(path_of(path), std::ios::binary);
+    const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    if (!file) {
+        if (error)
+            *error = "it can't be opened";
+        return false;
+    }
+    return read(theme, text, error);
+}
+
+bool celosia::style::themes::save(const std::string& path, const t_theme& theme, const t_theme& base) {
+    std::ofstream file(path_of(path), std::ios::binary);
+    file << write(theme, base);
+    return (bool)file.flush();
+}
+
+static bool load_watched(bool instant) {
+    t_theme theme = themes::dark;
+    std::string error;
+    if (!themes::load(watched.path, theme, &error)) {
+        std::cerr << "[themes] " << watched.path << ": " << error << std::endl;
+        return false;
+    }
+    themes::set(theme, instant);
+    return true;
+}
+
+bool celosia::style::themes::watch(const std::string& path) {
+    std::error_code missing;
+    watched = { path, std::filesystem::last_write_time(path_of(path), missing), !path.empty() };
+    return watched.on && load_watched(true);
+}
+
+void celosia::style::themes::reload_changed() {
+    if (!watched.on)
+        return;
+    const float every = 0.5f; // seconds
+    static std::chrono::steady_clock::time_point looked;
+    ui::animate_in(every);
+    const auto now = std::chrono::steady_clock::now();
+    if (std::chrono::duration<float>(now - looked).count() < every * 0.9f)
+        return;
+    looked = now;
+    std::error_code missing; // an editor may be replacing it right now
+    const auto saved = std::filesystem::last_write_time(path_of(watched.path), missing);
+    if (missing || saved == watched.saved)
+        return;
+    watched.saved = saved;
+    load_watched(false);
+}

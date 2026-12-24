@@ -98,7 +98,7 @@ static t_surface* surface_under(ImVec2 mouse) { // the deepest surface under the
 
 void celosia::core::new_frame() {
 	frame_count++;
-	default_font = resources::fonts::get("default");
+	default_font = style::themes::active.fonts.text.get();
 	ImFontAtlas* atlas = default_font->ContainerAtlas;
 	shared.Font = default_font;
 	shared.FontSize = font_size();
@@ -399,7 +399,7 @@ int celosia::core::repeated_ids() {
 #endif
 }
 
-ImFont* celosia::core::font() { return default_font ? default_font : resources::fonts::get("default"); }
+ImFont* celosia::core::font() { return default_font ? default_font : style::themes::active.fonts.text.get(); }
 float celosia::core::font_size() { return ImMax(1.f, font()->FontSize * font()->Scale); }
 float celosia::core::frame_height() { return font_size() + style::frame::size_padding.y * 2.f; }
 

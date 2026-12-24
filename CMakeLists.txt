@@ -119,6 +119,7 @@ set(celosui_sources
     ui/style/animations.cpp
     ui/style/presets.cpp
     ui/style/tab_switch.cpp
+    ui/style/theme_file.cpp
     ui/style/theme_setup.cpp
     ui/style/tokens.cpp
     ui/layout/layout.cpp

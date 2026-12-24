@@ -97,6 +97,36 @@ namespace celosia::style {
 	}
 
 	namespace themes {
+		// sizes shared by all widgets, in pixels at scale 1. set() puts them into general, frame and the like above, those that are
+		// different from the last theme's: what an app sets there itself stays when the theme has nothing to say about it
+		struct t_sizes {
+			float rounding = 4.f, rounding_window = 0.f, rounding_popup = 0.f;
+			float padding_x = 10.f, padding_y = 10.f;
+			float spacing_x = 0.f, spacing_y = 4.f;             // between items
+			float inner_spacing_x = 4.f, inner_spacing_y = 4.f; // inside an item, e.g. between a frame and its label
+			float frame_padding_x = 10.f, frame_padding_y = 10.f; // inside buttons and the like, it makes them as tall as they are
+			float border = 2.f;
+			float scrollbar = 4.f;
+			float gap = 8.f;       // between the cells of layout::row()
+			float titlebar = 45.f, sidebar = 165.f, groupbox_title = 40.f;
+		};
+		struct t_font { // one of resources::fonts by its name, size 0 is its own
+			std::string name;
+			float size = 0.f;
+			ImFont* get() const;
+		};
+		struct t_fonts {
+			t_font text = { "default" };
+			t_font small_text = { "default_smaller" }; // a groupbox's description
+			t_font title = { "title" };                // the titlebar's and a dialog's
+			t_font icons = { "default" };
+		};
+		struct t_icons { // characters of fonts.icons, or the fallback fonts. empty ones are drawn as shapes
+			std::string check;       // in a checkbox and a menu
+			std::string down, right; // a combo's arrow, a sub menu's
+			std::string minimize, maximize, restore, close;
+		};
+
 		// a whole look: copy one, change it and give it to set(). the palette is here, what each widget makes of it is in t_look
 		struct t_theme : t_look {
 			std::string name;
@@ -114,6 +144,11 @@ namespace celosia::style {
 
 			ImColor text;
 
+			ImColor accent = ImColor(0, 0, 0, 0); // set() makes it the main color, see-through leaves the one the user picked
+			t_sizes sizes;
+			t_fonts fonts;
+			t_icons icons;
+
 			float glass_floor = 0.f; // with the blur background: the least window::glass_cover() goes, a light theme over a dark desktop is grey otherwise
 		};
 
@@ -126,6 +161,15 @@ namespace celosia::style {
 		inline float lerp_speed = 8.f; // how fast set() eases into a new theme
 		void set(const t_theme& theme, bool instant = false); // eases active into theme, or switches at once
 		void update(); // eases active a step towards the theme given to set() and applies it, ui::begin() calls it every frame
+
+		// as text, a value a line, see "Themes in files" in the README. when something in it is wrong the theme stays as it is and
+		// error says which line. what isn't in it stays as it was in theme
+		bool read(t_theme& theme, std::string_view text, std::string* error = nullptr);
+		std::string write(const t_theme& theme, const t_theme& base = dark); // what's different from base
+		bool load(const std::string& path, t_theme& theme, std::string* error = nullptr); // paths are utf-8
+		bool save(const std::string& path, const t_theme& theme, const t_theme& base = dark);
+		bool watch(const std::string& path); // sets the theme in it, and again each time it's saved. "" stops that
+		void reload_changed(); // for update()
 
 		ImColor rgb_accent(ImColor clr);
 		ImColor rgb_intensity(ImColor clr, float percentage);

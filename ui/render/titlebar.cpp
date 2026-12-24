@@ -3,6 +3,10 @@
 enum class e_button { minimize, maximize, close };
 
 static void icon(ImDrawList* drawlist, e_button button, ImVec2 center, ImU32 color) {
+	const celosia::style::themes::t_icons& icons = celosia::style::themes::active.icons;
+	const bool normal = celosia::platform::window_state() == celosia::platform::window_normal;
+	if (celosia::render::icon(drawlist, button == e_button::minimize ? icons.minimize : button == e_button::close ? icons.close : normal ? icons.maximize : icons.restore, center, celosia::core::font_size(), color))
+		return;
 	const float half = IM_ROUND(5.f * celosia::style::scale), thickness = ImMax(1.f, IM_ROUND(celosia::style::scale));
 	const ImVec2 middle(IM_TRUNC(center.x) + 0.5f, IM_TRUNC(center.y) + 0.5f), corner(half, half);
 	if (button == e_button::minimize)
@@ -59,7 +63,7 @@ void celosia::render::titlebar() {
 	const style::t_look::t_titlebar& look = style::themes::active.titlebar;
 	render::panel(drawlist_window, ImVec2(0, 0), ImVec2(ui::size.x, style::titlebar::height), look.fill, style::window::rounding());
 
-	ImFont* font = resources::fonts::get("title");
+	ImFont* font = style::themes::active.fonts.title.get();
 	const ImVec2 title_size = render::text::size(variables::title.name, nullptr, font);
 	const float y_center = (style::titlebar::height - title_size.y) / 2;
 

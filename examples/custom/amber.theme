@@ -1,0 +1,30 @@
+# the look of examples/custom. save this file while celos_custom runs and the window changes
+name = amber
+base = dark
+accent = #FFB040
+
+background = #18120C
+background_darker = #221A12
+idle = #302519
+hovered = #4A3824
+held = #281E14
+text = #FFE8C8
+
+# outlined in the accent
+button.fill.idle = accent alpha 0.14
+button.fill.hovered = accent alpha 0.3
+button.fill.held = accent
+button.border.idle = accent alpha 0.6
+button.border.hovered = accent
+button.border.held = accent
+button.text = accent mix text 0.4
+button.glow_size = 14
+
+slider.track_height = 8
+slider.knob_size = 7
+slider.knob_size_held = 10
+slider.knob = text
+slider.knob_border = accent
+checkbox.size = 1.4
+segmented.pill = accent brightness 0.8
+groupbox.title_end = accent brightness 0.6

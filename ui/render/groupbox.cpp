@@ -37,9 +37,9 @@ void celosia::render::groupbox::area(const ImRect& new_room) {
 }
 
 float celosia::render::groupbox::title_height(const char* description) { // fits the title and description with padding around them, never below style::groupbox::height
-	float text = render::text::size("a", nullptr, resources::fonts::get("default")).y;
+	float text = render::text::size("a", nullptr, style::themes::active.fonts.text.get()).y;
 	if (description && *description)
-		text += render::text::size("a", nullptr, resources::fonts::get("default_smaller")).y;
+		text += render::text::size("a", nullptr, style::themes::active.fonts.small_text.get()).y;
 	return ImMax(style::groupbox::height, text + style::groupbox::padding * 2.f);
 }
 
@@ -68,8 +68,8 @@ void celosia::render::groupbox::body(ImDrawList* drawlist, const ImVec2 offset, 
 		break;
 	}
 	
-	ImFont* font_default = resources::fonts::get("default");
-	ImFont* font_default_smaller = resources::fonts::get("default_smaller");
+	ImFont* font_default = style::themes::active.fonts.text.get();
+	ImFont* font_default_smaller = style::themes::active.fonts.small_text.get();
 
 	const float text_x = offset.x + style::frame::size_padding.x;
 	const float center_y = offset.y + height / 2;
