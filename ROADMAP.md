@@ -155,9 +155,9 @@ Merope already had to work around each of these.
 2. **A text box of its own.** *Done:* `text_box()`, `text_area()` and `number()`, written new instead of taken from Merope. What's left:
    - on Linux an input method shows what it's putting together in a window of its own, not where it's typed
    - typing in a megabyte of text lays out all of it again for each key (about 2.5 ms), only the paragraph that changed would do
-   - text from right to left
-3. **Text that covers real text.** *Done.* Each character is drawn the first time it shows, in any size, by a glyph cache of our own on FreeType, so ImGui's font code is gone. Characters Poppins doesn't have come from embedded fallback fonts (Greek, Cyrillic, arrows, math, symbols, emoji), Chinese, Japanese and Korean with `CELOSUI_CJK`. Poppins Italic and JetBrains Mono are embedded, and `celosui_embed_font()` adds an app's own. On Windows DirectWrite draws what no embedded font has, Windows reads its own fonts for that. Emoji can be in color, from Windows or an embedded font, with families, flags and skin tones put together. What's left:
-   - text from right to left, and scripts whose letters join (Arabic, Hindi), which need text shaping
+3. **Text that covers real text.** *Done.* Each character is drawn the first time it shows, in any size, by a glyph cache of our own on FreeType, so ImGui's font code is gone. Characters Poppins doesn't have come from embedded fallback fonts (Greek, Cyrillic, arrows, math, symbols, emoji), Chinese, Japanese and Korean with `CELOSUI_CJK`. Poppins Italic and JetBrains Mono are embedded, and `celosui_embed_font()` adds an app's own. On Windows DirectWrite draws what no embedded font has, Windows reads its own fonts for that. Emoji can be in color, from Windows or an embedded font, with families, flags and skin tones put together. Text from right to left and scripts whose letters join (Arabic, Hebrew, Hindi and twelve more) come with `CELOSUI_SCRIPTS`, shaped by HarfBuzz once and kept while they show. What's left:
+   - a layout that starts at the right, for a whole UI in Arabic or Hebrew
+   - Thai, Lao, Khmer and Burmese wrap between words, which needs dictionaries
    - Merope's own copy of the missing ranges and its `text.cpp` can go
 
 4. **A proper window.** *Done.* `platform::resizable` lets the user pull its edges, double-click the titlebar to maximize it, and pull it back down from there. There's `maximize()`, `fullscreen()`, `minimize()`, `restore()` and `close()`, the UI rescales when it moves to a monitor with another DPI, and `on_message` sees every Windows message. GitHub tests it with a real window and mouse on both systems (`tests/window.cpp`). A window dropped at the edge of the screen snaps to it, on Linux too, and Win+arrow works on Windows. `style::titlebar::buttons` puts minimize, maximize and close in the titlebar. What's left:
@@ -202,4 +202,4 @@ Once the text box and text work are in, Merope's chat pieces could become an opt
 
 ## Where to start
 
-Next is the text work: every character, the first time it's needed. Then a proper window.
+The numbered items above are done but for what they list as left. Next are text boxes that only lay out the paragraph that changed, a preview for snapping windows, and then several windows in one app.

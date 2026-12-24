@@ -14,6 +14,10 @@ if(WIN32)
     target_compile_definitions(celosui_checks PRIVATE UNICODE _UNICODE)
 endif()
 
+if("Arabic" IN_LIST CELOSUI_SCRIPTS AND "Hebrew" IN_LIST CELOSUI_SCRIPTS)
+    target_compile_definitions(celosui_checks PRIVATE WITH_SCRIPTS)
+endif()
+
 add_test(NAME checks COMMAND celosui_checks)
 
 if(CELOSUI_WINDOW_TESTS)

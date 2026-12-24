@@ -370,6 +370,7 @@
     <ClCompile Include="ui\resources\images.cpp" />
     <ClCompile Include="ui\resources\emoji.cpp" />
     <ClCompile Include="ui\resources\system_fonts.cpp" />
+    <ClCompile Include="ui\resources\shaping.cpp" />
     <ClCompile Include="ui\resources\textures.cpp" />
     <ClCompile Include="examples\demo\image_data.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
@@ -414,6 +415,7 @@
     <ClInclude Include="ui\ui.h" />
     <ClInclude Include="ui\resources\emoji.h" />
     <ClInclude Include="ui\resources\system_fonts.h" />
+    <ClInclude Include="ui\resources\shaping.h" />
     <ClInclude Include="ui\testing\testing.h" />
     <ClInclude Include="ui\state.h" />
     <ClInclude Include="ui\win32\ui_win32.h" />

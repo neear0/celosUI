@@ -1,4 +1,5 @@
 #include "../ui.h"
+#include "../resources/shaping.h"
 #include <charconv>
 
 // text_box(), text_area() and number(): the text is the app's std::string, what's kept here is where the cursor is, what can
@@ -68,8 +69,23 @@ namespace {
         return ImMax(i - 1, 0);
     }
 
+    bool mark(unsigned int c) { // hebrew and arabic vowels, and the signs of the scripts from hindi to burmese
+        const auto in = [c](unsigned int first, unsigned int last) { return c >= first && c <= last; };
+        if (c < 0x591 || c > 0x17D3)
+            return false;
+        if (c < 0x900)
+            return in(0x591, 0x5BD) || c == 0x5BF || in(0x5C1, 0x5C2) || in(0x5C4, 0x5C5) || c == 0x5C7 || in(0x610, 0x61A) || in(0x64B, 0x65F) || c == 0x670 || in(0x6D6, 0x6DC) || in(0x6DF, 0x6E4)
+                || in(0x6E7, 0x6E8) || in(0x6EA, 0x6ED) || in(0x8D3, 0x8E1) || in(0x8E3, 0x8FF);
+        if (c < 0xE00) { // they're laid out alike, but for sinhala
+            const unsigned int at = c & 0x7F;
+            return c >= 0xD80 ? in(0xD81, 0xD83) || in(0xDCA, 0xDDF) || in(0xDF2, 0xDF3) : at <= 3 || at == 0x3C || (at >= 0x3E && at <= 0x4D) || (at >= 0x51 && at <= 0x57) || at == 0x62 || at == 0x63 || in(0xA70, 0xA71) || c == 0x93A || c == 0x93B || c == 0x94E || c == 0x94F;
+        }
+        return c == 0xE31 || in(0xE34, 0xE3A) || in(0xE47, 0xE4E) || c == 0xEB1 || in(0xEB4, 0xEBC) || in(0xEC8, 0xECE) || in(0x102B, 0x103E) || in(0x1056, 0x1059) || in(0x17B4, 0x17D3);
+    }
+    bool joins_next(unsigned int c) { return c == 0x94D || c == 0x9CD || c == 0xACD || c == 0xB4D || c == 0xC4D || c == 0xD4D || c == 0x17D2; } // the consonant after it is written with the one before
+
     bool joins(unsigned int c) { // drawn with the character before it: accents, emoji variations and skin tones
-        return (c >= 0x300 && c <= 0x36F) || (c >= 0x1AB0 && c <= 0x1AFF) || (c >= 0x20D0 && c <= 0x20FF) || (c >= 0xFE00 && c <= 0xFE0F) || (c >= 0x1F3FB && c <= 0x1F3FF) || (c >= 0xE0020 && c <= 0xE007F) || c == 0x200D;
+        return mark(c) || (c >= 0x300 && c <= 0x36F) || (c >= 0x1AB0 && c <= 0x1AFF) || (c >= 0x20D0 && c <= 0x20FF) || (c >= 0xFE00 && c <= 0xFE0F) || (c >= 0x1F3FB && c <= 0x1F3FF) || (c >= 0xE0020 && c <= 0xE007F) || c == 0x200D;
     }
     bool flag_half(unsigned int c) { return c >= 0x1F1E6 && c <= 0x1F1FF; }
 
@@ -79,7 +95,8 @@ namespace {
         const unsigned int c = character_at(text, i);
         if (c < 0x300)
             return false;
-        if (joins(c) || character_at(text, previous_character(text, i)) == 0x200D)
+        const unsigned int last = character_at(text, previous_character(text, i));
+        if (joins(c) || last == 0x200D || (joins_next(last) && c >= 0x900 && c < 0x17B4))
             return true;
         if (!flag_half(c))
             return false;
@@ -138,7 +155,11 @@ namespace {
         bool typed;         // the next character typed right after it joins it
     };
 
-    struct t_line { int begin, end; }; // without its newline, or the spaces the line broke after
+    struct t_line {
+        int begin, end;      // without its newline, or the spaces the line broke after
+        bool shaped = false; // see shaping.h, where it's drawn isn't the sum of its characters
+        bool back = false;   // from right to left, it starts at the right side
+    };
 
     struct t_state {
         int cursor = 0, anchor = 0;  // what's between them is selected
@@ -194,7 +215,32 @@ namespace {
 
     bool breaks_anywhere(unsigned int c) { return c >= 0x2E80 && c <= 0xFFDC && !(c >= 0xD800 && c <= 0xF8FF) && !(c >= 0xFB00 && c <= 0xFE6F); } // chinese, japanese and korean
 
+    const resources::shaping::t_layout& layout_of(ImFont* font, const std::string& text, const t_line& line) {
+        namespace shaping = resources::shaping;
+        return shaping::layout(font, std::string_view(text).substr(line.begin, line.end - line.begin), 0.f, line.back ? shaping::to_left : shaping::to_right);
+    }
+
     void wrap(const std::string& text, std::vector<t_line>& lines, const t_font& font, float width) {
+        namespace shaping = resources::shaping;
+        static std::vector<float> widths; // of the characters of a paragraph that's shaped
+        bool shaped = false, back = false;
+        int paragraph = 0;
+        const auto start_paragraph = [&](int at) {
+            const size_t newline = text.find('\n', (size_t)at);
+            const int end = newline == std::string::npos ? (int)text.size() : (int)newline;
+            shaped = shaping::needed(text.data() + at, text.data() + end);
+            back = false;
+            paragraph = at;
+            if (!shaped)
+                return;
+            const shaping::t_layout& all = shaping::layout(font.font, std::string_view(text).substr(at, end - at));
+            back = all.lines[0].back;
+            widths.assign(end - at, 0.f);
+            for (const shaping::t_part& part : all.parts)
+                widths[part.begin] = part.right - part.left;
+        };
+        const auto end_line = [&](int from, int to) { lines.push_back({ from, to, shaped, back }); };
+        start_paragraph(0);
         lines.clear();
         const char* const start = text.data(), * const end = start + text.size();
         int line = 0, broken_at = -1, word_end = 0; // where the line can break: the next one starts at broken_at, this one ends at word_end
@@ -205,13 +251,14 @@ namespace {
             const int length = c < 0x80 && (at + 1 == end || (unsigned char)at[1] < 0x80) ? 1 : resources::fonts::next(at, end, &c);
             at += length;
             if (c == '\n') {
-                lines.push_back({ line, i });
+                end_line(line, i);
                 line = i + 1;
+                start_paragraph(line);
                 broken_at = -1;
                 x = 0.f;
                 continue;
             }
-            const float w = advance(font.font, c) * font.scale;
+            const float w = (shaped ? widths[i - paragraph] : advance(font.font, c)) * font.scale;
             if (c == ' ' || c == '\t') { // spaces hang over the end
                 if (broken_at != i)
                     word_end = i;
@@ -226,12 +273,12 @@ namespace {
             }
             if (x + w > width && i > line) {
                 if (broken_at > line) {
-                    lines.push_back({ line, word_end });
+                    end_line(line, word_end);
                     line = broken_at;
                     x -= x_broken;
                 }
                 if (x + w > width && i > line && !inside(text, i)) { // a word longer than a line
-                    lines.push_back({ line, i });
+                    end_line(line, i);
                     line = i;
                     x = 0.f;
                 }
@@ -239,7 +286,7 @@ namespace {
             }
             x += w;
         }
-        lines.push_back({ line, (int)text.size() });
+        end_line(line, (int)text.size());
     }
 
     void clean(std::string& out, const std::string& in, bool lines, const widgets::t_text_options& options) { // what may be typed or pasted
@@ -449,18 +496,71 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
     const float text_width = area ? surface->work.GetWidth() : frame.GetWidth() - padding.x * 2.f;
     const auto lines_of = [&](const std::string& of) {
         if (!area)
-            state.lines.assign(1, { 0, (int)of.size() });
+        {
+            t_line all = { 0, (int)of.size() };
+            all.shaped = !options.password && resources::shaping::needed(of.data(), of.data() + of.size());
+            all.back = all.shaped && resources::shaping::layout(font.font, of).lines[0].back;
+            state.lines.assign(1, all);
+        }
         else if (state.lines_old || state.width != text_width || state.font_size != line_height)
             wrap(of, state.lines, font, text_width - 2.f * scale); // room for the cursor at the end
         state.width = text_width;
         state.font_size = line_height;
         state.lines_old = false;
     };
-    const auto x_of = [&](const std::string& of, int i, int line) { return font.width(of, state.lines[line].begin, ImMax(i, state.lines[line].begin)); };
+    const float cursor_width = ImMax(1.f, look.cursor_width * scale);
+    const auto line_width = [&](const std::string& of, const t_line& l) { return l.shaped ? layout_of(font.font, of, l).width * font.scale : font.width(of, l.begin, l.end); };
+    const auto line_left = [&](const std::string& of, const t_line& l) { return l.back ? ImMax(0.f, IM_TRUNC(text_width - cursor_width - line_width(of, l))) : 0.f; };
+    const auto x_of = [&](const std::string& of, int i, int line) {
+        const t_line& l = state.lines[line];
+        if (!l.shaped)
+            return font.width(of, l.begin, ImMax(i, l.begin));
+        const resources::shaping::t_layout& all = layout_of(font.font, of, l);
+        return line_left(of, l) + all.place(all.lines[0], ImClamp(i, l.begin, l.end) - l.begin) * font.scale;
+    };
+    const auto at_x = [&](const std::string& of, const t_line& l, float x) { // the place between two characters closest to x
+        if (!l.shaped)
+            return font.at(of, l.begin, l.end, x);
+        const float left = line_left(of, l);
+        const resources::shaping::t_layout& all = layout_of(font.font, of, l);
+        int i = l.begin + all.at(all.lines[0], (x - left) / font.scale);
+        while (i > l.begin && i < l.end && (((unsigned char)of[i] & 0xC0) == 0x80 || inside(of, i)))
+            i--;
+        return i;
+    };
+    const auto each_piece = [&](const std::string& of, const t_line& l, int from, int to, const auto& piece) { // where the characters between them are, from left to right. in a line that goes both ways it's several places
+        from = ImMax(from, l.begin);
+        to = ImMin(to, l.end);
+        if (!l.shaped) {
+            if (to > from) {
+                const float x = font.width(of, l.begin, from);
+                piece(x, x + font.width(of, from, to));
+            }
+            return;
+        }
+        const float left = line_left(of, l);
+        float start = 0.f, end = -1.f;
+        for (const resources::shaping::t_part& part : layout_of(font.font, of, l).parts) {
+            const int first = ImMax(from - l.begin, part.begin), last = ImMin(to - l.begin, part.end);
+            if (last <= first)
+                continue;
+            const float each = (part.right - part.left) / (part.end - part.begin);
+            const float a = part.back ? part.right - (last - part.begin) * each : part.left + (first - part.begin) * each, b = a + (last - first) * each;
+            if (end >= 0.f && a > end + 0.01f) {
+                piece(left + start * font.scale, left + end * font.scale);
+                end = -1.f;
+            }
+            if (end < 0.f)
+                start = a;
+            end = b;
+        }
+        if (end >= 0.f)
+            piece(left + start * font.scale, left + end * font.scale);
+    };
     const auto place_at = [&](ImVec2 pos, bool* line_end) { // in the text, from a place in the window
         const int line = ImClamp((int)floorf((pos.y - text_min.y) / line_height), 0, (int)state.lines.size() - 1);
         const t_line& l = state.lines[line];
-        const int i = font.at(*text, l.begin, l.end, pos.x - text_min.x + state.scroll);
+        const int i = at_x(*text, l, pos.x - text_min.x + state.scroll);
         *line_end = line + 1 < (int)state.lines.size() && state.lines[line + 1].begin == i;
         return i;
     };
@@ -566,15 +666,23 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
                 if (to < 0 || to >= (int)state.lines.size())
                     editor.move(to < 0 ? 0 : (int)text->size(), typed.shift);
                 else {
-                    const int i = font.at(*text, state.lines[to].begin, state.lines[to].end, x);
+                    const int i = at_x(*text, state.lines[to], x);
                     editor.move(i, typed.shift, to + 1 < (int)state.lines.size() && state.lines[to + 1].begin == i);
                 }
                 state.goal_x = x;
             };
+            const auto sideways = [&](bool forward) { // left goes on in a line from right to left
+                lines_of(*text);
+                forward ^= state.lines[line_of(state, state.cursor, state.line_end)].back;
+                if (selected && !typed.shift && !command)
+                    editor.move(forward ? editor.to() : editor.from(), false);
+                else
+                    editor.move(forward ? right() : left(), typed.shift);
+            };
             const int page = ImMax(rows - 1, 1);
             switch (typed.key) {
-            case keys::left: editor.move(selected && !typed.shift && !command ? editor.from() : left(), typed.shift); break;
-            case keys::right: editor.move(selected && !typed.shift && !command ? editor.to() : right(), typed.shift); break;
+            case keys::left: sideways(false); break;
+            case keys::right: sideways(true); break;
             case keys::up: if (area) vertical(-1); break;
             case keys::down: if (area) vertical(1); break;
             case keys::page_up: if (area) vertical(-page); break;
@@ -666,12 +774,11 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
 
     // the cursor stays in view
     ImRect cursor_rect;
-    const float cursor_width = ImMax(1.f, look.cursor_width * scale);
     if (editing) {
         const int line = line_of(state, cursor, state.line_end);
         const float x = area ? ImMin(x_of(*shown, cursor, line), text_width) : x_of(*shown, cursor, line); // the spaces a line broke after go on past the edge
         if (!area) {
-            const float whole = font.width(*shown, 0, (int)shown->size()) + cursor_width;
+            const float whole = line_width(*shown, state.lines[0]) + cursor_width;
             state.scroll = ImClamp(state.scroll, x + cursor_width - text_width, x);
             state.scroll = IM_TRUNC(ImClamp(state.scroll, 0.f, ImMax(0.f, whole - text_width) + 0.99f));
         }
@@ -684,8 +791,8 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         cursor_rect = ImRect(pos, pos + ImVec2(cursor_width, line_height));
         core::text_cursor(cursor_rect);
     }
-    else if (!area)
-        state.scroll = 0.f;
+    else if (!area) // it shows where the text starts
+        state.scroll = state.lines[0].back ? IM_TRUNC(ImMax(0.f, line_width(*shown, state.lines[0]) + cursor_width - text_width)) : 0.f;
 
     if (visible) {
         ImDrawList* drawlist = core::drawlist();
@@ -696,7 +803,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         const float edge = style::frame::border_size;
         const ImRect clip(ImVec2(text_min.x - cursor_width, frame.Min.y + edge), ImVec2(text_min.x + text_width + cursor_width, frame.Max.y - edge));
         const ImVec4 clip_rect(clip.Min.x, clip.Min.y, clip.Max.x, clip.Max.y);
-        const bool overflows = area || state.scroll > 0.f || font.width(*shown, 0, ImMin((int)shown->size(), 4096)) > text_width;
+        const bool overflows = area || state.scroll > 0.f || (state.lines[0].shaped ? line_width(*shown, state.lines[0]) : font.width(*shown, 0, ImMin((int)shown->size(), 4096))) > text_width;
         if (overflows)
             drawlist->PushClipRect(clip.Min, clip.Max, true);
         const ImRect view(drawlist->GetClipRectMin(), drawlist->GetClipRectMax());
@@ -711,7 +818,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
             // only the characters that show, a line can be much longer than the box
             int begin = line.begin;
             float x = text_min.x - state.scroll;
-            while (begin < line.end && x < clip.Min.x) {
+            while (!line.shaped && begin < line.end && x < clip.Min.x) {
                 const int next = options.password ? next_character(*shown, begin) : right_of(*shown, begin);
                 const float w = font.width(*shown, begin, next);
                 if (x + w >= clip.Min.x)
@@ -720,31 +827,38 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
                 begin = next;
             }
             int end = begin;
-            for (float right = x; end < line.end && right < clip.Max.x; ) {
+            for (float right = x; !line.shaped && end < line.end && right < clip.Max.x; ) {
                 const int next = options.password ? next_character(*shown, end) : right_of(*shown, end);
                 right += font.width(*shown, end, next);
                 end = next;
             }
             if (shows_selection && selection_from <= line.end && selection_to >= line.begin && selection_to > line.begin - (selection_from < line.begin)) {
-                const float from = text_min.x - state.scroll + font.width(*shown, line.begin, ImMax(line.begin, selection_from));
-                float to = text_min.x - state.scroll + font.width(*shown, line.begin, ImMin(line.end, selection_to));
-                if (selection_to > line.end) // on to the next line
-                    to += IM_TRUNC(line_height * 0.25f);
-                if (to > from)
-                    drawlist->AddRectFilled(ImVec2(IM_TRUNC(from), y), ImVec2(IM_TRUNC(to), y + line_height), dimmed);
+                const float left = text_min.x - state.scroll, more = selection_to > line.end ? IM_TRUNC(line_height * 0.25f) : 0.f; // on to the next line
+                const auto rect = [&](float from, float to) {
+                    if (to > from)
+                        drawlist->AddRectFilled(ImVec2(IM_TRUNC(left + from), y), ImVec2(IM_TRUNC(left + to), y + line_height), dimmed);
+                };
+                if (line.shaped) {
+                    each_piece(*shown, line, selection_from, selection_to, rect);
+                    const float end = x_of(*shown, line.end, n);
+                    line.back ? rect(end - more, end) : rect(end, end + more);
+                }
+                else
+                    rect(font.width(*shown, line.begin, ImMax(line.begin, selection_from)), font.width(*shown, line.begin, ImMin(line.end, selection_to)) + more);
             }
             if (options.password) {
                 for (int i = begin; i < end; i = next_character(*shown, i), x += font.dot)
                     drawlist->AddCircleFilled(ImVec2(x + font.dot * 0.5f, y + line_height * 0.5f), line_height * 0.15f, color);
             }
+            else if (line.shaped)
+                resources::shaping::draw(drawlist, font.font, font.scale, ImVec2(IM_TRUNC(x) + line_left(*shown, line), y), color, ImVec4(view.Min.x, view.Min.y, view.Max.x, view.Max.y), layout_of(font.font, *shown, line), false);
             else if (end > begin)
                 drawlist->AddText(nullptr, 0.f, ImVec2(x, y), color, shown->data() + begin, shown->data() + end);
             if (!state.composition.empty()) { // underlined
-                const int from = ImClamp(state.cursor, line.begin, line.end), to = ImClamp(state.cursor + (int)state.composition.size(), line.begin, line.end);
-                if (to > from) {
-                    const float left = text_min.x - state.scroll + font.width(*shown, line.begin, from), bottom = y + line_height - ImMax(1.f, scale);
-                    drawlist->AddRectFilled(ImVec2(left, bottom), ImVec2(left + font.width(*shown, from, to), y + line_height), color);
-                }
+                const float left = text_min.x - state.scroll, bottom = y + line_height - ImMax(1.f, scale);
+                each_piece(*shown, line, state.cursor, state.cursor + (int)state.composition.size(), [&](float from, float to) {
+                    drawlist->AddRectFilled(ImVec2(left + from, bottom), ImVec2(left + to, y + line_height), color);
+                });
             }
         }
         if (shown->empty() && options.hint)

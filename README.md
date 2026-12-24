@@ -20,7 +20,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * Shader effects: gradients, glow, frosted glass blur, an animated background and film grain
 * Shaders of your own on any widget, from one function in one file, reloaded while the app runs in debug builds
 * Borderless, translucent window with the OS blur behind it (Windows, KDE Plasma on Linux) or the shader background
-* Text in any size with accents, Greek, Cyrillic, arrows, symbols and emoji, and Chinese, Japanese and Korean with a build setting. FreeType draws each character the first time it shows
+* Text in any size with accents, Greek, Cyrillic, arrows, symbols and emoji, and Chinese, Japanese, Korean, Arabic, Hebrew, Hindi and more with a build setting. FreeType draws each character the first time it shows
 * Fonts and images compiled into the executable
 * Smooth scrolling
 * Idles when nothing moves: a frame that would look the same isn't drawn, and the window then waits for an event
@@ -332,7 +332,9 @@ fonts::add("default", { font_data::inter, font_data::inter_size, 16.f }); // eve
 ```
 They can be added at any time. The settings after the size are the hinting, `.bold`, `.italic` and `.pixelated`. An app that adds its own instead of calling `initialize::fonts()` only has those in its executable, the default ones take 1.8 MB.
 
-Characters a font doesn't have come from the fallbacks, `fonts::add_fallback()`, as big as the text around them. The default ones are parts of Noto Sans, Noto Sans Math, Noto Sans Symbols 2 and Noto Emoji (in the text's color). Chinese, Japanese and Korean need 4.5 to 8 MB each, so they're a setting: `-DCELOSUI_CJK="JP;KR"` downloads and compiles in Noto Sans for the ones it lists, `JP`, `KR`, `SC` and `TC` (simplified and traditional Chinese). The first one decides how a character more than one has is written. With Visual Studio, add a font with `fonts::add_fallback()` for them. On Windows, what none of these has comes from the system's own fonts, drawn by Windows (DirectWrite). Text from right to left and scripts whose letters join (Arabic, Hindi) aren't supported yet.
+Characters a font doesn't have come from the fallbacks, `fonts::add_fallback()`, as big as the text around them. The default ones are parts of Noto Sans, Noto Sans Math, Noto Sans Symbols 2 and Noto Emoji (in the text's color). Chinese, Japanese and Korean need 4.5 to 8 MB each, so they're a setting: `-DCELOSUI_CJK="JP;KR"` downloads and compiles in Noto Sans for the ones it lists, `JP`, `KR`, `SC` and `TC` (simplified and traditional Chinese). The first one decides how a character more than one has is written. With Visual Studio, add a font with `fonts::add_fallback()` for them. On Windows, what none of these has comes from the system's own fonts, drawn by Windows (DirectWrite).
+
+Text from right to left and scripts whose letters join or change with the ones around them (Arabic, Hebrew, Hindi, Thai) are a setting too: `-DCELOSUI_SCRIPTS="Arabic;Hebrew;Devanagari"` compiles in [HarfBuzz](https://harfbuzz.github.io) and [SheenBidi](https://github.com/Tehreer/SheenBidi), 700 KB together, and Noto Sans for the scripts it lists, 30 to 310 KB each. The others are Bengali, Gurmukhi, Gujarati, Tamil, Telugu, Kannada, Malayalam, Sinhala, Thai, Lao, Myanmar and Khmer. `System` is without a font, Windows draws those words with its own then. Nothing changes in the code: every text goes by its first letter, wrapped lines and text boxes start at the right when that's where the text does, and the cursor, the mouse and the selection follow it. The rest of the layout stays from left to right. What's shown is only shaped once, so it costs a frame no more than other text. Thai, Lao, Khmer and Burmese only wrap at spaces.
 
 Emoji can be in color instead, with families, flags and skin tones put together:
 ```cpp
@@ -447,7 +449,8 @@ What an app draws itself has to describe itself too, see `ui/accessibility/acces
 ## Using it in other software
 Licenses of what gets compiled in:
 * FreeType: the FreeType License, which asks for a credit in the documentation of software that ships it, e.g. "Portions of this software are copyright (c) 2026 The FreeType Project (https://freetype.org). All rights reserved."
-* Poppins, JetBrains Mono and Noto (the fonts in `assets/`, and what `CELOSUI_CJK` downloads): SIL Open Font License 1.1, its text (`assets/OFL.txt`) has to be shipped with the software
+* HarfBuzz (MIT style) and SheenBidi (Apache 2.0), only with `CELOSUI_SCRIPTS`: their license texts have to be shipped with the software
+* Poppins, JetBrains Mono and Noto (the fonts in `assets/`, and what `CELOSUI_CJK` and `CELOSUI_SCRIPTS` download): SIL Open Font License 1.1, its text (`assets/OFL.txt`) has to be shipped with the software
 * stb_image: public domain or MIT
 
 The demo's Windows release build doesn't load DLLs from next to the executable, so a DLL someone places there (e.g. in Downloads) can't run inside it. Software using the UI should do the same:
