@@ -18,6 +18,23 @@ Copyright 2022 The Noto Project Authors (https://github.com/notofonts/symbols)
 Noto Emoji, the regular weight
 Copyright 2013 Google LLC
 
+Noto Sans for more scripts, in scripts/ (only compiled in with CELOSUI_SCRIPTS)
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/arabic)
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/bengali)
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/devanagari)
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/gujarati)
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/gurmukhi)
+Copyright 2024 The Noto Project Authors (https://github.com/notofonts/hebrew)
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/kannada)
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/khmer)
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/lao)
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/malayalam)
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/myanmar)
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/sinhala)
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/tamil)
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/telugu)
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/thai)
+
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
 https://scripts.sil.org/OFL
