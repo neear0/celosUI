@@ -36,6 +36,7 @@ namespace celosia_win32 {
 		void resize(ImVec2 size); // the swapchain, when it's another size
 		bool ready(float seconds); // see platform::ready()
 		void present();
+		void finish(); // waits until the gpu has drawn everything
 		void look_for_loss(); // something failed, or a frame's done off-screen: platform::lose_device() when the device is gone
 		void begin_timer(); // around a frame, for platform::frame_stats.gpu_ms
 		void end_timer();

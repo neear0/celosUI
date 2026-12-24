@@ -43,6 +43,7 @@ The rules that follow from it:
 - **Long lists only build the rows that show** with `widgets::list()`, and a text area only works out the lines around what changed.
 - **Text and images never make a frame wait** for the graphics card on Linux, and only what's new of the text is sent. A frame with new characters takes 0.25 ms instead of 0.55 with the software driver, and doesn't get slower when the card is behind.
 - **Gradients, glows and film grain don't switch shaders**, a frame of the Widgets tab has 35 draws and switches instead of 68.
+- **An app opens right away, however much it has.** Shaders and images are made on other threads while it starts, and a frame only waits for the ones it shows: with twenty 1920x1080 images the first one takes 0.2 s instead of 1.2. The window opens with its first frame in it instead of being empty for 65 ms.
 - **As many windows as an app needs**, with `windows::open()`. One that rests costs nothing while another moves, six of them at rest take 0.3% of a core.
 
 ## Performance
@@ -75,7 +76,7 @@ Targets to aim for, to be adjusted once there are numbers from real hardware:
 - **Big lists:** 100,000 rows cost the same as the 20 that show.
 - **Allocations:** none in a frame once the UI has settled. The UI is there already, the window system calls are what's left.
 - **Input:** a click or key shows in the next frame the display can show.
-- **Startup:** the first frame within 100 ms of starting. Not measured yet.
+- **Startup:** the first frame within 100 ms of starting. On Linux with the software driver the demo takes 135.
 
 ### How to get there
 
@@ -90,6 +91,7 @@ In this order, the cheapest wins first:
 7. **Fewer draw calls.** *Done for gradients, glows and film grain.* The shader that draws text and shapes draws them too (`ui/shaders/drawing.hlsl`), from data for each, so they don't break up the draw list: 21 draws and 14 shader switches on the Widgets tab instead of 30 and 38. With the software driver a frame takes as long as before, a real graphics card is still to be measured. What's left are the glass, the background and an app's own shaders. Rounded rectangles and borders could go the same way and need fewer vertices, but their edges would look slightly different.
 8. **Lower latency.** *Done.* Input is read once the last frame is out of the way instead of before waiting for it, and frames no longer queue up. While something moves, input took 49 ms from being read to the screen on a simulated 60 Hz display. Now it's 17 with a Vulkan driver that can wait for a frame to show (`VK_KHR_present_wait`), and 33 with one that can't. On Windows at most one frame waits, with the flip-model swap chain (see Code work). That's still to be measured on a real display. `platform::low_latency` turns it off.
 9. **Never wait for the graphics card.** *Done.* On Linux every new character, image and freed texture used to stop until the card had finished everything it was given, up to 20 ms when it was behind. What a frame needs is now sent along with it, and what it used is freed once it's done. Only the new part of the texture for text is sent, on Windows too: 2 KB for six new characters instead of 68. Changing a 1920x1080 image, for a video, takes 1.5 ms of a frame instead of 20. The buffers for the draw lists stay mapped, and a frame is handed to the screen once instead of once for every glass panel, which some cards do real work for. With two graphics cards it uses the one the system puts first, which in a laptop is the one the screen is connected to. Resizing a window still waits, but only 0.1 of the 0.6 ms it takes.
+10. **Faster to start.** *Done.* `celosui_benchmark --start` measures it: of the demo's 135 ms on Linux, 55 go to the window and loading the graphics driver, 75 to the software driver drawing the first frame, and 3 to building it. What an app adds to that are its shaders and images, so those are made on other threads now, on both systems, and a frame only waits for the ones it shows. An image can be added before there's a window and is decoded while that is made.
 
 ## Shaders
 

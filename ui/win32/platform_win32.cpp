@@ -1,6 +1,7 @@
 #include "../win32/ui_win32.h"
 #include <atomic>
 #include <optional>
+#include <utility>
 
 // celosia::platform on top of the Win32 windows and D3D11 device in this folder
 
@@ -12,6 +13,7 @@ static celosia::platform::e_window_state before_full = celosia::platform::window
 static ImRect normal_rect; // while it's maximized or full screen, the size is at scale 1
 static UINT window_dpi = USER_DEFAULT_SCREEN_DPI;
 static bool closing = false; // the user or close() wants it to
+static bool visible = false; // it's shown along with its first frame, so it's never seen empty
 static float shows_for = 1.f / 60.f; // a frame, on the monitor the window opened on
 static bool blurred = false; // the desktop behind it
 static bool takes_text = true; // set_text_input(), a new window has the input method on
@@ -133,7 +135,7 @@ static void follow_blur() { // 4 is acrylic blur behind the window, 0 turns it o
     blurred = blur;
 }
 
-static void show_window(int how) {
+static void finish_window() {
     if (!composed)
         celosia_win32::window::enable_transparency(hwnd);
     follow_blur();
@@ -144,7 +146,13 @@ static void show_window(int how) {
         celosia_win32::window::layouts = SUCCEEDED(DwmSetWindowAttribute(hwnd, 33, &corners, sizeof(corners)));
         set_frame(true);
     }
-    ShowWindow(hwnd, how);
+}
+
+static void show_window() {
+    if (std::exchange(visible, true) || IsWindowVisible(hwnd)) // maximize() before the first frame already showed it
+        return;
+    celosia_win32::d3d::finish(); // or it's empty for as long as the first frame takes
+    ShowWindow(hwnd, celosia::windows::is_first() ? SW_SHOWDEFAULT : SW_SHOW);
     UpdateWindow(hwnd);
 }
 
@@ -170,7 +178,7 @@ bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
     wakes = hwnd;
     celosia_win32::ui_automation::refresh_preferences();
     set_blur(style::window::background == style::window::blur);
-    show_window(SW_SHOWDEFAULT);
+    finish_window();
     if (topmost)
         foreground_hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, in_front, 0, 0, WINEVENT_OUTOFCONTEXT);
     return true;
@@ -199,7 +207,7 @@ bool celosia::platform::open_window(const char* title, ImVec2 pos, ImVec2 size, 
         close_window();
         return false;
     }
-    show_window(SW_SHOW);
+    finish_window();
     return true;
 }
 
@@ -214,7 +222,7 @@ void celosia::platform::close_window() {
     celosia_win32::window::destroy(hwnd);
     hwnd = nullptr;
     state = window_normal;
-    blurred = false;
+    blurred = visible = false;
     takes_text = true;
     takes_text_at = {};
 }
@@ -381,8 +389,12 @@ void celosia::platform::present() {
     ImGui_ImplDX11_RenderDrawData(core::draw_data());
     if (measure_gpu)
         celosia_win32::d3d::end_timer();
-    if (celosia_win32::d3d::swapchain)
+    if (celosia_win32::d3d::swapchain) {
+        if (!composed) // the older way of showing frames drops what a hidden window is given
+            show_window();
         celosia_win32::d3d::present();
+        show_window();
+    }
     else {
         celosia_win32::d3d::device_context->Flush();
         celosia_win32::d3d::look_for_loss();
@@ -652,4 +664,4 @@ void celosia::platform::free_texture(void* native) {
     ((ID3D11ShaderResourceView*)native)->Release();
 }
 
-static const celosia::ui::t_kept kept(celosia::ui::of_window, hwnd, client_size, state, before_full, normal_rect, window_dpi, closing, shows_for, blurred, takes_text, takes_text_at);
+static const celosia::ui::t_kept kept(celosia::ui::of_window, hwnd, client_size, state, before_full, normal_rect, window_dpi, closing, visible, shows_for, blurred, takes_text, takes_text_at);

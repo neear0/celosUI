@@ -258,6 +258,17 @@ void celosia_win32::d3d::present() {
     presented_at = std::chrono::steady_clock::now();
 }
 
+void celosia_win32::d3d::finish() {
+    const D3D11_QUERY_DESC desc = { D3D11_QUERY_EVENT, 0 };
+    ID3D11Query* query = nullptr;
+    if (FAILED(device->CreateQuery(&desc, &query)))
+        return;
+    device_context->End(query);
+    while (device_context->GetData(query, nullptr, 0, 0) == S_FALSE)
+        Sleep(0);
+    query->Release();
+}
+
 void celosia_win32::d3d::look_for_loss() {
     if (FAILED(device->GetDeviceRemovedReason()))
         celosia::platform::lose_device("the gpu's driver says so");
