@@ -6,10 +6,10 @@
 
 #ifdef VULKAN
 #define vk_location(n) [[vk::location(n)]]
-#define vk_binding(n) [[vk::binding(n, 0)]]
+#define effect_texture(name, slot, set) [[vk::binding(0, set)]] Texture2D name
 #else
 #define vk_location(n)
-#define vk_binding(n)
+#define effect_texture(name, slot, set) Texture2D name : register(t##slot)
 #endif
 
 struct ps_input { // what ImGui's vertex shader hands over, has to match it on both backends
@@ -55,7 +55,7 @@ effect_buffer { effect_constants effect; };
 #endif
 
 // whatever ImGui binds for the draw: the font atlas for most effects, the backdrop copy for blur
-vk_binding(0) Texture2D source_texture : register(t0);
+effect_texture(source_texture, 0, 0);
 SamplerState source_sampler : register(s0);
 
 float rounded_rect_distance(float2 p, float4 rect, float rounding) { // signed distance to the edge, negative inside
@@ -80,17 +80,17 @@ float2 local_position(float2 p) { // 0 to 1 across the effect's rect
 }
 #endif
 
-#ifdef EFFECT_IMAGE
-float4 image(float2 uv) { // the picture given to the shader, uv 0 to 1 across it
-    return source_texture.Sample(source_sampler, uv);
-}
-#endif
+// a picture given to the shader: image(uv), or a parameter(image, photo, none) that's read with photo(uv). uv is 0 to 1 across it
+#define effect_picture(name, slot, set) \
+    effect_texture(name##_texture, slot, set); \
+    float4 name(float2 uv) { return name##_texture.Sample(source_sampler, uv); }
 
 #ifdef EFFECT_BEHIND
+effect_texture(behind_texture, 1, 2);
 float4 behind(float2 uv) { // what's drawn under the shape, uv 0 to 1 across the shape. it can look past the shape's edges too
     float2 frame;
-    source_texture.GetDimensions(frame.x, frame.y);
-    float4 color = source_texture.SampleLevel(source_sampler, (effect_rect.xy + uv * size) / frame, 0);
+    behind_texture.GetDimensions(frame.x, frame.y);
+    float4 color = behind_texture.SampleLevel(source_sampler, (effect_rect.xy + uv * size) / frame, 0);
     return float4(color.rgb / max(color.a, 0.001), color.a); // the frame holds colors multiplied by their alpha
 }
 #endif

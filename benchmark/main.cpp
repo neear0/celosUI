@@ -196,8 +196,9 @@ static void cover() {
 	core::drawlist()->AddRectFilled(t_vec2(0.f, 0.f), ui::size, style::themes::active.background_darker);
 	if (covering && covering->make) {
 		effects::t_fill fill(*covering);
-		if (!fill.image)
-			fill.image = resources::images::get("test").texture;
+		for (t_texture& image : fill.image)
+			if (!image)
+				image = resources::images::get("test").texture;
 		effects::draw(core::drawlist(), t_vec2(0.f, 0.f), ui::size, fill);
 	}
 	else if (covering && !strcmp(covering->name, "blur")) // more than its shader, most of it runs before that

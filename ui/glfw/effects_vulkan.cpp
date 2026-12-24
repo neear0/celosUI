@@ -447,7 +447,12 @@ void celosia::platform::draw_effect(const ImDrawList*, const ImDrawCmd* command)
         copy_frame(effect);
     const VkCommandBuffer commands = celosia_glfw::effect_renderer::command_buffer;
     bind(shaders + effect.shader->index);
-    vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, ImGui_ImplVulkan_GetPipelineLayout(), 1, 1, &current_constants, 1, &offsets[index]);
+    VkDescriptorSet sets[1 + effects::max_textures] = { current_constants };
+    uint32_t count = 1;
+    for (const ImTextureID texture : effect.textures)
+        if (texture)
+            sets[count++] = *(const VkDescriptorSet*)texture;
+    vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, ImGui_ImplVulkan_GetPipelineLayout(), 1, count, sets, 1, &offsets[index]);
 }
 
 ImTextureID celosia::platform::backdrop_texture() {

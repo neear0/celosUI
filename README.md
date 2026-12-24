@@ -440,7 +440,7 @@ style::fills::button = shaders::plasma{};                          // every butt
 ```
 Rounded corners, smooth edges, clipping, banding and fading along with a tab are taken care of. `style::fills` has `window`, `panel`, `popup`, `title`, `button`, `tab`, `frame` and `accent` (what's filled in the accent: a toggle that's on, a slider up to its knob, the picked segment). `render::background()` draws `window`. `style::scoped` works with any other value in `style` too.
 
-**Parameters** are `float`, `float2`, `float4`, `int`, `bool`, `color` and `pixels`, a size at scale 1 that arrives as big as the display needs it. A color's default is `float4(red, green, blue, alpha)` or one of the theme's: `accent`, `accent_end`, `background`, `panel` or `text`. Those follow the theme when it changes, in C++ they're `effects::theme::accent` and so on.
+**Parameters** are `float`, `float2`, `float4`, `int`, `bool`, `color`, `image` and `pixels`, a size at scale 1 that arrives as big as the display needs it. A color's default is `float4(red, green, blue, alpha)` or one of the theme's: `accent`, `accent_end`, `background`, `panel` or `text`. Those follow the theme when it changes, in C++ they're `effects::theme::accent` and so on.
 
 **What every shader has:**
 | | |
@@ -454,7 +454,7 @@ Rounded corners, smooth edges, clipping, banding and fading along with a tab are
 | `behind(uv)` | what's drawn under it. `.reach` is how far past its edges it looks, less is cheaper |
 | `rounded_rect_distance()`, `coverage()`, `dither()` | see `ui/shaders/effect.hlsli` |
 
-A shader has `image()` or `behind()`, not both. What it returns is blended by its alpha, except with `behind()`, where it takes the place of what's there. One that uses `time` keeps the window drawing while it shows, the others don't.
+Pictures can have names: `parameter(image, photo, none)` is `.photo` in C++ and read with `photo(uv)`. A shader has up to two, or one and `behind()`. What it returns is blended by its alpha, except with `behind()`, where it takes the place of what's there. One that uses `time` keeps the window drawing while it shows, the others don't.
 
 **Around its shape:** with a parameter called `outside` a shader draws that far past its shape too, for a glow, a shadow or a ring. A widget filled with one leaves out its own border and glow. It may leave the panel it's in, but not where the panel cuts off the shape itself, like one that's scrolled halfway out.
 ```hlsl
@@ -469,7 +469,7 @@ float4 effect_main(float2 uv, float2 pixel)
 
 **Debug builds reload it.** Save the file while the app runs and the window shows the change. A mistake prints the compiler's message and the last version that worked stays. A new parameter needs a build, since the C++ side changes. Release builds have nothing of this in them, and `-DCELOSUI_SHADER_RELOAD=OFF` turns it off for debug builds.
 
-`examples/shaders/` (`build/celos_shaders`) is a gallery to start from: light curtains as the background, buttons lit up by the mouse, one with a light running around it, stripes, a grid of dots, a picture under water and a glass lens. `celosui_benchmark --shaders` lists what each shader costs the GPU.
+`examples/shaders/` (`build/celos_shaders`) is a gallery to start from: light curtains as the background, buttons lit up by the mouse, one with a light running around it, stripes, a grid of dots, a picture under water, a glass lens and a picture pressed into glass. `celosui_benchmark --shaders` lists what each shader costs the GPU.
 
 The built-in ones in `ui/shaders/` bring their own `main()` and share one set of constants (`effects::t_constants`), `celosui_add_shader(app file.hlsl OWN_MAIN)` takes such a file. The Visual Studio project only knows that kind, shaders with an `effect_main()` need the CMake build.
 

@@ -7,7 +7,9 @@
 #include <celosui_fonts/poppins_light.h>
 #include <shaders/around.h>
 #include <shaders/edited.h>
+#include <shaders/halves.h>
 #include <shaders/moving.h>
+#include <shaders/multiplied.h>
 #include <shaders/plain.h>
 #include <shaders/probe.h>
 #include <shaders/swapped.h>
@@ -496,6 +498,43 @@ static void shader_outside() { // tests/shaders/around.hlsl, blue inside its sha
     report("", drawn([] { style::scoped look(style::fills::button, shaders::around{ .inner = clear, .outer = clear }); bare(); }) == 0 &&
         drawn([] { style::scoped look(style::fills::button, shaders::plain{ .tint = clear }); bare(); }) > 200, "a widget leaves its border and glow to one like that");
     input::add_mouse_pos(t_vec2(-FLT_MAX, -FLT_MAX));
+}
+
+static t_texture one_color(t_rgba color) {
+    return platform::create_texture((const unsigned char*)&color, 1, 1);
+}
+
+static void shader_pictures() {
+    static t_texture red, blue;
+    red = one_color(IM_COL32(255, 0, 0, 255));
+    blue = one_color(IM_COL32(0, 0, 255, 255));
+    static const auto halves = [] {
+        effects::draw(core::drawlist(), t_vec2(100, 100), t_vec2(200, 200), shaders::halves{ .left = red, .middle = 0.3f, .right = blue });
+        effects::draw(core::drawlist(), t_vec2(300, 100), t_vec2(400, 200), shaders::halves{ .left = blue, .right = red });
+    };
+    const std::vector<unsigned char> two = picture(halves);
+    const t_vec4 red_color(1.f, 0.f, 0.f, 1.f), blue_color(0.f, 0.f, 1.f, 1.f);
+    report("", is(two, 125, 150, red_color) && is(two, 135, 150, blue_color) && is(two, 345, 150, blue_color) && is(two, 355, 150, red_color), "a shader can have two pictures");
+
+    const std::vector<unsigned char> both = picture([] {
+        core::drawlist()->AddRectFilled(t_vec2(100, 100), t_vec2(200, 200), IM_COL32(128, 255, 64, 255));
+        report("", effects::draw(core::drawlist(), t_vec2(120, 120), t_vec2(180, 180), shaders::multiplied{ .image = red, .reach = 0.f }) &&
+            !effects::draw(core::drawlist(), t_vec2(120, 120), t_vec2(180, 180), shaders::multiplied{}) &&
+            !effects::draw(core::drawlist(), t_vec2(120, 120), t_vec2(180, 180), shaders::halves{ .right = blue }), "one without all of its pictures isn't drawn");
+    });
+    report("", is(both, 150, 150, t_vec4(0.5f, 0.f, 0.f, 1.f)) && is(both, 110, 150, t_vec4(0.5f, 1.f, 0.25f, 1.f)), "or one and what's behind it");
+
+    const t_rgba green = IM_COL32(0, 255, 0, 255);
+    picture(halves);
+    platform::update_texture(red, (const unsigned char*)&green, 1, 0, 0, 1, 1);
+    draw_changed(halves);
+    report("", is(platform::capture(), 125, 150, t_vec4(0.f, 1.f, 0.f, 1.f)), "a frame where only a shader's picture changed is drawn");
+
+    platform::destroy_texture(red);
+    red = platform::create_texture(1, 1, [] { std::this_thread::sleep_for(std::chrono::milliseconds(20)); return std::vector<unsigned char>{ 255, 255, 0, 255 }; });
+    report("", is(picture(halves), 355, 150, t_vec4(1.f, 1.f, 0.f, 1.f)), "and one with a picture that's still being made waits for it");
+    platform::destroy_texture(red);
+    platform::destroy_texture(blue);
 }
 
 static void shader_fills() {
@@ -2697,6 +2736,7 @@ int main(int argc, char** argv) {
     find_shader();
     shader_parameters();
     shader_outside();
+    shader_pictures();
     shader_fills();
     customizing();
     theme_files();

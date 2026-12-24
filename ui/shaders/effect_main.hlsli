@@ -13,7 +13,7 @@ float4 main(ps_input input) : SV_Target
 #endif
 #ifdef EFFECT_BEHIND // drawn without blending, what it returns takes the place of what's there. see blur.hlsl
     color = float4(saturate(color.rgb) * color.a, color.a);
-    return lerp(source_texture.Load(int3(input.pos.xy, 0)), color, shape);
+    return lerp(behind_texture.Load(int3(input.pos.xy, 0)), color, shape);
 #else
     return float4(color.rgb, color.a * shape);
 #endif

@@ -6,8 +6,8 @@ namespace celosia::effects {
 	enum e_uses { // what a shader reads, celosui_add_shader() finds out
 		uses_time = 1,     // it moves by itself
 		uses_mouse = 2,
-		uses_image = 4,    // a picture given to it
-		uses_backdrop = 8, // what's drawn under it, as its texture. it works out the final pixel itself instead of being blended
+		uses_image = 4,    // pictures given to it
+		uses_backdrop = 8, // what's drawn under it. it works out the final pixel itself instead of being blended
 	};
 
 	struct t_fill;
@@ -63,6 +63,8 @@ namespace celosia::effects {
 	inline void put(float* out, const t_tint& value) { put(out, value.get()); }
 	float to_pixels(float size); // framebuffer pixels from units of the ui
 
+	inline constexpr int max_textures = 2; // a shader's pictures and what's behind it together, vulkan doesn't promise room for more
+
 	// a shader with its parameters, any of the structs in celosia::shaders turns into one. an empty one draws nothing
 	struct t_fill {
 		static constexpr int max_floats = 256;  // of constants, for all of a shader's
@@ -70,7 +72,8 @@ namespace celosia::effects {
 
 		const t_shader* shader = nullptr;
 		int floats = 0;
-		t_texture image = nullptr;
+		int images = 0; // how many pictures it takes, it's not drawn unless they're all there
+		t_texture image[max_textures] = {};
 		float reach = FLT_MAX; // both in pixels at scale 1
 		float outside = 0.f;
 		void (*write)(const void* look, float* out) = nullptr;
@@ -82,7 +85,8 @@ namespace celosia::effects {
 		t_fill(const T& from) : shader(&T::shader), floats(T::floats), write([](const void* look, float* out) { ((const T*)look)->write(out); }) {
 			static_assert(std::is_trivially_copyable_v<T> && sizeof(T) <= max_look && T::floats <= max_floats, "the shader has too many parameters");
 			memcpy(look, &from, sizeof(T));
-			if constexpr (requires { from.image; }) image = from.image;
+			if constexpr (T::images > 0) from.put_images(image);
+			images = T::images;
 			if constexpr (requires { from.reach; }) reach = from.reach;
 			if constexpr (requires { from.outside; }) outside = from.outside;
 		}
@@ -130,6 +134,7 @@ namespace celosia::effects {
 	struct t_command {
 		const t_shader* shader;
 		int first, floats;  // its constants in effects::constants
+		t_texture textures[max_textures] = {}; // beside the one of the draw: what's behind it, then its pictures
 		float reach = 0.f;  // for a shader reading the backdrop: how many framebuffer pixels past its shape it looks
 		int level = 0;      // for the blur: which of the backdrop's levels it reads the blurred frame from
 		t_rect copy;        // the part of the frame to copy into the backdrop before it, in framebuffer pixels. empty when it's there already, see prepare()
