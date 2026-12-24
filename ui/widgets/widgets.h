@@ -83,17 +83,47 @@ namespace celosia::widgets {
 	// what there is to draw of a widget, for an app that draws its own (style::drawing). where it is, the mouse, the keyboard
 	// and the value are taken care of already
 	struct t_item {
-		t_drawlist* drawlist;
-		t_id id;          // for animations::key() of its own
-		const char* label;   // up to render::text::label_end()
+		t_drawlist* drawlist = nullptr;
+		t_id id = 0;       // for animations::key() of its own
+		const char* label = nullptr; // up to render::text::label_end()
 		t_rect rect;         // all of the item, with its label
 		t_rect frame;        // the part without the label: a checkbox's box, a slider's track from its lowest value to its highest
-		float hovered, held; // 0 to 1, eased
+		float hovered = 0.f, held = 0.f; // 0 to 1, eased
 		float amount = 0.f;  // 0 to 1. how far a toggle or checkbox is on, a tab is active or a combo is open, eased. where a slider is, as it is
 		const char* value = nullptr; // a slider's text, a combo's picked item, null when there's none
-		bool focused, disabled;      // the keyboard is on it, it can't be used. fade what isn't drawn with a t_tone by style::opacity
+		bool focused = false, disabled = false; // the keyboard is on it, it can't be used. fade what isn't drawn with a t_tone by style::opacity
 	};
 	t_item item(t_id id, const char* label, const t_rect& rect, const t_rect& frame, bool hovered, bool held); // fills one in, for widgets of your own as well
+
+	// a widget of your own. custom() takes care of its place, label, mouse, keyboard and what screen readers and tests are told,
+	// what's left is drawing it:
+	//   bool lamp(const char* label, bool* on) {
+	//       widgets::t_custom w = widgets::custom(label, { .size = { 24.f, 24.f }, .role = accessibility::e_role::toggle, .about = { .state = *on ? accessibility::state_on : 0u } });
+	//       if (w.pressed) *on = !*on;
+	//       if (w.visible) w.drawlist->AddCircleFilled(w.frame.GetCenter(), 10.f * style::scale, w.ease("light", *on ? style::tones::accent : style::tones::idle));
+	//       return w.pressed;
+	//   }
+	struct t_custom_options {
+		t_vec2 size;          // at scale 1, without the label. 0 is as wide as a combo and as tall as a button, below 0 that far from the right or bottom end of the room there is
+		accessibility::e_role role = accessibility::e_role::button;
+		accessibility::t_about about; // its value and state. slide() goes from its min to its max
+		bool label = true;       // to the right of it. false: it shows it itself, or not at all
+		bool shows_only = false; // can't be used, the mouse and the keyboard pass over it
+		int flags = core::item_none; // core::e_item_flags
+	};
+	enum e_slide { slide_right, slide_up, slide_turn }; // where the mouse is, or for a knob how far it's pulled up or down
+	struct t_custom : t_item {
+		bool visible = false; // there's nothing to draw when it isn't
+		bool pressed = false; // a click, or enter or space
+		float min = 0.f, max = 0.f, step = 0.f;
+
+		float ease(const char* name, float goal, float speed = 0.f) const; // towards goal, a bit more every frame. name tells what this widget eases apart
+		t_color ease(const char* name, const style::t_tone& goal) const;
+		t_color ease(const char* name, style::tones::e_role goal) const { return ease(name, style::t_tone(goal)); }
+		t_vec2 mouse() const;    // where it is on the frame, 0 to 1 from the top left
+		bool slide(float* v, e_slide how = slide_right); // the mouse, the arrow keys and screen readers change v. true when one did
+	};
+	t_custom custom(const char* label, const t_custom_options& options = {});
 
 	// drawing
 	void add_rect_filled_half_rounded(t_drawlist* drawlist, const t_vec2& min, const t_vec2& max, const t_color& clr, float rounding);

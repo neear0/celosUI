@@ -25,10 +25,10 @@
 #include "core/core.h"
 #include "render/render.h"
 #include "debug/debug.h"
+#include "accessibility/accessibility.h"
 #include "widgets/widgets.h"
 #include "layout/layout.h"
 #include "effects/effects.h"
-#include "accessibility/accessibility.h"
 
 namespace celosia {
 	// values by their names. looking one up with text that isn't a std::string, a literal or a widget's label, doesn't make one

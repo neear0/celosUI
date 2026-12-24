@@ -131,7 +131,7 @@ The default look stays as it is. What changes is how far an app can go from it:
 2. **Change it at any level:** *`style::scoped` does this for every value in `style`.* the whole app, one part of the window, or one widget. Closest wins, and it goes back by itself at the end of the scope.
 3. **Per state.** *Done.* Idle, hovered and held each have their own values, with the easing between them. Focus is the ring, disabled fades the widget.
 4. **Swap the drawing, keep the behavior.** *Done for buttons, tabs, checkboxes, toggles, sliders and combos (`style::drawing`).* An app can draw its own button or slider while CelosUI still handles the mouse, the keyboard, layout and accessibility.
-5. **Building blocks.** *`widgets::item()` and tones are there, a guide to writing a widget isn't.* What the built-in widgets are made of is public and documented, so an app's own widgets are first class.
+5. **Building blocks.** *Done.* What the built-in widgets are made of is public and documented, so an app's own widgets are first class. `widgets::custom()` has what they all share, the README has a guide and `examples/own_widgets/` a few of them.
 6. **Themes as data.** *Done.* A theme is one struct an app can copy, change and switch to at runtime with everything easing over. It can also be a text file, which is set again when it's saved while the app runs.
 7. **Fonts, icons and layout sizes** belong to the theme too, not only colors. *Done.*
 
