@@ -89,6 +89,7 @@ struct t_scene {
 	void (*window)();
 	const char* tab;                 // of the demo
 	std::function<void(int)> input;  // before frame n, counted from the scene's first
+	const style::themes::t_theme* theme = &style::themes::dark;
 };
 
 static void click(int frame, int at, t_vec2 pos) { // moves there and clicks, over a few frames
@@ -122,6 +123,7 @@ static const std::vector<t_scene> scenes = {
 				input::add_key('Z', down);
 			}
 	} },
+	{ "flat", demo::window, "Widgets", [](int) {}, &style::themes::graphite }, // the first one without any of the effects
 };
 
 struct t_result {
@@ -141,6 +143,7 @@ static t_result run(const t_scene& scene, int frames, bool draw, const std::stri
 	result.name = scene.name;
 	std::vector<double> poll, build, submit, gpu;
 	ui::tab_active = ui::tab_current = scene.tab;
+	style::themes::set(*scene.theme, true);
 	reset_input();
 
 	const int settle = 240; // animations end, buffers reach the size they need

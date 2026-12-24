@@ -34,8 +34,9 @@ static bool selectable(const char* label, bool selected) { // an item in the pop
     const ImColor col = selected && !hovered && !pressed && !held ? look.row_picked : look.row.get(hovered, pressed || held);
     ImColor text = look.text;
     if ((selected && !hovered) || pressed || held) { // on the accent, the theme's text stays unless dark or white is easier to read
-        const ImColor on_accent = celosia::style::themes::text_on(col);
-        if (celosia::style::themes::contrast(on_accent, col) > celosia::style::themes::contrast(text, col)) text = on_accent;
+        const ImColor fill = ImLerp(style::themes::active.popup.tint.get(), col.Value, col.Value.w); // as it looks when it's see-through
+        const ImColor on_accent = celosia::style::themes::text_on(fill);
+        if (celosia::style::themes::contrast(on_accent, fill) > celosia::style::themes::contrast(text, fill)) text = on_accent;
     }
     text = ImColor(celosia::animations::set(celosia::animations::key("selectable_text", id), ImVec4(text), celosia::style::themes::active.color_speed)); // eases along with the box
     celosia::widgets::render_frame_animated(id, bb.Min, bb.Max, col);

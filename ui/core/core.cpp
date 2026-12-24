@@ -808,6 +808,8 @@ void celosia::core::end_surface() {
 	}
 	s->content = ImVec2(IM_TRUNC(s->cursor_max.x - s->cursor_start.x), IM_TRUNC(s->cursor_max.y - s->cursor_start.y));
 	s->drawlist.PopClipRect();
+	if (s->kind == t_surface::popup)
+		popup::border(s);
 	stack.pop_back();
 	last = s->before;
 }

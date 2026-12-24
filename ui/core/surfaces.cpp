@@ -141,17 +141,18 @@ static ImVec2 place(const ImRect& anchor, ImVec2 size) { // under the anchor, ab
 
 void celosia::popup::glass(t_surface* surface) { // frosted, over whatever is behind the popup, all the way to its edges
     ImDrawList* drawlist = &surface->drawlist;
+    const ImVec2 min = surface->pos, max = surface->pos + surface->size;
     const float rounding = (float)style::general::rounding_popup;
-    const ImColor tint = style::themes::active.popup.tint;
-    drawlist->PushClipRect(surface->pos, surface->pos + surface->size);
-    if (accessibility::more_contrast) {
-        drawlist->AddRectFilled(surface->pos, surface->pos + surface->size, tint, rounding);
-        drawlist->AddRect(surface->pos, surface->pos + surface->size, style::t_tone(style::tones::text), rounding, 0, ImMax(1.f, IM_ROUND(style::scale)));
-    }
-    else if (!effects::draw(drawlist, surface->pos, surface->pos + surface->size, style::fills::popup, { rounding }))
-        effects::blur(drawlist, surface->pos, surface->pos + surface->size, tint, rounding, style::window::glass_blur);
-    effects::noise(drawlist, surface->pos, surface->pos + surface->size, style::window::noise, rounding);
+    drawlist->PushClipRect(min, max);
+    if (accessibility::more_contrast || !effects::draw(drawlist, min, max, style::fills::popup, { rounding }))
+        effects::blur(drawlist, min, max, style::themes::active.popup.tint, rounding, style::window::glass_blur);
+    effects::noise(drawlist, min, max, style::window::noise, rounding);
     drawlist->PopClipRect();
+}
+
+void celosia::popup::border(t_surface* surface) {
+    const style::t_look::t_popup& look = style::themes::active.popup;
+    surface->drawlist.AddRect(surface->pos, surface->pos + surface->size, look.border, (float)style::general::rounding_popup, 0, ImMax(1.f, IM_ROUND(look.border_size * style::scale)));
 }
 
 ImVec2 celosia::popup::place(const ImRect& anchor, ImVec2 size) { return ::place(anchor, size); }

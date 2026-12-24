@@ -149,6 +149,8 @@ namespace celosia::style {
 		} picker;
 		struct t_popup {
 			t_tone tint = t(tones::panel).alpha(0.6f); // of its glass, the alpha is how much
+			t_tone border = t(tones::text).alpha(0.f); // see-through, there is none
+			float border_size = 1.f;
 		} popup;
 		struct t_tooltip {
 			t_tone text = tones::text;
@@ -218,6 +220,8 @@ namespace celosia::style {
 			t_tone title_end = tones::accent_end;
 			t_tone title_minimal = tones::frame; // the title's bar with the minimal style
 			t_tone text = tones::text;           // with the minimal style, over the gradient it's dark or white
+			t_tone border = t(tones::text).alpha(0.f); // around it with its title, see-through there is none
+			float border_size = 1.f;
 			float slide = 0.15f; // how fast the gradient slides back and forth, 0 for still
 		} groupbox;
 		struct t_titlebar {
@@ -237,6 +241,13 @@ namespace celosia::style {
 			float gap = 8.f;    // how much smaller than the place it shows it is, on every side
 			float speed = 16.f; // it fades in and out
 		} snap;
+		struct t_effects { // how strong they are, on top of what each widget has. one at 0 isn't drawn at all and costs nothing
+			float glow = 1.f;       // around what's hovered, picked or on
+			float glass = 1.f;      // popups, panels and the window, at 0 they're opaque
+			float gradient = 1.f;   // at 0 it's the first of its colors
+			float grain = 1.f;      // window::noise
+			float background = 1.f; // the shader background, at 0 it's the theme's color and nothing moves
+		} effects;
 		float disabled = 0.4f;    // how much of a disabled widget shows
 		float color_speed = 10.f; // hover and press colors ease by this, most of the way in about a quarter second
 	};

@@ -97,7 +97,7 @@ static bool create_window(const char* title, ImVec2 pos, ImVec2 size, float zoom
 }
 
 static void follow_blur() { // the desktop behind the window is blurred as far as its corners go
-    const t_blurred now = { blur && can_blur, celosia::style::window::rounding(), window_size };
+    const t_blurred now = { blur && can_blur && celosia::style::themes::active.effects.glass > 0.f, celosia::style::window::rounding(), window_size };
     if (now.on == blurred.on && (!now.on || now.rounding == blurred.rounding && now.size.x == blurred.size.x && now.size.y == blurred.size.y))
         return;
     blurred = now;

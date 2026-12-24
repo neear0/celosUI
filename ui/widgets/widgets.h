@@ -172,6 +172,7 @@ namespace celosia::popup {
 	core::t_surface* begin_floating(t_id id, t_vec2 pos, t_vec2 size, t_vec2 padding, bool under_mouse); // not one that opens and closes, there while it's begun. core::end_surface() ends it
 	t_vec2 place(const t_rect& anchor, t_vec2 size); // where popup::begin() would put one
 	void glass(core::t_surface* surface); // its background
+	void border(core::t_surface* surface); // the line around it when the theme has one, core::end_surface() draws it over what's in it
 }
 
 // menus, opened by a widget or by a right click on one:

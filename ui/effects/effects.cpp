@@ -121,6 +121,15 @@ static bool inside(const ImDrawList* drawlist) { // of a begin()
     return false;
 }
 
+static void add_plain(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColor color, float rounding) { // in place of an effect
+    const bool in_shader = inside(drawlist); // it has a color of its own there, like the effect
+    if (in_shader)
+        drawlist->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
+    drawlist->AddRectFilled(min, max, color, rounding);
+    if (in_shader)
+        stop(drawlist);
+}
+
 // one of batched.hlsli's, kind is which: 0 gradient, 1 glow, 2 noise. shader is it by itself
 static void add_batched(ImDrawList* drawlist, int kind, const celosia::effects::t_shader& shader, const celosia::effects::t_constants& c, ImVec2 min, ImVec2 max) {
     using namespace celosia::effects;
@@ -326,6 +335,11 @@ void celosia::effects::draw(ImDrawList* drawlist, const t_shader& shader, ImVec2
 }
 
 void celosia::effects::gradient(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColor a, ImColor b, float rounding, float angle, float speed) {
+    const float strength = style::themes::active.effects.gradient;
+    if (strength <= 0.f)
+        return add_plain(drawlist, min, max, a, rounding);
+    if (strength < 1.f)
+        b = ImLerp(a.Value, b.Value, strength);
     t_constants c = look(min, max, rounding);
     c.color_a = a;
     c.color_b = b;
@@ -336,6 +350,9 @@ void celosia::effects::gradient(ImDrawList* drawlist, ImVec2 min, ImVec2 max, Im
 }
 
 void celosia::effects::glow(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColor color, float rounding, float radius) {
+    color.Value.w *= style::themes::active.effects.glow;
+    if (color.Value.w <= 0.f)
+        return;
     t_constants c = look(min, max, rounding);
     c.color_a = color;
     c.params.y = to_pixels(radius);
@@ -348,10 +365,9 @@ void celosia::effects::glow(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColo
 
 void celosia::effects::blur(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColor tint, float rounding, float radius) {
     const ImTextureID backdrop = platform::backdrop_texture();
-    if (!backdrop) { // the renderer can't copy the frame, a plain tinted panel instead
-        drawlist->AddRectFilled(min, max, tint, rounding);
-        return;
-    }
+    tint.Value.w = style::window::glass_alpha(tint.Value.w);
+    if (tint.Value.w >= 1.f || !backdrop) // nothing shows through it, or the renderer can't copy the frame
+        return add_plain(drawlist, min, max, tint, rounding);
 
     t_constants c = look(min, max, rounding);
     const ImVec2 framebuffer = to_framebuffer(ui::display_size);
@@ -372,6 +388,11 @@ void celosia::effects::blur(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColo
 }
 
 void celosia::effects::background(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColor base, ImColor one, ImColor two, float rounding) {
+    const float strength = style::themes::active.effects.background;
+    if (strength <= 0.f)
+        return add_plain(drawlist, min, max, base, rounding);
+    one.Value.w *= strength;
+    two.Value.w *= strength;
     t_constants c = look(min, max, rounding);
     c.color_a = base;
     c.color_b = one;
@@ -381,7 +402,8 @@ void celosia::effects::background(ImDrawList* drawlist, ImVec2 min, ImVec2 max, 
 }
 
 void celosia::effects::noise(ImDrawList* drawlist, ImVec2 min, ImVec2 max, float strength, float rounding, float size, bool animated) {
-    if (strength <= 0.f || accessibility::more_contrast)
+    strength *= style::themes::active.effects.grain;
+    if (strength <= 0.f)
         return;
     t_constants c = look(min, max, rounding);
     c.params.y = to_pixels(size);
