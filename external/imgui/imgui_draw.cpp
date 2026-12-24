@@ -1852,20 +1852,45 @@ ImVec2 ImFont::CalcTextSizeA(float size, float max_width, float wrap_width, cons
 
     const float line_height = size;
     const float scale = size / FontSize;
-
-    ImVec2 text_size = ImVec2(0, 0);
-    if (ContainerAtlas->ShapedSize != NULL && max_width == FLT_MAX && ContainerAtlas->ShapedSize(const_cast<ImFont*>(this), wrap_width / scale, text_begin, text_end, &text_size))
-    {
-        if (remaining)
-            *remaining = text_end;
-        return ImVec2(text_size.x * scale, text_size.y * scale);
-    }
+    const bool word_wrap_enabled = (wrap_width > 0.0f);
+    const char* s = text_begin;
     float line_width = 0.0f;
 
-    const bool word_wrap_enabled = (wrap_width > 0.0f);
+    // Nearly all text is one line of ASCII. The rest of this function is for what comes after it
+    if (!word_wrap_enabled && max_width == FLT_MAX)
+    {
+        float last_width = 0.0f;
+        for (; s < text_end && (unsigned char)(*s - 32) < 96 && Advances[(unsigned char)*s] >= 0.0f; s++)
+        {
+            last_width = line_width;
+            line_width += Advances[(unsigned char)*s] * scale;
+        }
+        if (s == text_end)
+        {
+            if (remaining)
+                *remaining = s;
+            return ImVec2(line_width, line_height);
+        }
+        if (s > text_begin && (unsigned char)*s >= 0x80) // It may be drawn together with the one before it
+        {
+            s--;
+            line_width = last_width;
+        }
+    }
+    if (ContainerAtlas->ShapedSize != NULL && max_width == FLT_MAX)
+    {
+        ImVec2 shaped_size;
+        if (ContainerAtlas->ShapedSize(const_cast<ImFont*>(this), wrap_width / scale, text_begin, text_end, &shaped_size))
+        {
+            if (remaining)
+                *remaining = text_end;
+            return ImVec2(shaped_size.x * scale, shaped_size.y * scale);
+        }
+    }
+
+    ImVec2 text_size = ImVec2(0, 0);
     const char* word_wrap_eol = NULL;
 
-    const char* s = text_begin;
     while (s < text_end)
     {
         if (word_wrap_enabled)

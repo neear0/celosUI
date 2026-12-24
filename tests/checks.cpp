@@ -983,6 +983,24 @@ static void typing() {
     frame(items);
 }
 
+static bool measures_the_same() { // one line of plain text takes a shortcut, a width it can't reach turns that off
+    static const char* const pieces[] = { "a", "W", "i", " ", "1", "\t", "\n", "\r", "\xC3\xA9", "\xE2\x82\xAC", "\xF0\x9F\x98\x80", "1\xEF\xB8\x8F\xE2\x83\xA3", "\xEF\xB8\x8F", "\xE0" };
+    const t_typeface* font = core::font();
+    unsigned int random = 1;
+    const auto next = [&random] { return (random = random * 1664525 + 1013904223) >> 16; };
+    bool same = true;
+    for (int i = 0; i < 3000; i++) {
+        std::string made;
+        for (unsigned int n = next() % 12; n > 0; n--)
+            made += pieces[next() % IM_ARRAYSIZE(pieces)];
+        const char* rest[2];
+        const t_vec2 size = font->CalcTextSizeA(font->FontSize * 1.5f, FLT_MAX, 0.f, made.c_str(), nullptr, &rest[0]);
+        const t_vec2 all_the_way = font->CalcTextSizeA(font->FontSize * 1.5f, FLT_MAX * 0.5f, 0.f, made.c_str(), nullptr, &rest[1]);
+        same &= size.x == all_the_way.x && size.y == all_the_way.y && rest[0] == rest[1];
+    }
+    return same;
+}
+
 static void fonts() {
     using namespace resources::font_data;
     t_typeface* font = resources::fonts::get("default");
@@ -993,6 +1011,7 @@ static void fonts() {
     report("", every, "accents, greek, cyrillic, arrows, math, symbols and emoji show in the default font");
     report("", !has(0x10FFFE) && font->FindGlyph(0x10FFFE)->Visible, "a character no font has shows as the replacement character");
     report("", font->GetCharAdvance(0x200D) == 0.f && font->GetCharAdvance(0xFE0F) == 0.f && font->GetCharAdvance('\t') == font->GetCharAdvance(' ') * 4.f, "joiners and variants take no room, a tab takes four spaces");
+    report("", measures_the_same(), "the shortcut for plain text measures the same");
 
     void (*const items)() = [] {
         render::text::draw(core::drawlist(), t_vec2(20.f, 60.f), IM_COL32_WHITE, "The same \xD0\x96 \xE2\x86\x92 \xF0\x9F\x9A\x80");
@@ -1063,6 +1082,7 @@ static void emoji() {
     const float each = width(smile);
     report("", width(flag) == each && width(family) == each && width(one) == each && width(thumb) == each && width(heart) == each, "a flag, a family, a number in a box and a skin tone are one each");
     report("", width("\xE2\x9D\xA4") != each && width("11") == width("1") * 2.f, "a heart without the selector and digits are text");
+    report("", measures_the_same(), "the shortcut for plain text still does");
     const std::string unknown = std::string(smile) + "\xE2\x80\x8D" + thumb;
     report("", width(unknown.c_str()) == each * 2.f, "what the font has no picture of is drawn one by one");
     const std::string cut = std::string(family).substr(0, 9);
