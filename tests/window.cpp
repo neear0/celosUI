@@ -524,6 +524,11 @@ int main() {
     platform::minimize();
     report(run([] { return ui::display_size.x == 0.f; }), "a minimized window has no size");
     report(close_to(ui::size, rect.GetSize()), "but the ui keeps its own");
+#ifndef _WIN32
+    const Atom other = XInternAtom(display, "CELOSUI_CHECKS", False); // glfw's way of bringing it back hangs on gnome when anything else happens to it then
+    XChangeProperty(display, (Window)platform::native_window(), other, other, 8, PropModeReplace, (const unsigned char*)"x", 1);
+    XSync(display, False);
+#endif
     platform::restore();
     report(run([&] { return is(platform::window_normal) && close_to(platform::window_rect(), rect); }), "and it comes back");
     settle();

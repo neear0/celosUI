@@ -58,6 +58,7 @@ namespace celosia_glfw {
 		bool blur_supported(GLFWwindow* window);
 		void* handle(GLFWwindow* window); // x11's Window, null on another platform
 		bool place(GLFWwindow* window, ImRect rect); // moves and resizes it at once, false on another platform
+		bool map(GLFWwindow* window); // brings back a minimized one without waiting for it, false on another platform
 		void keep_above(GLFWwindow* window, GLFWwindow* other); // the window stays above the other one and goes along with it, before it's shown
 		void set_blur(GLFWwindow* window, bool enabled, float rounding); // rounding: the window's corners, the blur stays inside them
 		void show_preview(const celosia::platform::t_preview& preview, const ImRect& over); // over: the app's window. see preview_x11.cpp
