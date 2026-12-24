@@ -115,7 +115,8 @@ namespace celosia::core {
 		// scrolling, vertical only. content is what last frame's items took up
 		t_vec2 content;
 		float scroll = 0.f, scroll_max = 0.f;
-		float scroll_target = 0.f, scroll_eased = 0.f; // where it's heading and where it is on the way, see surfaces.cpp
+		float scroll_target = 0.f, scroll_eased = 0.f; // where it's heading and where it is on the way
+		float scale = 0.f;   // style::scale when it was begun last
 		bool scrollbar = false;
 
 		// the layout's cursor
