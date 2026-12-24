@@ -1031,6 +1031,15 @@ static void typing() {
     report("", secret == "hunter2" && platform::clipboard() == "before", "a password can't be copied");
     core::edit(0);
     frame(items);
+
+    static float height, left;
+    frame([] {
+        core::set_cursor(t_vec2(10, 37));
+        const float bottom = core::cursor().y + core::available().y;
+        widgets::text_area("##all of it", &area, 0);
+        height = core::last.rect.GetHeight(), left = bottom - core::last.rect.Max.y;
+    });
+    report("", height > 400.f && left >= 0.f && left < core::font_size(), "a text area without a number of lines has all the room there is");
 }
 
 // a text area whose text changes, and next to it one that never had another text
