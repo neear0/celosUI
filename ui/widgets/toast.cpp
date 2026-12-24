@@ -77,3 +77,6 @@ void celosia::widgets::draw_toasts() {
     }
     std::erase_if(toasts, [](const t_toast& toast) { return toast.left <= 0.f && toast.in < 0.01f; });
 }
+
+static const celosia::ui::t_kept kept(toasts);
+static const celosia::ui::t_kept added_kept(added_mutex, added);

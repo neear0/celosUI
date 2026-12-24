@@ -11,6 +11,7 @@ static int over = 0;       // the edges under the mouse
 static int resizing = 0;   // the ones being pulled
 static ImRect start;       // the window when that began, and the mouse on the screen
 static ImVec2 start_mouse;
+static ImRect resized_to;  // what the window was last told
 
 static bool moved = false;  // since it was grabbed
 static ImVec2 own_size;     // what a snapped window goes back to when it's pulled away, at scale 1. 0 when it isn't
@@ -46,10 +47,9 @@ static void resize() {
     if (resizing & edge_top) rect.Min.y = ImMin(start.Min.y + moved.y, start.Max.y - smallest.y);
     if (resizing & edge_bottom) rect.Max.y = ImMax(start.Max.y + moved.y, start.Min.y + smallest.y);
     own_size = ImVec2(0.f, 0.f);
-    static ImRect last;
-    if (!same(rect.Min, last.Min) || !same(rect.Max, last.Max))
+    if (!same(rect.Min, resized_to.Min) || !same(rect.Max, resized_to.Max))
         platform::set_window_rect(rect);
-    last = rect;
+    resized_to = rect;
 }
 
 static ImVec2 size_before_snap() {
@@ -82,21 +82,22 @@ static void snap() { // it was let go at the edge of the screen. the system does
     platform::set_window_rect(rect);
 }
 
+static float moved_scale = 1.f; // of the monitor it's on, the place it's held by grows along
+static ImVec2 moved_to;
+static bool pulled = false;     // off a maximized window
+
 static void move() {
     using namespace celosia;
-    static float scale = 1.f; // of the monitor it's on, the place it's held by grows along
-    static ImVec2 last;
-    static bool pulled = false; // off a maximized window
     const ImVec2 mouse = platform::cursor_pos();
     if (input::mouse_clicked(input::left)) {
-        scale = style::scale;
-        last = platform::window_rect().Min; // the mouse may have gone on since it clicked
+        moved_scale = style::scale;
+        moved_to = platform::window_rect().Min; // the mouse may have gone on since it clicked
         pulled = moved = false;
         return;
     }
     if (platform::window_state() == platform::window_maximized) { // it comes back to its own size once it's pulled away, under the mouse
         ui::animate(); // the system may take a while
-        if (pulled || ImLengthSqr(mouse - grabbed - last) < 25.f * style::scale * style::scale)
+        if (pulled || ImLengthSqr(mouse - grabbed - moved_to) < 25.f * style::scale * style::scale)
             return;
         pulled = true;
         grabbed.x /= ui::size.x; // as far along the titlebar as it was
@@ -106,28 +107,28 @@ static void move() {
     if (pulled) {
         pulled = false;
         grabbed.x = IM_ROUND(grabbed.x * platform::window_rect().GetWidth());
-        last = ImVec2(-FLT_MAX, -FLT_MAX);
+        moved_to = ImVec2(-FLT_MAX, -FLT_MAX);
     }
     if (const ImVec2 size = size_before_snap(); size.x > 0.f) { // the same for one that's snapped
-        if (ImLengthSqr(mouse - grabbed - last) < 25.f * style::scale * style::scale)
+        if (ImLengthSqr(mouse - grabbed - moved_to) < 25.f * style::scale * style::scale)
             return;
         grabbed.x = IM_ROUND(grabbed.x / ui::size.x * size.x);
         own_size = ImVec2(0.f, 0.f);
         moved = true;
-        last = mouse - grabbed;
-        platform::set_window_rect(ImRect(last, last + size));
+        moved_to = mouse - grabbed;
+        platform::set_window_rect(ImRect(moved_to, moved_to + size));
         return;
     }
-    if (scale != style::scale) {
-        grabbed *= style::scale / scale;
-        scale = style::scale;
+    if (moved_scale != style::scale) {
+        grabbed *= style::scale / moved_scale;
+        moved_scale = style::scale;
     }
     const ImVec2 pos = mouse - grabbed; // on the screen, the window moves under the mouse
-    if (!same(pos, last)) {
+    if (!same(pos, moved_to)) {
         platform::move(pos);
         moved = true;
     }
-    last = pos;
+    moved_to = pos;
 }
 
 void celosia::window::drag() { // once the window is drawn
@@ -161,3 +162,5 @@ void celosia::window::drag() { // once the window is drawn
         ui::cursor = !y ? ui::cursor_resize_x : !x ? ui::cursor_resize_y : (edges & edge_left ? 1 : 0) == (edges & edge_top ? 1 : 0) ? ui::cursor_resize_down : ui::cursor_resize_up;
     }
 }
+
+static const celosia::ui::t_kept kept(dragging, grabbed, over, resizing, start, start_mouse, resized_to, moved, own_size, moved_scale, moved_to, pulled);

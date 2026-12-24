@@ -40,6 +40,8 @@ float celosia::animations::functions::calc_smooth(float current_value, const flo
     return current_value + (goal_value - current_value) * (1.f - expf(-speed * delta_time));
 }
 
+static double last_forget = 0.0;
+
 void celosia::animations::new_frame() {
     // the frame time measured on the cpu jitters a few ms around the display's refresh interval (13 to 21 ms at 60 Hz),
     // while the frames are shown evenly. stepping by it moves animations unevenly from frame to frame, an average steps evenly.
@@ -51,7 +53,6 @@ void celosia::animations::new_frame() {
         delta_time += (dt - delta_time) * 0.1f;
 
     // once a second, drop what hasn't been animated for a while, e.g. the items of a tab that isn't open
-    static double last_forget = 0.0;
     const double now = ui::time;
     if (now - last_forget >= 1.0) {
         last_forget = now;
@@ -107,3 +108,5 @@ ImVec4 celosia::animations::set(ImGuiID id, const ImVec4 goal_value, float speed
     v.w = step(v.w, goal_value.w, speed, method);
     return v;
 }
+
+static const celosia::ui::t_kept kept(last_forget);

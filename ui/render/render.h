@@ -4,7 +4,7 @@ namespace celosia::render {
 	struct t_tab_content { // what the open tab drew this frame, the tab switch fades it out and in
 		t_drawlist* drawlist = nullptr; // the window's, from vtx_begin to vtx_end: the groupbox panels and titles
 		int vtx_begin = 0, vtx_end = 0;
-		ImVector<t_drawlist*> children; // the groupboxes' child windows, all of them
+		std::vector<t_drawlist*> children; // the groupboxes' child windows, all of them
 	};
 	inline t_tab_content tab_content; // cleared every frame, filled by begin_tab_content() and groupbox::begin()
 	void begin_tab_content(); // what's drawn from here to end_tab_content() is the open tab, ui::tab_current

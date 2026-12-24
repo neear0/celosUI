@@ -154,3 +154,5 @@ void celosia::input::end_composition() {
     composed_cursor = composed_cursor_next = 0;
     platform::end_composition();
 }
+
+static const celosia::ui::t_kept kept(events, mouse, buttons_down, buttons_clicked, buttons_released, wheel_notches, keys_down, keys_pressed, keys_pressed_first, has_focus, typed_now, composed, composed_next, composed_cursor, composed_cursor_next, last_click, clicks);

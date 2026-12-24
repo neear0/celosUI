@@ -277,14 +277,15 @@ static void navigate() {
 		activate_id = focus_id;
 }
 
+static ImRect ring;
+static float ring_alpha = 0.f;
+
 static void draw_ring() { // around the item the keyboard is on, sliding from the last one, fading in and out
 	using namespace celosia;
-	static ImRect ring;
-	static float alpha = 0.f;
 	const int i = focus_id ? find_focusable(focus_id) : -1;
 	const bool show = core::keyboard_nav && focus_visible && i >= 0 && !core::typing(); // a text box shows it by itself
-	alpha = animations::functions::calc_smooth(alpha, show ? 1.f : 0.f, style::themes::active.color_speed);
-	if (i < 0 || alpha < 0.01f || !focusables[i].surface->shown)
+	ring_alpha = animations::functions::calc_smooth(ring_alpha, show ? 1.f : 0.f, style::themes::active.color_speed);
+	if (i < 0 || ring_alpha < 0.01f || !focusables[i].surface->shown)
 		return;
 
 	const t_focusable& f = focusables[i];
@@ -292,7 +293,7 @@ static void draw_ring() { // around the item the keyboard is on, sliding from th
 	const float margin = look.gap * style::scale, thickness = look.thickness * style::scale;
 	ImRect goal = f.rect;
 	goal.Expand(margin);
-	if (alpha < 0.05f) // coming in, it starts where it goes
+	if (ring_alpha < 0.05f) // coming in, it starts where it goes
 		ring = goal;
 	const float speed = look.speed;
 	ring = ImRect(animations::functions::calc_smooth(ring.Min.x, goal.Min.x, speed), animations::functions::calc_smooth(ring.Min.y, goal.Min.y, speed),
@@ -302,7 +303,7 @@ static void draw_ring() { // around the item the keyboard is on, sliding from th
 	ImRect clip = f.surface->clip;
 	clip.Expand(margin + thickness);
 	ImVec4 color = look.color.get();
-	color.w *= alpha;
+	color.w *= ring_alpha;
 	drawlist->PushClipRect(clip.Min, clip.Max);
 	drawlist->AddRect(ring.Min, ring.Max, ImColor(color), (float)style::general::rounding + margin, 0, thickness);
 	drawlist->PopClipRect();
@@ -841,3 +842,6 @@ void celosia::core::begin_popup() {
 }
 
 void celosia::core::end_popup() { popup_depth--; }
+
+static const celosia::ui::t_kept surfaces_kept(data, surfaces, stack, roots, roots_last, frame_count, default_font, storage_values, active_id, active_alive, active_frame, hovered_id, hovered, wheel_target, popups, popup_depth, scratch, scratch_used, measures, last_before);
+static const celosia::ui::t_kept keyboard_kept(focusables, focus_id, focus_level, focus_visible, focus_default, focus_default_level, focus_next, activate_id, pressed_id, pressed_by_key, edit_id, edit_cursor, edit_cursor_set, take_next, taken, arrows_taken, ring, ring_alpha);

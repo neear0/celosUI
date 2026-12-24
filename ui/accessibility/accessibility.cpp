@@ -14,6 +14,7 @@ static int last_node = -1;
 static std::vector<t_action> actions; // to come
 static std::mutex actions_mutex;
 static t_action action;             // this frame's
+static int waited = 0;              // frames, for what's pressed to scroll into view
 static const ImGuiID root_id = 1;
 
 const t_node* t_tree::find(ImGuiID id) const {
@@ -47,7 +48,6 @@ static void act() { // what a reader asked for, one a frame
     using namespace celosia;
     action.what = e_action::none;
     core::reached = 0;
-    static int waited = 0;
     const t_node* node;
     {
         const std::lock_guard lock(actions_mutex);
@@ -314,3 +314,6 @@ void celosia::accessibility::end_frame() {
     }
     platform::describe(trees[1 - current], trees[current]);
 }
+
+static const celosia::ui::t_kept trees_kept(tree_mutex, trees, current, parents, last_node);
+static const celosia::ui::t_kept actions_kept(actions_mutex, actions, action, waited, announced);

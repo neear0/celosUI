@@ -134,3 +134,5 @@ void celosia::menu::end() {
     accessibility::end();
     popup::end();
 }
+
+static const celosia::ui::t_kept kept(depth, resting);

@@ -62,3 +62,5 @@ bool celosia::dialog::confirm(const char* title, const char* text, const char* y
     end();
     return confirmed;
 }
+
+static const celosia::ui::t_kept kept(asked);

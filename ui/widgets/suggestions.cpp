@@ -3,11 +3,13 @@
 // suggestions(): a list that belongs to a text box. the keyboard stays in the text box, which leaves up, down, enter, tab
 // and escape to the list while there is one (core::take_keys())
 
+static ImGuiID open = 0;     // the one that shows
+static int selected = 0, last_frame = -1;
+static bool showing = false;
+static bool hidden = false;  // by escape or a pick, until something is typed
+static ImVec2 mouse;         // the row under a mouse that isn't moved doesn't take over from the keys
+
 int celosia::widgets::suggestions(const char* label, const char* const items[], int count, int max_items) {
-    static ImGuiID open = 0;     // the one that shows
-    static int selected = 0, last_frame = -1;
-    static bool showing = false;
-    static bool hidden = false;  // by escape or a pick, until something is typed
     const core::t_last box = core::last;
     const ImGuiID id = core::id(label);
     if (box.id == 0 || !core::editing(box.id) || !input::focused())
@@ -66,7 +68,6 @@ int celosia::widgets::suggestions(const char* label, const char* const items[], 
         if (visible) {
             if (core::button(rect, item, &hovered, &held, core::item_no_focus))
                 picked = i;
-            static ImVec2 mouse; // the row under a mouse that isn't moved doesn't take over from the keys
             if (hovered && (mouse.x != input::mouse_pos().x || mouse.y != input::mouse_pos().y))
                 selected = i;
             if (hovered)
@@ -91,3 +92,5 @@ int celosia::widgets::suggestions(const char* label, const char* const items[], 
         hidden = true;
     return picked;
 }
+
+static const celosia::ui::t_kept kept(open, selected, last_frame, showing, hidden, mouse);

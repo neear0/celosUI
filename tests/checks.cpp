@@ -1493,6 +1493,131 @@ static void preferences() {
     report("", memcmp((const style::t_look*)&style::themes::active, (const style::t_look*)&style::themes::dark, sizeof(style::t_look)) == 0, "off again, the theme is what it was");
 }
 
+static std::vector<unsigned char> drawn() { // the whole frame, as it goes to the renderer
+    std::vector<unsigned char> bytes;
+    const auto put = [&bytes](const void* data, size_t size) { bytes.insert(bytes.end(), (const unsigned char*)data, (const unsigned char*)data + size); };
+    const ImDrawData* data = core::draw_data();
+    for (int n = 0; n < data->CmdListsCount; n++) {
+        const ImDrawList* list = data->CmdLists[n];
+        for (const ImDrawVert& vertex : list->VtxBuffer) { // but for where a glyph is in the texture, that's shared and may be made anew
+            put(&vertex.pos, sizeof(vertex.pos));
+            put(&vertex.col, sizeof(vertex.col));
+        }
+        put(list->IdxBuffer.Data, list->IdxBuffer.Size * sizeof(ImDrawIdx));
+        for (const ImDrawCmd& command : list->CmdBuffer)
+            put(&command.ClipRect, sizeof(command.ClipRect));
+    }
+    return bytes;
+}
+
+static void states() { // one ui doesn't notice another being built between its frames
+    static bool on = false;
+    static float amount = 0.3f;
+    static std::string name = "a name", notes = "some\nlines\nof\ntext\nto\nscroll";
+    static int picked = 0;
+    static const char* const picks[] = { "one", "two", "three" };
+    const t_ui items = [] {
+        widgets::checkbox("State", &on);
+        widgets::slider_float("Amount", &amount, 0.f, 1.f);
+        widgets::text_box("Name", &name);
+        widgets::text_area("Notes", &notes, 3);
+        widgets::combo("Pick", &picked, picks, 3);
+        widgets::checkbox_map("By name");
+        widgets::list("Rows", 500, [](int i) { widgets::text(("row " + std::to_string(i)).c_str()); });
+    };
+    const auto step = [&items](int i) { // clicks, keys, the wheel and a popup
+        input::add_mouse_pos(t_vec2(40.f + (i * 37) % 300, 20.f + (i * 53) % 420));
+        if (i % 7 == 2) input::add_mouse_button(input::left, true);
+        if (i % 7 == 4) input::add_mouse_button(input::left, false);
+        if (i % 11 == 5) input::add_wheel(-1.f);
+        if (i % 13 == 6) input::add_key(keys::tab, true);
+        if (i % 13 == 7) input::add_key(keys::tab, false);
+        if (i == 30) style::themes::set(style::themes::light);
+        if (i == 60) style::set_scale(1.5f);
+        if (i == 80) widgets::toast("saved", widgets::toast_success, 0.4f);
+        frame(items);
+    };
+    const auto start = [] {
+        on = false, amount = 0.3f, name = "a name", notes = "some\nlines\nof\ntext\nto\nscroll", picked = 0;
+    };
+    constexpr int frames = 150;
+    const auto run = [&](const std::function<void(int)>& between) {
+        ui::t_state state;
+        std::vector<std::vector<unsigned char>> all;
+        start();
+        for (int i = 0; i < frames; i++) {
+            {
+                ui::within in(state);
+                if (i == 0) input::add_focus(true);
+                step(i);
+                all.push_back(drawn());
+            }
+            between(i);
+        }
+        return all;
+    };
+    const float scale = style::scale;
+    const t_vec2 mouse = input::mouse_pos();
+    const std::string theme = style::themes::active.name;
+    run([](int) {}); // the glyphs and what else is shared are there after this
+    const auto alone = run([](int) {});
+    ui::t_state other;
+    const auto among = run([&](int i) {
+        const bool on_before = on;
+        const float amount_before = amount;
+        const std::string name_before = name, notes_before = notes;
+        const int picked_before = picked;
+        ui::within in(other);
+        step((i * 5 + 3) % frames);
+        on = on_before, amount = amount_before, name = name_before, notes = notes_before, picked = picked_before;
+    });
+    int differs = -1;
+    for (int i = 0; i < frames && differs < 0; i++)
+        if (alone[i] != among[i])
+            differs = i;
+    report("", differs < 0 && alone[0] != alone[frames - 1], "a ui draws the same with another built between its frames" + (differs < 0 ? std::string() : ", not in frame " + std::to_string(differs)));
+    report("", style::scale == scale && input::mouse_pos().x == mouse.x && input::mouse_pos().y == mouse.y && style::themes::active.name == theme, "and the one outside keeps its scale, mouse and theme");
+
+    ui::t_state one;
+    {
+        ui::within in(one);
+        variables::config::ints["kept"] = 1;
+        style::general::rounding = 3;
+        frame(items);
+    }
+    ui::t_state moved = std::move(one);
+    bool kept = variables::config::ints.find("kept") == variables::config::ints.end();
+    {
+        ui::within in(moved);
+        kept &= variables::config::ints["kept"] == 1 && style::general::rounding == 3;
+        ui::t_state inner;
+        ui::within deeper(inner);
+        kept &= variables::config::ints.empty() && style::general::rounding != 3;
+    }
+    report("", kept, "what's in one can be moved, and one can be used inside another");
+
+    ui::t_state large;
+    const auto both = [&] {
+        frame(items);
+        ui::within in(large);
+        style::set_scale(2.f);
+        frame(items);
+    };
+    for (int i = 0; i < 30; i++)
+        both();
+    const auto place = [] { const auto* glyph = core::font()->FindGlyph('a'); return t_vec2(glyph->U0, glyph->V0); }; // in the texture
+    const t_vec2 at = place();
+    both();
+    report("", place().x == at.x && place().y == at.y, "two uis at different scales don't make the characters again every frame");
+    const auto before = std::chrono::steady_clock::now();
+    for (int i = 0; i < 1000; i++)
+        ui::within in(large);
+    const double each = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - before).count() / 1000.0;
+    char took[32];
+    snprintf(took, sizeof(took), "%.1f", each);
+    report("", each < 200.0, "going to another ui and back takes " + std::string(took) + " microseconds");
+}
+
 int main(int argc, char** argv) {
     initialize::context();
     if (!platform::create_offscreen(ui::size))
@@ -1533,6 +1658,7 @@ int main(int argc, char** argv) {
     preferences();
     idling();
     shader_reload();
+    states();
     lost_device();
     drawing(argc > 1 ? argv[1] : nullptr);
     many_effects();

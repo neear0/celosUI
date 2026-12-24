@@ -60,3 +60,5 @@ void celosia::widgets::draw_over() {
     draw_toasts();
     draw_tooltip();
 }
+
+static const celosia::ui::t_kept kept(tip, shown_last);

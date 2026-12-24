@@ -252,6 +252,19 @@ celosia::platform::on_message = [](unsigned int message, uintptr_t w_param, intp
 
 `-DCELOSUI_WINDOW_TESTS=ON` builds a test that opens a real window and takes the mouse for a few seconds.
 
+## More than one UI
+The globals belong to one UI. For another that shares nothing with it but the window, fonts, images and shaders, a test that shouldn't affect the next one for example, keep a `ui::t_state`:
+```cpp
+ui::t_state other;
+{
+    ui::within in(other); // scale, theme, input, variables::config, open popups and what's typed are this one's now
+    ui::begin();
+    ...
+    ui::end();
+} // and the first one's again
+```
+Do it between frames. A new one starts with the dark theme, at the scale of the one before. Something your own widgets remember in a `static` can go along: `static const ui::t_kept kept(first, second);` after them. All of them draw into the same window for now, several windows are still to come.
+
 ## Fonts and images
 Fonts are compiled into the executable, nothing is loaded from disk. `initialize::fonts()` adds the default ones:
 
