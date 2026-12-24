@@ -45,7 +45,7 @@ uses("behind[ \t]*[(]" uses_behind)
 set(taken size mouse time rounding hovered held scale from_edge image behind reach shader uses main write floats images put_images
     source_texture source_sampler behind_texture)
 set(theme_colors accent accent_end background panel text)
-set(floats 13) # those of effects::t_inputs come first
+set(floats 15) # those of effects::t_inputs come first
 set(padding 0)
 set(fields "")   # of the shader's constant buffer
 set(members "")  # of the struct

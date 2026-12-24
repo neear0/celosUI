@@ -467,9 +467,18 @@ float4 effect_main(float2 uv, float2 pixel)
 }
 ```
 
+**On text and everything else:** text takes a shader where it takes a color. What's drawn between `effects::begin()` and `effects::end()` does too, icons, circles or lines, and keeps its own shape:
+```cpp
+render::text::draw(core::drawlist(), pos, shaders::plasma{}, "Welcome");
+
+effects::begin(core::drawlist(), center - half, center + half, shaders::plasma{}); // it spreads over the rect
+core::drawlist()->AddCircle(center, radius, t_color(255, 255, 255), 0, 6.f);
+effects::end(core::drawlist());
+```
+
 **Debug builds reload it.** Save the file while the app runs and the window shows the change. A mistake prints the compiler's message and the last version that worked stays. A new parameter needs a build, since the C++ side changes. Release builds have nothing of this in them, and `-DCELOSUI_SHADER_RELOAD=OFF` turns it off for debug builds.
 
-`examples/shaders/` (`build/celos_shaders`) is a gallery to start from: light curtains as the background, buttons lit up by the mouse, one with a light running around it, stripes, a grid of dots, a picture under water, a glass lens and a picture pressed into glass. `celosui_benchmark --shaders` lists what each shader costs the GPU.
+`examples/shaders/` (`build/celos_shaders`) is a gallery to start from: light curtains as the background, buttons lit up by the mouse, one with a light running around it, stripes, a grid of dots, a light that slides over text, a picture under water, a glass lens and a picture pressed into glass. `celosui_benchmark --shaders` lists what each shader costs the GPU.
 
 The built-in ones in `ui/shaders/` bring their own `main()` and share one set of constants (`effects::t_constants`), `celosui_add_shader(app file.hlsl OWN_MAIN)` takes such a file. The Visual Studio project only knows that kind, shaders with an `effect_main()` need the CMake build.
 

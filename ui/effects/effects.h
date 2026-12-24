@@ -105,6 +105,14 @@ namespace celosia::effects {
 	//   effects::draw(core::drawlist(), min, max, shaders::aurora{ .speed = 2.f }, { .rounding = 8.f });
 	bool draw(t_drawlist* drawlist, t_vec2 min, t_vec2 max, const t_fill& fill, const t_shape& shape = {});
 
+	// everything put into the draw list between these two gets its color from the shader, and keeps its own shape: text, icons,
+	// circles, lines. the shader spreads over min-max. begin() returns false when it can't, they have their own color then
+	//   effects::begin(core::drawlist(), center - half, center + half, shaders::aurora{});
+	//   core::drawlist()->AddCircle(center, radius, t_color(255, 255, 255), 0, 6.f);
+	//   effects::end(core::drawlist());
+	bool begin(t_drawlist* drawlist, t_vec2 min, t_vec2 max, const t_fill& fill, const t_shape& shape = {});
+	void end(t_drawlist* drawlist);
+
 	// positions, rounding and radius are in units of ui::size like the rest of the draw list
 	void gradient(t_drawlist* drawlist, t_vec2 min, t_vec2 max, t_color a, t_color b, float rounding = 0.f, float angle = 0.f, float speed = 0.f); // a to b along angle (radians), speed > 0 slides it back and forth
 	void glow(t_drawlist* drawlist, t_vec2 min, t_vec2 max, t_color color, float rounding = 0.f, float radius = 12.f); // around min-max, nothing inside it, draw it before the item
@@ -129,6 +137,8 @@ namespace celosia::effects {
 		t_vec4 rect;
 		t_vec2 size, mouse;
 		float time, rounding, hovered, held, scale;
+		float own_shape; // 1 for what's between begin() and end()
+		float alpha;
 	};
 
 	struct t_command {
