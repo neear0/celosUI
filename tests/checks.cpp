@@ -12,6 +12,7 @@
 #include <shaders/multiplied.h>
 #include <shaders/plain.h>
 #include <shaders/probe.h>
+#include <shaders/shared.h>
 #include <shaders/slow.h>
 #include <shaders/swapped.h>
 
@@ -460,6 +461,8 @@ static void shader_parameters() {
     const effects::t_shader* probe = effects::find("probe");
     report("", probe && probe->uses == 0 && shaders::moving::uses == (effects::uses_time | effects::uses_mouse) && shaders::swapped::uses == effects::uses_backdrop,
         "what a shader uses is found in its code, comments aside");
+    const std::vector<unsigned char> shared = picture([] { effects::draw(core::drawlist(), t_vec2(100, 100), t_vec2(200, 200), shaders::shared{ .most = 1.f }); });
+    report("", shaders::shared::uses == effects::uses_time && is(shared, 150, 150, t_vec4(0.5f, 0.25f, 1.f, 1.f)), "and in what it includes, with the parameters in there");
 
     const std::vector<unsigned char> behind = picture([] {
         core::drawlist()->AddRectFilled(t_vec2(100, 100), t_vec2(200, 200), IM_COL32(255, 128, 0, 255));
@@ -1121,15 +1124,19 @@ static void shader_reload() {
         return false;
     };
     const auto save = [](const char* body) {
-        std::ofstream(EDITED_SHADER) << "parameter(color, tint, float4(1.0, 0.0, 0.0, 1.0))\nfloat4 effect_main(float2 uv, float2 pixel) { " << body << " }\n";
+        std::ofstream(EDITED_SHADER) << "#include \"edited.hlsli\"\nparameter(color, tint, float4(1.0, 0.0, 0.0, 1.0))\nfloat4 effect_main(float2 uv, float2 pixel) { " << body << " }\n";
     };
     const bool before = shows(t_vec4(1.f, 0.f, 0.f, 1.f), 1);
     save("return tint.gbra;");
     report("", before && shows(t_vec4(0.f, 0.f, 1.f, 1.f), 200), "saving a shader's file shows the change");
     save("return tint.nothing;");
     report("", !shows(t_vec4(1.f, 0.f, 0.f, 1.f), 20) && shows(t_vec4(0.f, 0.f, 1.f, 1.f), 1), "a mistake in it keeps the last version that worked");
-    save("return tint;");
+    save("return seen(tint);");
     report("", shows(t_vec4(1.f, 0.f, 0.f, 1.f), 200), "and fixing it goes on");
+    std::ofstream(EDITED_SHADER "i") << "float4 seen(float4 color) { return color.gbra; }\n";
+    report("", shows(t_vec4(0.f, 0.f, 1.f, 1.f), 200), "so does saving a file it includes");
+    std::ofstream(EDITED_SHADER "i") << "float4 seen(float4 color) { return color; }\n";
+    shows(t_vec4(1.f, 0.f, 0.f, 1.f), 200);
 #endif
 }
 

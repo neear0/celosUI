@@ -2,12 +2,13 @@ add_executable(celosui_checks checks.cpp)
 target_link_libraries(celosui_checks PRIVATE celosui::celosui)
 celosui_embed_font(celosui_checks poppins_light ../assets/Poppins-Light.ttf)
 celosui_embed_font(celosui_checks emoji fonts/emoji.ttf) # a few of Twemoji's (Copyright Twitter, Inc and other contributors, CC-BY 4.0)
-foreach(shader probe moving slow swapped around halves multiplied plain)
+foreach(shader probe moving slow shared swapped around halves multiplied plain)
     celosui_add_shader(celosui_checks shaders/${shader}.hlsl)
 endforeach()
 
-# checks.cpp changes this one while it runs
-file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/edited.hlsl "parameter(color, tint, float4(1.0, 0.0, 0.0, 1.0))\nfloat4 effect_main(float2 uv, float2 pixel) { return tint; }\n")
+# checks.cpp changes these two while it runs
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/edited.hlsl "#include \"edited.hlsli\"\nparameter(color, tint, float4(1.0, 0.0, 0.0, 1.0))\nfloat4 effect_main(float2 uv, float2 pixel) { return seen(tint); }\n")
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/edited.hlsli "float4 seen(float4 color) { return color; }\n")
 celosui_add_shader(celosui_checks ${CMAKE_CURRENT_BINARY_DIR}/edited.hlsl)
 target_compile_definitions(celosui_checks PRIVATE EDITED_SHADER="${CMAKE_CURRENT_BINARY_DIR}/edited.hlsl")
 if(WIN32)
@@ -21,6 +22,8 @@ endif()
 set(misused "Validation Error") # vulkan's validation layers print it when they're on, see .github/workflows/build.yml
 add_test(NAME checks COMMAND celosui_checks)
 set_tests_properties(checks PROPERTIES FAIL_REGULAR_EXPRESSION ${misused})
+add_test(NAME shader_mistakes COMMAND ${CMAKE_COMMAND} -DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/shader_parameters.cmake -DFOLDER=${CMAKE_CURRENT_BINARY_DIR}/mistakes
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/shader_mistakes.cmake)
 
 if(CELOSUI_WINDOW_TESTS)
     add_executable(celosui_window_checks window.cpp)

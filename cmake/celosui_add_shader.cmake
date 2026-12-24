@@ -53,8 +53,9 @@ function(celosui_compile_shader name source stage header_variable array_variable
     endif()
 endfunction()
 
-# adds a shader to a target: compiles it, embeds it, registers it and makes a c++ struct of its parameters.
-#   celosui_add_shader(<target> <file.hlsl> [DEPENDS <files it includes>...])
+# adds a shader to a target: compiles it, embeds it, registers it and makes a c++ struct of its parameters. what it includes is
+# found by itself.
+#   celosui_add_shader(<target> <file.hlsl>)
 #
 # aurora.hlsl has an effect_main() that says what color a pixel is, and its parameters:
 #   parameter(color, tint, accent)
@@ -68,8 +69,8 @@ endfunction()
 # is none). one that's called outside is how far past its shape the shader draws. see README.md for what else a shader has.
 #
 # OWN_MAIN is for one that brings its own main() and draws with effects::t_constants, like the ones in ui/shaders/. it's
-# effects::shaders::<file name>. with BACKDROP it reads what's drawn under it. in a static library nothing uses its
-# registration by itself, the linker leaves it out unless effects::shaders::<file name> is used
+# effects::shaders::<file name>. with BACKDROP it reads what's drawn under it, and DEPENDS lists what it includes. in a static
+# library nothing uses its registration by itself, the linker leaves it out unless effects::shaders::<file name> is used
 function(celosui_add_shader target source)
     cmake_parse_arguments(PARSE_ARGV 2 arg "BACKDROP;OWN_MAIN" "" "DEPENDS")
     get_filename_component(source ${source} ABSOLUTE)
@@ -94,9 +95,10 @@ function(celosui_add_shader target source)
         set(generated_dir ${CMAKE_CURRENT_BINARY_DIR}/celosui_shaders) # what an app includes from
         set(struct ${generated_dir}/shaders/${name}.h)
         set(compiled ${CMAKE_CURRENT_BINARY_DIR}/shaders/${name}_main.hlsl)
-        add_custom_command(OUTPUT ${struct} ${compiled}
-            COMMAND ${CMAKE_COMMAND} -DSOURCE=${source} "-DDEPENDS=${depends}" -DSTRUCT=${struct} -DMAIN=${compiled} -P ${library}/cmake/shader_parameters.cmake
-            DEPENDS ${source} ${depends} ${library}/cmake/shader_parameters.cmake
+        add_custom_command(OUTPUT ${compiled} BYPRODUCTS ${struct} # which is only written when it's different, so what includes it isn't compiled again for nothing
+            COMMAND ${CMAKE_COMMAND} -DSOURCE=${source} -DSTRUCT=${struct} -DMAIN=${compiled} -DDEPFILE=${compiled}.d -P ${library}/cmake/shader_parameters.cmake
+            DEPENDS ${source} ${library}/cmake/shader_parameters.cmake
+            DEPFILE ${compiled}.d
             COMMENT "Reading the parameters of shader ${name}"
             VERBATIM
         )
@@ -105,13 +107,15 @@ function(celosui_add_shader target source)
     endif()
 
     celosui_compile_shader(${name} ${compiled} pixel header array INCLUDES ${source_dir} COMMAND_VARIABLE reload
-        DEPENDS ${source} ${depends} ${library}/ui/shaders/effect.hlsli ${library}/ui/shaders/effect_main.hlsli)
+        DEPENDS ${depends} ${library}/ui/shaders/effect.hlsli ${library}/ui/shaders/effect_main.hlsli)
 
-    set(files "R\"~(${source})~\"")
-    foreach(file ${depends})
-        string(APPEND files ", R\"~(${file})~\"")
-    endforeach()
     if(arg_OWN_MAIN)
+        set(files "watched")
+        set(watched "static const char* const watched[] = { R\"~(${source})~\"")
+        foreach(file ${depends})
+            string(APPEND watched ", R\"~(${file})~\"")
+        endforeach()
+        string(APPEND watched " };")
         set(includes "")
         set(declaration "namespace celosia::effects::shaders { extern const t_shader ${name}; }")
         set(object "celosia::effects::shaders::${name}")
@@ -123,6 +127,8 @@ function(celosui_add_shader target source)
         set(make "nullptr")
         set(main "nullptr")
     else()
+        set(files "celosia::shaders::${name}::files")
+        set(watched "")
         set(includes "#include \"${struct}\"")
         set(declaration "")
         set(object "celosia::shaders::${name}::shader")
@@ -140,8 +146,8 @@ function(celosui_add_shader target source)
 #include "@header@"
 
 #ifdef CELOSUI_SHADER_RELOAD
-static const char* const files[] = { @files@ };
-static const celosia::effects::t_reload reload = { files, IM_ARRAYSIZE(files), R"~(@reload@)~", R"~(@CMAKE_CURRENT_BINARY_DIR@/shaders/@name@.reload)~", @main@ };
+@watched@
+static const celosia::effects::t_reload reload = { @files@, IM_ARRAYSIZE(@files@), R"~(@reload@)~", R"~(@CMAKE_CURRENT_BINARY_DIR@/shaders/@name@.reload)~", @main@ };
 #define RELOAD &reload
 #else
 #define RELOAD nullptr
