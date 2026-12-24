@@ -4,11 +4,18 @@
 
 #include <algorithm>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <sstream>
+#include <utility>
 #ifdef _WIN32
 #include <Windows.h>
+#include <process.h>
+#else
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #endif
 
 // what a frame of the demo costs, in a few situations, always the same way: a fixed time step and scripted input, drawn
@@ -16,6 +23,7 @@
 //
 //   celosui_benchmark                    a table
 //   celosui_benchmark --window           the same in a real window, with what asking the window system costs. leave the mouse alone
+//   celosui_benchmark --start            how long the demo takes from being started to its first frame, in a window
 //   celosui_benchmark --check limits.txt fails when a count went over its limit
 //   celosui_benchmark --save limits.txt  writes the counts as the new limits
 //   celosui_benchmark --capture dir      saves a picture of each scene, to compare before and after a change
@@ -277,15 +285,78 @@ static bool save(const std::vector<t_result>& results, const std::string& path) 
 	return (bool)file;
 }
 
+struct t_start { // in ms
+	double program = 0.0, window = 0.0, build = 0.0, show = 0.0;
+	double all() const { return program + window + build + show; }
+};
+
+static std::filesystem::path start_file() { return std::filesystem::temp_directory_path() / "celosui_start.txt"; }
+
+static int first_frame(t_clock::time_point started) { // what examples/demo/main.cpp does, in a program of its own that start_costs() starts
+	t_start times;
+	t_clock::time_point last = started;
+	const auto step = [&last] {
+		const t_clock::time_point before = std::exchange(last, t_clock::now());
+		return ms(before, last);
+	};
+	times.program = step();
+	initialize::context();
+	if (!platform::create("CelosUI benchmark", t_vec2(0, 0), ui::size))
+		return 1;
+	times.window = step();
+	initialize::fonts();
+	demo::images();
+	platform::poll();
+	ui::build(demo::window);
+	times.build = step();
+	ui::show();
+	times.show = step();
+	std::ofstream(start_file()) << times.program << ' ' << times.window << ' ' << times.build << ' ' << times.show;
+	platform::destroy();
+	initialize::destroy();
+	return 0;
+}
+
+static bool start_again(const char* program) { // with --first and the time, waits for it
+	const std::string time = std::to_string(t_clock::now().time_since_epoch().count());
+#ifdef _WIN32
+	return _spawnl(_P_WAIT, program, "celosui_benchmark", "--first", time.c_str(), nullptr) == 0;
+#else
+	const char* const arguments[] = { program, "--first", time.c_str(), nullptr };
+	pid_t child;
+	int status = 1;
+	return !posix_spawnp(&child, program, nullptr, nullptr, (char* const*)arguments, environ) && waitpid(child, &status, 0) == child && status == 0;
+#endif
+}
+
+static int start_costs(const char* program) {
+	std::vector<t_start> times;
+	for (int i = 0; i < 11; i++) {
+		t_start& t = times.emplace_back();
+		if (!start_again(program) || !(std::ifstream(start_file()) >> t.program >> t.window >> t.build >> t.show)) {
+			fprintf(stderr, "the demo didn't start\n");
+			return 1;
+		}
+	}
+	std::filesystem::remove(start_file());
+	std::sort(times.begin(), times.end(), [](const t_start& a, const t_start& b) { return a.all() < b.all(); });
+	const t_start& t = times[times.size() / 2];
+	printf("%.1f ms from being started to the first frame, the middle one of %d times (%.1f to %.1f)\n", t.all(), (int)times.size(), times.front().all(), times.back().all());
+	printf("%9.1f until main()\n%9.1f the window and the graphics device\n%9.1f building the frame\n%9.1f drawing it and showing the window\n", t.program, t.window, t.build, t.show);
+	return 0;
+}
+
 int main(int argc, char** argv) {
-	const t_clock::time_point started = t_clock::now();
 	bool windowed = false, draw = true, shaders = false;
+	t_clock::time_point started; // by start_again()
 	int frames = 60;
 	std::string check_path, save_path, capture_dir;
 	for (int i = 1; i < argc; i++) {
 		const std::string arg = argv[i];
 		const char* value = i + 1 < argc ? argv[i + 1] : nullptr;
-		if (arg == "--window") windowed = true;
+		if (arg == "--start") return start_costs(argv[0]);
+		else if (arg == "--first" && value) { started = t_clock::time_point(t_clock::duration(atoll(value))); i++; }
+		else if (arg == "--window") windowed = true;
 		else if (arg == "--shaders") shaders = true;
 		else if (arg == "--cpu") draw = false;
 		else if (arg == "--frames" && value) { frames = ImMax(1, atoi(value)); i++; }
@@ -293,7 +364,7 @@ int main(int argc, char** argv) {
 		else if (arg == "--save" && value) { save_path = value; i++; }
 		else if (arg == "--capture" && value) { capture_dir = value; i++; }
 		else {
-			fprintf(stderr, "celosui_benchmark [--window] [--shaders] [--cpu] [--frames n] [--check file] [--save file] [--capture dir]\n");
+			fprintf(stderr, "celosui_benchmark [--start] [--window] [--shaders] [--cpu] [--frames n] [--check file] [--save file] [--capture dir]\n");
 			return 2;
 		}
 	}
@@ -305,18 +376,14 @@ int main(int argc, char** argv) {
 #ifdef _WIN32
 	SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 #endif
+	if (started != t_clock::time_point())
+		return first_frame(started);
 	initialize::context();
 	if (!(windowed ? platform::create("CelosUI benchmark", t_vec2(0, 0), ui::size) : platform::create_offscreen(ui::size)))
 		return 1;
-	const t_clock::time_point created = t_clock::now();
 	initialize::fonts();
 	demo::images();
 	ui::fixed_step = 1.f / 60.f;
-	platform::poll();
-	ui::render(demo::window);
-	const t_clock::time_point first = t_clock::now();
-	printf("startup      %.1f ms to the first frame, %.1f of it for the %s\n\n", ms(started, first), ms(started, created), windowed ? "window and the device" : "device");
-
 	platform::measure_gpu = draw;
 	if (shaders) {
 		shader_costs(frames);

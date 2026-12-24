@@ -61,7 +61,7 @@ Both draw off-screen (`platform::create_offscreen()`), so they need a Vulkan or 
 ctest --test-dir build -C Release
 build/celosui_benchmark
 ```
-`tests/checks.cpp` feeds input into the UI and checks what it does. `celosui_benchmark` measures frames of the demo in a few situations: the time for building the UI, handing it to the GPU and drawing it, the draw calls, how much of the frame gets copied for the glass, and the memory allocations. `ctest` fails when one of those counts goes over `benchmark/limits.txt`. `--window` measures a real window, `--shaders` what each shader costs the GPU, `--capture dir` saves a picture of each scene to compare before and after a change, `--save benchmark/limits.txt` sets new limits.
+`tests/checks.cpp` feeds input into the UI and checks what it does. `celosui_benchmark` measures frames of the demo in a few situations: the time for building the UI, handing it to the GPU and drawing it, the draw calls, how much of the frame gets copied for the glass, and the memory allocations. `ctest` fails when one of those counts goes over `benchmark/limits.txt`. `--start` measures how long the demo takes from being started to its first frame, `--window` a real window, `--shaders` what each shader costs the GPU, `--capture dir` saves a picture of each scene to compare before and after a change, `--save benchmark/limits.txt` sets new limits.
 
 ### Testing your app
 The helpers in `ui/testing/testing.h` use your app's window the way a person would, without opening one. Things are found by what's written on them:
