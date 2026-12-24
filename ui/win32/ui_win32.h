@@ -21,55 +21,63 @@ namespace celosia_win32 {
 	namespace d3d {
 		inline ID3D11Device* device;
 		inline ID3D11DeviceContext* device_context;
+
+		// the window's that is being worked with. off-screen there's no swapchain, only a texture to draw into
 		inline IDXGISwapChain* swapchain;
 		inline ID3D11RenderTargetView* render_target_view;
 
-		bool create_device(ImVec2 size); // for a window of that size, which comes after it
-		bool composed(); // its frames go through directcomposition, the window needs WS_EX_NOREDIRECTIONBITMAP then
-		bool create_swapchain(HWND hwnd);
-		void wait_until_ready(); // before input is read, until the last frame is on its way to the screen. see platform::low_latency
+		bool create_device(bool compose); // for all windows. compose: their frames go through directcomposition, when there's any
+		void destroy_device();
+		bool composed(); // they do, and the windows need WS_EX_NOREDIRECTIONBITMAP
+		bool create_frames(ImVec2 size); // for a window of that size, which comes after them
+		bool show_frames(HWND hwnd);     // in that one
+		bool create_offscreen_frames(ImVec2 size); // without one
+		void destroy_frames();
+		void resize(ImVec2 size); // the swapchain, when it's another size
+		bool ready(float seconds); // see platform::ready()
 		void present();
 		void look_for_loss(); // something failed, or a frame's done off-screen: platform::lose_device() when the device is gone
-		bool create_offscreen_device(int width, int height); // drawing into a texture, there's no swapchain
-		void resize(ImVec2 size); // the swapchain, when it's another size
 		void begin_timer(); // around a frame, for platform::frame_stats.gpu_ms
 		void end_timer();
-		void destroy_device();
 		void report_debug_messages(); // debug builds: prints what the d3d11 debug layer reported since the last call
 	}
 
 	namespace effect_renderer { // d3d11 side of celosia::effects, see effects_d3d11.cpp
-		bool create();
-		void update_backdrop(); // before each frame, keeps the backdrop the size of the back buffer
-		void upload_batch(); // before drawing a frame
+		bool create(); // what all windows share
 		void destroy();
+		void update_backdrop(); // before each frame, keeps the window's backdrop the size of the back buffer
+		void destroy_backdrop();
+		void upload_batch(); // before drawing a frame
 	}
 
-	namespace ui_automation { // celosia::accessibility for screen readers, see ui_automation.cpp
+	// for that long at most, true once the object (null for none) is signaled. messages: one that comes in ends it too.
+	// the timeouts of windows' own functions can be 16 ms late, which is another frame
+	bool wait(HANDLE object, float seconds, bool messages);
+
+	namespace ui_automation { // celosia::accessibility for screen readers, see ui_automation.cpp. the first two are about the window being worked with
 		LRESULT asked(HWND hwnd, WPARAM w_param, LPARAM l_param); // WM_GETOBJECT, something wants to read the window
-		void refresh_preferences(); // platform::preferences()
 		void destroy(HWND hwnd);
-	}
-
-	namespace variables {
-		inline std::map<std::wstring, std::pair<WNDCLASSEXW, HWND>> windows; // by title, which is also the class name
-		inline long default_window_flags = WS_EX_TOPMOST | WS_EX_LAYERED; // WS_EX_TRANSPARENT to be able to click through
+		void refresh_preferences(); // platform::preferences()
 	}
 
 	namespace window {
-		LRESULT WINAPI wnd_proc(HWND hwnd, UINT msg, WPARAM w_param, LPARAM l_param);
-		HWND create(LPCWSTR window_title, ImVec2 pos, ImVec2 size, long window_flags = variables::default_window_flags);
+		// hidden. its messages are about that state from then on, null is the app's first window. it stays above the owner, when there's one
+		HWND create(LPCWSTR title, ImVec2 pos, ImVec2 size, DWORD extended_style, HWND owner, celosia::ui::t_state* state);
+		void destroy(HWND hwnd);
 		void enable_transparency(HWND hwnd);
 		void enable_blur(HWND hwnd, int accent = 4); // 4 is the acrylic blur, 0 turns it off
-		void resized(ImVec2 size, bool maximized); // the client area, from wnd_proc()
+
+		// from the window's messages, about the one being worked with
+		void resized(ImVec2 size, bool maximized); // the client area
+		void hidden(bool now); // it can't be seen, or comes back
+		void closed(); // it should be, or is already
 		RECT client_area(HWND hwnd, const RECT& window); // of a window there, all of it
 		void rescaled(UINT dpi, ImVec2 pos); // it's on a monitor with another scale, windows says where it should go
 		void refit(); // the taskbar or the monitor changed, a maximized or full screen window follows
-		void show_preview(HWND over, const celosia::platform::t_preview& preview); // over: ours. see preview.cpp
+		void to_front(HWND hwnd); // it's in front of the app's others now
 		inline LPCTSTR cursor = IDC_ARROW; // over the window
 		inline bool layouts = false; // windows has them for the maximize button, since 11
-		void show(HWND hwnd);
-		void move(HWND hwnd, ImVec2 pos);
-		void destroy();
+
+		void show_preview(HWND over, const celosia::platform::t_preview& preview); // over: ours. see preview.cpp
 	}
 }

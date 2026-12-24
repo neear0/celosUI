@@ -1,7 +1,10 @@
 #include "../win32/ui_win32.h"
+#include <optional>
 
+// of the window that's being worked with
 static DWORD mouse_tracked = 0;    // TrackMouseEvent()'s flags, it says when the mouse leaves
 static int buttons_down = 0;       // a bit per button
+static wchar_t high = 0;           // the first half of a character that's typed, see typed()
 
 static void mouse_button(HWND hwnd, int button, bool down) { // the window keeps getting the mouse while a button is held on it, also outside of it
     if (down && buttons_down == 0 && GetCapture() == nullptr)
@@ -28,7 +31,6 @@ static std::string to_utf8(const wchar_t* text, int length) {
 }
 
 static void typed(wchar_t unit) { // utf-16, a character past the first 65536 comes in two
-    static wchar_t high = 0;
     if (IS_HIGH_SURROGATE(unit)) {
         high = unit;
         return;
@@ -70,8 +72,30 @@ static void composition(HWND hwnd, LPARAM changed) { // an input method (chinese
     ImmReleaseContext(hwnd, context);
 }
 
-LRESULT WINAPI celosia_win32::window::wnd_proc(HWND hwnd, UINT msg, WPARAM w_param, LPARAM l_param)
+static bool is_news(UINT msg) { // it may change what the window shows. windows also asks and tells a lot that doesn't
+    switch (msg)
+    {
+    case WM_NULL: case WM_NCHITTEST: case WM_SETCURSOR: case WM_GETOBJECT: case WM_GETICON: case WM_ERASEBKGND: case WM_NCPAINT: case WM_NCACTIVATE:
+    case WM_NCCALCSIZE: case WM_GETMINMAXINFO: case WM_WINDOWPOSCHANGING: case WM_WINDOWPOSCHANGED: case WM_MOVE:
+        return false;
+    }
+    return true;
+}
+
+static const char first = 0; // stands for the app's first window, which has no t_state of its own
+
+static LRESULT WINAPI wnd_proc(HWND hwnd, UINT msg, WPARAM w_param, LPARAM l_param)
 {
+    using namespace celosia_win32;
+    using namespace celosia_win32::window;
+    if (msg == WM_NCCREATE)
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)((const CREATESTRUCTW*)l_param)->lpCreateParams);
+    std::optional<celosia::ui::meanwhile> in; // the window's ui is the one that's worked with
+    if (const LONG_PTR whose = GetWindowLongPtrW(hwnd, GWLP_USERDATA)) // before that it is already
+        in.emplace(whose == (LONG_PTR)&first ? nullptr : (celosia::ui::t_state*)whose);
+    if (is_news(msg))
+        celosia::windows::happened();
+
     if (intptr_t result = 0; celosia::platform::on_message && celosia::platform::on_message(msg, w_param, l_param, result))
         return result;
     // to windows the maximize button is one of its own, see WM_NCHITTEST. to the ui the mouse is like anywhere else in the window
@@ -125,6 +149,7 @@ LRESULT WINAPI celosia_win32::window::wnd_proc(HWND hwnd, UINT msg, WPARAM w_par
         }
         break;
     case WM_SETFOCUS:
+        to_front(hwnd);
         celosia::input::add_focus(true);
         if (POINT pos; GetCursorPos(&pos) && WindowFromPoint(pos) == hwnd && ScreenToClient(hwnd, &pos)) // losing it forgot where the mouse is, a click may come before it moves
             mouse_moved(hwnd, pos);
@@ -138,6 +163,10 @@ LRESULT WINAPI celosia_win32::window::wnd_proc(HWND hwnd, UINT msg, WPARAM w_par
     case WM_SIZE:
         resized(w_param == SIZE_MINIMIZED ? ImVec2(0.f, 0.f) : ImVec2((float)LOWORD(l_param), (float)HIWORD(l_param)), w_param == SIZE_MAXIMIZED);
         return 0;
+    case WM_SHOWWINDOW: // the one it stays above is minimized, or comes back from that
+        if (l_param == SW_PARENTCLOSING || l_param == SW_PARENTOPENING)
+            hidden(l_param == SW_PARENTCLOSING);
+        break;
     // a window that can be resized has the system's frame, for snapping. none of it is seen
     case WM_NCCALCSIZE: {
         RECT& area = w_param ? ((NCCALCSIZE_PARAMS*)l_param)->rgrc[0] : *(RECT*)l_param;
@@ -184,20 +213,17 @@ LRESULT WINAPI celosia_win32::window::wnd_proc(HWND hwnd, UINT msg, WPARAM w_par
         if ((w_param & 0xfff0) == SC_KEYMENU) // Disable ALT application menu
             return 0;
         break;
-    case WM_DESTROY:
-        PostQuitMessage(0);
+    case WM_CLOSE: case WM_DESTROY: // the first is only a request, platform::poll() goes on from there
+        closed();
         return 0;
     }
     return ::DefWindowProcW(hwnd, msg, w_param, l_param);
 }
 
-HWND celosia_win32::window::create(LPCWSTR window_title, ImVec2 pos, ImVec2 size, long window_flags) {
-    if (const auto existing = variables::windows.find(window_title); existing != variables::windows.end()) { // one with the same title / class is replaced
-        DestroyWindow(existing->second.second);
-        UnregisterClassW(window_title, existing->second.first.hInstance);
-        variables::windows.erase(existing);
-    }
+static std::wstring class_name() { return L"CelosUI " + std::to_wstring((uintptr_t)&wnd_proc); } // a dll in the same process can have celosui in it too
 
+HWND celosia_win32::window::create(LPCWSTR title, ImVec2 pos, ImVec2 size, DWORD extended_style, HWND owner, celosia::ui::t_state* state) {
+    const std::wstring name = class_name();
     WNDCLASSEXW wc = {
         sizeof(wc),
         CS_HREDRAW | CS_VREDRAW,
@@ -205,45 +231,26 @@ HWND celosia_win32::window::create(LPCWSTR window_title, ImVec2 pos, ImVec2 size
         0L, 0L,
         GetModuleHandle(nullptr),
         nullptr, LoadCursor(nullptr, IDC_ARROW), nullptr, nullptr,
-        window_title,
+        name.c_str(),
         nullptr
     };
+    RegisterClassExW(&wc); // the first window does, for all of them
 
-    if (!RegisterClassExW(&wc))
-        return nullptr;
-
-    const HWND hwnd = CreateWindowExW(
-        window_flags,
-        wc.lpszClassName,
-        window_title,
-        WS_POPUP | WS_MINIMIZEBOX, // the taskbar can minimize it
+    return CreateWindowExW(
+        extended_style,
+        name.c_str(),
+        title,
+        WS_POPUP | (owner ? 0 : WS_MINIMIZEBOX), // the taskbar can minimize it
         (int)pos.x, (int)pos.y, (int)size.x, (int)size.y,
-        nullptr, nullptr,
+        owner, nullptr,
         wc.hInstance,
-        nullptr
+        state ? (void*)state : (void*)&first
     );
-    if (!hwnd) {
-        UnregisterClassW(window_title, wc.hInstance);
-        return nullptr;
-    }
-
-    variables::windows[window_title] = { wc, hwnd };
-    return hwnd;
 }
 
-void celosia_win32::window::show(HWND hwnd) {
-    ShowWindow(hwnd, SW_SHOWDEFAULT);
-    UpdateWindow(hwnd);
+void celosia_win32::window::destroy(HWND hwnd) {
+    DestroyWindow(hwnd); // fails harmlessly if the window was already closed
+    UnregisterClassW(class_name().c_str(), GetModuleHandle(nullptr)); // and while there are others
 }
 
-void celosia_win32::window::move(HWND hwnd, ImVec2 pos) {
-    SetWindowPos(hwnd, nullptr, (int)pos.x, (int)pos.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE); // only moves it
-}
-
-void celosia_win32::window::destroy() { // every window made through create(), along with its class
-    for (auto const& [title, window] : variables::windows) {
-        DestroyWindow(window.second); // fails harmlessly if the window was already closed
-        UnregisterClassW(title.c_str(), window.first.hInstance);
-    }
-    variables::windows.clear();
-}
+static const celosia::ui::t_kept kept(celosia::ui::of_window, mouse_tracked, buttons_down, high, celosia_win32::window::cursor);

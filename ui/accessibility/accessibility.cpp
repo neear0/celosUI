@@ -7,12 +7,9 @@
 using namespace celosia::accessibility;
 
 static std::atomic<bool> wanted = false;
-static t_tree trees[2];
-static int current = 0;             // the one readers see
+static std::shared_ptr<t_description> own; // of the ui that's worked with, null until something wants it
 static std::vector<int> parents;    // what's being filled, the last one is where the next goes
 static int last_node = -1;
-static std::vector<t_action> actions; // to come
-static std::mutex actions_mutex;
 static t_action action;             // this frame's
 static int waited = 0;              // frames, for what's pressed to scroll into view
 static const ImGuiID root_id = 1;
@@ -29,28 +26,39 @@ const t_node* t_tree::focused() const {
     return nullptr;
 }
 
-const t_tree& celosia::accessibility::tree() { return trees[current]; }
+std::shared_ptr<t_description> celosia::accessibility::description() {
+    if (!own)
+        own = std::make_shared<t_description>();
+    return own;
+}
+
+const t_tree& celosia::accessibility::tree() { return description()->tree(); }
 
 void celosia::accessibility::listen(bool always) {
     if (wanted.exchange(always) != always)
         ui::wake();
 }
 
-void celosia::accessibility::perform(t_action what) {
+void celosia::accessibility::t_description::perform(t_action what) {
     {
-        const std::lock_guard lock(actions_mutex);
+        const std::lock_guard lock(tree_mutex);
         actions.push_back(std::move(what));
     }
     ui::wake();
 }
 
+void celosia::accessibility::perform(t_action what) { description()->perform(std::move(what)); }
+
 static void act() { // what a reader asked for, one a frame
     using namespace celosia;
     action.what = e_action::none;
     core::reached = 0;
+    if (!own)
+        return;
     const t_node* node;
     {
-        const std::lock_guard lock(actions_mutex);
+        const std::lock_guard lock(tree_mutex);
+        std::vector<t_action>& actions = own->actions;
         if (actions.empty())
             return;
         ui::animate(); // the next frame shows what it did, or does the next one
@@ -120,7 +128,7 @@ bool celosia::accessibility::given_selection(ImGuiID id, int* from, int* to) {
     return true;
 }
 
-static t_tree& building() { return trees[1 - current]; }
+static t_tree& building() { return own->trees[1 - own->current]; }
 
 static int add(ImGuiID id, e_role role, const char* label, const t_about& about, int parent) {
     using namespace celosia;
@@ -250,10 +258,11 @@ void celosia::accessibility::new_frame() {
     parents.clear();
     last_node = -1;
     if (active) {
+        description();
         building().count = 0;
         parents.push_back(add(root_id, e_role::window, nullptr, {}, -1));
         t_node& root = building().nodes[0];
-        root.name = std::string(variables::title.name) + variables::title.accent;
+        root.name.assign(variables::title.name).append(variables::title.accent);
         root.rect = ImRect(ImVec2(0.f, 0.f), ui::size);
         root.level = 0;
         root.floating = false;
@@ -318,10 +327,9 @@ void celosia::accessibility::end_frame() {
 
     {
         const std::lock_guard lock(tree_mutex);
-        current = 1 - current;
+        own->current = 1 - own->current;
     }
-    platform::describe(trees[1 - current], trees[current]);
+    platform::describe(building(), own->tree());
 }
 
-static const celosia::ui::t_kept trees_kept(tree_mutex, trees, current, parents, last_node);
-static const celosia::ui::t_kept actions_kept(actions_mutex, actions, action, waited, announced);
+static const celosia::ui::t_kept kept(own, parents, last_node, action, waited, announced);

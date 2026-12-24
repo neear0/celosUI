@@ -1,6 +1,10 @@
 #include "../ui.h"
 #include <algorithm>
+#include <atomic>
+#include <iterator>
 #include <mutex>
+#include <thread>
+#include <utility>
 
 // toast(): messages stacked up from the bottom right corner, they slide in from the side and out again
 
@@ -11,15 +15,18 @@ struct t_toast {
     float left;       // seconds it still stays, the mouse on it stops that
     float in = 0.f;   // 0 to 1, how far it slid in
     float up = -1.f;  // how far over the corner it is, eased
+    bool announced = false;
 };
-static std::vector<t_toast> toasts, added; // added: since the last frame, by any thread
-static std::mutex added_mutex;
+static std::vector<t_toast> toasts;
+static std::vector<t_toast> from_threads; // the ones from other threads than the ui's, for the app's first window
+static std::mutex adding;
+static std::atomic<std::thread::id> ui_thread;
 
 void celosia::widgets::toast(const char* text, e_toast kind, float seconds) {
     {
-        const std::lock_guard lock(added_mutex);
+        const std::lock_guard lock(adding);
         static int count = 0;
-        added.push_back({ count++, text, kind, seconds });
+        (ui_thread == std::this_thread::get_id() ? toasts : from_threads).push_back({ count++, text, kind, seconds });
     }
     ui::wake();
 }
@@ -27,14 +34,15 @@ void celosia::widgets::toast(const char* text, e_toast kind, float seconds) {
 namespace celosia::widgets { void draw_toasts(); }
 
 void celosia::widgets::draw_toasts() {
-    {
-        const std::lock_guard lock(added_mutex);
-        for (t_toast& toast : added) {
-            accessibility::announce(toast.text.c_str(), toast.kind == toast_error);
-            toasts.push_back(std::move(toast));
-        }
-        added.clear();
+    ui_thread = std::this_thread::get_id();
+    if (windows::is_first()) {
+        const std::lock_guard lock(adding);
+        std::move(from_threads.begin(), from_threads.end(), std::back_inserter(toasts));
+        from_threads.clear();
     }
+    for (t_toast& toast : toasts)
+        if (!std::exchange(toast.announced, true))
+            accessibility::announce(toast.text.c_str(), toast.kind == toast_error);
     if (toasts.empty())
         return;
     const style::t_look::t_toast& look = style::themes::active.toast;
@@ -79,4 +87,3 @@ void celosia::widgets::draw_toasts() {
 }
 
 static const celosia::ui::t_kept kept(toasts);
-static const celosia::ui::t_kept added_kept(added_mutex, added);

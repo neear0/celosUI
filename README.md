@@ -77,7 +77,7 @@ testing::check(app.has("Welcome, Ada"), "a filled in form makes an account");
 app.same_as("tests/welcome.png");     // compares it with a picture from before, and saves a different one next to it
 return testing::finish();
 ```
-There's also `press()`, `type()`, `set()`, `hover()`, `drag()`, `wheel()`, `value()`, `everything()` and more. Each `t_app` starts from nothing, `variables::config` included. Time goes on frame by frame and animations are off, so a test takes milliseconds and comes out the same every time. `examples/testing/` is a small app with its test. With a test framework of your own, `testing::on_broken` gets what went wrong instead of it being printed.
+There's also `press()`, `type()`, `set()`, `hover()`, `drag()`, `wheel()`, `value()`, `everything()` and more, and `app.window("Settings").click("Wifi")` does it in another window the app opened. Each `t_app` starts from nothing, `variables::config` included. Time goes on frame by frame and animations are off, so a test takes milliseconds and comes out the same every time. `examples/testing/` is a small app with its test. With a test framework of your own, `testing::on_broken` gets what went wrong instead of it being printed.
 
 Underneath, `ui::fixed_step` makes every frame take the same time, `input::add_*()` feeds in input, `ui::build()` makes a frame without showing it and `platform::capture()` reads back the last one drawn.
 
@@ -170,7 +170,7 @@ if (menu::begin("file")) {                        // menu::context() instead ope
 }
 if (dialog::confirm("Delete the file?", "There's no way back.", "Delete")) widgets::toast("It's gone"); // dialog::begin() for one with anything in it
 ```
-`widgets::toast()` can be called from any thread. There's also `widgets::suggestions()` (a list under a text box that up, down and enter go through while it's typed into), `progress()`, `spinner()`, `underline_tabs()`, `icon_button()` and `paragraph()`. `examples/widgets/` (`build/celos_widgets`) has all of them.
+`widgets::toast()` can be called from any thread (from another one it shows in the app's first window). There's also `widgets::suggestions()` (a list under a text box that up, down and enter go through while it's typed into), `progress()`, `spinner()`, `underline_tabs()`, `icon_button()` and `paragraph()`. `examples/widgets/` (`build/celos_widgets`) has all of them.
 `widgets::t_text_options` has the rest: a limit, which characters are allowed, read only. `core::edit(core::id("Search"))` puts the keyboard in one, and while `core::typing()` is true an app's own shortcuts are best left alone. On Windows an input method's text shows where it's typed, on Linux in the input method's own window.
 
 Where things are:
@@ -186,7 +186,7 @@ Where things are:
 * `ui/shaders/`: the effect shaders
 * `ui/resources/`: fonts compiled into the binary, drawing their characters, loading images
 * `cmake/`: `celosui_add_shader()`
-* `examples/demo/`: the demo, `examples/shaders/`: the shader gallery, `examples/custom/`: a look of its own, `examples/widgets/`: menus, dialogs, toasts and the like, `examples/own_widgets/`: widgets made by an app, `examples/testing/`: a form and its test
+* `examples/demo/`: the demo, `examples/shaders/`: the shader gallery, `examples/custom/`: a look of its own, `examples/widgets/`: menus, dialogs, toasts and the like, `examples/own_widgets/`: widgets made by an app, `examples/windows/`: more than one window, `examples/testing/`: a form and its test
 * `tests/` and `benchmark/`
 * `external/`: ImGui and its D3D11 and Vulkan renderers, stb_image, the FreeType config
 
@@ -289,7 +289,7 @@ celosia::platform::min_size = { 600.f, 420.f };   // the user can't make it smal
 ```
 `ui::size` is the window's size, use it to lay out the window and it follows when the user resizes it. Setting it resizes the window. `platform::maximize()`, `fullscreen()`, `minimize()` and `restore()` do what they say, `window_state()` tells which it is, and `close()` ends the loop. Pulling a maximized window down brings its own size back under the mouse. Dropped at the edge of the screen a resizable window fills that half, in a corner a quarter and at the top all of it. A preview shows where before it's let go, `snap` in the theme is how that looks. `platform::snapping = false` turns both off. Win+arrow works on Windows too, and on Windows 11 the maximize button has the system's layouts (for a button of your own, say where it is in `platform::maximize_button` every frame). Moved to a monitor with another DPI, the window and everything in it is scaled for that one (on Linux X11 has one scale for all of them).
 
-On Windows `platform::on_message` gets every message before CelosUI does, for hotkeys, a tray icon and the like, and `platform::native_window()` is the `HWND`:
+On Windows `platform::on_message` gets every message of the app's windows before CelosUI does, for hotkeys, a tray icon and the like, and `platform::native_window()` is the `HWND` of the one it's for:
 ```cpp
 celosia::platform::on_message = [](unsigned int message, uintptr_t w_param, intptr_t l_param, intptr_t& result) {
     return message == WM_HOTKEY && toggle_window(); // true when it's handled
@@ -297,6 +297,30 @@ celosia::platform::on_message = [](unsigned int message, uintptr_t w_param, intp
 ```
 
 `-DCELOSUI_WINDOW_TESTS=ON` builds a test that opens a real window and takes the mouse for a few seconds.
+
+### More windows
+Another one is a call, `platform::poll()` shows it from then on. What draws it is like the function `ui::render()` gets:
+```cpp
+static void settings() {
+    window::begin("settings", { 0, 0 }, ui::size);
+    render::background();
+    render::titlebar(); // with a close button
+    // ...
+    window::end();
+}
+
+if (widgets::button("Settings")) windows::open("Settings", { 480.f, 360.f }, settings);
+```
+In there everything about a window is about this one: `ui::size`, the mouse and the keyboard, popups, `platform::maximize()`, and `platform::close()` closes it. The theme, the sizes in `style` and `variables::config` are the app's, for all of its windows, and each has the scale of the monitor it's on. It stays above the first window and is minimized along with it, with `{ .apart = true }` it has its own place in the taskbar instead, and `{ .resizable = true }` lets the user pull its edges. Opening one that's there brings it to the front, one that was closed comes back where it was. All of them close with the first one.
+
+Windows go by their title. What follows a `##` in it isn't shown, so a function can draw any number of them:
+```cpp
+windows::open("Note##" + std::to_string(note->number), { 420.f, 340.f }, [note] {
+    variables::title.name = note->title; // another title later on, in the taskbar too
+    draw(*note);
+});
+```
+A click or key in one of them shows in all, and a window is only drawn when it looks different than before. One that moves takes nothing from the others: next to five windows at rest it draws as many frames as alone. `examples/windows/` (`build/celos_windows`) has notes that open in a window each.
 
 ## More than one UI
 The globals belong to one UI. For another that shares nothing with it but the window, fonts, images and shaders, a test that shouldn't affect the next one for example, keep a `ui::t_state`:
@@ -309,7 +333,9 @@ ui::t_state other;
     ui::end();
 } // and the first one's again
 ```
-Do it between frames. A new one starts with the dark theme, at the scale of the one before. Something your own widgets remember in a `static` can go along: `static const ui::t_kept kept(first, second);` after them. All of them draw into the same window for now, several windows are still to come.
+Do it between frames. A new one starts with the dark theme, at the scale of the one before. All of them draw into the same window.
+
+Something your own widgets remember in a `static` can go along, for each UI and each of an app's windows: `static const ui::t_kept kept(first, second);` after them, or `kept(ui::of_app, first, second)` for what the app's windows share.
 
 ## Fonts and images
 Fonts are compiled into the executable, nothing is loaded from disk. `initialize::fonts()` adds the default ones:

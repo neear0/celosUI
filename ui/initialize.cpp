@@ -14,17 +14,20 @@ void celosia::initialize::destroy() {
 }
 
 static ImVec2 last_size; // of the window, ui::size is something else when the app or set_scale() changed it
+static double last_begun = 0.0; // the last frame of any of the app's windows
 
 void celosia::ui::begin() {
     static const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     const double now = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-    if (fixed_step > 0.f) {
+    if (fixed_step > 0.f) { // the other windows go along with the first one
         delta_time = fixed_step;
         time += fixed_step;
+        shared_step = windows::is_first() ? 1.f : 0.f;
     }
     else {
         delta_time = step_after(time > 0.0 && now > time ? (float)(now - time) : 1.f / 60.f); // the first frame has nothing to measure against
-        time = now;
+        shared_step = now > time && last_begun > time ? (float)((now - last_begun) / (now - time)) : 1.f;
+        time = last_begun = now;
     }
     if (last_size.x > 0.f && (size.x != last_size.x || size.y != last_size.y))
         platform::resize(size);
@@ -54,3 +57,4 @@ void celosia::ui::end() {
 }
 
 static const celosia::ui::t_kept kept(last_size, celosia::platform::maximize_button);
+static const celosia::ui::t_kept shared(celosia::ui::of_app, last_begun);

@@ -176,6 +176,9 @@
     <ClCompile Include="ui\window_drag.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\windows.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\render\titlebar.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

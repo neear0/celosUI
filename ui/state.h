@@ -2,7 +2,6 @@
 
 #include <cstring>
 #include <memory>
-#include <mutex>
 #include <tuple>
 #include <type_traits>
 #include <vector>
@@ -17,7 +16,8 @@
 //       ui::render(draw_preview);
 //   }
 //
-// the globals are the ui being worked with, so using them costs nothing extra. within() changes places with what's in the object
+// the globals are the ui being worked with, so using them costs nothing extra. within() changes places with what's in the object.
+// for more windows see windows::open()
 
 namespace celosia::ui {
 	class t_state {
@@ -26,11 +26,18 @@ namespace celosia::ui {
 		t_state(t_state&& other) = default;
 		t_state& operator=(t_state&& other) = default;
 		struct t_slot { virtual ~t_slot() = default; };
+	protected:
+		bool has_window = false; // it's another window of the same app, see windows.cpp
 	private:
 		friend class within;
+		friend class meanwhile;
 		void change_places();
+		void enter();
+		void leave();
+		void enter_again(const t_state* until);
 		bool inside = false;
-		std::vector<std::unique_ptr<t_slot>> slots; // by t_part::index, null until it's first used
+		t_state* outer = nullptr; // the one it was entered from
+		std::vector<std::unique_ptr<t_slot>> slots; // in the order of the parts, null until it's first used
 	};
 
 	class within { // between frames, not while one is built
@@ -43,19 +50,41 @@ namespace celosia::ui {
 		t_state& state;
 	};
 
+	// the same at any time, also in the middle of a frame: a window's events come when the system wants them to. null is the app's
+	// first window. it can be told something then, but not built
+	class meanwhile {
+	public:
+		explicit meanwhile(t_state* state);
+		~meanwhile();
+		meanwhile(const meanwhile&) = delete;
+		meanwhile& operator=(const meanwhile&) = delete;
+	private:
+		static t_state* first();
+		t_state* const state;
+		t_state* const before;
+		t_state* common; // the innermost one that both are in
+	};
+
+	enum e_whose { // is a value
+		of_ui,     // every t_state has its own
+		of_app,    // the windows of an app share it
+		of_window, // only one with a window of its own has it, the rest draw into the one that's there
+	};
+
 	class t_part { // some of the globals a t_state has its own of
 	public:
-		t_part();
+		explicit t_part(e_whose whose);
 		virtual std::unique_ptr<t_state::t_slot> make() const = 0;
 		virtual void swap(t_state::t_slot& slot) const = 0;
+		const e_whose whose;
 	};
 
 	// which ones, once for each: static const ui::t_kept kept(one, another). a new ui has what they are here if they're plain
 	// values, anything else starts empty
 	template<class... T> class t_kept final : public t_part {
 	public:
-		explicit t_kept(T&... values) : live(values...), first{ copy(values)... } {}
-		t_kept(std::mutex& mutex, T&... values) : t_kept(values...) { this->mutex = &mutex; } // for what other threads use as well
+		t_kept(e_whose whose, T&... values) : t_part(whose), live(values...), first{ copy(values)... } {}
+		explicit t_kept(T&... values) : t_kept(of_ui, values...) {}
 
 		std::unique_ptr<t_state::t_slot> make() const override {
 			auto slot = std::make_unique<t_values>();
@@ -66,9 +95,6 @@ namespace celosia::ui {
 			return slot;
 		}
 		void swap(t_state::t_slot& slot) const override {
-			std::unique_lock<std::mutex> lock;
-			if (mutex)
-				lock = std::unique_lock(*mutex);
 			each([](auto& live, auto& value, const auto&) {
 				using std::swap;
 				swap(live, value);
@@ -91,6 +117,5 @@ namespace celosia::ui {
 
 		std::tuple<T&...> live;
 		std::tuple<t_bytes<T>...> first;
-		std::mutex* mutex = nullptr;
 	};
 }

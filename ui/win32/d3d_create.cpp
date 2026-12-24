@@ -54,12 +54,10 @@ static bool create() { // the device
     return true;
 }
 
-bool celosia_win32::d3d::create_offscreen_device(int width, int height) {
-    if (!create())
-        return false;
+bool celosia_win32::d3d::create_offscreen_frames(ImVec2 size) {
     D3D11_TEXTURE2D_DESC desc = {};
-    desc.Width = (UINT)width;
-    desc.Height = (UINT)height;
+    desc.Width = (UINT)size.x;
+    desc.Height = (UINT)size.y;
     desc.MipLevels = 1;
     desc.ArraySize = 1;
     desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM; // like the swapchain's
@@ -75,8 +73,10 @@ bool celosia_win32::d3d::create_offscreen_device(int width, int height) {
 }
 
 // a frame's time on the gpu comes in a few frames later, so several are on their way at once
-struct t_timer { ID3D11Query* disjoint = nullptr, *start = nullptr, *end = nullptr; bool running = false; };
-static t_timer timers[4];
+namespace {
+    struct t_timer { ID3D11Query* disjoint = nullptr, *start = nullptr, *end = nullptr; bool running = false; };
+}
+static t_timer timers[4]; // the window's
 static int timer = 0;
 
 void celosia_win32::d3d::begin_timer() {
@@ -135,14 +135,48 @@ void celosia_win32::d3d::resize(ImVec2 size) {
     celosia::ui::redraw();
 }
 
-// the window's frames go through directcomposition, the newer way of showing them (flip) can't be see-through otherwise
+// the windows' frames go through directcomposition, the newer way of showing them (flip) can't be see-through otherwise
 static IDCompositionDevice* composition = nullptr;
+// of the window that's being worked with
 static IDCompositionTarget* composition_target = nullptr;
 static IDCompositionVisual* composition_visual = nullptr;
 static HANDLE frame_shown = nullptr; // counts the frames that made room for another one
 static int frames_waiting = 0;       // what it's still to be waited for
+static std::chrono::steady_clock::time_point presented_at;
 
-static bool create_composed(IDXGIDevice1* dxgi, IDXGIFactory2* factory, ImVec2 size) {
+namespace {
+    struct t_dxgi { // what's behind the device. windows 7 only has the first factory
+        IDXGIDevice1* device = nullptr;
+        IDXGIAdapter* adapter = nullptr;
+        IDXGIFactory* factory = nullptr;
+        IDXGIFactory2* factory2 = nullptr;
+        t_dxgi() {
+            if (FAILED(celosia_win32::d3d::device->QueryInterface(IID_PPV_ARGS(&device))) || FAILED(device->GetAdapter(&adapter)) || FAILED(adapter->GetParent(IID_PPV_ARGS(&factory))))
+                return;
+            factory->QueryInterface(IID_PPV_ARGS(&factory2));
+        }
+        ~t_dxgi() {
+            release(factory2);
+            release(factory);
+            release(adapter);
+            release(device);
+        }
+        t_dxgi(const t_dxgi&) = delete;
+        t_dxgi& operator=(const t_dxgi&) = delete;
+    };
+}
+
+bool celosia_win32::d3d::create_device(bool compose) {
+    if (!create())
+        return false;
+    if (const t_dxgi dxgi; compose && dxgi.factory2 && FAILED(DCompositionCreateDevice(dxgi.device, IID_PPV_ARGS(&composition))))
+        composition = nullptr; // wine has none
+    return true;
+}
+
+bool celosia_win32::d3d::composed() { return composition != nullptr; }
+
+static bool create_composed(ImVec2 size) {
     using namespace celosia_win32;
     DXGI_SWAP_CHAIN_DESC1 desc = {};
     desc.Width = (UINT)ImMax(size.x, 1.f);
@@ -155,11 +189,12 @@ static bool create_composed(IDXGIDevice1* dxgi, IDXGIFactory2* factory, ImVec2 s
     desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
     desc.AlphaMode = DXGI_ALPHA_MODE_PREMULTIPLIED;
     desc.Flags = celosia::platform::low_latency ? DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT : 0;
+    const t_dxgi dxgi;
     IDXGISwapChain1* created = nullptr;
-    if (FAILED(factory->CreateSwapChainForComposition(dxgi, &desc, nullptr, &created)))
+    if (FAILED(dxgi.factory2->CreateSwapChainForComposition(dxgi.device, &desc, nullptr, &created)))
         return false;
     d3d::swapchain = created;
-    if (FAILED(DCompositionCreateDevice(dxgi, IID_PPV_ARGS(&composition))) || FAILED(composition->CreateVisual(&composition_visual)) || FAILED(composition_visual->SetContent(created)))
+    if (FAILED(composition->CreateVisual(&composition_visual)) || FAILED(composition_visual->SetContent(created)))
         return false;
     if (IDXGISwapChain2* waitable = nullptr; celosia::platform::low_latency && SUCCEEDED(created->QueryInterface(IID_PPV_ARGS(&waitable)))) {
         waitable->SetMaximumFrameLatency(1);
@@ -170,34 +205,17 @@ static bool create_composed(IDXGIDevice1* dxgi, IDXGIFactory2* factory, ImVec2 s
     return true;
 }
 
-static void destroy_swapchain() {
-    if (frame_shown)
-        CloseHandle(frame_shown);
-    frame_shown = nullptr;
-    release(composition_target);
-    release(composition_visual);
-    release(composition);
-    release(celosia_win32::d3d::swapchain);
-    frames_waiting = 0;
-}
-
-bool celosia_win32::d3d::create_device(ImVec2 size) {
-    if (!create())
+bool celosia_win32::d3d::create_frames(ImVec2 size) {
+    if (!composition || create_composed(size)) // the older ones need the window, show_frames() makes them
+        return true;
+    destroy_frames();
+    if (celosia::platform::on_screen()) // the others go through it
         return false;
-    IDXGIDevice1* dxgi = nullptr;
-    IDXGIAdapter* adapter = nullptr;
-    IDXGIFactory2* factory = nullptr;
-    if (SUCCEEDED(device->QueryInterface(IID_PPV_ARGS(&dxgi))) && SUCCEEDED(dxgi->GetAdapter(&adapter)) && SUCCEEDED(adapter->GetParent(IID_PPV_ARGS(&factory))) && !create_composed(dxgi, factory, size))
-        destroy_swapchain(); // create_swapchain() makes the older one, wine has no directcomposition
-    release(factory);
-    release(adapter);
-    release(dxgi);
+    release(composition);
     return true;
 }
 
-bool celosia_win32::d3d::composed() { return composition != nullptr; }
-
-static bool create_older_swapchain(HWND hwnd) {
+static bool create_older(HWND hwnd) {
     using namespace celosia_win32;
     DXGI_SWAP_CHAIN_DESC desc = {};
     desc.BufferCount = 2;
@@ -207,28 +225,29 @@ static bool create_older_swapchain(HWND hwnd) {
     desc.SampleDesc.Count = 1;
     desc.Windowed = TRUE;
     desc.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
-    IDXGIDevice1* dxgi = nullptr;
-    IDXGIAdapter* adapter = nullptr;
-    IDXGIFactory* factory = nullptr;
-    const bool ok = SUCCEEDED(d3d::device->QueryInterface(IID_PPV_ARGS(&dxgi))) && SUCCEEDED(dxgi->GetAdapter(&adapter)) && SUCCEEDED(adapter->GetParent(IID_PPV_ARGS(&factory))) && SUCCEEDED(factory->CreateSwapChain(d3d::device, &desc, &d3d::swapchain));
-    if (ok && celosia::platform::low_latency)
-        dxgi->SetMaximumFrameLatency(1);
-    release(factory);
-    release(adapter);
-    release(dxgi);
-    return ok;
+    const t_dxgi dxgi;
+    if (!dxgi.factory || FAILED(dxgi.factory->CreateSwapChain(d3d::device, &desc, &d3d::swapchain)))
+        return false;
+    if (celosia::platform::low_latency)
+        dxgi.device->SetMaximumFrameLatency(1);
+    return true;
 }
 
-bool celosia_win32::d3d::create_swapchain(HWND hwnd) {
-    if (!composed())
-        return create_older_swapchain(hwnd) && create_view();
+bool celosia_win32::d3d::show_frames(HWND hwnd) {
+    if (!composition)
+        return create_older(hwnd) && create_view();
     return SUCCEEDED(composition->CreateTargetForHwnd(hwnd, TRUE, &composition_target)) && SUCCEEDED(composition_target->SetRoot(composition_visual)) && SUCCEEDED(composition->Commit()) && create_view();
 }
 
-void celosia_win32::d3d::wait_until_ready() {
-    const DWORD longest = 100; // milliseconds, events still have to be handled if a frame never shows
-    while (frame_shown && frames_waiting > 0 && WaitForSingleObjectEx(frame_shown, longest, FALSE) == WAIT_OBJECT_0)
+bool celosia_win32::d3d::ready(float seconds) {
+    const float longest = 0.1f; // a window that's covered may never show its frame, events still have to be handled
+    const float left = longest - std::chrono::duration<float>(std::chrono::steady_clock::now() - presented_at).count();
+    while (frame_shown && frames_waiting > 0) {
+        if (!wait(frame_shown, ImClamp(seconds, 0.f, ImMax(left, 0.f)), false))
+            return left <= 0.f || celosia::platform::device_lost;
         frames_waiting--;
+    }
+    return true;
 }
 
 void celosia_win32::d3d::present() {
@@ -236,6 +255,7 @@ void celosia_win32::d3d::present() {
     if (res == DXGI_ERROR_DEVICE_REMOVED || res == DXGI_ERROR_DEVICE_RESET)
         celosia::platform::lose_device("the gpu's driver says so");
     frames_waiting++;
+    presented_at = std::chrono::steady_clock::now();
 }
 
 void celosia_win32::d3d::look_for_loss() {
@@ -243,24 +263,40 @@ void celosia_win32::d3d::look_for_loss() {
         celosia::platform::lose_device("the gpu's driver says so");
 }
 
-void celosia_win32::d3d::destroy_device() {
+void celosia_win32::d3d::destroy_frames() {
     for (t_timer& t : timers) {
-        for (ID3D11Query* query : { t.disjoint, t.start, t.end })
-            if (query)
-                query->Release();
-        t = {};
+        release(t.disjoint);
+        release(t.start);
+        release(t.end);
+        t.running = false;
     }
-    if (d3d::render_target_view) { d3d::render_target_view->Release(); d3d::render_target_view = nullptr; }
-    destroy_swapchain();
-    if (d3d::device_context) { d3d::device_context->Release(); d3d::device_context = nullptr; }
+    if (frame_shown)
+        CloseHandle(frame_shown);
+    frame_shown = nullptr;
+    frames_waiting = 0;
+    if (device_context)
+        device_context->OMSetRenderTargets(0, nullptr, nullptr); // it would keep them alive
+    release(render_target_view);
+    release(composition_target);
+    release(composition_visual);
+    release(swapchain);
+    if (device_context)
+        device_context->Flush(); // what's released only goes with the next commands
+}
+
+void celosia_win32::d3d::destroy_device() { // once the windows' frames are gone
+    release(composition);
+    release(device_context);
 #ifdef _DEBUG
     ID3D11Debug* debug = nullptr; // lists whatever is still alive besides the device itself, i.e. leaks
-    if (d3d::device && SUCCEEDED(d3d::device->QueryInterface(IID_PPV_ARGS(&debug)))) {
+    if (device && SUCCEEDED(device->QueryInterface(IID_PPV_ARGS(&debug)))) {
         debug->ReportLiveDeviceObjects(D3D11_RLDO_SUMMARY | D3D11_RLDO_IGNORE_INTERNAL);
         debug->Release();
     }
     report_debug_messages();
-    if (info_queue) { info_queue->Release(); info_queue = nullptr; }
+    release(info_queue);
 #endif
-    if (d3d::device) { d3d::device->Release(); d3d::device = nullptr; }
+    release(device);
 }
+
+static const celosia::ui::t_kept kept(celosia::ui::of_window, celosia_win32::d3d::swapchain, celosia_win32::d3d::render_target_view, composition_target, composition_visual, frame_shown, frames_waiting, presented_at, timers, timer);

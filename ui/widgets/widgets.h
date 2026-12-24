@@ -29,7 +29,8 @@ namespace celosia::widgets {
 	// or a click pick. the index of the one picked this frame, otherwise -1. escape hides it until something else is typed
 	int suggestions(const char* label, const char* const items[], int count, int max_items = 8);
 
-	// a message in the corner for a few seconds, a click takes it away. from any thread
+	// a message in the corner of the window for a few seconds, a click takes it away. from any thread, another one's show in the
+	// app's first window
 	enum e_toast { toast_info, toast_success, toast_warning, toast_error };
 	void toast(const char* text, e_toast kind = toast_info, float seconds = 4.f);
 	void draw_over(); // tooltips and toasts, core::end_frame() calls it

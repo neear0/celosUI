@@ -9,15 +9,41 @@ static std::vector<const ui::t_part*>& parts() { // made when the first one is, 
     return list;
 }
 
-ui::t_part::t_part() { parts().push_back(this); }
+ui::t_part::t_part(e_whose whose) : whose(whose) { parts().push_back(this); }
 
 void ui::t_state::change_places() {
     slots.resize(parts().size());
     for (size_t i = 0; i < slots.size(); i++) {
+        const t_part& part = *parts()[i];
+        if (part.whose == (has_window ? of_app : of_window))
+            continue;
         if (!slots[i])
-            slots[i] = parts()[i]->make();
-        parts()[i]->swap(*slots[i]);
+            slots[i] = part.make();
+        part.swap(*slots[i]);
     }
+}
+
+static ui::t_state* innermost = nullptr; // the one being worked with, null is the one outside of all
+
+void ui::t_state::enter() {
+    const bool is_new = slots.empty();
+    const float scale = style::scale;
+    outer = innermost;
+    innermost = this;
+    change_places();
+    if (has_window) { // the app's windows can be on monitors that aren't scaled the same
+        if (is_new)
+            style::scale = scale;
+        style::follow_scale(scale);
+    }
+}
+
+void ui::t_state::leave() {
+    const float scale = style::scale;
+    change_places();
+    innermost = outer;
+    if (has_window)
+        style::follow_scale(scale);
 }
 
 ui::within::within(t_state& state) : state(state) {
@@ -27,8 +53,8 @@ ui::within::within(t_state& state) : state(state) {
     const bool is_new = state.slots.empty();
     const float scale = style::scale;
     const auto background = style::window::background;
-    state.change_places();
-    if (is_new) { // the screen and the system decide on these, not the app
+    state.enter();
+    if (is_new && !state.has_window) { // the screen and the system decide on these, not the app
         style::window::background = background;
         style::set_scale(scale);
         style::themes::set(style::themes::dark, true);
@@ -37,21 +63,54 @@ ui::within::within(t_state& state) : state(state) {
 
 ui::within::~within() {
     IM_ASSERT(!core::surface() && "its frame isn't finished");
-    state.change_places();
+    state.leave();
     state.inside = false;
 }
 
-static const ui::t_kept window(variables::title, ui::size, ui::active, ui::time, ui::delta_time, ui::display_size, ui::framebuffer_scale, ui::cursor, ui::tab_active, ui::tab_current, ui::idle_interval,
+void ui::t_state::enter_again(const t_state* until) { // after the ones it was in
+    if (this == until)
+        return;
+    if (outer)
+        outer->enter_again(until);
+    enter();
+}
+
+ui::t_state* ui::meanwhile::first() { // the ui the app's other windows are opened from. it's the one being worked with when that's none of them
+    t_state* found = innermost;
+    for (t_state* state = innermost; state; state = state->outer)
+        if (state->has_window)
+            found = state->outer;
+    return found;
+}
+
+ui::meanwhile::meanwhile(t_state* of) : state(of ? of : first()), before(innermost), common(innermost) {
+    while (common && common != state)
+        common = common->outer;
+    while (innermost != common)
+        innermost->leave();
+    if (state != common)
+        state->enter();
+}
+
+ui::meanwhile::~meanwhile() {
+    if (state != common)
+        state->leave();
+    if (before != common)
+        before->enter_again(common);
+}
+
+static const ui::t_kept window(variables::title, ui::size, ui::active, ui::time, ui::delta_time, ui::display_size, ui::framebuffer_scale, ui::cursor, ui::tab_active, ui::tab_current,
     inputsystem::registry::watched, inputsystem::registry::state, inputsystem::registry::previous, animations::values, animations::delta_time, effects::time);
-static const ui::t_kept values(variables::config::ints, variables::config::floats, variables::config::bools, variables::config::vec2, variables::config::strings,
-    variables::temporary::ints, variables::temporary::floats, variables::temporary::bools, variables::temporary::vec2, variables::temporary::strings);
-static const ui::t_kept items(core::last, core::disabled, core::keyboard_nav, core::reached, render::tab_content, render::groupbox::room, render::groupbox::index);
-static const ui::t_kept sizes(style::scale, style::opacity, style::general::rounding, style::general::rounding_window, style::general::rounding_popup, style::general::scroll_speed, style::general::scroll_multiplier,
+static const ui::t_kept items(core::last, core::disabled, core::reached, render::tab_content, render::groupbox::room, render::groupbox::index, style::scale, style::opacity);
+static const ui::t_kept values(ui::of_app, variables::config::ints, variables::config::floats, variables::config::bools, variables::config::vec2, variables::config::strings,
+    variables::temporary::ints, variables::temporary::floats, variables::temporary::bools, variables::temporary::vec2, variables::temporary::strings, ui::idle_interval, core::keyboard_nav);
+static const ui::t_kept sizes(ui::of_app, style::general::rounding, style::general::rounding_window, style::general::rounding_popup, style::general::scroll_speed, style::general::scroll_multiplier,
     style::general::padding, style::general::spacing, style::general::inner_spacing, style::general::popup_margin, style::scrollbar::width, style::scrollbar::rounding, style::scrollbar::grab_min,
     style::layout::gap, style::layout::align, style::titlebar::height, style::titlebar::button_size, style::titlebar::buttons, style::titlebar::padding, style::sidebar::width,
     style::frame::size_padding, style::frame::border_size, style::frame::tab_switch_animation_max, style::frame::tab_switch_out, style::frame::tab_switch_in,
     style::groupbox::height, style::groupbox::padding, style::groupbox::title_style);
-static const ui::t_kept look(style::general::main_color, style::general::accent, style::window::background, style::window::noise, style::window::glass_blur, style::window::glass_opacity, style::window::resize_edge,
+static const ui::t_kept look(ui::of_app, style::general::main_color, style::general::accent, style::window::background, style::window::noise, style::window::glass_blur, style::window::glass_opacity, style::window::resize_edge,
     style::themes::active, style::themes::lerp_speed, style::tones::colors,
     style::fills::window, style::fills::panel, style::fills::popup, style::fills::title, style::fills::button, style::fills::tab, style::fills::frame, style::fills::accent,
     style::drawing::button, style::drawing::tab, style::drawing::checkbox, style::drawing::toggle, style::drawing::slider, style::drawing::combo);
+static const ui::t_kept window_options(ui::of_window, platform::resizable, platform::snapping, platform::min_size, platform::topmost);

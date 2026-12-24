@@ -4,15 +4,23 @@
 #include <cwctype>
 
 // windows' ui automation, what narrator, nvda and the like read the ui with. it asks for objects ("providers") that stand
-// for the window and everything in it. ours only hold an id and look the rest up in accessibility::tree(), so they never
-// hold on to anything of a frame, and may be asked from any thread. what they're told to do goes to accessibility::perform()
+// for a window and everything in it. ours only hold an id and look the rest up in the window's accessibility::t_description,
+// so they never hold on to anything of a frame, and may be asked from any thread. what they're told to do goes there as well
 
 using namespace celosia;
 using accessibility::e_role;
 using accessibility::t_node;
 using accessibility::t_tree;
 
-static HWND reader_window = nullptr; // the one that was asked for its objects
+namespace {
+    struct t_window { // that was asked for its objects
+        HWND hwnd = nullptr;
+        std::shared_ptr<accessibility::t_description> description;
+    };
+}
+static t_window asked_for; // the one being worked with, when it was
+static ImGuiID focus_before = 0; // in it
+static int asked_count = 0; // of all of them
 static platform::t_preferences preferences;
 
 static std::wstring wide(std::string_view text) {
@@ -67,31 +75,38 @@ static long control_type(const t_node& node) {
     return UIA_GroupControlTypeId;
 }
 
-template<class F> static HRESULT look_up(ImGuiID id, const F& with) { // with(tree, node), the tree stays as it is meanwhile
-    const std::lock_guard lock(accessibility::tree_mutex);
-    const t_tree& tree = accessibility::tree();
-    const t_node* node = tree.find(id);
-    if (!node)
-        return UIA_E_ELEMENTNOTAVAILABLE;
-    with(tree, *node);
-    return S_OK;
-}
+namespace {
+    struct t_place { // something in a window
+        const t_window window;
+        const ImGuiID id;
 
-static HRESULT perform(ImGuiID id, accessibility::t_action action) {
-    unsigned int state = 0;
-    if (const HRESULT found = look_up(id, [&](const t_tree&, const t_node& node) { state = node.state; }); FAILED(found))
-        return found;
-    if (state & accessibility::state_disabled)
-        return UIA_E_ELEMENTNOTENABLED;
-    action.id = id;
-    accessibility::perform(std::move(action));
-    return S_OK;
-}
+        template<class F> HRESULT look_up(const F& with) const { // with(tree, node), the tree stays as it is meanwhile
+            const std::lock_guard lock(accessibility::tree_mutex);
+            const t_tree& tree = window.description->tree();
+            const t_node* node = tree.find(id);
+            if (!node)
+                return UIA_E_ELEMENTNOTAVAILABLE;
+            with(tree, *node);
+            return S_OK;
+        }
 
-static UiaRect on_screen(const ImRect& rect) {
-    POINT corner = {};
-    ClientToScreen(reader_window, &corner);
-    return { corner.x + (double)rect.Min.x, corner.y + (double)rect.Min.y, (double)rect.GetWidth(), (double)rect.GetHeight() };
+        HRESULT perform(accessibility::t_action action) const {
+            unsigned int state = 0;
+            if (const HRESULT found = look_up([&](const t_tree&, const t_node& node) { state = node.state; }); FAILED(found))
+                return found;
+            if (state & accessibility::state_disabled)
+                return UIA_E_ELEMENTNOTENABLED;
+            action.id = id;
+            window.description->perform(std::move(action));
+            return S_OK;
+        }
+
+        UiaRect on_screen(const ImRect& rect) const {
+            POINT corner = {};
+            ClientToScreen(window.hwnd, &corner);
+            return { corner.x + (double)rect.Min.x, corner.y + (double)rect.Min.y, (double)rect.GetWidth(), (double)rect.GetHeight() };
+        }
+    };
 }
 
 template<class... T> struct t_object : T... { // counts who holds it
@@ -113,18 +128,16 @@ template<class... T> struct t_object : T... { // counts who holds it
     }
 };
 
-struct t_element;
-static IRawElementProviderSimple* element_of(ImGuiID id);
+static IRawElementProviderSimple* element_of(const t_window& window, ImGuiID id);
 
 // a part of a text box's text, in utf-16 like all of ui automation
-struct t_range : t_object<ITextRangeProvider> {
-    ImGuiID id;
+struct t_range : t_object<ITextRangeProvider>, t_place {
     int from, to;
-    t_range(ImGuiID id, int from, int to) : id(id), from(from), to(to) {}
+    t_range(const t_place& place, int from, int to) : t_place(place), from(from), to(to) {}
 
     struct t_text { std::wstring text; ImRect rect; };
     HRESULT read(t_text& out) { // the text may have become shorter
-        const HRESULT found = look_up(id, [&](const t_tree&, const t_node& node) { out = { wide(node.value), node.rect }; });
+        const HRESULT found = look_up([&](const t_tree&, const t_node& node) { out = { wide(node.value), node.rect }; });
         const int size = (int)out.text.size();
         from = ImClamp(from, 0, size);
         to = ImClamp(to, from, size);
@@ -155,12 +168,12 @@ struct t_range : t_object<ITextRangeProvider> {
         return give<IUnknown>(wanted, out) || give<ITextRangeProvider>(wanted, out) ? S_OK : E_NOINTERFACE;
     }
     HRESULT STDMETHODCALLTYPE Clone(ITextRangeProvider** out) override {
-        *out = new t_range(id, from, to);
+        *out = new t_range(*this, from, to);
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE Compare(ITextRangeProvider* other, BOOL* out) override {
         const t_range* range = static_cast<t_range*>(other);
-        *out = range && range->id == id && range->from == from && range->to == to;
+        *out = range && range->window.hwnd == window.hwnd && range->id == id && range->from == from && range->to == to;
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE CompareEndpoints(TextPatternRangeEndpoint own, ITextRangeProvider* other, TextPatternRangeEndpoint theirs, int* out) override {
@@ -190,7 +203,7 @@ struct t_range : t_object<ITextRangeProvider> {
         for (int k = 0; length > 0 && k <= to - from - length; k++) {
             const int i = backward ? to - length - k : from + k;
             if (CompareStringOrdinal(now.text.data() + i, length, what, length, ignore_case) == CSTR_EQUAL) {
-                *out = new t_range(id, i, i + length);
+                *out = new t_range(*this, i, i + length);
                 break;
             }
         }
@@ -200,7 +213,7 @@ struct t_range : t_object<ITextRangeProvider> {
         VariantInit(out);
         if (attribute == UIA_IsReadOnlyAttributeId) {
             out->vt = VT_BOOL;
-            return look_up(id, [&](const t_tree&, const t_node& node) { out->boolVal = node.state & accessibility::state_read_only ? VARIANT_TRUE : VARIANT_FALSE; });
+            return look_up([&](const t_tree&, const t_node& node) { out->boolVal = node.state & accessibility::state_read_only ? VARIANT_TRUE : VARIANT_FALSE; });
         }
         out->vt = VT_UNKNOWN;
         return UiaGetReservedNotSupportedValue(&out->punkVal);
@@ -216,7 +229,7 @@ struct t_range : t_object<ITextRangeProvider> {
         return found;
     }
     HRESULT STDMETHODCALLTYPE GetEnclosingElement(IRawElementProviderSimple** out) override {
-        *out = element_of(id);
+        *out = element_of(window, id);
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE GetText(int longest, BSTR* out) override {
@@ -274,11 +287,11 @@ struct t_range : t_object<ITextRangeProvider> {
         t_text now;
         if (const HRESULT found = read(now); FAILED(found))
             return found;
-        return perform(id, { .what = accessibility::e_action::select, .from = narrow_length(now.text, from), .to = narrow_length(now.text, to) });
+        return perform({ .what = accessibility::e_action::select, .from = narrow_length(now.text, from), .to = narrow_length(now.text, to) });
     }
     HRESULT STDMETHODCALLTYPE AddToSelection() override { return UIA_E_INVALIDOPERATION; }
     HRESULT STDMETHODCALLTYPE RemoveFromSelection() override { return UIA_E_INVALIDOPERATION; }
-    HRESULT STDMETHODCALLTYPE ScrollIntoView(BOOL) override { return perform(id, { .what = accessibility::e_action::show }); }
+    HRESULT STDMETHODCALLTYPE ScrollIntoView(BOOL) override { return perform({ .what = accessibility::e_action::show }); }
     HRESULT STDMETHODCALLTYPE GetChildren(SAFEARRAY** out) override {
         *out = SafeArrayCreateVector(VT_UNKNOWN, 0, 0);
         return S_OK;
@@ -286,10 +299,9 @@ struct t_range : t_object<ITextRangeProvider> {
 };
 
 struct t_element : t_object<IRawElementProviderSimple, IRawElementProviderFragment, IRawElementProviderFragmentRoot, IInvokeProvider, IToggleProvider, IValueProvider,
-    IRangeValueProvider, IExpandCollapseProvider, ISelectionItemProvider, ISelectionProvider, IScrollItemProvider, ITextProvider> {
+    IRangeValueProvider, IExpandCollapseProvider, ISelectionItemProvider, ISelectionProvider, IScrollItemProvider, ITextProvider>, t_place {
     static const ImGuiID root = 1;
-    const ImGuiID id;
-    t_element(ImGuiID id) : id(id) {}
+    t_element(const t_window& window, ImGuiID id) : t_place{ window, id } {}
 
     IRawElementProviderFragment* fragment() { return this; }
 
@@ -315,12 +327,12 @@ struct t_element : t_object<IRawElementProviderSimple, IRawElementProviderFragme
     }
     HRESULT STDMETHODCALLTYPE get_HostRawElementProvider(IRawElementProviderSimple** out) override {
         *out = nullptr;
-        return id == root ? UiaHostProviderFromHwnd(reader_window, out) : S_OK;
+        return id == root ? UiaHostProviderFromHwnd(window.hwnd, out) : S_OK;
     }
     HRESULT STDMETHODCALLTYPE GetPatternProvider(PATTERNID pattern, IUnknown** out) override {
         *out = nullptr;
         bool has = false;
-        const HRESULT found = look_up(id, [&](const t_tree&, const t_node& node) {
+        const HRESULT found = look_up([&](const t_tree&, const t_node& node) {
             switch (pattern) {
             case UIA_InvokePatternId: has = can_press(node); break;
             case UIA_TogglePatternId: has = can_toggle(node); break;
@@ -355,7 +367,7 @@ struct t_element : t_object<IRawElementProviderSimple, IRawElementProviderFragme
         const auto number = [&](long value) { out->vt = VT_I4; out->lVal = value; };
         const auto text = [&](std::string_view value) { out->vt = VT_BSTR; out->bstrVal = text_of(value); };
         const bool focused = in_front();
-        return look_up(id, [&](const t_tree& tree, const t_node& node) {
+        return look_up([&](const t_tree& tree, const t_node& node) {
             switch (property) {
             case UIA_ControlTypePropertyId: number(control_type(node)); break;
             case UIA_NamePropertyId: if (id != root) text(node.name); break; // the window has its title
@@ -386,20 +398,20 @@ struct t_element : t_object<IRawElementProviderSimple, IRawElementProviderFragme
             }
         });
     }
-    static bool in_front() { return GetForegroundWindow() == reader_window; }
+    bool in_front() const { return GetForegroundWindow() == window.hwnd; }
 
     // IRawElementProviderFragment
     HRESULT STDMETHODCALLTYPE Navigate(NavigateDirection direction, IRawElementProviderFragment** out) override {
         *out = nullptr;
         ImGuiID to = 0;
-        look_up(id, [&](const t_tree& tree, const t_node& node) {
+        look_up([&](const t_tree& tree, const t_node& node) {
             const int index = direction == NavigateDirection_Parent ? node.parent : direction == NavigateDirection_NextSibling ? node.next
                 : direction == NavigateDirection_PreviousSibling ? node.previous : direction == NavigateDirection_FirstChild ? node.first : node.last;
             if (index >= 0)
                 to = tree.nodes[index].id;
         });
         if (to)
-            *out = new t_element(to);
+            *out = new t_element(window, to);
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE GetRuntimeId(SAFEARRAY** out) override {
@@ -414,15 +426,15 @@ struct t_element : t_object<IRawElementProviderSimple, IRawElementProviderFragme
     }
     HRESULT STDMETHODCALLTYPE get_BoundingRectangle(UiaRect* out) override {
         *out = {};
-        return look_up(id, [&](const t_tree&, const t_node& node) { *out = on_screen(node.rect); });
+        return look_up([&](const t_tree&, const t_node& node) { *out = on_screen(node.rect); });
     }
     HRESULT STDMETHODCALLTYPE GetEmbeddedFragmentRoots(SAFEARRAY** out) override {
         *out = nullptr;
         return S_OK;
     }
-    HRESULT STDMETHODCALLTYPE SetFocus() override { return id == root ? S_OK : perform(id, { .what = accessibility::e_action::focus }); }
+    HRESULT STDMETHODCALLTYPE SetFocus() override { return id == root ? S_OK : perform({ .what = accessibility::e_action::focus }); }
     HRESULT STDMETHODCALLTYPE get_FragmentRoot(IRawElementProviderFragmentRoot** out) override {
-        *out = new t_element(root);
+        *out = new t_element(window, root);
         return S_OK;
     }
 
@@ -430,10 +442,10 @@ struct t_element : t_object<IRawElementProviderSimple, IRawElementProviderFragme
     HRESULT STDMETHODCALLTYPE ElementProviderFromPoint(double x, double y, IRawElementProviderFragment** out) override {
         *out = nullptr;
         POINT corner = {};
-        ClientToScreen(reader_window, &corner);
+        ClientToScreen(window.hwnd, &corner);
         const ImVec2 pos((float)(x - corner.x), (float)(y - corner.y));
         ImGuiID at = 0;
-        look_up(id, [&](const t_tree& tree, const t_node&) {
+        look_up([&](const t_tree& tree, const t_node&) {
             int level = -1;
             for (int i = 1; i < tree.count; i++) { // the innermost one, popups are over the rest
                 const t_node& node = tree.nodes[i];
@@ -445,44 +457,44 @@ struct t_element : t_object<IRawElementProviderSimple, IRawElementProviderFragme
             }
         });
         if (at)
-            *out = new t_element(at);
+            *out = new t_element(window, at);
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE GetFocus(IRawElementProviderFragment** out) override {
         *out = nullptr;
         ImGuiID focused = 0;
-        look_up(id, [&](const t_tree& tree, const t_node&) {
+        look_up([&](const t_tree& tree, const t_node&) {
             if (const t_node* node = tree.focused())
                 focused = node->id;
         });
         if (focused)
-            *out = new t_element(focused);
+            *out = new t_element(window, focused);
         return S_OK;
     }
 
     // what it does
-    HRESULT STDMETHODCALLTYPE Invoke() override { return perform(id, { .what = accessibility::e_action::press }); }
-    HRESULT STDMETHODCALLTYPE Toggle() override { return perform(id, { .what = accessibility::e_action::press }); }
+    HRESULT STDMETHODCALLTYPE Invoke() override { return perform({ .what = accessibility::e_action::press }); }
+    HRESULT STDMETHODCALLTYPE Toggle() override { return perform({ .what = accessibility::e_action::press }); }
     HRESULT STDMETHODCALLTYPE get_ToggleState(ToggleState* out) override {
-        return look_up(id, [&](const t_tree&, const t_node& node) { *out = node.state & accessibility::state_on ? ToggleState_On : ToggleState_Off; });
+        return look_up([&](const t_tree&, const t_node& node) { *out = node.state & accessibility::state_on ? ToggleState_On : ToggleState_Off; });
     }
-    HRESULT STDMETHODCALLTYPE Expand() override { return perform(id, { .what = accessibility::e_action::open }); }
-    HRESULT STDMETHODCALLTYPE Collapse() override { return perform(id, { .what = accessibility::e_action::close }); }
+    HRESULT STDMETHODCALLTYPE Expand() override { return perform({ .what = accessibility::e_action::open }); }
+    HRESULT STDMETHODCALLTYPE Collapse() override { return perform({ .what = accessibility::e_action::close }); }
     HRESULT STDMETHODCALLTYPE get_ExpandCollapseState(ExpandCollapseState* out) override {
-        return look_up(id, [&](const t_tree&, const t_node& node) { *out = node.state & accessibility::state_open ? ExpandCollapseState_Expanded : ExpandCollapseState_Collapsed; });
+        return look_up([&](const t_tree&, const t_node& node) { *out = node.state & accessibility::state_open ? ExpandCollapseState_Expanded : ExpandCollapseState_Collapsed; });
     }
-    HRESULT STDMETHODCALLTYPE ScrollIntoView() override { return perform(id, { .what = accessibility::e_action::show }); }
+    HRESULT STDMETHODCALLTYPE ScrollIntoView() override { return perform({ .what = accessibility::e_action::show }); }
 
     // IValueProvider and IRangeValueProvider
     HRESULT STDMETHODCALLTYPE SetValue(LPCWSTR value) override {
         bool can = false;
-        look_up(id, [&](const t_tree&, const t_node& node) { can = (node.role == e_role::text_box || node.role == e_role::number) && !(node.state & accessibility::state_read_only); });
-        return can ? perform(id, { .what = accessibility::e_action::set_text, .text = narrow(value) }) : UIA_E_INVALIDOPERATION;
+        look_up([&](const t_tree&, const t_node& node) { can = (node.role == e_role::text_box || node.role == e_role::number) && !(node.state & accessibility::state_read_only); });
+        return can ? perform({ .what = accessibility::e_action::set_text, .text = narrow(value) }) : UIA_E_INVALIDOPERATION;
     }
     HRESULT STDMETHODCALLTYPE get_Value(BSTR* out) override {
         *out = nullptr;
         bool secret = false;
-        const HRESULT found = look_up(id, [&](const t_tree&, const t_node& node) {
+        const HRESULT found = look_up([&](const t_tree&, const t_node& node) {
             secret = (node.state & accessibility::state_password) != 0;
             if (!secret)
                 *out = text_of(node.value);
@@ -490,17 +502,17 @@ struct t_element : t_object<IRawElementProviderSimple, IRawElementProviderFragme
         return secret ? E_ACCESSDENIED : found;
     }
     HRESULT STDMETHODCALLTYPE get_IsReadOnly(BOOL* out) override {
-        return look_up(id, [&](const t_tree&, const t_node& node) { *out = node.state & (accessibility::state_read_only | accessibility::state_disabled) || node.role == e_role::progress || node.role == e_role::combo || node.role == e_role::color; });
+        return look_up([&](const t_tree&, const t_node& node) { *out = node.state & (accessibility::state_read_only | accessibility::state_disabled) || node.role == e_role::progress || node.role == e_role::combo || node.role == e_role::color; });
     }
     HRESULT STDMETHODCALLTYPE SetValue(double value) override {
         bool can = false, in_range = false;
-        look_up(id, [&](const t_tree&, const t_node& node) {
+        look_up([&](const t_tree&, const t_node& node) {
             can = has_range(node) && node.role != e_role::progress;
             in_range = value >= node.min && value <= node.max;
         });
-        return !can ? UIA_E_INVALIDOPERATION : !in_range ? E_INVALIDARG : perform(id, { .what = accessibility::e_action::set_number, .number = value });
+        return !can ? UIA_E_INVALIDOPERATION : !in_range ? E_INVALIDARG : perform({ .what = accessibility::e_action::set_number, .number = value });
     }
-    HRESULT range(double* out, float t_node::* what) { return look_up(id, [&](const t_tree&, const t_node& node) { *out = node.*what; }); }
+    HRESULT range(double* out, float t_node::* what) { return look_up([&](const t_tree&, const t_node& node) { *out = node.*what; }); }
     HRESULT STDMETHODCALLTYPE get_Value(double* out) override { return range(out, &t_node::amount); }
     HRESULT STDMETHODCALLTYPE get_Maximum(double* out) override { return range(out, &t_node::max); }
     HRESULT STDMETHODCALLTYPE get_Minimum(double* out) override { return range(out, &t_node::min); }
@@ -512,21 +524,21 @@ struct t_element : t_object<IRawElementProviderSimple, IRawElementProviderFragme
     }
 
     // picking
-    HRESULT STDMETHODCALLTYPE Select() override { return perform(id, { .what = accessibility::e_action::press }); }
+    HRESULT STDMETHODCALLTYPE Select() override { return perform({ .what = accessibility::e_action::press }); }
     HRESULT STDMETHODCALLTYPE AddToSelection() override { return Select(); }
     HRESULT STDMETHODCALLTYPE RemoveFromSelection() override { return UIA_E_INVALIDOPERATION; }
     HRESULT STDMETHODCALLTYPE get_IsSelected(BOOL* out) override {
-        return look_up(id, [&](const t_tree&, const t_node& node) { *out = (node.state & accessibility::state_picked) != 0; });
+        return look_up([&](const t_tree&, const t_node& node) { *out = (node.state & accessibility::state_picked) != 0; });
     }
     HRESULT STDMETHODCALLTYPE get_SelectionContainer(IRawElementProviderSimple** out) override {
         *out = nullptr;
         ImGuiID parent = 0;
-        const HRESULT found = look_up(id, [&](const t_tree& tree, const t_node& node) {
+        const HRESULT found = look_up([&](const t_tree& tree, const t_node& node) {
             if (node.parent >= 0 && is_picked_from(tree.nodes[node.parent].role))
                 parent = tree.nodes[node.parent].id;
         });
         if (parent)
-            *out = new t_element(parent);
+            *out = new t_element(window, parent);
         return found;
     }
     HRESULT STDMETHODCALLTYPE get_CanSelectMultiple(BOOL* out) override {
@@ -542,7 +554,7 @@ struct t_element : t_object<IRawElementProviderSimple, IRawElementProviderFragme
         IUnknown* selected = nullptr;
         ImGuiID picked = 0;
         int from = -1, to = -1;
-        const HRESULT found = look_up(id, [&](const t_tree& tree, const t_node& node) {
+        const HRESULT found = look_up([&](const t_tree& tree, const t_node& node) {
             if (has_text(node) && node.cursor >= 0) {
                 from = wide_length(node.value, ImMin(node.cursor, node.anchor));
                 to = wide_length(node.value, ImMax(node.cursor, node.anchor));
@@ -552,9 +564,9 @@ struct t_element : t_object<IRawElementProviderSimple, IRawElementProviderFragme
                     picked = tree.nodes[i].id;
         });
         if (picked)
-            selected = element_of(picked);
+            selected = element_of(window, picked);
         else if (from >= 0)
-            selected = static_cast<ITextRangeProvider*>(new t_range(id, from, to));
+            selected = static_cast<ITextRangeProvider*>(new t_range(*this, from, to));
         *out = SafeArrayCreateVector(VT_UNKNOWN, 0, selected ? 1 : 0);
         if (LONG i = 0; selected) {
             SafeArrayPutElement(*out, &i, selected); // it holds it too
@@ -566,8 +578,8 @@ struct t_element : t_object<IRawElementProviderSimple, IRawElementProviderFragme
     // ITextProvider
     HRESULT all(ITextRangeProvider** out) {
         int size = 0;
-        const HRESULT found = look_up(id, [&](const t_tree&, const t_node& node) { size = wide_length(node.value, (int)node.value.size()); });
-        *out = new t_range(id, 0, size);
+        const HRESULT found = look_up([&](const t_tree&, const t_node& node) { size = wide_length(node.value, (int)node.value.size()); });
+        *out = new t_range(*this, 0, size);
         return found;
     }
     HRESULT STDMETHODCALLTYPE GetVisibleRanges(SAFEARRAY** out) override {
@@ -584,7 +596,7 @@ struct t_element : t_object<IRawElementProviderSimple, IRawElementProviderFragme
         return E_INVALIDARG; // there are none
     }
     HRESULT STDMETHODCALLTYPE RangeFromPoint(UiaPoint, ITextRangeProvider** out) override { // it isn't known where each character is
-        *out = new t_range(id, 0, 0);
+        *out = new t_range(*this, 0, 0);
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE get_DocumentRange(ITextRangeProvider** out) override { return all(out); }
@@ -594,23 +606,35 @@ struct t_element : t_object<IRawElementProviderSimple, IRawElementProviderFragme
     }
 };
 
-static IRawElementProviderSimple* element_of(ImGuiID id) { return static_cast<IRawElementProviderSimple*>(new t_element(id)); }
+static IRawElementProviderSimple* element_of(const t_window& window, ImGuiID id) { return static_cast<IRawElementProviderSimple*>(new t_element(window, id)); }
 
 LRESULT celosia_win32::ui_automation::asked(HWND hwnd, WPARAM w_param, LPARAM l_param) {
-    reader_window = hwnd;
-    accessibility::listen(true); // from the next frame on
-    IRawElementProviderSimple* root = element_of(t_element::root);
+    if (!asked_for.hwnd) {
+        asked_for = { hwnd, accessibility::description() };
+        if (asked_count++ == 0)
+            accessibility::listen(true); // from the next frame on
+    }
+    IRawElementProviderSimple* root = element_of(asked_for, t_element::root);
     const LRESULT result = UiaReturnRawElementProvider(hwnd, w_param, l_param, root);
     root->Release();
     return result;
 }
 
 void celosia_win32::ui_automation::destroy(HWND hwnd) {
-    if (reader_window != hwnd)
+    if (!asked_for.hwnd)
         return;
     UiaReturnRawElementProvider(hwnd, 0, 0, nullptr); // it lets go of the window's
-    accessibility::listen(false);
-    reader_window = nullptr;
+    {
+        const std::lock_guard lock(accessibility::tree_mutex); // what a reader still has isn't there anymore
+        for (t_tree& tree : asked_for.description->trees) {
+            tree.count = 0;
+            tree.ids.clear();
+        }
+    }
+    asked_for = {};
+    focus_before = 0;
+    if (--asked_count == 0)
+        accessibility::listen(false);
 }
 
 void celosia_win32::ui_automation::refresh_preferences() {
@@ -631,11 +655,10 @@ void celosia_win32::ui_automation::refresh_preferences() {
 const platform::t_preferences& celosia::platform::preferences() { return ::preferences; }
 
 void celosia::platform::describe(const t_tree& before, const t_tree& now) { // on the ui's thread, the only one that changes them
-    static ImGuiID focus_before = 0;
-    if (!reader_window || !UiaClientsAreListening())
+    if (!asked_for.hwnd || !UiaClientsAreListening())
         return;
     const auto with = [](ImGuiID id, const auto& raise) {
-        IRawElementProviderSimple* element = element_of(id);
+        IRawElementProviderSimple* element = element_of(asked_for, id);
         raise(element);
         element->Release();
     };
@@ -722,12 +745,14 @@ void celosia::platform::announce(const char* text, bool now) {
         const HMODULE library = GetModuleHandleW(L"uiautomationcore.dll");
         return library ? (t_raise)(void*)GetProcAddress(library, "UiaRaiseNotificationEvent") : nullptr;
     }();
-    if (!reader_window || !raise || !UiaClientsAreListening())
+    if (!asked_for.hwnd || !raise || !UiaClientsAreListening())
         return;
     const BSTR what = text_of(text), kind = SysAllocString(L"CelosUI");
-    IRawElementProviderSimple* root = element_of(t_element::root);
+    IRawElementProviderSimple* root = element_of(asked_for, t_element::root);
     raise(root, NotificationKind_Other, now ? NotificationProcessing_ImportantMostRecent : NotificationProcessing_All, what, kind);
     root->Release();
     SysFreeString(what);
     SysFreeString(kind);
 }
+
+static const ui::t_kept kept(ui::of_window, asked_for, focus_before);

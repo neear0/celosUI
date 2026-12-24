@@ -90,8 +90,7 @@ namespace celosia::accessibility {
 		const t_node* find(t_id id) const;
 		const t_node* focused() const;
 	};
-	inline std::mutex tree_mutex;  // for threads other than the ui's
-	const t_tree& tree();          // of the last frame
+	const t_tree& tree(); // of the last frame
 
 	enum class e_action { none, press, open, close, focus, show, set_number, set_text, select };
 	struct t_action {
@@ -101,7 +100,18 @@ namespace celosia::accessibility {
 		double number = 0.0;
 		int from = 0, to = 0; // select, in bytes
 	};
-	void perform(t_action action); // from any thread, in one of the next frames
+	void perform(t_action action); // in one of the next frames
+
+	// for threads other than the ui's. every window has one, it's theirs for as long as they want it
+	struct t_description {
+		t_tree trees[2];
+		int current = 0;               // the one of the last frame, the other is being made
+		std::vector<t_action> actions; // to come
+		const t_tree& tree() const { return trees[current]; } // with tree_mutex locked
+		void perform(t_action action);
+	};
+	inline std::mutex tree_mutex;
+	std::shared_ptr<t_description> description(); // of the ui that's worked with
 
 	// the widgets' side of the last three, asked every frame. true when it's for them
 	bool given_number(t_id id, double* number);

@@ -182,4 +182,5 @@ namespace celosia::style {
 	void keep_in_limits(); // brings the main color, glass and noise back into limits, an opaque main color too. apply() calls it
 	void apply(); // keeps the values in limits and works out the accent, every frame
 	void set_scale(float new_scale); // scales the sizes above and ui::size from the current scale to new_scale
+	void follow_scale(float from);   // for ui::within: another window of the app has another scale, the sizes above are at the one before
 }

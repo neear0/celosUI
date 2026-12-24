@@ -33,7 +33,7 @@ static void buttons() {
 	ImVec2 pos(ui::size.x - gap - size, gap);
 	const char* names[] = { "##minimize", "##maximize", "##close" };
 	for (const e_button button : { e_button::close, e_button::maximize, e_button::minimize }) {
-		if (button == e_button::maximize && !platform::resizable)
+		if (button != e_button::close && !style::titlebar::buttons || button == e_button::maximize && !platform::resizable || button == e_button::minimize && windows::stays_above())
 			continue;
 		const ImRect bb(pos, pos + ImVec2(size, size));
 		pos.x -= size + IM_TRUNC(gap * 0.5f);
@@ -66,11 +66,12 @@ void celosia::render::titlebar() {
 	render::panel(drawlist_window, ImVec2(0, 0), ImVec2(ui::size.x, style::titlebar::height), look.fill, style::window::rounding());
 
 	ImFont* font = style::themes::active.fonts.title.get();
-	const ImVec2 title_size = render::text::size(variables::title.name, nullptr, font);
+	const char* const name = variables::title.name.c_str();
+	const ImVec2 title_size = render::text::size(name, nullptr, font);
 	const float y_center = (style::titlebar::height - title_size.y) / 2;
 
-	render::text::draw(drawlist_window, ImVec2(style::frame::size_padding.x, y_center), look.text, variables::title.name, nullptr, font);
-	render::text::draw(drawlist_window, ImVec2(style::frame::size_padding.x + title_size.x, y_center), look.accent, variables::title.accent, nullptr, font);
-	if (style::titlebar::buttons)
+	render::text::draw(drawlist_window, ImVec2(style::frame::size_padding.x, y_center), look.text, name, nullptr, font);
+	render::text::draw(drawlist_window, ImVec2(style::frame::size_padding.x + title_size.x, y_center), look.accent, variables::title.accent.c_str(), nullptr, font);
+	if (style::titlebar::buttons || !windows::is_first()) // the app's other windows can always be closed
 		buttons();
 }
