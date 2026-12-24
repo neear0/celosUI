@@ -378,14 +378,10 @@ void celosia::platform::present() {
         return;
     resources::fonts::upload();
     finish_textures(core::draw_data());
-    const float clear_color_with_alpha[4] = { 0,0,0,0 };
     frame_stats.copied_pixels = 0;
     if (measure_gpu)
         celosia_win32::d3d::begin_timer();
-    celosia_win32::d3d::device_context->OMSetRenderTargets(1, &celosia_win32::d3d::render_target_view, nullptr);
-    celosia_win32::d3d::device_context->ClearRenderTargetView(celosia_win32::d3d::render_target_view, clear_color_with_alpha);
-
-    effects::prepare(core::draw_data());
+    celosia_win32::d3d::begin_frame();
     celosia_win32::effect_renderer::upload_batch();
     ImGui_ImplDX11_RenderDrawData(core::draw_data());
     if (measure_gpu)

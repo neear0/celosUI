@@ -2680,6 +2680,231 @@ static void states() { // one ui doesn't notice another being built between its 
 
 static std::string went_wrong; // testing::on_broken
 
+// a frame is only drawn where it's different from the last one, see ui/core/changes.cpp
+namespace {
+    struct t_shape { int kind; t_rect rect; t_rgba color; float size; };
+}
+static std::vector<t_shape> shapes;
+static unsigned int dice;
+
+static t_shape random_shape() {
+    t_shape shape;
+    shape.kind = below(dice, 9);
+    const bool large = shape.kind < 3;
+    shape.rect.Min = t_vec2((float)below(dice, 820) - 10.f, (float)below(dice, 620) - 10.f);
+    shape.rect.Max = shape.rect.Min + t_vec2(10.f + (float)below(dice, large ? 400 : 160), 10.f + (float)below(dice, large ? 300 : 120));
+    shape.color = IM_COL32(below(dice, 256), below(dice, 256), below(dice, 256), 60 + below(dice, 196));
+    shape.size = 1.f + (float)below(dice, 40);
+    return shape;
+}
+
+static void change_shapes() { // some of them, now and then
+    if (below(dice, 3) == 0)
+        return;
+    for (int n = 1 + below(dice, 3); n > 0; n--) {
+        const int at = below(dice, (int)shapes.size());
+        t_shape& shape = shapes[at];
+        const t_vec2 by((float)below(dice, 9) - 4.f, (float)below(dice, 9) - 4.f);
+        switch (below(dice, 8)) {
+        case 0: shapes.insert(shapes.begin() + at, random_shape()); break;
+        case 1: if (shapes.size() > 6) shapes.erase(shapes.begin() + at); break;
+        case 2: shape = random_shape(); break;
+        case 3: std::swap(shape, shapes[below(dice, (int)shapes.size())]); break;
+        case 4: shape.color = random_shape().color; break;
+        case 5: shape.size = random_shape().size; break;
+        default: shape.rect = t_rect(shape.rect.Min + by, shape.rect.Max + by); break;
+        }
+    }
+    if (shapes.size() > 20)
+        shapes.pop_back();
+}
+
+static void draw_shapes() {
+    t_drawlist* const list = core::drawlist();
+    for (const t_shape& shape : shapes) {
+        const t_vec2 min = shape.rect.Min, max = shape.rect.Max;
+        const t_color color(shape.color);
+        if (shape.kind < 3)
+            effects::blur(list, min, max, t_color(color.Value.x, color.Value.y, color.Value.z, 0.2f), shape.size * 0.5f, shape.size);
+        else if (shape.kind < 6)
+            list->AddRectFilled(min, max, shape.color, shape.size * 0.5f);
+        else if (shape.kind == 6)
+            list->AddText(min, shape.color, "some text in between");
+        else if (shape.kind == 7)
+            effects::glow(list, min, max, color, 4.f, shape.size);
+        else
+            effects::gradient(list, min, max, color, t_color(shape.color ^ 0xFFFFFF), shape.size * 0.5f, 0.f, shape.size > 20.f ? 0.4f : 0.f);
+    }
+}
+
+static uint64_t look_of(const std::vector<unsigned char>& pixels) {
+    uint64_t hash = pixels.size();
+    for (size_t i = 0; i + 8 <= pixels.size(); i += 8) {
+        uint64_t two;
+        memcpy(&two, &pixels[i], 8);
+        hash = (hash ^ two) * 0x9E3779B97F4A7C15ull;
+        hash ^= hash >> 32;
+    }
+    return hash;
+}
+
+static int pixels_drawn(void (*items)()) { // for one more frame of it
+    platform::frame_stats.drawn_pixels = 0;
+    draw_changed(items);
+    return platform::frame_stats.drawn_pixels;
+}
+
+static void in_parts() {
+    unsigned int random = 7;
+    bool covered = true, once = true, few = true, knows = true;
+    for (int round = 0; round < 200; round++) {
+        core::changes::t_region region;
+        bool added[40][40] = {};
+        for (int n = below(random, 14); n >= 0; n--) {
+            const int x = below(random, 40), y = below(random, 40), w = 1 + below(random, 40 - x), h = 1 + below(random, 40 - y);
+            const int narrow = round % 2 ? 1 : 6; // a few small ones, that aren't all put together into one
+            const t_rect rect((float)x * 50.f, (float)y * 50.f, (float)(x + ImMax(w / narrow, 1)) * 50.f, (float)(y + ImMax(h / narrow, 1)) * 50.f);
+            region.add(rect);
+            for (int i = y; i < (int)(rect.Max.y / 50.f); i++)
+                for (int k = x; k < (int)(rect.Max.x / 50.f); k++)
+                    added[i][k] = true;
+        }
+        few &= region.count <= core::changes::t_region::most;
+        for (int i = 0; i < 40; i++)
+            for (int k = 0; k < 40; k++) {
+                const t_rect cell((float)k * 50.f, (float)i * 50.f, (float)(k + 1) * 50.f, (float)(i + 1) * 50.f);
+                int in = 0;
+                for (int r = 0; r < region.count; r++)
+                    in += region.rects[r].Contains(cell);
+                covered &= in > 0 || !added[i][k];
+                once &= in <= 1;
+                knows &= region.contains(cell) == (in > 0) && region.overlaps(cell) == (in > 0);
+            }
+    }
+    report("", covered && once && few && knows, "the parts of a frame that are drawn cover everything that changed, and nothing twice");
+
+    static int round = 0; // each has ids of its own, so all of them begin the same
+    double share = 0.0;
+    int changes = 0;
+    const auto same_in_parts = [&](void (*items)(), int frames, const std::function<void(int)>& before) { // as in whole frames, the number of the first that isn't
+        std::vector<uint64_t> looks[2];
+        double drawn = 0.0;
+        for (const bool parts : { false, true }) {
+            core::changes::only = parts;
+            effects::time = 0.0;
+            round++;
+            for (int i = 0; i < frames; i++) {
+                before(i);
+                platform::frame_stats.drawn_pixels = 0;
+                draw_changed(items);
+                looks[parts].push_back(look_of(platform::capture()));
+                drawn += parts ? platform::frame_stats.drawn_pixels : 0;
+            }
+        }
+        share = drawn / frames / (ui::size.x * ui::size.y);
+        changes = 0;
+        for (int i = 1; i < frames; i++)
+            changes += looks[0][i] != looks[0][i - 1];
+        for (int i = 0; i < frames; i++)
+            if (looks[0][i] != looks[1][i])
+                return i;
+        return -1;
+    };
+    const auto result = [&](int differs) { return differs < 0 ? ": " + std::to_string((int)(share * 100.0 + 0.5)) + "% of the pixels, " + std::to_string(changes) + " frames are new" : ", not in frame " + std::to_string(differs); };
+    input::add_mouse_pos(t_vec2(-FLT_MAX, -FLT_MAX));
+    int differs = same_in_parts(draw_shapes, 160, [](int i) {
+        if (i == 0) {
+            dice = 11;
+            shapes.clear();
+            while (shapes.size() < 12)
+                shapes.push_back(random_shape());
+        }
+        change_shapes();
+    });
+    report("", differs < 0 && share < 0.3 && changes > 80, "shapes and glass that move, change and go look the same as when all of it is drawn again" + result(differs));
+
+    static bool on;
+    static float amount;
+    static std::string text;
+    static int picked;
+    const auto use = [](int i) { // from a window that's at rest
+        if (i == 0) {
+            on = false, amount = 0.3f, picked = 0, text = "some\nlines\nof\ntext\nto\nscroll";
+            core::close_popups(0);
+        }
+        input::add_mouse_pos(i < 20 ? t_vec2(-FLT_MAX, -FLT_MAX) : t_vec2(40.f + (float)(i * 5 % 200), 70.f + (float)(i * 3 % 400)));
+        if (i % 13 == 2 && i > 20) input::add_mouse_button(input::left, true);
+        if (i % 13 == 4) input::add_mouse_button(input::left, false);
+        if (i % 11 == 5 && i > 20) input::add_wheel(-1.f);
+        if (i % 5 == 0 && i > 20) input::add_char('a');
+    };
+    static const auto widgets_on_glass = [] {
+        core::push_id(round);
+        effects::gradient(core::drawlist(), t_vec2(0.f, 0.f), ui::size, t_color(60, 20, 90), t_color(10, 60, 40), 0.f);
+        render::titlebar();
+        render::groupbox::area(t_rect(t_vec2(0, style::titlebar::height), ui::size));
+        render::groupbox::begin("Glass", "", render::groupbox::e_group_layout::fullscreen);
+        static const char* const picks[] = { "one", "two", "three" };
+        widgets::checkbox("State", &on);
+        widgets::slider_float("Amount", &amount, 0.f, 1.f);
+        widgets::text_area("Notes", &text, 3);
+        widgets::combo("Pick", &picked, picks, 3);
+        widgets::list("Rows", 500, [](int i) { widgets::text(("row " + std::to_string(i)).c_str()); });
+        render::groupbox::end();
+        core::pop_id();
+    };
+    differs = same_in_parts([] { widgets_on_glass(); }, 150, use);
+    report("", differs < 0 && share < 0.3 && changes > 80, "so does a window that's used, with its panels and popups of glass" + result(differs));
+    input::add_mouse_button(input::left, false);
+    core::close_popups(0);
+
+    // how much of it is drawn for what
+    const int all = (int)(ui::size.x * ui::size.y);
+    static const t_rgba colors[] = { IM_COL32(255, 0, 0, 255), IM_COL32(0, 255, 0, 255) };
+    static t_texture image;
+    static float x = 300.f;
+    static bool own = false, turns = false;
+    image = platform::create_texture((const unsigned char*)&colors[0], 1, 1);
+    static const auto few_things = [] {
+        core::drawlist()->AddRectFilled(t_vec2(x, 300.f), t_vec2(x + 20.f, 320.f), IM_COL32(255, 255, 255, 255));
+        core::drawlist()->AddImage(image, t_vec2(40.f, 40.f), t_vec2(80.f, 80.f));
+        effects::blur(core::drawlist(), t_vec2(500.f, 300.f), t_vec2(600.f, 400.f), t_color(1.f, 1.f, 1.f, 0.1f), 4.f, 10.f);
+        if (own)
+            core::drawlist()->AddCallback([](const t_drawlist*, const ImDrawCmd*) {}, nullptr);
+        if (turns)
+            effects::draw(core::drawlist(), t_vec2(200.f, 500.f), t_vec2(230.f, 520.f), shaders::moving{});
+    };
+    const auto draw = [] { return pixels_drawn([] { few_things(); }); };
+    const auto move = [&] { // a few times, all of the window's images have the rest of it then
+        for (int i = 0; i < 4; i++, x += 5.f)
+            draw();
+        return draw();
+    };
+    move();
+    report("", draw() == 0, "nothing's drawn when nothing changed");
+    x += 5.f;
+    const int moved = draw();
+    draw();
+    platform::update_texture(image, (const unsigned char*)&colors[1], 1, 0, 0, 1, 1);
+    const int repainted = draw();
+    report("", moved > 0 && moved < 40 * 40 && repainted >= 40 * 40 && repainted < 80 * 80, "a shape that moves only draws where it was and is, an image that changes its own place: " + std::to_string(moved) + " and " + std::to_string(repainted) + " pixels");
+    turns = true;
+    for (int i = 0; i < 4; i++)
+        draw();
+    const int turning = draw();
+    turns = false;
+    draw();
+    report("", turning >= 30 * 20 && turning < 40 * 30 && draw() == 0, "a shader that moves only draws its own place: " + std::to_string(turning) + " pixels");
+    own = true;
+    const int first = draw();
+    x += 5.f;
+    const int next = draw();
+    own = false;
+    const int without = draw();
+    report("", first == all && next == all && without == all && move() < 40 * 40, "what an app draws with a callback of its own can be anywhere, so all of the frame is drawn then, and of the next one without it");
+    platform::destroy_texture(image);
+}
+
 static void tested() { // the helpers for an app's own tests. what they can do is in examples/testing, this is what goes wrong
     accessibility::reduced_motion = accessibility::on;
     accessibility::listen(true);
@@ -2999,6 +3224,7 @@ int main(int argc, char** argv) {
     idling();
     shader_reload();
     states();
+    in_parts();
     tested();
     several_windows();
     made_by_an_app();

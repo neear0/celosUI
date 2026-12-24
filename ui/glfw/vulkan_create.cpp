@@ -25,6 +25,7 @@ uint32_t celosia_glfw::vulkan::memory_type(uint32_t type_bits, VkMemoryPropertyF
 }
 
 static bool can_wait = false; // for a frame to show, VK_KHR_present_wait
+static bool can_tell = false; // the system which parts of a frame are new, VK_KHR_incremental_present
 
 static bool has_extension(const ImVector<VkExtensionProperties>& properties, const char* extension) {
     for (const VkExtensionProperties& p : properties)
@@ -135,8 +136,6 @@ static bool create_logical_device(bool windowed) {
     create_info.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
     create_info.queueCreateInfoCount = 1;
     create_info.pQueueCreateInfos = &queue_info;
-    create_info.enabledExtensionCount = (uint32_t)device_extensions.Size;
-    create_info.ppEnabledExtensionNames = device_extensions.Data;
     VkPhysicalDevicePresentWaitFeaturesKHR present_wait = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR };
     VkPhysicalDevicePresentIdFeaturesKHR present_id = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR, &present_wait };
     can_wait = false;
@@ -149,9 +148,12 @@ static bool create_logical_device(bool windowed) {
         device_extensions.push_back(VK_KHR_PRESENT_ID_EXTENSION_NAME);
         device_extensions.push_back(VK_KHR_PRESENT_WAIT_EXTENSION_NAME);
         create_info.pNext = &present_id;
-        create_info.enabledExtensionCount = (uint32_t)device_extensions.Size;
-        create_info.ppEnabledExtensionNames = device_extensions.Data;
     }
+    can_tell = windowed && has_extension(properties, VK_KHR_INCREMENTAL_PRESENT_EXTENSION_NAME);
+    if (can_tell)
+        device_extensions.push_back(VK_KHR_INCREMENTAL_PRESENT_EXTENSION_NAME);
+    create_info.enabledExtensionCount = (uint32_t)device_extensions.Size;
+    create_info.ppEnabledExtensionNames = device_extensions.Data;
     if (vkCreateDevice(celosia_glfw::vulkan::physical_device, &create_info, nullptr, &celosia_glfw::vulkan::device) != VK_SUCCESS)
         return false;
     volkLoadDevice(celosia_glfw::vulkan::device);
@@ -212,6 +214,7 @@ static uint64_t presented = 0;     // the last frame's number
 static std::chrono::steady_clock::time_point presented_at;
 static bool shown = true;          // it's on screen, or there's no telling
 static bool frame_pending = false; // render() submitted a frame that present() still has to show
+static std::vector<celosia::core::changes::t_region> stale; // for each image: what changed since it was drawn into, it still has that frame
 
 static bool make_swapchain(GLFWwindow* window) { // as big as the window is now, in place of the one it had
     using namespace celosia_glfw::vulkan;
@@ -226,6 +229,7 @@ static bool make_swapchain(GLFWwindow* window) { // as big as the window is now,
     window_data.SemaphoreIndex = 0;
     acquired = false; // along with its semaphore
     shown = true;
+    stale.clear();
     return true;
 }
 
@@ -267,6 +271,10 @@ void celosia_glfw::vulkan::resize_swapchain(GLFWwindow* window) {
 static void rebuild_later() { // before the next frame, this one may not have been shown
     celosia_glfw::vulkan::swapchain_rebuild = true;
     celosia::ui::redraw();
+}
+
+VkRect2D celosia_glfw::vulkan::to_vulkan(const ImRect& rect) {
+    return { { (int32_t)rect.Min.x, (int32_t)rect.Min.y }, { (uint32_t)rect.GetWidth(), (uint32_t)rect.GetHeight() } };
 }
 
 static VkQueryPool timestamps = VK_NULL_HANDLE; // where a frame starts and ends on the gpu, two per slot. only made once platform::measure_gpu is on
@@ -357,6 +365,64 @@ bool celosia_glfw::vulkan::ready(float seconds) {
     return left <= 0.f || swapchain_rebuild || celosia::platform::device_lost;
 }
 
+void celosia_glfw::vulkan::resume(VkCommandBuffer commands) {
+    const celosia::core::changes::t_region& region = celosia::core::drawing::region;
+    const ImRect area = region.whole ? ImRect(0.f, 0.f, (float)window_data.Width, (float)window_data.Height) : region.bounds();
+    VkRenderPassBeginInfo info = {};
+    info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+    info.renderPass = resume_pass;
+    info.framebuffer = window_data.Frames[window_data.FrameIndex].Framebuffer;
+    info.renderArea = to_vulkan(area);
+    vkCmdBeginRenderPass(commands, &info, VK_SUBPASS_CONTENTS_INLINE);
+}
+
+// an image rests in the layout for the screen, or for capture() to copy
+static void move_image(VkCommandBuffer commands, bool to_draw) {
+    const ImGui_ImplVulkanH_Window& wd = celosia_glfw::vulkan::window_data;
+    const bool windowed = wd.Surface != VK_NULL_HANDLE;
+    const VkImageLayout rests = windowed ? VK_IMAGE_LAYOUT_PRESENT_SRC_KHR : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    VkImageMemoryBarrier barrier = {};
+    barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    barrier.srcAccessMask = to_draw ? 0 : VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    barrier.dstAccessMask = to_draw ? VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT : windowed ? 0 : VK_ACCESS_TRANSFER_READ_BIT;
+    barrier.oldLayout = to_draw ? rests : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    barrier.newLayout = to_draw ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL : rests;
+    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.image = wd.Frames[wd.FrameIndex].Backbuffer;
+    barrier.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+    const VkPipelineStageFlags draws = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT; // it's also where the frame waits for the image
+    if (to_draw)
+        vkCmdPipelineBarrier(commands, windowed ? draws : VK_PIPELINE_STAGE_TRANSFER_BIT, draws, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+    else
+        vkCmdPipelineBarrier(commands, draws, windowed ? VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT : VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+}
+
+static void begin_drawing(VkCommandBuffer commands) { // into the image, see drawing::plan()
+    const ImGui_ImplVulkanH_Window& wd = celosia_glfw::vulkan::window_data;
+    if (celosia::core::drawing::region.whole) {
+        VkRenderPassBeginInfo info = {};
+        info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+        info.renderPass = wd.RenderPass;
+        info.framebuffer = wd.Frames[wd.FrameIndex].Framebuffer;
+        info.renderArea.extent = { (uint32_t)wd.Width, (uint32_t)wd.Height };
+        info.clearValueCount = 1;
+        info.pClearValues = &wd.ClearValue;
+        vkCmdBeginRenderPass(commands, &info, VK_SUBPASS_CONTENTS_INLINE);
+        return;
+    }
+    move_image(commands, true);
+    celosia_glfw::vulkan::resume(commands);
+    const celosia::core::changes::t_region& to_clear = celosia::core::drawing::to_clear;
+    if (to_clear.empty())
+        return;
+    const VkClearAttachment clear = { VK_IMAGE_ASPECT_COLOR_BIT, 0, wd.ClearValue };
+    VkClearRect rects[celosia::core::changes::t_region::most];
+    for (int i = 0; i < to_clear.count; i++)
+        rects[i] = { celosia_glfw::vulkan::to_vulkan(to_clear.rects[i]), 0, 1 };
+    vkCmdClearAttachments(commands, 1, &clear, (uint32_t)to_clear.count, rects);
+}
+
 // frames in flight cycle through slots (wd->SemaphoreIndex), each with its own command buffer, vertices, fence and acquire
 // semaphore, and the slot's fence is waited on before any of them is reused. the framebuffer and the render complete semaphore belong
 // to the swapchain image (wd->FrameIndex), since presenting that image is what waits on the semaphore
@@ -383,39 +449,34 @@ void celosia_glfw::vulkan::render(ImDrawData* draw_data) {
     const bool constants_there = effect_renderer::upload_constants(wd->SemaphoreIndex, wd->ImageCount); // not when it's out of memory, the frame stays empty
     const bool timed = celosia::platform::measure_gpu && begin_timestamps(fd->CommandBuffer, wd->SemaphoreIndex, wd->ImageCount);
 
-    VkRenderPassBeginInfo pass_info = {};
-    pass_info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-    pass_info.renderPass = wd->RenderPass;
-    pass_info.framebuffer = wd->Frames[wd->FrameIndex].Framebuffer;
-    pass_info.renderArea.extent.width = wd->Width;
-    pass_info.renderArea.extent.height = wd->Height;
-    pass_info.clearValueCount = 1;
-    pass_info.pClearValues = &wd->ClearValue;
-    vkCmdBeginRenderPass(fd->CommandBuffer, &pass_info, VK_SUBPASS_CONTENTS_INLINE);
+    if (stale.size() != wd->ImageCount)
+        stale.assign(wd->ImageCount, { .whole = true });
+    for (celosia::core::changes::t_region& image : stale)
+        image.add(celosia::core::changes::to_draw());
+    celosia::core::changes::t_region& behind = stale[wd->FrameIndex];
+    celosia::core::drawing::plan(draw_data, behind, ImVec2((float)wd->Width, (float)wd->Height)); // while the window is resized the swapchain can be ahead of its events
+    behind.clear();
 
     if (slots.size() < wd->ImageCount)
         slots.resize(wd->ImageCount);
     t_slot& slot = slots[wd->SemaphoreIndex];
-    if (const VkPipeline pipeline = effect_renderer::drawing_pipeline(); pipeline && constants_there)
-        ImGui_ImplVulkan_RenderDrawData(draw_data, fd->CommandBuffer, &slot.vertices, pipeline);
-
-    vkCmdEndRenderPass(fd->CommandBuffer);
-    const bool windowed = wd->Surface != VK_NULL_HANDLE;
-    VkImageMemoryBarrier drawn = {}; // ready for the screen, or for capture() to copy
-    drawn.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-    drawn.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-    drawn.dstAccessMask = windowed ? 0 : VK_ACCESS_TRANSFER_READ_BIT;
-    drawn.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    drawn.newLayout = windowed ? VK_IMAGE_LAYOUT_PRESENT_SRC_KHR : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-    drawn.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    drawn.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    drawn.image = wd->Frames[wd->FrameIndex].Backbuffer;
-    drawn.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
-    vkCmdPipelineBarrier(fd->CommandBuffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, windowed ? VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT : VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &drawn);
+    if (!celosia::core::drawing::region.empty()) { // the image can have this frame already
+        begin_drawing(fd->CommandBuffer);
+        if (const VkPipeline pipeline = effect_renderer::drawing_pipeline(); pipeline && constants_there)
+            ImGui_ImplVulkan_RenderDrawData(draw_data, fd->CommandBuffer, &slot.vertices, pipeline);
+        else {
+            behind.whole = true;
+            celosia::core::changes::lost.clear();
+            celosia::ui::redraw();
+        }
+        vkCmdEndRenderPass(fd->CommandBuffer);
+        move_image(fd->CommandBuffer, false);
+    }
     if (timed)
         vkCmdWriteTimestamp(fd->CommandBuffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, timestamps, wd->SemaphoreIndex * 2 + 1);
     check_result(vkEndCommandBuffer(fd->CommandBuffer));
 
+    const bool windowed = wd->Surface != VK_NULL_HANDLE;
     slot.number = send(fd->CommandBuffer, windowed ? wd->FrameSemaphores[wd->SemaphoreIndex].ImageAcquiredSemaphore : VK_NULL_HANDLE,
         windowed ? wd->FrameSemaphores[wd->FrameIndex].RenderCompleteSemaphore : VK_NULL_HANDLE, fd->Fence); // off-screen nothing else touches the images
     frame_pending = !celosia::platform::device_lost;
@@ -443,6 +504,18 @@ void celosia_glfw::vulkan::present() {
     presented++;
     if (can_wait)
         info.pNext = &id;
+    VkRectLayerKHR parts[celosia::core::changes::t_region::most];
+    VkPresentRegionKHR part = { 0, parts };
+    const VkPresentRegionsKHR new_parts = { VK_STRUCTURE_TYPE_PRESENT_REGIONS_KHR, info.pNext, 1, &part };
+    celosia::core::changes::t_region changed = celosia::core::changes::to_draw(); // since the last one that was presented, the image may have been older
+    changed.clip(ImRect(0.f, 0.f, (float)wd->Width, (float)wd->Height));
+    if (can_tell && !changed.whole && !changed.empty()) {
+        for (int i = 0; i < changed.count; i++) {
+            const VkRect2D rect = to_vulkan(changed.rects[i]);
+            parts[part.rectangleCount++] = { rect.offset, rect.extent, 0 };
+        }
+        info.pNext = &new_parts;
+    }
     VkResult err = vkQueuePresentKHR(queue, &info);
     presented_at = std::chrono::steady_clock::now();
     wd->SemaphoreIndex = (wd->SemaphoreIndex + 1) % wd->ImageCount; // the slot was used either way
@@ -470,6 +543,7 @@ void celosia_glfw::vulkan::destroy_frames() { // whatever create_frames() got th
         vkDestroySurfaceKHR(instance, window_data.Surface, nullptr);
     window_data = ImGui_ImplVulkanH_Window();
     slots.clear();
+    stale.clear();
     acquired = false;
     shown = true;
     frame_pending = false;
@@ -477,4 +551,4 @@ void celosia_glfw::vulkan::destroy_frames() { // whatever create_frames() got th
     presented = 0;
 }
 
-static const celosia::ui::t_kept kept(celosia::ui::of_window, celosia_glfw::vulkan::window_data, celosia_glfw::vulkan::swapchain_rebuild, slots, acquired, presented, presented_at, shown, frame_pending, timestamps, timestamp_slots, timestamps_written);
+static const celosia::ui::t_kept kept(celosia::ui::of_window, celosia_glfw::vulkan::window_data, celosia_glfw::vulkan::swapchain_rebuild, slots, stale, acquired, presented, presented_at, shown, frame_pending, timestamps, timestamp_slots, timestamps_written);
