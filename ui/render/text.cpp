@@ -7,6 +7,15 @@ static float font_size(ImFont* font) {
 	return font ? font->FontSize : celosia::core::font_size();
 }
 
+bool celosia::render::icon(ImDrawList* drawlist, const std::string& icon, ImVec2 center, float size, ImU32 color) {
+	if (icon.empty())
+		return false;
+	ImFont* font = resources::fonts::get(style::themes::active.fonts.icons.name, IM_ROUND(size / style::scale)); // drawn for that size
+	const ImVec2 room = text::size(icon.c_str(), nullptr, font);
+	text::draw(drawlist, center - room * 0.5f, color, icon.c_str(), nullptr, font);
+	return true;
+}
+
 const char* celosia::render::text::label_end(const char* label) {
 	const char* end = label;
 	while (*end && !(end[0] == '#' && end[1] == '#'))

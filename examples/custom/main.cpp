@@ -4,37 +4,10 @@
 #include <Windows.h>
 #endif
 
-// CelosUI with a look of its own, nothing in CelosUI is changed for it: a theme made from the dark one, a button that's
+// CelosUI with a look of its own, nothing in CelosUI is changed for it: a theme in a file (amber.theme), a button that's
 // different in one place, a toggle drawn by the app and widgets that are disabled
 
 using namespace celosia;
-
-static style::themes::t_theme amber_theme() {
-	using style::t_tone;
-	namespace tones = style::tones;
-	style::themes::t_theme t = style::themes::dark; // what isn't set here stays as it is there
-	t.name = "amber";
-	t.background = ImColor(24, 18, 12);
-	t.background_darker = ImColor(34, 26, 18);
-	t.idle = ImColor(48, 37, 25);
-	t.hovered = ImColor(74, 56, 36);
-	t.held = ImColor(40, 30, 20);
-	t.text = ImColor(255, 232, 200);
-
-	t.button.fill = { t_tone(tones::accent).alpha(0.14f), t_tone(tones::accent).alpha(0.3f), tones::accent }; // outlined in the accent
-	t.button.border = { t_tone(tones::accent).alpha(0.6f), tones::accent, tones::accent };
-	t.button.text = t_tone(tones::accent).mix(tones::text, 0.4f);
-	t.button.glow_size = 14.f;
-	t.slider.track_height = 8.f;
-	t.slider.knob_size = 7.f;
-	t.slider.knob_size_held = 10.f;
-	t.slider.knob = tones::text;
-	t.slider.knob_border = tones::accent;
-	t.checkbox.size = 1.4f;
-	t.segmented.pill = t_tone(tones::accent).brightness(0.8f);
-	t.groupbox.title_end = t_tone(tones::accent).brightness(0.6f);
-	return t;
-}
 
 static void draw_toggle(const widgets::t_item& item) { // a lever in a box, where it is and how far it's on is worked out already
 	const style::t_tone accent = style::tones::accent, text = style::tones::text;
@@ -84,15 +57,14 @@ static void draw_window() {
 	window::end();
 }
 
-int main() {
+int main(int argc, char** argv) {
 #ifdef _WIN32
 	SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32); // see examples/demo/main.cpp
 	SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 #endif
 	initialize::context();
 	variables::title = { "cus", "tom" };
-	style::general::main_color = ImColor(255, 176, 64);
-	style::themes::set(amber_theme(), true); // without true the window eases into it
+	style::themes::watch(argc > 1 ? argv[1] : CUSTOM_THEME); // sets it, and again when it's saved. celos_custom <file> shows another one
 	style::drawing::toggle = draw_toggle;
 	platform::resizable = true;
 	platform::min_size = ImVec2(600.f, 420.f);

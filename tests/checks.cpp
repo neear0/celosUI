@@ -2,6 +2,7 @@
 #include "png.h"
 
 #include <algorithm>
+#include <filesystem>
 #include <celosui_fonts/poppins_light.h>
 #include <shaders/edited.h>
 #include <shaders/moving.h>
@@ -491,6 +492,126 @@ static void customizing() {
     off = false;
     click(ImVec2(20, 30), buttons);
     report("", while_off == 0 && clicks == 1 && style::opacity == 1.f, "a disabled button can't be pressed with the mouse or the keyboard");
+}
+
+static void theme_files() {
+    namespace themes = style::themes;
+    namespace tones = style::tones;
+    using style::t_tone;
+    const auto same = [](const themes::t_theme& a, const themes::t_theme& b) {
+        return memcmp((const style::t_look*)&a, (const style::t_look*)&b, sizeof(style::t_look)) == 0 && memcmp(&a.sizes, &b.sizes, sizeof(a.sizes)) == 0 && memcmp(&a.background, &b.background, sizeof(ImColor)) == 0 && a.name == b.name && a.fonts.text.name == b.fonts.text.name && a.fonts.text.size == b.fonts.text.size && a.icons.check == b.icons.check;
+    };
+    std::string error;
+    themes::t_theme read = themes::dark;
+    const bool good = themes::read(read, "\xEF\xBB\xBF# a comment\r\nname = mine\r\nbase = light\r\n\r\nbackground = #102030\r\nbutton.fill = 0.5 accent + 0.5 text alpha 0.25 idle + 0.1\r\nbutton.fill.held = #FF000080\r\n"
+        "button.glow = accent mix text 0.25 brightness 0.5\r\nslider.track_height=8\r\nsize.rounding = 9\r\nsize.frame_padding = 12 6\r\nsize.spacing = 7\r\nfont.text = mono 18\r\nicon.check = \xE2\x9C\x93\r\ntoast.error = accent", &error);
+    themes::t_theme same_in_code = themes::light;
+    same_in_code.name = "mine";
+    same_in_code.background = ImColor(0x10, 0x20, 0x30);
+    t_tone fill = t_tone(tones::accent).mix(tones::text, 0.5f).alpha(0.1f);
+    fill.opacity[tones::idle] = 0.25f;
+    same_in_code.button.fill = { fill, fill, ImColor(255, 0, 0, 128) };
+    same_in_code.button.glow = t_tone(tones::accent).mix(tones::text, 0.25f).brightness(0.5f);
+    same_in_code.slider.track_height = 8.f;
+    same_in_code.sizes.rounding = 9.f;
+    same_in_code.sizes.frame_padding_x = 12.f;
+    same_in_code.sizes.frame_padding_y = 6.f;
+    same_in_code.sizes.spacing_x = same_in_code.sizes.spacing_y = 7.f;
+    same_in_code.fonts.text = { "mono", 18.f };
+    same_in_code.icons.check = "\xE2\x9C\x93";
+    same_in_code.toast.kinds[3] = tones::accent;
+    report("", good && same(read, same_in_code), "a theme read from text is the one made in code " + error);
+
+    bool round = true;
+    for (const themes::t_theme* base : { &themes::dark, &themes::light }) {
+        themes::t_theme again = *base;
+        again.name = "";
+        const std::string text = themes::write(same_in_code, *base);
+        round &= themes::read(again, text, &error) && same(again, same_in_code);
+    }
+    themes::t_theme odd = themes::dark, again = themes::dark; // every value of a look as something a file has to spell out
+    float* values = (float*)static_cast<style::t_look*>(&odd);
+    for (size_t i = 0; i < sizeof(style::t_look) / sizeof(float); i++)
+        values[i] = (float)((i * 7919) % 1000) / 777.f - (i % 3 == 0 ? 0.5f : 0.f);
+    round &= themes::read(again, themes::write(odd), &error) && same(again, odd);
+    report("", round && themes::write(themes::dark) == "name = dark\nbase = dark\n", "written and read again it's the same, only what's different is written");
+
+    const std::pair<const char*, const char*> mistakes[] = {
+        { "text = #FFFFFF\nbuton.fill = accent", "line 2: there's no \"buton.fill\"" }, { "text = white", "line 1: \"white\" isn't something text can be" }, { "\n\nbutton", "line 3: there's no = in it" },
+        { "text = #FFFFFF\nbase = light", "line 2: base has to come before the rest" }, { "button.glow_size = 5px", "line 1: \"5px\" isn't something button.glow_size can be" },
+        { "button.glow = accent alpha", "line 1: \"accent alpha\" isn't something button.glow can be" }, { "size.rounding = -4", "line 1: \"-4\" isn't something size.rounding can be" },
+        { "size.gap = nan", "line 1: \"nan\" isn't something size.gap can be" }, { "button.fill.pressed = accent", "line 1: there's no \"button.fill.pressed\"" }, { "text =", "line 1: \"\" isn't something text can be" },
+    };
+    std::string wrong;
+    for (const auto& [text, says] : mistakes) {
+        themes::t_theme kept = themes::dark;
+        if (themes::read(kept, text, &error) || error != says || !same(kept, themes::dark))
+            wrong += error + "; ";
+    }
+    report("", wrong.empty(), "a mistake says its line and leaves the theme alone " + wrong);
+
+    // sizes, fonts and icons reach the widgets
+    const themes::t_theme before = themes::active;
+    const float gap = style::layout::gap;
+    const ImColor accent = style::general::main_color;
+    ImVec2 plain, bigger;
+    const t_ui items = [&] { core::set_cursor(ImVec2(10, 10)); widgets::button("Size"); bigger = core::last.rect.GetSize(); };
+    frame(items);
+    plain = bigger;
+    style::layout::gap = 21.f; // the app's own, no theme says anything about it
+    themes::t_theme mine = themes::dark;
+    mine.sizes.frame_padding_y = 20.f;
+    mine.sizes.rounding = 12.f;
+    mine.accent = ImColor(255, 120, 0);
+    mine.fonts.text = { "mono", 20.f };
+    themes::set(mine);
+    frame(items);
+    const float part = style::frame::size_padding.y;
+    for (int i = 0; i < 300; i++)
+        frame(items);
+    frame(items);
+    report("", part > 10.f && part < 20.f && style::frame::size_padding.y == 20.f && style::general::rounding == 12 && bigger.y > plain.y + 15.f, "a theme's sizes and font ease in and make a button bigger: " + std::to_string((int)plain.y) + " to " + std::to_string((int)bigger.y));
+    report("", style::layout::gap == 21.f && style::general::main_color.Value.x == 1.f && core::font() == resources::fonts::get("mono", 20.f), "sizes the app set stay, the accent and the font are the theme's");
+    style::set_scale(1.5f);
+    themes::set(themes::dark, true);
+    const bool scaled = style::frame::size_padding.y == 15.f && style::general::rounding == 6;
+    style::set_scale(1.f);
+    report("", scaled && style::frame::size_padding.y == 10.f && style::general::rounding == 4, "they follow the scale");
+    style::layout::gap = gap;
+    void (*check)() = [] { static bool on = true; core::set_cursor(ImVec2(10, 10)); widgets::checkbox("##check", &on); };
+    for (int i = 0; i < 60; i++)
+        frame(check);
+    const std::vector<unsigned char> drawn = picture(check);
+    themes::active.icons.check = "x";
+    const bool other = picture(check) != drawn;
+    themes::active.icons.check.clear();
+    report("", other && picture(check) == drawn, "an icon of the theme takes the place of the checkmark");
+
+    // a file, set again when it's saved
+    const std::string path = (std::filesystem::temp_directory_path() / "celosui_checks.theme").string();
+    const auto shows = [](int rounding, int tries) {
+        for (; tries > 0; tries--) {
+            frame([] {});
+            if (style::general::rounding == rounding)
+                return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+        return false;
+    };
+    mine.sizes.rounding = 8.f;
+    const bool set = themes::save(path, mine) && themes::watch(path) && shows(8, 1);
+    std::this_thread::sleep_for(std::chrono::milliseconds(20)); // or it could have the same time
+    std::ofstream(path) << "size.rounding = 11";
+    const bool followed = shows(11, 400);
+    std::ofstream(path) << "size.rounding = round";
+    const bool kept = !shows(4, 50) && style::general::rounding == 11;
+    report("", set && followed && kept, "a watched file is set again when it's saved, a mistake in it keeps the last one");
+    themes::watch("");
+    std::filesystem::remove(path);
+    report("", !themes::load(path, read, &error) && error == "it can't be opened", "a file that isn't there says so");
+    themes::set(before, true);
+    style::general::main_color = accent;
+    frame([] {});
 }
 
 static void shader_reload() {
@@ -1346,6 +1467,7 @@ int main(int argc, char** argv) {
     shader_parameters();
     shader_fills();
     customizing();
+    theme_files();
     typing();
     fonts();
     menus();

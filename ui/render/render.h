@@ -14,6 +14,8 @@ namespace celosia::render {
 	void titlebar(); // variables::title across the top of the window, style::titlebar::height tall
 	void panel(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColor color, float rounding); // glass with the shader background, a flat fill otherwise
 
+	bool icon(ImDrawList* drawlist, const std::string& icon, ImVec2 center, float size, ImU32 color); // one of the theme's (style::themes::t_icons), as tall as a line of that size. false when it's empty, a shape goes there then
+
 	// text in any draw list, font nullptr is the current font. text_end nullptr goes to the end of the string, a label's
 	// shown part ends at label_end(), what's after "##" only makes its id
 	namespace text {

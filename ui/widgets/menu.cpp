@@ -58,6 +58,7 @@ static t_row row(const char* label, const char* right, bool checked, bool arrow,
     const ImVec2 at(rect.Max.x - side - right_width, pos.y);
     if (right)
         render::text::draw(drawlist, at, look.shortcut, right);
+    else if (arrow ? render::icon(drawlist, style::themes::active.icons.right, at + ImVec2(line, line) * 0.5f, line, look.shortcut) : checked && render::icon(drawlist, style::themes::active.icons.check, at + ImVec2(line, line) * 0.5f, line, look.check)) {}
     else if (arrow)
         ImGui::RenderArrow(drawlist, at + ImVec2(line * 0.15f, 0.f), look.shortcut, ImGuiDir_Right, 0.8f);
     else if (checked)

@@ -12,7 +12,8 @@ static void render_check_mark_animated(ImGuiID id, bool active, bool hovered, bo
     const ImColor border_animated = celosia::animations::set(celosia::animations::key("checkbox_border", id), border, celosia::style::themes::active.color_speed);
     const ImColor mark_animated = celosia::animations::set(celosia::animations::key("checkbox", id), mark, celosia::style::themes::active.color_speed);
 
-    ImGui::RenderCheckMark(drawlist, check_bb.Min + ImVec2(pad, pad), mark_animated, square_sz - pad * 2.0f);
+    if (!celosia::render::icon(drawlist, celosia::style::themes::active.icons.check, check_bb.GetCenter(), square_sz - pad, mark_animated))
+        ImGui::RenderCheckMark(drawlist, check_bb.Min + ImVec2(pad, pad), mark_animated, square_sz - pad * 2.0f);
     celosia::widgets::render_frame_border_color(check_bb.Min, check_bb.Max, border_animated, (float)celosia::style::general::rounding);
 }
 

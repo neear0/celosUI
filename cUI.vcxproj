@@ -372,6 +372,7 @@
     <ClCompile Include="ui\style\animations.cpp" />
     <ClCompile Include="ui\functions.cpp" />
     <ClCompile Include="ui\style\tab_switch.cpp" />
+    <ClCompile Include="ui\style\theme_file.cpp" />
     <ClCompile Include="ui\style\theme_setup.cpp" />
     <ClCompile Include="ui\style\tokens.cpp" />
     <ClCompile Include="ui\ui.cpp" />

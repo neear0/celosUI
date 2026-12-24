@@ -71,9 +71,45 @@ void celosia::style::themes::initialize() {
 	light.glass_floor = 0.6f;
 }
 
+// puts the sizes that are different from before where the widgets read them
+static void use_sizes(const celosia::style::themes::t_sizes& now, const celosia::style::themes::t_sizes& before) {
+	using namespace celosia::style;
+	const auto whole = [](int& to, float size, float last) { if (size != last) to = (int)IM_ROUND(size * scale); };
+	const auto use = [](float& to, float size, float last) { if (size != last) to = size * scale; };
+	const auto cut = [](float& to, float size, float last) { if (size != last) to = ImTrunc(size * scale + 0.001f); }; // like set_scale() does
+	const int window_before = general::rounding_window;
+	whole(general::rounding, now.rounding, before.rounding);
+	whole(general::rounding_window, now.rounding_window, before.rounding_window);
+	whole(general::rounding_popup, now.rounding_popup, before.rounding_popup);
+	use(general::padding.x, now.padding_x, before.padding_x);
+	use(general::padding.y, now.padding_y, before.padding_y);
+	use(general::spacing.x, now.spacing_x, before.spacing_x);
+	use(general::spacing.y, now.spacing_y, before.spacing_y);
+	cut(general::inner_spacing.x, now.inner_spacing_x, before.inner_spacing_x);
+	cut(general::inner_spacing.y, now.inner_spacing_y, before.inner_spacing_y);
+	use(frame::size_padding.x, now.frame_padding_x, before.frame_padding_x);
+	use(frame::size_padding.y, now.frame_padding_y, before.frame_padding_y);
+	use(frame::border_size, now.border, before.border);
+	use(scrollbar::width, now.scrollbar, before.scrollbar);
+	use(layout::gap, now.gap, before.gap);
+	use(titlebar::height, now.titlebar, before.titlebar);
+	use(sidebar::width, now.sidebar, before.sidebar);
+	use(groupbox::height, now.groupbox_title, before.groupbox_title);
+	if (general::rounding_window != window_before && window::background == window::blur)
+		celosia::platform::set_blur(true); // it follows the corners
+}
+
+ImFont* celosia::style::themes::t_font::get() const { return size > 0.f ? resources::fonts::get(name, size) : resources::fonts::get(name); }
+
 void celosia::style::themes::set(const t_theme& theme, bool instant) {
 	target = theme;
 	active.name = theme.name;
+	active.fonts = theme.fonts;
+	active.icons = theme.icons;
+	if (theme.accent.Value.w > 0.f)
+		general::main_color = active.accent = theme.accent;
+	if (instant)
+		use_sizes(theme.sizes, active.sizes);
 	if (instant)
 		active = goal_theme();
 }
@@ -83,6 +119,7 @@ void celosia::style::themes::update() {
 		&t_theme::background, &t_theme::background_darker, &t_theme::frame_border, &t_theme::frame_fill,
 		&t_theme::idle, &t_theme::held, &t_theme::hovered, &t_theme::active, &t_theme::text,
 	};
+	reload_changed();
 	const t_theme& target = goal_theme();
 	const float close = 0.0005f; // it never gets all the way there otherwise, less than a step of an 8 bit color
 	const float t = 1.f - expf(-animations::delta_time * lerp_speed); // the same share of the way each second, whatever the frame rate
@@ -102,6 +139,15 @@ void celosia::style::themes::update() {
 		const float* to = (const float*)&goal;
 		for (size_t i = 0; i < sizeof(t_look) / sizeof(float); i++)
 			from[i] = fabsf(to[i] - from[i]) < close ? to[i] : ImLerp(from[i], to[i], t);
+		ui::animate();
+	}
+	if (memcmp(&active.sizes, &target.sizes, sizeof(t_sizes)) != 0) {
+		const t_sizes before = active.sizes;
+		float* from = (float*)&active.sizes;
+		const float* to = (const float*)&target.sizes;
+		for (size_t i = 0; i < sizeof(t_sizes) / sizeof(float); i++)
+			from[i] = fabsf(to[i] - from[i]) < 0.02f || accessibility::less_motion ? to[i] : ImLerp(from[i], to[i], t);
+		use_sizes(active.sizes, before);
 		ui::animate();
 	}
 	active.glass_floor = fabsf(target.glass_floor - active.glass_floor) < close ? target.glass_floor : ImLerp(active.glass_floor, target.glass_floor, t);

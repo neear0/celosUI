@@ -29,7 +29,7 @@ bool celosia::dialog::begin(const char* title, float width) {
     if (!popup::begin_centered(id, padding, IM_TRUNC(ImMin(width * style::scale, ui::display_size.x - padding.x * 2.f))))
         return false;
     accessibility::begin(id, accessibility::e_role::dialog, title, {}, accessibility::place_on_top);
-    ImFont* font = resources::fonts::get("title");
+    ImFont* font = style::themes::active.fonts.title.get();
     const char* end = render::text::label_end(title);
     const ImVec2 pos = core::cursor(), size = render::text::size(title, end, font);
     core::layout(size + ImVec2(0.f, IM_TRUNC(padding.y * 0.25f)), 0.f);
