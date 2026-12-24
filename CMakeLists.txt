@@ -18,6 +18,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 else()
     set(celosui_top_level OFF)
 endif()
+option(CELOSUI_COLOR_EMOJI "Compile in Twemoji for emoji in color, 1.4 MB. Its pictures are CC-BY 4.0, which wants them credited" OFF)
 option(CELOSUI_BUILD_EXAMPLES "Build the demo in examples/" ${celosui_top_level})
 option(CELOSUI_SHADER_RELOAD "Debug builds compile a shader again when its file is saved, release builds never do" ON)
 set(CELOSUI_CJK "" CACHE STRING "Compile in Noto Sans for Japanese, Korean, simplified or traditional Chinese: a list of JP, KR, SC and TC, 4.5 to 8 MB each. A character more than one has is drawn like in the first")
@@ -115,9 +116,11 @@ set(celosui_sources
     ui/render/text.cpp
     ui/render/titlebar.cpp
     ui/resources/default_fonts.cpp
+    ui/resources/emoji.cpp
     ui/resources/fonts.cpp
     ui/resources/images.cpp
     ui/resources/save_png.cpp
+    ui/resources/system_fonts.cpp
     ui/resources/textures.cpp
     ui/style/accents.cpp
     ui/style/animations.cpp
@@ -227,6 +230,9 @@ add_library(celosui::celosui ALIAS celosui)
 target_compile_features(celosui PUBLIC cxx_std_20)
 target_include_directories(celosui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}) # #include <ui/ui.h>
 target_link_libraries(celosui PRIVATE celos_freetype)
+if(WIN32)
+    target_link_libraries(celosui PRIVATE dwrite) # ui/resources/system_fonts.cpp
+endif()
 
 # ui/pch.h is force-included into our sources (the vcxproj does the same), ImGui, the backends and the font data build without it
 target_precompile_headers(celosui PRIVATE ui/pch.h)
@@ -237,8 +243,8 @@ set(cjk_JP_hash dff723ba59d57d136764a04b9b2d03205544f7cd785a711442d6d2d085ac5073
 set(cjk_KR_hash 69975a0ac8472717870aefeab0a4d52739308d90856b9955313b2ad5e0148d68)
 set(cjk_SC_hash faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9)
 set(cjk_TC_hash 5bab0cb3c1cf89dde07c4a95a4054b195afbcfe784d69d75c340780712237537)
-set(cjk_includes "")
-set(cjk_calls "")
+set(optional_includes "")
+set(optional_calls "")
 foreach(language IN LISTS CELOSUI_CJK)
     if(NOT cjk_${language}_hash)
         message(FATAL_ERROR "CELOSUI_CJK has '${language}', it takes JP, KR, SC and TC")
@@ -248,16 +254,23 @@ foreach(language IN LISTS CELOSUI_CJK)
         ${cjk_file} EXPECTED_HASH SHA256=${cjk_${language}_hash}) # not again when it's already there
     string(TOLOWER noto_sans_${language} cjk_name)
     celosui_embed_font(celosui ${cjk_name} ${cjk_file})
-    string(APPEND cjk_includes "#include <celosui_fonts/${cjk_name}.h>\n")
-    string(APPEND cjk_calls "    resources::fonts::add_fallback(resources::font_data::${cjk_name}, resources::font_data::${cjk_name}_size, cjk_scale);\n")
+    string(APPEND optional_includes "#include <celosui_fonts/${cjk_name}.h>\n")
+    string(APPEND optional_calls "    resources::fonts::add_fallback(resources::font_data::${cjk_name}, resources::font_data::${cjk_name}_size, cjk_scale);\n")
 endforeach()
+if(CELOSUI_COLOR_EMOJI)
+    set(emoji_file ${CMAKE_CURRENT_BINARY_DIR}/_deps/Twemoji.Mozilla.ttf)
+    file(DOWNLOAD https://github.com/mozilla/twemoji-colr/releases/download/v0.7.0/Twemoji.Mozilla.ttf ${emoji_file} EXPECTED_HASH SHA256=6d90152ee0d29e82fe2a87793af5aa4b7ad13e6538360889e141e81ed299ee8e)
+    celosui_embed_font(celosui twemoji ${emoji_file})
+    string(APPEND optional_includes "#include <celosui_fonts/twemoji.h>\n")
+    string(APPEND optional_calls "    resources::fonts::use_emoji(resources::font_data::twemoji, resources::font_data::twemoji_size);\n")
+endif()
 # what initialize::fonts() adds after its own
-file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/celosui_fonts/celosui_fonts/cjk.h CONTENT "#pragma once
-${cjk_includes}
-static void add_cjk_fonts() {
+file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/celosui_fonts/celosui_fonts/optional.h CONTENT "#pragma once
+${optional_includes}
+static void add_optional_fonts() {
     using namespace celosia;
     [[maybe_unused]] const float cjk_scale = 1.15f; // they're drawn small for their size
-${cjk_calls}}
+${optional_calls}}
 ")
 target_include_directories(celosui PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/celosui_fonts)
 

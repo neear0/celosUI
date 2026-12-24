@@ -761,6 +761,7 @@ struct ImFontAtlas
     ImVec2                      TexUvWhitePixel;        // Texture coordinates to a white pixel
     ImVec4                      TexUvLines[IM_DRAWLIST_TEX_LINES_WIDTH_MAX + 1];  // UVs for baked anti-aliased lines
     void                        (*LoadGlyph)(ImFont* font, unsigned int c) = NULL; // Has to call font->AddGlyph() for c
+    int                         (*JoinChars)(const char* text, const char* text_end, unsigned int* out_char) = NULL; // The length of several characters that are drawn as one, 0 when the text doesn't start with any. Null when there are none
 };
 
 // Glyphs of one font at one size

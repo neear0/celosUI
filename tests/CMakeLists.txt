@@ -1,6 +1,7 @@
 add_executable(celosui_checks checks.cpp)
 target_link_libraries(celosui_checks PRIVATE celosui::celosui)
 celosui_embed_font(celosui_checks poppins_light ../assets/Poppins-Light.ttf)
+celosui_embed_font(celosui_checks emoji fonts/emoji.ttf) # a few of Twemoji's (Copyright Twitter, Inc and other contributors, CC-BY 4.0)
 foreach(shader probe moving swapped)
     celosui_add_shader(celosui_checks shaders/${shader}.hlsl)
 endforeach()

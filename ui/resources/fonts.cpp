@@ -2,11 +2,14 @@
 #include <ft2build.h>
 #include FT_FREETYPE_H
 #include FT_SYNTHESIS_H
+#include FT_TRUETYPE_TABLES_H
+#include "emoji.h"
+#include "system_fonts.h"
 
 // freetype draws a character into the texture the first time an ImFont is asked for it, and present() sends the part that
 // changed to the gpu. when the texture is full the next frame starts with a bigger, empty one, and only the characters
 // still in use come back into it. fonts only come from memory compiled into the binary, the font parser isn't safe to run
-// on files someone else could have placed
+// on files someone else could have placed. what they don't have windows can draw (system_fonts.h)
 
 using namespace celosia::resources::fonts;
 
@@ -54,6 +57,22 @@ namespace {
     int shelves_end = 0;
     int changed[4] = { INT_MAX, INT_MAX, 0, 0 }; // left, top, right, bottom of what upload() has to send
     bool full = false;            // something didn't fit
+
+    // emoji in color, see use_emoji(). what's put together from several characters gets a number after all of unicode's
+    struct {
+        bool on = false;
+        t_face* face = nullptr;   // null is windows' own
+        float scale = 1.f;
+        celosia::resources::emoji::t_joined joined;
+    } colors;
+    constexpr unsigned int first_joined = IM_UNICODE_CODEPOINT_MAX + 1;
+    constexpr size_t most_joined = 4096;
+    struct t_together {
+        std::string text;
+        FT_UInt index;            // in colors.face
+    };
+    std::vector<t_together> together;
+    celosia::t_by_name<unsigned int> together_by_text; // the same as numbers, plus one
 }
 
 static bool place(int w, int h, int* x, int* y) { // finds room in the texture
@@ -89,6 +108,8 @@ static void clear_texture() { // empties it, but for what the draw lists need to
         font->ClearGlyphs();
         font->sizes.clear();
     }
+    together.clear(); // nothing knows their numbers anymore
+    together_by_text.clear();
 
     const ImVec2 texel(1.f / width, 1.f / height);
     int x = 0, y = 0;
@@ -178,6 +199,129 @@ static bool takes_no_room(unsigned int c) { // characters that only say how the 
         || (c >= 0x1F3FB && c <= 0x1F3FF); // skin tones
 }
 
+// gives a glyph its place in the texture. color(x, y) is what goes there, left and top are from where it starts on the baseline
+template <typename F>
+static void put(t_added* font, ImFontGlyph* glyph, int w, int h, int left, int top, const F& color) {
+    int x, y;
+    if (w == 0 || h == 0)
+        return;
+    if (!place(w, h, &x, &y)) { // it keeps its room, and shows once there's a bigger texture
+        full = true;
+        celosia::ui::redraw();
+        return;
+    }
+    for (int row = 0; row < h; row++) {
+        ImU32* to = &pixels[(size_t)(y + row) * width + x];
+        for (int i = 0; i < w; i++)
+            to[i] = color(i, row);
+    }
+    glyph->Visible = true;
+    glyph->X0 = (float)left;
+    glyph->Y0 = font->ascent - top;
+    glyph->X1 = glyph->X0 + w;
+    glyph->Y1 = glyph->Y0 + h;
+    glyph->U0 = (float)x / width;
+    glyph->V0 = (float)y / height;
+    glyph->U1 = (float)(x + w) / width;
+    glyph->V1 = (float)(y + h) / height;
+}
+
+static void put(t_added* font, ImFontGlyph* glyph, FT_GlyphSlot slot) { // what freetype rendered
+    const FT_Bitmap& bitmap = slot->bitmap;
+    glyph->AdvanceX = (float)((slot->advance.x + 63) >> 6);
+    glyph->Colored = bitmap.pixel_mode == FT_PIXEL_MODE_BGRA;
+    put(font, glyph, (int)bitmap.width, (int)bitmap.rows, slot->bitmap_left, slot->bitmap_top, [&](int x, int y) -> ImU32 {
+        const unsigned char* row = bitmap.buffer + y * bitmap.pitch;
+        if (bitmap.pixel_mode == FT_PIXEL_MODE_MONO)
+            return IM_COL32(255, 255, 255, (row[x >> 3] >> (7 - (x & 7)) & 1) * 255);
+        if (bitmap.pixel_mode != FT_PIXEL_MODE_BGRA)
+            return IM_COL32(255, 255, 255, row[x]);
+        const unsigned char* from = row + x * 4; // multiplied by its alpha
+        const int alpha = from[3];
+        if (alpha == 0)
+            return IM_COL32(255, 255, 255, 0);
+        return IM_COL32(ImMin(from[2] * 255 / alpha, 255), ImMin(from[1] * 255 / alpha, 255), ImMin(from[0] * 255 / alpha, 255), alpha);
+    });
+}
+
+static bool draw_system(t_added* font, std::string_view text, bool color, ImFontGlyph* glyph) { // windows does
+    using namespace celosia::resources;
+    system_fonts::t_drawn drawn;
+    if (!system_fonts::draw({ .text = text, .em = font->em * (color ? colors.scale : 1.f), .bold = font->font.bold || (font->face->face->style_flags & FT_STYLE_FLAG_BOLD) != 0,
+            .italic = font->font.italic || (font->face->face->style_flags & FT_STYLE_FLAG_ITALIC) != 0, .color = color }, &drawn))
+        return false;
+    glyph->AdvanceX = ceilf(drawn.advance - 0.01f);
+    glyph->Colored = drawn.colored;
+    put(font, glyph, drawn.width, drawn.height, drawn.left, drawn.top, [&](int x, int y) {
+        const unsigned char* at = &drawn.pixels[((size_t)y * drawn.width + x) * 4];
+        return IM_COL32(at[0], at[1], at[2], at[3]);
+    });
+    return true;
+}
+
+static bool draw_emoji(t_added* font, unsigned int c, ImFontGlyph* glyph) { // in color, one character or a number of ours
+    const t_together* several = c >= first_joined ? &together[c - first_joined] : nullptr;
+    char alone[4];
+    if (!colors.face)
+        return draw_system(font, several ? std::string_view(several->text) : celosia::resources::emoji::utf8(c, alone), true, glyph);
+    const FT_Face face = colors.face->face;
+    const FT_UInt index = several ? several->index : FT_Get_Char_Index(face, c);
+    if (index == 0)
+        return false;
+    set_size(colors.face, -font->em * colors.scale);
+    if (FT_Load_Glyph(face, index, FT_LOAD_NO_BITMAP | FT_LOAD_NO_HINTING | FT_LOAD_COLOR) != 0 || FT_Render_Glyph(face->glyph, FT_RENDER_MODE_NORMAL) != 0)
+        return false;
+    put(font, glyph, face->glyph);
+    return true;
+}
+
+static FT_UInt index_together(const unsigned int* codes, int count) { // in colors.face. fonts don't agree on whether the variation selectors are part of it
+    const FT_Face face = colors.face->face;
+    unsigned int glyphs[celosia::resources::emoji::longest];
+    for (const bool selectors : { true, false }) {
+        int n = 0;
+        bool all = true;
+        for (int i = 0; i < count; i++)
+            if (selectors || codes[i] != 0xFE0F) {
+                glyphs[n] = FT_Get_Char_Index(face, codes[i]);
+                all &= glyphs[n++] != 0;
+            }
+        if (!all)
+            continue;
+        if (n == 1)
+            return glyphs[0];
+        if (const FT_UInt found = colors.joined.find(glyphs, n))
+            return found;
+    }
+    return 0;
+}
+
+static int join(const char* text, const char* end, unsigned int* c) { // ImFontAtlas::JoinChars, while emoji are in color
+    using namespace celosia::resources;
+    unsigned int codes[emoji::longest];
+    int count;
+    const int length = (int)(emoji::sequence(text, end, codes, &count) - text);
+    if (length == 0)
+        return 0;
+    const std::string_view all(text, length);
+    unsigned int& number = together_by_text[all];
+    if (number == 0) {
+        const FT_UInt index = colors.face ? index_together(codes, count) : 1;
+        if (index == 0 || together.size() >= most_joined) {
+            number = UINT_MAX; // each on its own then
+            if (together_by_text.size() >= most_joined * 2) // text that's made up, it doesn't get to fill the memory
+                together_by_text.clear();
+            return 0;
+        }
+        together.push_back({ std::string(all), index });
+        number = (unsigned int)together.size();
+    }
+    if (number == UINT_MAX)
+        return 0;
+    *c = first_joined + number - 1;
+    return length;
+}
+
 static bool draw(t_added* font, unsigned int c, ImFontGlyph* glyph) { // into the texture, with the first font that has it. false when none does
     t_face* face = font->face;
     FT_UInt index = FT_Get_Char_Index(face->face, c);
@@ -206,32 +350,7 @@ static bool draw(t_added* font, unsigned int c, ImFontGlyph* glyph) { // into th
     if (FT_Render_Glyph(slot, font->font.pixelated ? FT_RENDER_MODE_MONO : FT_RENDER_MODE_NORMAL) != 0)
         return false;
 
-    const FT_Bitmap& bitmap = slot->bitmap;
-    const int w = (int)bitmap.width, h = (int)bitmap.rows;
-    glyph->AdvanceX = (float)((slot->advance.x + 63) >> 6);
-    int x, y;
-    if (w == 0 || h == 0)
-        return true;
-    if (!place(w, h, &x, &y)) { // it keeps its room, and shows once there's a bigger texture
-        full = true;
-        celosia::ui::redraw();
-        return true;
-    }
-    for (int row = 0; row < h; row++) {
-        const unsigned char* from = bitmap.buffer + row * bitmap.pitch;
-        ImU32* to = &pixels[(size_t)(y + row) * width + x];
-        for (int i = 0; i < w; i++)
-            to[i] = IM_COL32(255, 255, 255, bitmap.pixel_mode == FT_PIXEL_MODE_MONO ? (from[i >> 3] >> (7 - (i & 7)) & 1) * 255 : from[i]);
-    }
-    glyph->Visible = true;
-    glyph->X0 = (float)slot->bitmap_left;
-    glyph->Y0 = font->ascent - slot->bitmap_top;
-    glyph->X1 = glyph->X0 + w;
-    glyph->Y1 = glyph->Y0 + h;
-    glyph->U0 = (float)x / width;
-    glyph->V0 = (float)y / height;
-    glyph->U1 = (float)(x + w) / width;
-    glyph->V1 = (float)(y + h) / height;
+    put(font, glyph, slot);
     return true;
 }
 
@@ -240,7 +359,11 @@ static void load(ImFont* im, unsigned int c) { // ImFontAtlas::LoadGlyph
     ImFontGlyph glyph = {};
     if (c == '\t')
         glyph.AdvanceX = font->FindGlyph(' ')->AdvanceX * 4.f;
-    else if (takes_no_room(c) || draw(font, c, &glyph))
+    else if (colors.on && (c >= first_joined || celosia::resources::emoji::in_color(c)) && draw_emoji(font, c, &glyph))
+        ;
+    else if (takes_no_room(c) || (c < first_joined && draw(font, c, &glyph)))
+        ;
+    else if (char text[4]; c > 32 && c < first_joined && draw_system(font, celosia::resources::emoji::utf8(c, text), false, &glyph))
         ;
     else if (c != IM_UNICODE_CODEPOINT_INVALID && c != '?') // the replacement character, a question mark if there's none either
         glyph = *font->FindGlyph(IM_UNICODE_CODEPOINT_INVALID);
@@ -312,6 +435,33 @@ bool celosia::resources::fonts::add_fallback(const unsigned char* data, int data
     for (const auto& font : list) // it may have what they were missing
         font->ClearGlyphs();
     return true;
+}
+
+bool celosia::resources::fonts::use_emoji(const unsigned char* data, int data_size, float scale) {
+    t_face* face = data ? open(data, data_size) : nullptr;
+    if (data ? !face || !FT_HAS_COLOR(face->face) : !system_fonts::available())
+        return false;
+    colors.on = true;
+    colors.face = face;
+    colors.scale = scale;
+    std::vector<unsigned char> table;
+    FT_ULong size = 0;
+    if (face && FT_Load_Sfnt_Table(face->face, FT_MAKE_TAG('G', 'S', 'U', 'B'), 0, nullptr, &size) == 0) {
+        table.resize(size);
+        if (FT_Load_Sfnt_Table(face->face, FT_MAKE_TAG('G', 'S', 'U', 'B'), 0, table.data(), &size) != 0)
+            table.clear();
+    }
+    colors.joined.read(std::move(table));
+    atlas.JoinChars = join;
+    if (!pixels.empty())
+        clear_texture();
+    return true;
+}
+
+int celosia::resources::fonts::next(const char* text, const char* end, unsigned int* c) {
+    const int length = ImTextCharFromUtf8(c, text, end);
+    const int joined = atlas.JoinChars ? join(text, end, c) : 0;
+    return joined ? joined : length;
 }
 
 void celosia::resources::fonts::new_frame() {

@@ -1,8 +1,8 @@
 #include "../ui.h"
-#if __has_include(<celosui_fonts/cjk.h>) // written by cmake, for CELOSUI_CJK
-#include <celosui_fonts/cjk.h>
+#if __has_include(<celosui_fonts/optional.h>) // written by cmake, for CELOSUI_CJK and CELOSUI_COLOR_EMOJI
+#include <celosui_fonts/optional.h>
 #else
-static void add_cjk_fonts() {}
+static void add_optional_fonts() {}
 #endif
 
 // in a file of its own, so an app that adds its own fonts instead doesn't have these linked into it
@@ -21,5 +21,5 @@ void celosia::initialize::fonts() {
     fonts::add_fallback(noto_symbols, noto_symbols_size);
     fonts::add_fallback(jetbrains_mono, jetbrains_mono_size); // the lines of boxes and tables
     fonts::add_fallback(noto_emoji, noto_emoji_size, 1.2f);
-    add_cjk_fonts();
+    add_optional_fonts();
 }

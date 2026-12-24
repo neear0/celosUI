@@ -1725,6 +1725,18 @@ const ImFontGlyph* ImFont::FindGlyph(unsigned int c) const
     }
 }
 
+// The character at s and its length. c is its first byte
+static inline int ImTextNextChar(const ImFontAtlas* atlas, unsigned int* c, const char* s, const char* text_end)
+{
+    int length = 1;
+    if (*c >= 0x80)
+        length = ImTextCharFromUtf8(c, s, text_end);
+    if (atlas->JoinChars != NULL && s + length < text_end && (*c >= 0x1F000 || (unsigned char)s[length] == 0xEF || (unsigned char)s[length] == 0xE2 || (unsigned char)s[length] == 0xF0))
+        if (int joined = atlas->JoinChars(s, text_end, c))
+            return joined;
+    return length;
+}
+
 // Wrapping skips upcoming blanks
 static inline const char* CalcWordWrapNextLineStartA(const char* text, const char* text_end)
 {
@@ -1766,10 +1778,7 @@ const char* ImFont::CalcWordWrapPositionA(float scale, const char* text, const c
     {
         unsigned int c = (unsigned int)*s;
         const char* next_s;
-        if (c < 0x80)
-            next_s = s + 1;
-        else
-            next_s = s + ImTextCharFromUtf8(&c, s, text_end);
+        next_s = s + ImTextNextChar(ContainerAtlas, &c, s, text_end);
 
         if (c < 32)
         {
@@ -1874,10 +1883,7 @@ ImVec2 ImFont::CalcTextSizeA(float size, float max_width, float wrap_width, cons
         // Decode and advance source
         const char* prev_s = s;
         unsigned int c = (unsigned int)*s;
-        if (c < 0x80)
-            s += 1;
-        else
-            s += ImTextCharFromUtf8(&c, s, text_end);
+        s += ImTextNextChar(ContainerAtlas, &c, s, text_end);
 
         if (c < 32)
         {
@@ -2001,10 +2007,7 @@ void ImFont::RenderText(ImDrawList* draw_list, float size, const ImVec2& pos, Im
 
         // Decode and advance source
         unsigned int c = (unsigned int)*s;
-        if (c < 0x80)
-            s += 1;
-        else
-            s += ImTextCharFromUtf8(&c, s, text_end);
+        s += ImTextNextChar(ContainerAtlas, &c, s, text_end);
 
         if (c < 32)
         {
