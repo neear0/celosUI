@@ -127,7 +127,7 @@ int main() {
 ```
 An app builds its whole UI for every frame, and CelosUI finds out what's different from the last one: only those parts of the window are drawn, and nothing at all when it's the same. There's nothing to tell it. Only what an app draws with a callback of its own in the draw list can be anywhere, so a frame with one is drawn as a whole.
 
-Once nothing moves, `platform::poll()` waits for an event before the next one, at most `ui::idle_interval` seconds (0.1), after which the UI is built once to see if the app has something new to show. `ui::wake()` ends the wait right away, from any thread. The animated background and the sliding titles move 30 times a second, and pause while the window isn't focused.
+Once nothing moves, `platform::poll()` waits for an event before the next one, at most `ui::idle_interval` seconds (0.1), after which the UI is built once to see if the app has something new to show. `ui::wake()` ends the wait right away, from any thread. The animated background and the sliding titles move 15 times a second, and pause while the window isn't focused.
 
 The window opens with its first frame in it. What it shows is ready by then: shaders and images are made on other threads while the app starts, and a frame only waits for the ones it shows. So however many an app has, it doesn't start later.
 
