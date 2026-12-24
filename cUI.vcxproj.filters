@@ -131,6 +131,9 @@
     <ClCompile Include="ui\resources\system_fonts.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\resources\shaping.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\resources\textures.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -344,6 +347,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\resources\system_fonts.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\resources\shaping.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\testing\testing.h">

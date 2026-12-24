@@ -4,6 +4,7 @@
 #include FT_SYNTHESIS_H
 #include FT_TRUETYPE_TABLES_H
 #include "emoji.h"
+#include "shaping.h"
 #include "system_fonts.h"
 
 // freetype draws a character into the texture the first time an ImFont is asked for it, and present() sends the part that
@@ -16,6 +17,7 @@ using namespace celosia::resources::fonts;
 namespace {
     struct t_face { // a font file. fonts with the same one share it, whatever their size
         const unsigned char* data;
+        int data_size;
         FT_Face face;
         float size = 0.f; // that it's set to, negative for one given as the em size
     };
@@ -73,6 +75,18 @@ namespace {
     };
     std::vector<t_together> together;
     celosia::t_by_name<unsigned int> together_by_text; // the same as numbers, plus one
+
+    // glyphs that shaping.cpp picked have numbers after those
+    constexpr unsigned int first_shaped = first_joined + most_joined;
+    struct t_shaped {
+        int face;                 // in faces, -1 for a word windows draws
+        FT_UInt index;
+        std::string word;
+    };
+    std::vector<t_shaped> shaped;
+    std::unordered_map<unsigned long long, unsigned int> shaped_by_index;
+    celosia::t_by_name<unsigned int> shaped_by_word; // 0 when windows can't
+    constexpr size_t most_words = 4096; // then it starts over
 }
 
 static bool place(int w, int h, int* x, int* y) { // finds room in the texture
@@ -110,6 +124,10 @@ static void clear_texture() { // empties it, but for what the draw lists need to
     }
     together.clear(); // nothing knows their numbers anymore
     together_by_text.clear();
+    shaped.clear();
+    shaped_by_index.clear();
+    shaped_by_word.clear();
+    celosia::resources::shaping::clear();
 
     const ImVec2 texel(1.f / width, 1.f / height);
     int x = 0, y = 0;
@@ -145,7 +163,7 @@ static t_face* open(const unsigned char* data, int size) {
         FT_Done_Face(face);
         return nullptr;
     }
-    faces.push_back(std::make_unique<t_face>(t_face{ data, face }));
+    faces.push_back(std::make_unique<t_face>(t_face{ data, size, face }));
     return faces.back().get();
 }
 
@@ -322,27 +340,14 @@ static int join(const char* text, const char* end, unsigned int* c) { // ImFontA
     return length;
 }
 
-static bool draw(t_added* font, unsigned int c, ImFontGlyph* glyph) { // into the texture, with the first font that has it. false when none does
-    t_face* face = font->face;
-    FT_UInt index = FT_Get_Char_Index(face->face, c);
-    const bool own = index != 0;
-    e_hinting hinting = font->font.hinting;
-    float size = font->FontSize;
-    for (size_t i = 0; index == 0 && i < fallbacks.size(); i++) {
-        face = fallbacks[i].face;
-        index = FT_Get_Char_Index(face->face, c);
-        hinting = fallbacks[i].hinting;
-        size = -font->em * fallbacks[i].scale;
-    }
-    if (index == 0)
-        return false;
-
-    set_size(face, size);
+static bool draw(t_added* font, t_face* face, const t_fallback* fallback, FT_UInt index, ImFontGlyph* glyph) { // into the texture. fallback null: it's the font's own
+    const e_hinting hinting = fallback ? fallback->hinting : font->font.hinting;
+    set_size(face, fallback ? -font->em * fallback->scale : font->FontSize);
     const FT_Int32 flags = FT_LOAD_NO_BITMAP | (hinting == hinting_none ? FT_LOAD_NO_HINTING : hinting == hinting_full ? (font->font.pixelated ? FT_LOAD_TARGET_MONO : FT_LOAD_TARGET_NORMAL) : FT_LOAD_TARGET_LIGHT);
     const FT_GlyphSlot slot = face->face->glyph;
     if (FT_Load_Glyph(face->face, index, flags) != 0)
         return false;
-    const FT_Long style = own ? 0 : font->face->face->style_flags; // the fallbacks are upright and regular, they follow the font
+    const FT_Long style = !fallback ? 0 : font->face->face->style_flags; // the fallbacks are upright and regular, they follow the font
     if (font->font.bold || (style & FT_STYLE_FLAG_BOLD))
         FT_GlyphSlot_Embolden(slot);
     if (font->font.italic || (style & FT_STYLE_FLAG_ITALIC))
@@ -354,11 +359,79 @@ static bool draw(t_added* font, unsigned int c, ImFontGlyph* glyph) { // into th
     return true;
 }
 
+static bool draw(t_added* font, unsigned int c, ImFontGlyph* glyph) { // with the first font that has it. false when none does
+    if (const FT_UInt index = FT_Get_Char_Index(font->face->face, c))
+        return draw(font, font->face, nullptr, index, glyph);
+    for (const t_fallback& fallback : fallbacks)
+        if (const FT_UInt index = FT_Get_Char_Index(fallback.face->face, c))
+            return draw(font, fallback.face, &fallback, index, glyph);
+    return false;
+}
+
+static const t_fallback* fallback_with(const t_added* font, const t_face* face) { // null when it's the font's own
+    if (face != font->face)
+        for (const t_fallback& fallback : fallbacks)
+            if (fallback.face == face)
+                return &fallback;
+    return nullptr;
+}
+
+static bool draw_shaped(t_added* font, const t_shaped& what, ImFontGlyph* glyph) {
+    if (what.face < 0)
+        return draw_system(font, what.word, false, glyph);
+    t_face* face = faces[what.face].get();
+    return draw(font, face, fallback_with(font, face), what.index, glyph);
+}
+
+celosia::resources::shaping::t_source celosia::resources::shaping::source(ImFont* im, unsigned int c) {
+    const t_added* font = static_cast<t_added*>(im);
+    const t_face* face = FT_Get_Char_Index(font->face->face, c) ? font->face : nullptr;
+    for (size_t i = 0; !face && i < fallbacks.size(); i++)
+        if (FT_Get_Char_Index(fallbacks[i].face->face, c))
+            face = fallbacks[i].face;
+    if (!face)
+        return {};
+    const t_fallback* fallback = fallback_with(font, face);
+    int number = 0;
+    while (faces[number].get() != face)
+        number++;
+    return { number, face->data, face->data_size, font->em * (fallback ? fallback->scale : 1.f), font->font.bold || (fallback && (font->face->face->style_flags & FT_STYLE_FLAG_BOLD)) };
+}
+
+unsigned int celosia::resources::shaping::glyph(int face, unsigned int index) {
+    unsigned int& number = shaped_by_index[(unsigned long long)face << 32 | index];
+    if (number == 0) {
+        shaped.push_back({ face, index, {} });
+        number = first_shaped + (unsigned int)shaped.size() - 1;
+    }
+    return number;
+}
+
+unsigned int celosia::resources::shaping::word(ImFont* im, std::string_view text) {
+    if (!system_fonts::available())
+        return 0;
+    const auto known = shaped_by_word.find(text);
+    if (known != shaped_by_word.end())
+        return known->second;
+    t_added* font = static_cast<t_added*>(im);
+    const unsigned int number = first_shaped + (unsigned int)shaped.size();
+    shaped.push_back({ -1, 0, std::string(text) });
+    ImFontGlyph glyph = {};
+    const bool drawn = draw_system(font, text, false, &glyph);
+    if (drawn)
+        font->AddGlyph(number, glyph);
+    return shaped_by_word[text] = drawn ? number : 0;
+}
+
 static void load(ImFont* im, unsigned int c) { // ImFontAtlas::LoadGlyph
     t_added* font = static_cast<t_added*>(im);
     ImFontGlyph glyph = {};
     if (c == '\t')
         glyph.AdvanceX = font->FindGlyph(' ')->AdvanceX * 4.f;
+    else if (c >= first_shaped) {
+        if (c - first_shaped < shaped.size())
+            draw_shaped(font, shaped[c - first_shaped], &glyph);
+    }
     else if (colors.on && (c >= first_joined || celosia::resources::emoji::in_color(c)) && draw_emoji(font, c, &glyph))
         ;
     else if (takes_no_room(c) || (c < first_joined && draw(font, c, &glyph)))
@@ -375,6 +448,7 @@ static void load(ImFont* im, unsigned int c) { // ImFontAtlas::LoadGlyph
 static ImFont* add_new(const std::string& name, const t_font& font, t_face* face) {
     if (pixels.empty()) {
         atlas.LoadGlyph = load;
+        celosia::resources::shaping::install(&atlas);
         clear_texture();
     }
     list.push_back(std::make_unique<t_added>(&atlas));
@@ -404,6 +478,7 @@ ImFont* celosia::resources::fonts::add(const std::string& name, const t_font& fo
             if (!replaced)
                 replaced = added.get();
         }
+    shaping::clear();
     return replaced ? replaced : add_new(name, font, face);
 }
 
@@ -434,6 +509,7 @@ bool celosia::resources::fonts::add_fallback(const unsigned char* data, int data
     fallbacks.push_back({ face, scale, hinting });
     for (const auto& font : list) // it may have what they were missing
         font->ClearGlyphs();
+    shaping::clear();
     return true;
 }
 
@@ -468,6 +544,10 @@ void celosia::resources::fonts::new_frame() {
     for (const auto& font : list)
         if (font->FontSize != size_now(font.get()))
             change_size(font.get());
+
+    shaping::new_frame();
+    if (shaped_by_word.size() >= most_words)
+        clear_texture();
 
     static bool cleared = false; // last frame
     const bool cleared_before = cleared, grows = full && (width < largest || height < largest);

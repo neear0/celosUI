@@ -1,0 +1,59 @@
+#pragma once
+#include <string_view>
+#include <vector>
+
+// text from right to left and scripts whose letters join or change with the ones around them (arabic, hebrew, hindi, thai...),
+// with the CELOSUI_SCRIPTS cmake setting. sheenbidi says in which order it's drawn, harfbuzz which glyphs and where. all other
+// text never gets here, it's still drawn a character at a time
+
+struct ImFont;
+struct ImFontAtlas;
+
+namespace celosia::resources::shaping {
+	struct t_glyph {
+		unsigned int c; // for ImFont::FindGlyph()
+		float x, y;     // from the left of its line and its top
+	};
+	struct t_part { // what stays together: a character, or several that became one glyph
+		int begin, end;    // in the text
+		float left, right; // in its line
+		bool back;         // goes from right to left
+	};
+	struct t_line {
+		int begin, end;       // without the spaces it broke after
+		int glyphs, glyphs_end, parts, parts_end; // in t_layout, parts are from left to right
+		float x, width;       // x: lines from right to left end where the widest one does
+		bool back;            // its paragraph goes from right to left
+	};
+	struct t_layout { // of a font at the size it has, scaled after
+		std::vector<t_line> lines;
+		std::vector<t_glyph> glyphs;
+		std::vector<t_part> parts;
+		float width = 0.f;
+
+		float place(const t_line& line, int i) const; // where the cursor is before the character at i
+		int at(const t_line& line, float x) const;    // the other way around, the start of a part or somewhere in it
+	};
+	enum e_direction { automatic, to_right, to_left }; // of a paragraph, automatic goes by its first letter
+
+	bool needed(const char* text, const char* end); // there's something in it that can't be drawn a character at a time. never without CELOSUI_SCRIPTS
+	const t_layout& layout(ImFont* font, std::string_view text, float wrap_width = 0.f, e_direction direction = automatic); // kept while it's used, until the next one is asked for
+	void draw(ImDrawList* drawlist, ImFont* font, float scale, ImVec2 pos, ImU32 color, const ImVec4& clip, const t_layout& layout, bool cut); // cut: at the clip rect, instead of leaving that to the gpu
+
+	// for fonts.cpp:
+	void install(ImFontAtlas* atlas);
+	void new_frame();
+	void clear(); // the numbers of the glyphs aren't the same anymore, or a font changed
+
+	// what fonts.cpp has for it:
+	struct t_source { // the font a character comes from
+		int face = -1; // none has it
+		const unsigned char* data = nullptr;
+		int data_size = 0;
+		float em = 0.f;     // the size it's drawn at
+		bool bold = false;  // that it's made
+	};
+	t_source source(ImFont* font, unsigned int c);
+	unsigned int glyph(int face, unsigned int index); // its number, for ImFont::FindGlyph()
+	unsigned int word(ImFont* font, std::string_view text); // the same for one that windows put together and drew, 0 when it can't
+}

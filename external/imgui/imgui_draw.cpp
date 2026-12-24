@@ -1854,6 +1854,12 @@ ImVec2 ImFont::CalcTextSizeA(float size, float max_width, float wrap_width, cons
     const float scale = size / FontSize;
 
     ImVec2 text_size = ImVec2(0, 0);
+    if (ContainerAtlas->ShapedSize != NULL && max_width == FLT_MAX && ContainerAtlas->ShapedSize(const_cast<ImFont*>(this), wrap_width / scale, text_begin, text_end, &text_size))
+    {
+        if (remaining)
+            *remaining = text_end;
+        return ImVec2(text_size.x * scale, text_size.y * scale);
+    }
     float line_width = 0.0f;
 
     const bool word_wrap_enabled = (wrap_width > 0.0f);
@@ -1934,6 +1940,8 @@ void ImFont::RenderText(ImDrawList* draw_list, float size, const ImVec2& pos, Im
 
     const float start_x = x;
     const float scale = size / FontSize;
+    if (ContainerAtlas->DrawShaped != NULL && ContainerAtlas->DrawShaped(draw_list, const_cast<ImFont*>(this), scale, pos, col, clip_rect, text_begin, text_end, wrap_width / scale, cpu_fine_clip))
+        return;
     const float line_height = FontSize * scale;
     const bool word_wrap_enabled = (wrap_width > 0.0f);
 

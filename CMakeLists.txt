@@ -22,6 +22,7 @@ option(CELOSUI_COLOR_EMOJI "Compile in Twemoji for emoji in color, 1.4 MB. Its p
 option(CELOSUI_BUILD_EXAMPLES "Build the demo in examples/" ${celosui_top_level})
 option(CELOSUI_SHADER_RELOAD "Debug builds compile a shader again when its file is saved, release builds never do" ON)
 set(CELOSUI_CJK "" CACHE STRING "Compile in Noto Sans for Japanese, Korean, simplified or traditional Chinese: a list of JP, KR, SC and TC, 4.5 to 8 MB each. A character more than one has is drawn like in the first")
+set(CELOSUI_SCRIPTS "" CACHE STRING "Text from right to left and with joined letters, compiled in with Noto Sans for: a list of Arabic, Hebrew, Devanagari, Bengali, Gurmukhi, Gujarati, Tamil, Telugu, Kannada, Malayalam, Sinhala, Thai, Lao, Myanmar and Khmer, 30 to 310 KB each. System is without fonts, windows draws them with its own")
 option(CELOSUI_BUILD_TESTS "Build the tests and the benchmark" ${celosui_top_level})
 option(CELOSUI_WINDOW_TESTS "Also test a real window, which takes the mouse for a few seconds" OFF)
 
@@ -77,6 +78,28 @@ add_library(celos_freetype STATIC ${freetype_sources})
 target_include_directories(celos_freetype PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/external/freetype_config ${freetype_SOURCE_DIR}/include)
 target_compile_definitions(celos_freetype PRIVATE FT2_BUILD_LIBRARY $<$<C_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
 
+if(CELOSUI_SCRIPTS)
+    # which glyphs a text has and where they go, see ui/resources/shaping.cpp. about 700 KB in the binary, the fonts come on top
+    FetchContent_Declare(harfbuzz
+        URL https://github.com/harfbuzz/harfbuzz/releases/download/12.3.0/harfbuzz-12.3.0.tar.xz
+        URL_HASH SHA256=8660ebd3c27d9407fc8433b5d172bafba5f0317cb0bb4339f28e5370c93d42b7
+        SOURCE_SUBDIR none
+    )
+    FetchContent_Declare(sheenbidi
+        URL https://github.com/Tehreer/SheenBidi/archive/refs/tags/v2.9.0.tar.gz
+        URL_HASH SHA256=e90ae142c6fc8b94366f3526f84b349a2c10137f87093db402fe51f6eace6d13
+        SOURCE_SUBDIR none
+    )
+    FetchContent_MakeAvailable(harfbuzz sheenbidi)
+    add_library(celos_shaping STATIC ${harfbuzz_SOURCE_DIR}/src/harfbuzz.cc ${sheenbidi_SOURCE_DIR}/Source/SheenBidi.c)
+    target_compile_features(celos_shaping PRIVATE cxx_std_17)
+    target_include_directories(celos_shaping PUBLIC ${harfbuzz_SOURCE_DIR}/src ${sheenbidi_SOURCE_DIR}/Headers PRIVATE ${sheenbidi_SOURCE_DIR}/Source)
+    target_compile_definitions(celos_shaping PRIVATE HB_TINY SB_CONFIG_UNITY)
+    if(MSVC)
+        target_compile_options(celos_shaping PRIVATE /bigobj)
+    endif()
+endif()
+
 set(imgui_sources
     external/imgui/imgui.cpp
     external/imgui/imgui_draw.cpp
@@ -120,6 +143,7 @@ set(celosui_sources
     ui/resources/fonts.cpp
     ui/resources/images.cpp
     ui/resources/save_png.cpp
+    ui/resources/shaping.cpp
     ui/resources/system_fonts.cpp
     ui/resources/textures.cpp
     ui/style/accents.cpp
@@ -256,6 +280,41 @@ foreach(language IN LISTS CELOSUI_CJK)
     celosui_embed_font(celosui ${cjk_name} ${cjk_file})
     string(APPEND optional_includes "#include <celosui_fonts/${cjk_name}.h>\n")
     string(APPEND optional_calls "    resources::fonts::add_fallback(resources::font_data::${cjk_name}, resources::font_data::${cjk_name}_size, cjk_scale);\n")
+endforeach()
+if(CELOSUI_SCRIPTS)
+    target_link_libraries(celosui PRIVATE celos_shaping)
+    target_compile_definitions(celosui PRIVATE CELOSUI_SCRIPTS)
+endif()
+set(script_Arabic_hash c270782ee478c685f95509e724125729e1284c82ebfbe414cc67926f29449e1d)
+set(script_Hebrew_hash cdefaf8efd47045f6820928eba84db5bed7557539328952b5f828315485e02ee)
+set(script_Devanagari_hash 306b53ecfb182a504dd8a7446093c316387d2fd8dc350d0792ed1753fe0996cd)
+set(script_Bengali_hash 9f8b4dd091f19b111d24ea18daae81bea8684cc67de17ea1acd797e144bf20ba)
+set(script_Gurmukhi_hash 658d0207da305a1411c539a8b0bbeda64d4146e54fb4827facddb890b6b90d74)
+set(script_Gujarati_hash 9b5a7aaeeb649a2e75a49d8b006a1f87db1b61c0df3b001609f4e0725d88dbf6)
+set(script_Tamil_hash 3c0a186feb3c63c7f6d63e1511dcdc144e745ae09b98e217c83f3e317974f6f9)
+set(script_Telugu_hash b274780b69d1d23fe84b55e809a152cb2ac5306d33864b1f87622f6971871aae)
+set(script_Kannada_hash f1a39a97a40486a345b1930169cb111098a4eaf40a88eb4303d2c0b8e7ceeeb5)
+set(script_Malayalam_hash c08de7fa8d032a5d6a4d120fb82c78cec60b362a4e73fa26360d89759ff2a7f9)
+set(script_Sinhala_hash 493a1c9cb7151783dac21456e45ad1bec554b3361b830734dcdaf6304421dfe6)
+set(script_Thai_hash 61cf814eec46b294d6ea4401ac295d0cecd5207bd2331dcc5a15e7301d30ee44)
+set(script_Lao_hash 0a86e5e1ccfe34ca78c43fac6829dc751b42bcc469272a9a55325aae587bfbe7)
+set(script_Myanmar_hash fafce4db400bc0b214907ccdbfb0ad2f18a57bfefd08c8a571830b84088cf2fc)
+set(script_Khmer_hash e66675f2082788f0511a714bef5a1748928294b38c8e286a96ea73a864b5e605)
+set(scripts "Arabic, Hebrew, Devanagari, Bengali, Gurmukhi, Gujarati, Tamil, Telugu, Kannada, Malayalam, Sinhala, Thai, Lao, Myanmar, Khmer")
+foreach(script IN LISTS CELOSUI_SCRIPTS)
+    if(script STREQUAL "System")
+        continue()
+    endif()
+    if(NOT script_${script}_hash)
+        message(FATAL_ERROR "CELOSUI_SCRIPTS has '${script}', it takes ${scripts} and System")
+    endif()
+    set(script_file ${CMAKE_CURRENT_BINARY_DIR}/_deps/NotoSans${script}-Regular.ttf)
+    file(DOWNLOAD https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-24.9.1/fonts/NotoSans${script}/hinted/ttf/NotoSans${script}-Regular.ttf
+        ${script_file} EXPECTED_HASH SHA256=${script_${script}_hash})
+    string(TOLOWER noto_sans_${script} script_name)
+    celosui_embed_font(celosui ${script_name} ${script_file})
+    string(APPEND optional_includes "#include <celosui_fonts/${script_name}.h>\n")
+    string(APPEND optional_calls "    resources::fonts::add_fallback(resources::font_data::${script_name}, resources::font_data::${script_name}_size);\n")
 endforeach()
 if(CELOSUI_COLOR_EMOJI)
     set(emoji_file ${CMAKE_CURRENT_BINARY_DIR}/_deps/Twemoji.Mozilla.ttf)

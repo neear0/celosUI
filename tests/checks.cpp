@@ -1,4 +1,5 @@
 #include "../ui/testing/testing.h"
+#include "../ui/resources/shaping.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -1072,6 +1073,124 @@ static void emoji() {
     report("", width(family) == each, "thousands of made up ones don't get in the way");
 }
 
+#ifdef WITH_SCRIPTS // CELOSUI_SCRIPTS has arabic and hebrew
+#define ALEF "\xD7\x90"
+#define BET "\xD7\x91"
+#define GIMEL "\xD7\x92"
+#define SALAM "\xD8\xB3\xD9\x84\xD8\xA7\xD9\x85" // seen, lam, alef, meem
+
+static void scripts() {
+    namespace shaping = resources::shaping;
+    frame([] {});
+    t_typeface* font = core::font();
+    const auto width = [](const char* text) { return render::text::size(text).x; };
+    const auto needed = [](std::string_view text) { return shaping::needed(text.data(), text.data() + text.size()); };
+    const auto seen = [&](std::string_view text, shaping::e_direction direction = shaping::automatic) { // the text's parts from left to right
+        std::string out;
+        for (const auto& part : shaping::layout(font, text, 0.f, direction).parts)
+            out += text.substr(part.begin, part.end - part.begin);
+        return out;
+    };
+    report("", !needed("plain \xC3\xA9 \xE2\x82\xAC \xE4\xB8\xAD \xF0\x9F\x98\x80") && needed("a " ALEF) && needed(SALAM) && needed("\xE0\xA4\xA8"), "only text with letters that need it is shaped");
+    report("", seen("ab " ALEF BET GIMEL " cd") == "ab " GIMEL BET ALEF " cd", "hebrew in a latin text goes from right to left");
+    report("", seen(ALEF BET " ab 12") == "ab 12 " BET ALEF && shaping::layout(font, ALEF BET " ab 12").lines[0].back, "and the other way around, the first letter decides");
+    report("", seen("ab " ALEF, shaping::to_left) == ALEF " ab", "unless it's said");
+    {
+        const auto& layout = shaping::layout(font, ALEF "(" BET);
+        report("", layout.glyphs.size() == 3 && layout.glyphs[1].c == ')', "brackets open to the other side");
+    }
+    {
+        const auto& layout = shaping::layout(font, SALAM);
+        const float apart = width("\xD8\xB3") + width("\xD9\x84") + width("\xD8\xA7") + width("\xD9\x85");
+        report("", width(SALAM) < apart * 0.9f, "arabic letters join: " + std::to_string((int)apart) + " to " + std::to_string((int)width(SALAM)) + " pixels wide");
+        const auto& line = layout.lines[0];
+        const float inner = layout.place(line, 4);
+        report("", layout.place(line, 0) == line.width && layout.place(line, 8) == 0.f && inner > layout.place(line, 6) && inner < layout.place(line, 2), "the cursor has a place between two of them");
+        report("", &layout == &shaping::layout(font, SALAM), "a text is only shaped once");
+    }
+    {
+        const std::string words = SALAM " " SALAM " " SALAM " " SALAM " " SALAM "\n" SALAM;
+        const float wrap = width(SALAM) * 2.6f;
+        const auto& layout = shaping::layout(font, words, wrap);
+        bool right = layout.lines.size() == 4 && layout.width <= wrap;
+        for (const auto& line : layout.lines)
+            right &= line.x + line.width == layout.width;
+        report("", right && font->CalcTextSizeA(font->FontSize, FLT_MAX, wrap, words.c_str()).y == 4.f * font->FontSize, "its lines break after spaces and end at the right");
+    }
+    const auto in_box = [&](std::string* text) { return [text] { widgets::text_box("Shaped", text); }; };
+    static std::string text;
+    const t_ui box = in_box(&text);
+    const auto start = [&](const char* with) {
+        text = with;
+        core::edit(0);
+        frame(box);
+        frame([&] { core::edit(core::id("Shaped")); box(); });
+        press_key(keys::home, box);
+    };
+    start(ALEF BET GIMEL);
+    press_key(keys::left, box);
+    type("x", box);
+    report("", text == ALEF "x" BET GIMEL, "in a text box the left key goes on in hebrew");
+    start(ALEF "\xD6\xB8" BET); // with a vowel
+    press_key(keys::left, box);
+    press_key(keys::backspace, box);
+    report("", text == BET, "a vowel goes with its letter");
+    start("\xE0\xA4\x95\xE0\xA5\x8D\xE0\xA4\xB7\xE0\xA4\xBF" "a"); // kssi
+    press_key(keys::right, box);
+    type("x", box);
+    report("", text == "\xE0\xA4\x95\xE0\xA5\x8D\xE0\xA4\xB7\xE0\xA4\xBFxa", "so do hindi consonants that are written as one");
+    start(ALEF BET GIMEL);
+    const t_vec2 pad = style::frame::size_padding;
+    t_rect rect;
+    float across = 0.f;
+    frame([&] { across = core::item_width(render::text::size("Shaped").x); box(); rect = core::last.rect; });
+    click(t_vec2(rect.Min.x + pad.x + 2.f, rect.GetCenter().y), box);
+    type("y", box);
+    const bool at_end = text == ALEF BET GIMEL "y";
+    text = ALEF BET GIMEL;
+    frame(box);
+    const float box_right = rect.Min.x + across - pad.x;
+    click(t_vec2(box_right - width(ALEF) - 2.f, rect.GetCenter().y), box);
+    type("y", box);
+    report("", at_end && text == ALEF "y" BET GIMEL, "it's at the right side, and the mouse finds its letters: " + std::to_string(text.find('y')));
+
+    bool same = true; // bytes that make no sense, in every width
+    unsigned int random = 1;
+    const auto next = [&random] { return (random = random * 1664525 + 1013904223) >> 16; };
+    static const char* const pieces[] = { ALEF, SALAM, "\xD9\x8E", " ", "\n", "\r", "(", "a", "\xE2\x80\xAE", "\xE2\x80\xAC", "\xE2\x81\xA7", "\xE2\x80\xA9", "\xD7", "\xE0\xA4", "\xFF", "\xE0\xA5\x8D", "\xE0\xA4\x95", "\xE2\x80\x8D", "\xF0\x9F\x98\x80", "\t", "1" };
+    for (int i = 0; i < 3000; i++) {
+        std::string made;
+        for (unsigned int n = next() % 24; n > 0; n--)
+            made += pieces[next() % IM_ARRAYSIZE(pieces)];
+        const auto& layout = shaping::layout(font, made, (float)(next() % 80));
+        for (const auto& line : layout.lines) {
+            int bytes = 0;
+            for (int n = line.parts; n < line.parts_end; n++)
+                bytes += layout.parts[n].end - layout.parts[n].begin;
+            same &= bytes == line.end - line.begin && line.begin >= 0 && line.end <= (int)made.size();
+            for (int at = line.begin; at <= line.end; at++)
+                same &= layout.place(line, at) >= -0.01f && layout.place(line, at) <= line.width + 1.f;
+            for (float x = -3.f; x < line.width + 3.f; x += 7.f)
+                same &= layout.at(line, x) >= line.begin && layout.at(line, x) <= line.end;
+        }
+    }
+    report("", same, "text that makes no sense is all there too");
+    start(SALAM " " SALAM);
+    style::scale = 1.5f;
+    frame(box);
+    const float bigger = width(SALAM);
+    style::scale = 1.f;
+    frame(box);
+    report("", bigger > width(SALAM) * 1.3f, "it follows the scale");
+#ifdef _WIN32
+    const char* const bengali = "\xE0\xA6\xAC\xE0\xA6\xBE\xE0\xA6\x82\xE0\xA6\xB2\xE0\xA6\xBE"; // no font compiled in has it
+    const auto& drawn = shaping::layout(font, bengali);
+    report("", drawn.parts.size() == 1 && drawn.glyphs.size() == 1 && font->FindGlyph(drawn.glyphs[0].c)->Visible, "a word none of our fonts has comes from windows in one piece: " + std::to_string((int)drawn.width) + " pixels wide");
+#endif
+    core::edit(0);
+}
+#endif
+
 static void menus() {
     static int saved = 0, opened = 0, off = 0;
     t_rect file, save, recent, old, label;
@@ -1860,6 +1979,9 @@ int main(int argc, char** argv) {
     lost_device();
     drawing(argc > 1 ? argv[1] : nullptr);
     many_effects();
+#ifdef WITH_SCRIPTS
+    scripts();
+#endif
     emoji(); // last, the rest is with plain ones
 
     printf("%d broken\n", broken);
