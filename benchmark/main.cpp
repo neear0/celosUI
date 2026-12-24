@@ -63,6 +63,19 @@ static void list() { // the same with widgets::list(), and five times the rows
 	window::end();
 }
 
+static void typing() { // near the start of a megabyte
+	static std::string text;
+	while (text.size() < 1 << 20)
+		text += text.size() % 400 < 380 ? "a few words " : "and a line of its own.\n";
+	window::begin("typing", t_vec2(0.f, 0.f), ui::size);
+	render::titlebar();
+	render::groupbox::area(t_rect(t_vec2(0.f, style::titlebar::height), ui::size));
+	render::groupbox::begin("A megabyte of text", "", render::groupbox::fullscreen);
+	widgets::text_area("##text", &text, 20);
+	render::groupbox::end();
+	window::end();
+}
+
 struct t_scene {
 	const char* name;
 	void (*window)();
@@ -90,6 +103,16 @@ static const std::vector<t_scene> scenes = {
 	{ "list", list, "", [](int frame) { // scrolling through it
 		input::add_mouse_pos(t_vec2(400.f, 300.f));
 		input::add_wheel(frame % 120 < 60 ? -3.f : 3.f);
+	} },
+	{ "typing", typing, "", [](int frame) { // a letter, and then undoing it
+		click(frame, 5, t_vec2(400.f, 300.f));
+		if (frame > 20 && frame % 2 == 0)
+			input::add_char('a');
+		else if (frame > 20)
+			for (const bool down : { true, false }) {
+				input::add_key(keys::control, down);
+				input::add_key('Z', down);
+			}
 	} },
 };
 

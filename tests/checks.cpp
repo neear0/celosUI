@@ -863,6 +863,13 @@ static void typing() {
     press_with({ keys::control }, 'Z', items);
     type("!", items);
     report("", text.size() == 13 && text.find('!') != std::string::npos, "the app can change the text while it's typed in");
+    text = "1234";
+    frame(items);
+    press_key(keys::end, items);
+    type("5", items);
+    text = "1234 5";
+    type("6", items);
+    report("", text == "1234 56", "and put a space into a number, the cursor stays behind what was typed: " + text);
 
     text = "one two three";
     input::add_mouse_pos(t_vec2(10.f + style::frame::size_padding.x + render::text::size("one tw").x, 25.f));
@@ -981,6 +988,204 @@ static void typing() {
     report("", secret == "hunter2" && platform::clipboard() == "before", "a password can't be copied");
     core::edit(0);
     frame(items);
+}
+
+// a text area whose text changes, and next to it one that never had another text
+static std::string changing, unchanged;
+static float both_width;
+static t_rect both_inner; // of the first one, without the ring around it
+
+static void both_areas() {
+    core::set_cursor(t_vec2(10, 10));
+    widgets::text_area("##changing", &changing, 50, { .width = both_width });
+    both_inner = t_rect(core::last.rect.Min + style::frame::size_padding * 0.5f, core::last.rect.Max - style::frame::size_padding * 0.5f);
+    unchanged = changing;
+    const accessibility::t_node* const typed_in = accessibility::tree().focused();
+    if (typed_in && typed_in->cursor >= 0 && typed_in->cursor <= (int)unchanged.size()) // what's put together there shows too
+        unchanged.insert(typed_in->cursor, input::composition());
+    static int made = 0;
+    core::set_cursor(t_vec2(410, 10));
+    core::push_id(++made);
+    widgets::text_area("##unchanged", &unchanged, 50, { .width = both_width });
+    core::pop_id();
+}
+
+static bool draw_the_same() {
+    frame(both_areas);
+    if (!input::composition().empty())
+        frame(both_areas); // where the cursor is comes from the frame before
+    std::vector<t_vec4> letters[2];
+    const t_vec2 fill = core::font()->ContainerAtlas->TexUvWhitePixel;
+    const ImDrawData* data = core::draw_data();
+    for (int list = 0; list < data->CmdListsCount; list++)
+        for (const ImDrawVert& v : data->CmdLists[list]->VtxBuffer) {
+            const bool second = v.pos.x >= 400.f;
+            const t_vec2 pos(second ? v.pos.x - 400.f : v.pos.x, v.pos.y);
+            if ((v.uv.x != fill.x || v.uv.y != fill.y) && both_inner.Contains(pos))
+                letters[second].push_back(t_vec4(pos.x, pos.y, v.uv.x, v.uv.y));
+        }
+    if (letters[0].size() != letters[1].size())
+        return false;
+    for (size_t i = 0; i < letters[0].size(); i++) {
+        const t_vec4& a = letters[0][i], & b = letters[1][i];
+        if (std::abs(a.x - b.x) > 0.01f || a.y != b.y || a.z != b.z || a.w != b.w)
+            return false;
+    }
+    return true;
+}
+
+static void add_keys(std::initializer_list<int> keys, int times = 1) { // held together, all in the next frame
+    for (int i = 0; i < times; i++)
+        for (const bool down : { true, false })
+            for (const int key : keys)
+                input::add_key(key, down);
+}
+
+static int below(unsigned int& random, int end) { return (int)(((random = random * 1664525 + 1013904223) >> 16) % end); }
+
+static void change_at_random(unsigned int& random, bool by_the_app) {
+    static const char* const pieces[] = { "a", "word", "longer", "W", " ", "  ", "\t", "\n", "\n", "it's", ".", "1", "anothertimeitdoesnotfit", "\xC3\xBC" "ber", "e\xCC\x81", "\xCC\x81", "\xD0\xBC\xD0\xB8\xD1\x80", "\xE6\xBC\xA2\xE5\xAD\x97",
+        "\xE3\x80\x82", "\xF0\x9F\x91\xA8\xE2\x80\x8D\xF0\x9F\x91\xA9", "\xF0\x9F\x87\xA9\xF0\x9F\x87\xAA", "\xF0\x9F\x87\xA9", "1\xEF\xB8\x8F\xE2\x83\xA3", "\xE2\x80\x8D", "\xEF\xB8\x8F", "\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D", "\xD8\xB3\xD9\x84\xD8\xA7\xD9\x85",
+        "\xE0\xA4\x95\xE0\xA5\x8D\xE0\xA4\xB7\xE0\xA4\xBF", "\xE6\xBC", "\xF0\x9F", "\x80", "\xD7", "\xE0\xA4" }; // the last ones aren't whole
+    static const int moves[] = { keys::left, keys::right, keys::up, keys::down, keys::home, keys::end, keys::page_up, keys::page_down };
+    const char* const piece = pieces[below(random, IM_ARRAYSIZE(pieces))];
+    const int at = below(random, (int)changing.size() + 1), move = moves[below(random, IM_ARRAYSIZE(moves))];
+    switch (below(random, by_the_app ? 21 : 15)) {
+    case 0: case 1: case 2: case 3: case 4: case 5:
+        platform::set_clipboard(piece);
+        add_keys({ keys::control, 'V' });
+        break;
+    case 6: add_keys({ keys::enter }); break;
+    case 7: add_keys({ keys::backspace }); break;
+    case 8: add_keys({ keys::control, keys::backspace }); break;
+    case 9: add_keys({ keys::del }); break;
+    case 10: add_keys({ keys::control, below(random, 2) ? 'Z' : 'Y' }); break;
+    case 11: case 12: add_keys({ move }); break;
+    case 13: add_keys({ keys::shift, move }); break;
+    case 14: add_keys({ keys::control, move }); break;
+    case 15: changing.insert(at, piece); break;
+    case 16: changing += piece; break;
+    case 17: changing.erase(at, below(random, 8)); break;
+    case 18:
+        if (at < (int)changing.size())
+            changing[at] = below(random, 4) == 0 ? '\n' : (char)('a' + below(random, 26));
+        break;
+    case 19: both_width = 60.f + below(random, 200); break;
+    case 20: { // a paragraph of many lines, half of the time from right to left
+        static const char* const again[] = { "12 ", "W", "\xF0\x9F\x87\xA9\xF0\x9F\x87\xAA" };
+        const char* const what = again[below(random, IM_ARRAYSIZE(again))];
+        for (changing = below(random, 2) ? "\xD7\xA9" : ""; changing.size() < 120; )
+            changing += what;
+        break;
+    }
+    }
+    if (by_the_app && changing.size() > 180)
+        changing.erase(below(random, 2) * 100, 80);
+}
+
+static int lines_differ(unsigned int random, int times) { // how often
+    changing.clear();
+    both_width = 100.f;
+    int differ = 0;
+    for (int i = 0; i < times; i++) {
+        for (int n = below(random, 3); n >= 0; n--) // some come in the same frame
+            change_at_random(random, true);
+        input::add_composition(below(random, 8) == 0 ? "ka \xE3\x81\x8B" : "", 0);
+        differ += !draw_the_same();
+    }
+    input::add_composition("", 0);
+    frame(both_areas);
+    return differ;
+}
+
+static void long_text() {
+    accessibility::listen(true);
+    style::set_scale(0.5f); // more lines fit on the screen
+    both_width = 100.f;
+    for (int i = 0; i < 60; i++) // nothing of the last test is over them anymore
+        frame(both_areas);
+    click(t_vec2(50, 25), both_areas);
+
+    const int differ = lines_differ(1, 1500);
+    report("", differ == 0, "only the lines around a change are worked out again, and they come out as all of them do: " + std::to_string(differ) + " times they didn't");
+
+    changing = "a line that's a lot longer than the area is wide breaks somewhere else in another font";
+    both_width = 100.f;
+    bool follows = draw_the_same();
+    const auto font = style::themes::active.fonts.text;
+    style::themes::active.fonts.text = { "mono", core::font()->FontSize / style::scale };
+    follows &= draw_the_same();
+    style::themes::active.fonts.text = font;
+    report("", follows && draw_the_same(), "also with another font of the same size");
+
+    bool undone = true;
+    unsigned int random = 1;
+    for (int i = 0; i < 20; i++) {
+        const std::string first = changing = "one two\nthree";
+        frame(both_areas);
+        for (int n = 0; n < 40; n++) {
+            change_at_random(random, false);
+            frame(both_areas);
+        }
+        add_keys({ keys::control, 'Y' }, 50);
+        frame(both_areas);
+        const std::string last = changing;
+        add_keys({ keys::control, 'Z' }, 50);
+        frame(both_areas);
+        undone &= changing == first;
+        add_keys({ keys::control, 'Y' }, 50);
+        frame(both_areas);
+        undone &= changing == last;
+    }
+    report("", undone, "whatever was typed can be undone and redone");
+
+    // longer than what's looked at in a frame. every line is seven bytes, and only the first ones show
+    changing.clear();
+    for (int i = 0; i < 20000; i++) {
+        char number[16];
+        ImFormatString(number, IM_ARRAYSIZE(number), "%06d\n", i);
+        changing += number;
+    }
+    both_width = 200.f;
+    add_keys({ keys::control, keys::home });
+    bool same = draw_the_same();
+    changing[7 * 3 + 6] = ' ';
+    same &= draw_the_same();
+    report("", same, "what the app changes in a long text shows at once");
+    const auto line = [](int n) { // what's written in it
+        add_keys({ keys::control, keys::home });
+        add_keys({ keys::down }, n);
+        add_keys({ keys::shift, keys::end });
+        add_keys({ keys::control, 'C' });
+        frame(both_areas);
+        return platform::clipboard();
+    };
+    changing += "the end";
+    frame(both_areas);
+    report("", line(15000) == "015001" && line(19999) == "the end", "so does what it adds to it");
+    changing[7 * 15000 + 6] = ' ';
+    for (int i = 0; i < 10; i++)
+        frame(both_areas);
+    report("", line(14999) == "015000 015001" && line(15000) == "015002", "and in place where it doesn't show, a little later");
+    changing.insert(7 * 10000, "between\n");
+    frame(both_areas);
+    report("", line(9999) == "between" && line(10000) == "010000" && line(19999) == "the end", "or in the middle of it");
+
+    changing = "one two";
+    add_keys({ keys::control, keys::end });
+    add_keys({ keys::left });
+    frame(both_areas);
+    changing = "zero, one, two";
+    frame(both_areas);
+    add_keys({ keys::shift, keys::end });
+    add_keys({ keys::control, 'C' });
+    frame(both_areas);
+    report("", platform::clipboard() == "o", "the cursor stays where it was in the text when the app changes what's before it");
+
+    core::edit(0);
+    style::set_scale(1.f);
+    accessibility::listen(false);
+    frame(both_areas);
 }
 
 static bool measures_the_same() { // one line of plain text takes a shortcut, a width it can't reach turns that off
@@ -1233,6 +1438,15 @@ static void scripts() {
     press_key(keys::home, area);
     type("z", area);
     report("", lines == "abc\nx" ALEF BET "y\n\nz" GIMEL, "the lines of an area start at the side their text does");
+    core::edit(0);
+    changing.clear();
+    both_width = 100.f;
+    for (int i = 0; i < 40; i++)
+        changing += "12 ";
+    bool turns = draw_the_same();
+    changing += ALEF;
+    turns &= draw_the_same();
+    report("", turns, "all lines of a paragraph turn around with its first letter, also when that's in the last one");
 
     bool same = true; // bytes that make no sense, in every width
     unsigned int random = 1;
@@ -2050,6 +2264,7 @@ int main(int argc, char** argv) {
     suggesting();
     small_ones();
     accessible();
+    long_text();
     preferences();
     idling();
     shader_reload();
