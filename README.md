@@ -334,7 +334,7 @@ They can be added at any time. The settings after the size are the hinting, `.bo
 
 Characters a font doesn't have come from the fallbacks, `fonts::add_fallback()`, as big as the text around them. The default ones are parts of Noto Sans, Noto Sans Math, Noto Sans Symbols 2 and Noto Emoji (in the text's color). Chinese, Japanese and Korean need 4.5 to 8 MB each, so they're a setting: `-DCELOSUI_CJK="JP;KR"` downloads and compiles in Noto Sans for the ones it lists, `JP`, `KR`, `SC` and `TC` (simplified and traditional Chinese). The first one decides how a character more than one has is written. With Visual Studio, add a font with `fonts::add_fallback()` for them. On Windows, what none of these has comes from the system's own fonts, drawn by Windows (DirectWrite).
 
-Text from right to left and scripts whose letters join or change with the ones around them (Arabic, Hebrew, Hindi, Thai) are a setting too: `-DCELOSUI_SCRIPTS="Arabic;Hebrew;Devanagari"` compiles in [HarfBuzz](https://harfbuzz.github.io) and [SheenBidi](https://github.com/Tehreer/SheenBidi), 700 KB together, and Noto Sans for the scripts it lists, 30 to 310 KB each. The others are Bengali, Gurmukhi, Gujarati, Tamil, Telugu, Kannada, Malayalam, Sinhala, Thai, Lao, Myanmar and Khmer. `System` is without a font, Windows draws those words with its own then. Nothing changes in the code: every text goes by its first letter, wrapped lines and text boxes start at the right when that's where the text does, and the cursor, the mouse and the selection follow it. The rest of the layout stays from left to right. What's shown is only shaped once, so it costs a frame no more than other text. Thai, Lao, Khmer and Burmese only wrap at spaces.
+Text from right to left and scripts whose letters join or change with the ones around them (Arabic, Hebrew, Hindi, Thai) are a setting too: `-DCELOSUI_SCRIPTS="Arabic;Hebrew;Devanagari"` compiles in [HarfBuzz](https://harfbuzz.github.io) and [SheenBidi](https://github.com/Tehreer/SheenBidi), 700 KB together, and Noto Sans for the scripts it lists, 15 to 190 KB each. The others are Bengali, Gurmukhi, Gujarati, Tamil, Telugu, Kannada, Malayalam, Sinhala, Thai, Lao, Myanmar and Khmer. `System` is without a font, Windows draws those words with its own then. Nothing changes in the code: every text goes by its first letter, wrapped lines and text boxes start at the right when that's where the text does, and the cursor, the mouse and the selection follow it. The rest of the layout stays from left to right. What's shown is only shaped once, so it costs a frame no more than other text. Thai, Lao, Khmer and Burmese only wrap at spaces.
 
 Emoji can be in color instead, with families, flags and skin tones put together:
 ```cpp
@@ -344,7 +344,7 @@ celosia::resources::fonts::use_emoji(); // the ones Windows has
 
 A character is drawn into the fonts' texture the first time it shows, and the texture grows when it's full.
 
-The files in `assets/` are in the repository as `ui/resources/font_data/` and `examples/demo/image_data.cpp`. After changing one, write those again with `cmake -P ui/resources/embed_resources.cmake`.
+The files in `assets/` are in the repository as `ui/resources/font_data/` and `examples/demo/image_data.cpp`, but for the fonts in `assets/scripts/`, which CMake compiles in with `CELOSUI_SCRIPTS`. After changing one, write those again with `cmake -P ui/resources/embed_resources.cmake`.
 
 Images are PNGs, decoded with [stb_image](https://github.com/nothings/stb) (`external/stb/`, built for PNG only and without file access) and uploaded as textures by `resources::images::add(name, data, size)` once the window exists. `widgets::image(name, size, rounding)` draws one as an item, `resources::images::get(name).texture` works with any draw list's `AddImage()`. `platform::create_texture()` makes one from pixels.
 
@@ -450,7 +450,7 @@ What an app draws itself has to describe itself too, see `ui/accessibility/acces
 Licenses of what gets compiled in:
 * FreeType: the FreeType License, which asks for a credit in the documentation of software that ships it, e.g. "Portions of this software are copyright (c) 2026 The FreeType Project (https://freetype.org). All rights reserved."
 * HarfBuzz (MIT style) and SheenBidi (Apache 2.0), only with `CELOSUI_SCRIPTS`: their license texts have to be shipped with the software
-* Poppins, JetBrains Mono and Noto (the fonts in `assets/`, and what `CELOSUI_CJK` and `CELOSUI_SCRIPTS` download): SIL Open Font License 1.1, its text (`assets/OFL.txt`) has to be shipped with the software
+* Poppins, JetBrains Mono and Noto (the fonts in `assets/`, and what `CELOSUI_CJK` downloads): SIL Open Font License 1.1, its text (`assets/OFL.txt`) has to be shipped with the software
 * stb_image: public domain or MIT
 
 The demo's Windows release build doesn't load DLLs from next to the executable, so a DLL someone places there (e.g. in Downloads) can't run inside it. Software using the UI should do the same:
