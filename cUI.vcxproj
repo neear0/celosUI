@@ -104,13 +104,13 @@
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
-    <OutDir>.\output</OutDir>
-    <IntDir>.\intermediate</IntDir>
+    <OutDir>.\output\</OutDir>
+    <IntDir>.\intermediate\</IntDir>
     <TargetName>cUI</TargetName>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='DebugNoConsole|x64'">
-    <OutDir>.\output</OutDir>
-    <IntDir>.\intermediate</IntDir>
+    <OutDir>.\output\</OutDir>
+    <IntDir>.\intermediate\</IntDir>
     <TargetName>cUI</TargetName>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
@@ -241,8 +241,9 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup>
     <ClCompile>
-      <!-- the shaders below are compiled into headers in $(IntDir)shaders\ -->
-      <AdditionalIncludeDirectories>$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <!-- the shaders below are compiled into headers in $(IntDir)shaders\, the ones of an app's own include <ui/ui.h> -->
+      <AdditionalIncludeDirectories>$(IntDir);$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions Condition="$(Configuration.StartsWith('Debug'))">CELOSUI_SHADER_RELOAD;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <FxCompile>
       <EntryPointName>main</EntryPointName>
@@ -442,13 +443,64 @@
     </ClCompile>
     <ClInclude Include="external\freetype_config\freetype\config\ftmodule.h" />
   </ItemGroup>
-  <!-- registers every shader above that says what it uses (effects::e_uses), what celosui_add_shader() does in the cmake build -->
-  <Target Name="RegisterShaders" BeforeTargets="ClCompile">
+  <!-- what celosui_add_shader() does in the cmake build. a shader made of an effect_main() only has to be in the project: from
+       plasma.hlsl the script makes shaders\plasma.h, the struct c++ draws it with, and what's compiled in its place -->
+  <Target Name="ReadShaders" BeforeTargets="FxCompile">
+    <PropertyGroup>
+      <CMakeExe>$([MSBuild]::GetVsInstallRoot())\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe</CMakeExe>
+      <CMakeExe Condition="!Exists('$(CMakeExe)')">cmake.exe</CMakeExe>
+    </PropertyGroup>
+    <ItemGroup>
+      <EffectMain Include="@(FxCompile)" Condition="'%(FxCompile.ExcludedFromBuild)' != 'true' and '%(FxCompile.Uses)' == '' and $([System.IO.File]::ReadAllText('%(FxCompile.FullPath)').Contains('effect_main'))" />
+      <FxCompile Remove="@(EffectMain)" />
+      <FxCompile Include="$(IntDir)shaders\%(EffectMain.Filename)_main.hlsl" Condition="'@(EffectMain)' != ''">
+        <ShaderType>Pixel</ShaderType>
+        <AdditionalIncludeDirectories>%(EffectMain.RootDir)%(EffectMain.Directory).;$(ProjectDir)ui\shaders</AdditionalIncludeDirectories>
+        <HeaderFileOutput>$(IntDir)shaders\%(EffectMain.Filename)_dxbc.h</HeaderFileOutput>
+        <VariableName>%(EffectMain.Filename)_dxbc</VariableName>
+      </FxCompile>
+    </ItemGroup>
+    <Exec Command="&quot;$(CMakeExe)&quot; &quot;-DSOURCES=@(EffectMain->'%(FullPath)')&quot; &quot;-DFOLDER=$(IntDir)shaders&quot; -P &quot;$(ProjectDir)cmake\shader_parameters.cmake&quot;" Condition="'@(EffectMain)' != ''" IgnoreExitCode="true">
+      <Output TaskParameter="ExitCode" PropertyName="ReadShadersResult" />
+    </Exec>
+    <Error Text="Shaders with an effect_main() need cmake.exe. The Visual Studio Installer has it as &quot;C++ CMake tools for Windows&quot;." Condition="'$(ReadShadersResult)' == '9009'" />
+    <Error Text="A shader's parameters can't be read, see above." Condition="'$(ReadShadersResult)' != '' and '$(ReadShadersResult)' != '0'" />
+  </Target>
+  <!-- the ones with a main() of their own say what they use (effects::e_uses) in Uses. debug builds compile the others again when they're saved, see ui\effects\reload.cpp -->
+  <Target Name="RegisterShaders" BeforeTargets="ClCompile" DependsOnTargets="ReadShaders">
     <ItemGroup>
       <EffectShader Include="@(FxCompile)" Condition="'%(FxCompile.Uses)' != ''" />
     </ItemGroup>
-    <WriteLinesToFile File="$(IntDir)shaders\register_shaders.cpp" Overwrite="true" WriteOnlyWhenDifferent="true"
-      Lines="#include &quot;$(ProjectDir)ui\ui.h&quot;;@(EffectShader->'#include &quot;shaders/%(Filename)_dxbc.h&quot;');namespace celosia::effects::shaders {;@(EffectShader->'extern const t_shader %(Filename)%3B const t_shader %(Filename)(&quot;%(Filename)&quot;, %(Filename)_dxbc, sizeof(%(Filename)_dxbc), %(Uses))%3B');}" />
+    <Exec Command="where fxc.exe" ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true" Condition="'@(EffectMain)' != '' and $(Configuration.StartsWith('Debug'))">
+      <Output TaskParameter="ConsoleOutput" PropertyName="FxcExe" />
+      <Output TaskParameter="ExitCode" PropertyName="FxcResult" />
+    </Exec>
+    <PropertyGroup>
+      <FxcExe Condition="'$(FxcResult)' == '0'">$(FxcExe.Split(';')[0])</FxcExe>
+      <FxcExe Condition="'$(FxcResult)' != '0'">fxc.exe</FxcExe>
+      <ReloadFolder>$([System.IO.Path]::GetFullPath('$(IntDir)shaders'))</ReloadFolder>
+      <Registration>
+#include "$(ProjectDir)ui\ui.h"
+@(EffectShader->'#include "shaders/%(Filename)_dxbc.h"', '%0A')
+@(EffectMain->'#include "shaders/%(Filename)_dxbc.h"%0A#include "shaders/%(Filename).h"', '%0A')
+namespace celosia::effects::shaders {
+@(EffectShader->'extern const t_shader %(Filename)%3B
+const t_shader %(Filename)("%(Filename)", %(Filename)_dxbc, sizeof(%(Filename)_dxbc), %(Uses))%3B', '%0A')
+}
+namespace celosia {
+@(EffectMain->'#ifdef CELOSUI_SHADER_RELOAD
+static const effects::t_reload %(Filename)_reload[] = { { shaders::%(Filename)::files, IM_ARRAYSIZE(shaders::%(Filename)::files),
+    R"~("$(FxcExe)" /nologo /T ps_4_0 /E main /I "%(RootDir)%(Directory)." /I "$(ProjectDir)ui\shaders" /Fo "@output@" "@output@.hlsl")~",
+    R"~($(ReloadFolder)\%(Filename).reload)~", shaders::%(Filename)::main } }%3B
+#else
+static const effects::t_reload* const %(Filename)_reload = nullptr%3B
+#endif
+const effects::t_shader shaders::%(Filename)::shader("%(Filename)", %(Filename)_dxbc, sizeof(%(Filename)_dxbc), shaders::%(Filename)::uses,
+    []() -> effects::t_fill { return shaders::%(Filename){}%3B }, %(Filename)_reload)%3B', '%0A')
+}
+      </Registration>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(IntDir)shaders\register_shaders.cpp" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="$(Registration)" />
   </Target>
   <Target Name="DownloadFreeType" BeforeTargets="PrepareForBuild" Condition="!Exists('$(FreeTypeDir)include\ft2build.h')">
     <DownloadFile SourceUrl="https://github.com/freetype/freetype/archive/refs/tags/VER-$(FreeTypeVersion).zip" DestinationFolder="$(MSBuildProjectDirectory)\.deps" DestinationFileName="freetype-VER-$(FreeTypeVersion).zip" />

@@ -99,7 +99,7 @@ In this order, the cheapest wins first:
 
 ## Shaders
 
-*Done, apart from what's listed at the end.* A shader is written once in HLSL and compiled for both Direct3D 11 and Vulkan. It's one file and one call, the README has the guide:
+*Done.* A shader is written once in HLSL and compiled for both Direct3D 11 and Vulkan. It's one file and one call, the README has the guide:
 
 ```hlsl
 // shaders/aurora.hlsl
@@ -121,7 +121,7 @@ effects::draw(core::drawlist(), min, max, shaders::aurora{ .color_b = blue, .spe
 
 What it took:
 
-1. **Adding a shader is adding a file.** *Done.* `celosui_add_shader()` compiles it, embeds it and registers it by name. Nothing in CelosUI or its renderers lists effects by hand, and the built-in ones go through the same path.
+1. **Adding a shader is adding a file.** *Done.* `celosui_add_shader()` compiles it, embeds it and registers it by name, and what it includes is found by itself. In Visual Studio the file only has to be in the project. Nothing in CelosUI or its renderers lists effects by hand, and the built-in ones go through the same path.
 2. **The boring parts are done for you:** *Done.* the entry point, rounded corners, antialiased edges, clipping and fading along with a tab. A shader only says what color a pixel is.
 3. **Named parameters**, with one declaration for the shader and the C++ side so they can't drift apart. *Done.* On Vulkan the constants moved from push constants, which only had room for 112 bytes, to a buffer.
 4. **Inputs to play with:** *Done.* time, the mouse, hovered and held amounts, the theme's colors, two images or one and what's behind the shape, and how far the shape's edge is.
@@ -129,8 +129,6 @@ What it took:
 6. **Reload while running, in development builds only.** *Done.* Save the file and the window shows it, and a mistake prints the compiler's message and keeps the last version that worked. Release builds still compile nothing at runtime.
 7. **Costs in sight.** *Done.* `celosui_benchmark --shaders` shows GPU time for each shader. A shader that uses time counts as an animation, so the window knows when it can idle.
 8. **Examples to start from:** *Done.* A gallery in `examples/shaders/` and a guide in the README.
-
-What's left: `effect_main()` shaders in the Visual Studio project, which would need its build to run the script that reads the parameters.
 
 ## Customization
 

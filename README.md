@@ -34,7 +34,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * DirectX 11 (Windows) and Vulkan (Linux)
 
 ## Building
-**Windows (Visual Studio):** open `cUI.sln` and build. This uses Win32 + DirectX 11.
+**Windows (Visual Studio):** open `cUI.sln` and build. This uses Win32 + DirectX 11. Shaders of your own also need "C++ CMake tools for Windows", which Visual Studio installs along with C++ unless it's unticked.
 
 **CMake (Windows and Linux):**
 ```
@@ -436,7 +436,7 @@ float4 effect_main(float2 uv, float2 pixel) // uv is 0 to 1 across the shape, pi
     return lerp(color_a, color_b, wave * 0.5 + 0.5);
 }
 ```
-one line of CMake:
+one line of CMake, or in Visual Studio the file added to the project:
 ```cmake
 celosui_add_shader(app shaders/plasma.hlsl)
 ```
@@ -494,7 +494,7 @@ effects::end(core::drawlist());
 
 `examples/shaders/` (`build/celos_shaders`) is a gallery to start from: light curtains as the background, buttons lit up by the mouse, one with a light running around it, stripes, a grid of dots, a light that slides over text, a picture under water, a glass lens and a picture pressed into glass. `celosui_benchmark --shaders` lists what each shader costs the GPU.
 
-The built-in ones in `ui/shaders/` bring their own `main()` and share one set of constants (`effects::t_constants`), `celosui_add_shader(app file.hlsl OWN_MAIN)` takes such a file. The Visual Studio project only knows that kind, shaders with an `effect_main()` need the CMake build.
+The built-in ones in `ui/shaders/` bring their own `main()` and share one set of constants (`effects::t_constants`), `celosui_add_shader(app file.hlsl OWN_MAIN)` takes such a file. In `cUI.vcxproj` it says what it uses, `<Uses>0</Uses>` or `<Uses>uses_backdrop</Uses>`.
 
 `style::window::background` picks between the OS blurring the desktop behind the window (`blur`, Windows and KDE Plasma) and the shader background (`shader`, the default where the OS can't blur). The shader background also makes rounded window corners work (`style::general::rounding_window`). With KWin's blur the blurred area follows the rounding too. The blur effect only sees what the UI itself drew, not the desktop behind the window. How strongly the OS blurs is up to the OS, `style::window::glass_opacity` sets how much the window's background and panels cover it (1 is the theme's own alpha).
 
