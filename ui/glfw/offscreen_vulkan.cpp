@@ -23,7 +23,7 @@ bool celosia_glfw::offscreen::create(int width, int height) {
     wd->Width = width;
     wd->Height = height;
     wd->SurfaceFormat = { vulkan::frame_format, VK_COLORSPACE_SRGB_NONLINEAR_KHR };
-    wd->RenderPass = ImGui_ImplVulkanH_CreateRenderPass(vulkan::device, wd->SurfaceFormat.format, true, false, nullptr, vulkan::frame_layout);
+    wd->RenderPass = ImGui_ImplVulkanH_CreateRenderPass(vulkan::device, wd->SurfaceFormat.format, true, false, nullptr);
     wd->ImageCount = image_count;
     wd->Frames = (ImGui_ImplVulkanH_Frame*)IM_ALLOC(sizeof(ImGui_ImplVulkanH_Frame) * image_count);
     wd->FrameSemaphores = (ImGui_ImplVulkanH_FrameSemaphores*)IM_ALLOC(sizeof(ImGui_ImplVulkanH_FrameSemaphores) * image_count);

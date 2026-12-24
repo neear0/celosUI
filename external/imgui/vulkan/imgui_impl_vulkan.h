@@ -82,6 +82,8 @@ struct ImGui_ImplVulkanH_FrameRenderBuffers
     VkDeviceSize        IndexBufferSize;
     VkBuffer            VertexBuffer;
     VkBuffer            IndexBuffer;
+    void*               VertexBufferMapped;     // celosia: for as long as the buffer is there
+    void*               IndexBufferMapped;
 };
 
 // Called by user code
@@ -137,8 +139,8 @@ IMGUI_IMPL_API int                  ImGui_ImplVulkanH_GetMinImageCountFromPresen
 IMGUI_IMPL_API void                 ImGui_ImplVulkanH_DestroyFrameRenderBuffers(VkDevice device, ImGui_ImplVulkanH_FrameRenderBuffers* buffers, const VkAllocationCallbacks* allocator);
 // celosia: the window's render pass. resume = true makes one that keeps what's already drawn, to continue a frame after
 // ending the pass mid-frame (e.g. to copy it). both are compatible with the window's framebuffers and pipelines,
-// and both hand the image over to transfer reads when they end, in final_layout (images that aren't a swapchain's have no present layout)
-IMGUI_IMPL_API VkRenderPass         ImGui_ImplVulkanH_CreateRenderPass(VkDevice device, VkFormat format, bool clear, bool resume, const VkAllocationCallbacks* allocator, VkImageLayout final_layout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+// and both leave the image in VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL
+IMGUI_IMPL_API VkRenderPass         ImGui_ImplVulkanH_CreateRenderPass(VkDevice device, VkFormat format, bool clear, bool resume, const VkAllocationCallbacks* allocator);
 
 // Helper structure to hold the data needed by one rendering frame
 // (Used by example's main.cpp. Used by multi-viewport features. Probably NOT used by your own engine/app.)

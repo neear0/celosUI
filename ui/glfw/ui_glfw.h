@@ -16,7 +16,6 @@ namespace celosia_glfw {
 		inline uint32_t queue_family = (uint32_t)-1;
 		inline VkQueue queue = VK_NULL_HANDLE;
 		inline VkFormat frame_format = VK_FORMAT_UNDEFINED; // the same for all windows, so they can share the pipelines
-		inline VkImageLayout frame_layout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR; // what a render pass leaves the frame in, off-screen it's one capture() can copy
 		inline VkRenderPass resume_pass = VK_NULL_HANDLE; // like the windows' own, but it goes on with a frame instead of clearing it. the pipelines are made for it and fit both
 
 		// the window's that is being worked with

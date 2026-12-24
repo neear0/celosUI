@@ -202,7 +202,7 @@ bool celosia_glfw::effect_renderer::create() {
     vkGetPhysicalDeviceProperties(celosia_glfw::vulkan::physical_device, &properties);
     alignment = ImMax(properties.limits.minUniformBufferOffsetAlignment, (VkDeviceSize)16);
 
-    level_pass = ImGui_ImplVulkanH_CreateRenderPass(celosia_glfw::vulkan::device, celosia_glfw::vulkan::frame_format, false, false, nullptr, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    level_pass = ImGui_ImplVulkanH_CreateRenderPass(celosia_glfw::vulkan::device, celosia_glfw::vulkan::frame_format, false, false, nullptr);
     for (const celosia::effects::t_shader* shader : celosia::effects::all()) {
         pipelines.push_back(make_pipeline(*shader, shader->code, shader->size));
         if (pipelines.back() == VK_NULL_HANDLE)
@@ -380,10 +380,10 @@ static void copy_frame(const celosia::effects::t_command& effect) {
     const VkImage frame = wd->Frames[wd->FrameIndex].Backbuffer;
     const VkExtent2D extent = { (uint32_t)wd->Width, (uint32_t)wd->Height };
 
-    vkCmdEndRenderPass(celosia_glfw::effect_renderer::command_buffer); // leaves the frame in frame_layout, the pass's end dependency finishes the drawing before transfers
+    vkCmdEndRenderPass(celosia_glfw::effect_renderer::command_buffer);
 
     VkImageMemoryBarrier before[2] = {
-        barrier(frame, celosia_glfw::vulkan::frame_layout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT),
+        barrier(frame, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT),
         barrier(backdrop, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, VK_ACCESS_TRANSFER_WRITE_BIT), // earlier blurs may still be reading it, the glass that needed its old contents is drawn
     };
     vkCmdPipelineBarrier(celosia_glfw::effect_renderer::command_buffer,
