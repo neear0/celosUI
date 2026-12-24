@@ -6,3 +6,4 @@
 6 4 480 0 20,000 rows
 33 30 843 0 shaders
 6 4 480 0 list
+7 4 480 0 typing

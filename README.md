@@ -145,6 +145,8 @@ widgets::text_box("Password", &password, { .password = true });
 widgets::text_area("Notes", &notes, 6);          // 6 lines, it wraps and scrolls
 widgets::number("Port", &port, 1, 65535);        // int or float, typed or stepped with the up and down arrows
 ```
+The cursor stays where it was in the text when the app changes it, so it can put the spaces into a card number while that's typed in. A megabyte in a `text_area()` costs a frame about as much as a short text, only the lines around what changed are worked out again.
+
 Widgets go under each other, or in rows, columns and grids. A size is fixed, grows with the room there is or fits what's in the cell, and widgets are as wide as their cell:
 ```cpp
 layout::row({ layout::fit(), layout::grow(), layout::fixed(90.f) },
