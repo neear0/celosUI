@@ -1,10 +1,11 @@
 #include "../ui.h"
 
-// a frame is drawn as a whole or in parts. what's outside of them stays as it is, the window's image still has it from an earlier
-// frame. glass is what makes that difficult: it shows what's under it, which is copied out of the frame into the backdrop before
-// it's drawn. the backdrop keeps those copies, so as long as nothing changed behind it glass can be drawn again without another
-// one. where something did, or the copy for other glass went over it, it's only that part that has to be copied and blurred again.
-// the image has the finished glass there by now, so all that's under it is drawn again as well
+// a frame is drawn as a whole or in parts. what's outside of them stays as it is, both renderers draw into an image that always has
+// the last frame and copy what's new from there to the window. glass is what makes that difficult: it shows what's under it, which
+// is copied out of the frame into the backdrop before it's drawn. the backdrop keeps those copies, so as long as nothing changed
+// behind it glass can be drawn again without another one. where something did, or the copy for other glass went over it, it's only
+// that part that has to be copied and blurred again. the image has the finished glass there by now, so all that's under it is drawn
+// again as well
 
 using celosia::core::changes::t_region;
 using celosia::core::drawing::t_sight;
@@ -100,7 +101,6 @@ static ImVector<t_glass> glass;   // in the order it's drawn
 static std::vector<char> shows;   // for each of effects::commands: some of it is in the region
 static int from[t_region::most];  // for each part of the region: how many of the frame's commands come before the first that shows in it. what's under glass doesn't
 static int before[t_region::most]; // and which of the commands that one has to be before, because something is copied there
-static t_region stale; // see plan()
 
 static bool is_drawn(const ImRect& area, int at) {
     for (int r = 0; r < region.count; r++)
@@ -178,8 +178,8 @@ static ImRect drawn_since(const ImDrawData* data, int since, const ImRect& there
     return out.Min.x < out.Max.x && out.Min.y < out.Max.y ? widened(ImRect(out.Min * data->FramebufferScale, out.Max * data->FramebufferScale), 0.f, there) : ImRect();
 }
 
-// the copy for the glass from begin to end, when any of it is drawn that needs it. it's taken from the window's image, that has it
-// from the frame before where nothing is drawn after it. everywhere else what's under the glass has to be drawn again: false when
+// the copy for the glass from begin to end, when any of it is drawn that needs it. it's taken from the image, that has it from the
+// frame before where nothing is drawn after it. everywhere else what's under the glass has to be drawn again: false when
 // that's more than there was to draw
 static bool plan_copy(const ImDrawData* data, int begin, int end) {
     t_copy copy;
@@ -207,15 +207,9 @@ static bool plan_copy(const ImDrawData* data, int begin, int end) {
         return true;
 
     t_region again;
-    for (int i = 0; i < copy.parts.count; i++) {
-        const ImRect& part = copy.parts.rects[i];
-        if (region.contains(part))
-            continue;
-        again.add(stale.whole ? part : drawn_since(data, glass[first].at, part), true);
-        for (int k = 0; k < stale.count; k++)
-            if (part.Overlaps(stale.rects[k]))
-                again.add(widened(part, 0.f, stale.rects[k]), true);
-    }
+    for (int i = 0; i < copy.parts.count; i++)
+        if (!region.contains(copy.parts.rects[i]))
+            again.add(drawn_since(data, glass[first].at, copy.parts.rects[i]), true);
     bool settled = true;
     for (int i = 0; i < again.count; i++)
         if (!region.contains(again.rects[i])) {
@@ -339,11 +333,10 @@ static void make_steps(const ImDrawData* data) {
     }
 }
 
-void celosia::core::drawing::plan(const ImDrawData* data, const t_region& changed, const ImVec2& image, const t_region& older) {
+void celosia::core::drawing::plan(const ImDrawData* data, const t_region& changed, const ImVec2& image) {
     const ImRect frame(ImVec2(0.f, 0.f), ImMin(ImFloor(data->DisplaySize * data->FramebufferScale + ImVec2(0.5f, 0.5f)), image));
     region = changed;
     region.clip(frame);
-    stale = older;
     find_glass(data, frame);
     std::fill(std::begin(before), std::end(before), INT_MAX);
     while (!plan_copies(data, frame)) {}

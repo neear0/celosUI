@@ -20,7 +20,7 @@ static ID3D11PixelShader* nothing = nullptr;
 static ID3D11RasterizerState* cut_out = nullptr;    // only draws inside of the scissor rectangle
 
 // of the window that's being worked with
-static ID3D11Texture2D* backdrop = nullptr;           // copy of the back buffer the blur reads from
+static ID3D11Texture2D* backdrop = nullptr;           // copy of the frame the blur reads from
 static ID3D11ShaderResourceView* backdrop_view = nullptr;
 namespace {
     struct t_level { // of the backdrop, the blur draws into the smaller ones. see core::drawing::passes()
@@ -92,14 +92,10 @@ bool celosia_win32::effect_renderer::create() {
 }
 
 void celosia_win32::effect_renderer::update_backdrop() { // without it the blur draws a plain panel, see backdrop_texture()
-    if (!d3d::render_target_view)
+    if (!d3d::canvas)
         return;
-    ID3D11Resource* back_buffer = nullptr; // the swapchain's, or the texture drawn into off-screen
-    d3d::render_target_view->GetResource(&back_buffer);
     D3D11_TEXTURE2D_DESC desc;
-    ((ID3D11Texture2D*)back_buffer)->GetDesc(&desc);
-    back_buffer->Release();
-
+    d3d::canvas->GetDesc(&desc);
     if (backdrop) {
         D3D11_TEXTURE2D_DESC current;
         backdrop->GetDesc(&current);
@@ -193,14 +189,11 @@ void celosia_win32::effect_renderer::clear(const celosia::core::changes::t_regio
 }
 
 static void copy_frame(const celosia::core::drawing::t_copy& copy) { // what's been drawn so far, for the blur to read
-    ID3D11Resource* back_buffer = nullptr;
-    celosia_win32::d3d::render_target_view->GetResource(&back_buffer);
     for (int i = 0; i < copy.parts.count; i++) {
         const D3D11_RECT part = to_d3d(copy.parts.rects[i]);
         const D3D11_BOX box = { (UINT)part.left, (UINT)part.top, 0, (UINT)part.right, (UINT)part.bottom, 1 };
-        celosia_win32::d3d::device_context->CopySubresourceRegion(backdrop, 0, box.left, box.top, 0, back_buffer, 0, &box);
+        celosia_win32::d3d::device_context->CopySubresourceRegion(backdrop, 0, box.left, box.top, 0, celosia_win32::d3d::canvas, 0, &box);
     }
-    back_buffer->Release();
     celosia::platform::frame_stats.copied_pixels += (int)copy.parts.pixels();
 }
 
@@ -241,7 +234,7 @@ static void blur_backdrop(const celosia::core::drawing::t_copy& copy) { // after
         cover_parts(pass.parts, ImVec2((float)level.width, (float)level.height), pass.soften ? soften : halve);
     }
 
-    context->OMSetRenderTargets(1, &celosia_win32::d3d::render_target_view, nullptr);
+    context->OMSetRenderTargets(1, &celosia_win32::d3d::canvas_view, nullptr);
     context->RSSetViewports(1, &viewport);
     context->VSSetShader(vertex_shader, nullptr, 0);
     context->IASetInputLayout(layout);

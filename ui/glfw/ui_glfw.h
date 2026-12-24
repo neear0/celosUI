@@ -18,16 +18,28 @@ namespace celosia_glfw {
 		inline VkFormat frame_format = VK_FORMAT_UNDEFINED; // the same for all windows, so they can share the pipelines
 		inline VkRenderPass resume_pass = VK_NULL_HANDLE; // like the windows' own, but it goes on with a frame instead of clearing it. the pipelines are made for it and fit both
 
+		struct t_image { // in the gpu's memory, with a view of all its levels
+			VkImage image = VK_NULL_HANDLE;
+			VkDeviceMemory memory = VK_NULL_HANDLE;
+			VkImageView view = VK_NULL_HANDLE;
+			bool create(int width, int height, VkFormat format, VkImageUsageFlags usage, uint32_t levels = 1); // false when it only got halfway
+			void destroy(); // whatever create() got through
+		};
+
 		// the window's that is being worked with
 		inline ImGui_ImplVulkanH_Window window_data;
 		inline bool swapchain_rebuild = false;
+		inline t_image canvas; // every frame is drawn into it. it always has the last one, so only what changed is drawn, and the window's images, which take turns, get what they missed copied from it
 
 		void check_result(VkResult err);
 		VkRect2D to_vulkan(const ImRect& rect); // of whole pixels
+		VkImageCopy to_copy(const ImRect& rect); // to the same place in the other image
+		VkImageMemoryBarrier barrier(VkImage image, VkImageLayout from, VkImageLayout to, VkAccessFlags src_access, VkAccessFlags dst_access, uint32_t level = 0, uint32_t level_count = VK_REMAINING_MIP_LEVELS);
 		uint32_t memory_type(uint32_t type_bits, VkMemoryPropertyFlags properties); // index of a memory type with those properties, -1 if there's none
 		bool create_device(GLFWwindow* window); // instance and device, one that can draw to the window. null when there's none
 		void destroy_device();
-		bool create_frames(GLFWwindow* window, ImVec2 size); // the window's swapchain, or images of that size without one
+		bool create_frames(GLFWwindow* window, ImVec2 size); // the window's swapchain and canvas, or only that one with that size off-screen
+		bool create_canvas(); // as big as window_data says
 		void destroy_frames();
 		void resize_swapchain(GLFWwindow* window);
 		bool ready(float seconds); // see platform::ready()

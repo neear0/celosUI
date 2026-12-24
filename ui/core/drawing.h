@@ -24,9 +24,9 @@ namespace celosia::core::drawing {
 	};
 	inline std::vector<t_copy> copies;
 
-	// changed: what has to be drawn at least. image: the size of what it's drawn into, in pixels, when that can be another one than
-	// the frame's. stale: where it has an older frame than the last one while this one is drawn, besides what changed
-	void plan(const ImDrawData* data, const changes::t_region& changed, const t_vec2& image = t_vec2(FLT_MAX, FLT_MAX), const changes::t_region& stale = {});
+	// changed: what has to be drawn at least, everything else in the image that's drawn into is like in the last frame. image: its size
+	// in pixels, when that can be another one than the frame's
+	void plan(const ImDrawData* data, const changes::t_region& changed, const t_vec2& image = t_vec2(FLT_MAX, FLT_MAX));
 
 	struct t_sight { // of an effect, in framebuffer pixels
 		t_rect area;   // what it draws

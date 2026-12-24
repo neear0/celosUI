@@ -2875,22 +2875,15 @@ static void in_parts() {
             effects::draw(core::drawlist(), t_vec2(200.f, 500.f), t_vec2(230.f, 520.f), shaders::moving{});
     };
     const auto draw = [] { return pixels_drawn([] { few_things(); }); };
-    const auto move = [&] { // a few times, all of the window's images have the rest of it then
-        for (int i = 0; i < 4; i++, x += 5.f)
-            draw();
-        return draw();
-    };
-    move();
+    draw();
     report("", draw() == 0, "nothing's drawn when nothing changed");
     x += 5.f;
     const int moved = draw();
-    draw();
     platform::update_texture(image, (const unsigned char*)&colors[1], 1, 0, 0, 1, 1);
     const int repainted = draw();
     report("", moved > 0 && moved < 40 * 40 && repainted >= 40 * 40 && repainted < 80 * 80, "a shape that moves only draws where it was and is, an image that changes its own place: " + std::to_string(moved) + " and " + std::to_string(repainted) + " pixels");
     turns = true;
-    for (int i = 0; i < 4; i++)
-        draw();
+    draw();
     const int turning = draw();
     turns = false;
     draw();
@@ -2901,7 +2894,8 @@ static void in_parts() {
     const int next = draw();
     own = false;
     const int without = draw();
-    report("", first == all && next == all && without == all && move() < 40 * 40, "what an app draws with a callback of its own can be anywhere, so all of the frame is drawn then, and of the next one without it");
+    x += 5.f;
+    report("", first == all && next == all && without == all && draw() == moved, "what an app draws with a callback of its own can be anywhere, so all of the frame is drawn then, and of the next one without it");
     platform::destroy_texture(image);
 }
 

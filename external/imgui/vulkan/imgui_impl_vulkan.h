@@ -140,8 +140,8 @@ IMGUI_IMPL_API int                  ImGui_ImplVulkanH_GetMinImageCountFromPresen
 IMGUI_IMPL_API void                 ImGui_ImplVulkanH_DestroyFrameRenderBuffers(VkDevice device, ImGui_ImplVulkanH_FrameRenderBuffers* buffers, const VkAllocationCallbacks* allocator);
 // celosia: the window's render pass. clear = true makes the one a frame starts with. resume = true makes one that keeps what's
 // already drawn, to continue a frame after ending the pass mid-frame (e.g. to copy it). with neither all of the render area has to
-// be drawn over. they're all compatible with the window's framebuffers and pipelines, and leave the image in
-// VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL. the ones that don't clear expect it to be in that layout
+// be drawn over. they're all compatible with each other's framebuffers and pipelines, and the image has to be in
+// VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL and stays in it
 IMGUI_IMPL_API VkRenderPass         ImGui_ImplVulkanH_CreateRenderPass(VkDevice device, VkFormat format, bool clear, bool resume, const VkAllocationCallbacks* allocator);
 
 // Helper structure to hold the data needed by one rendering frame
@@ -153,8 +153,6 @@ struct ImGui_ImplVulkanH_Frame
     VkCommandBuffer     CommandBuffer;
     VkFence             Fence;
     VkImage             Backbuffer;
-    VkImageView         BackbufferView;
-    VkFramebuffer       Framebuffer;
 };
 
 struct ImGui_ImplVulkanH_FrameSemaphores
