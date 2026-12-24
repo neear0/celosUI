@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <celosui_fonts/emoji.h>
 #include <celosui_fonts/poppins_light.h>
 #include <shaders/edited.h>
 #include <shaders/moving.h>
@@ -1007,6 +1008,70 @@ static void fonts() {
     report("", !resources::fonts::add("nonsense", { nonsense, sizeof(nonsense), 16.f }) && !resources::fonts::add_fallback(nonsense, sizeof(nonsense)) && resources::fonts::get("nonsense") == font, "something that isn't a font is refused");
 }
 
+static int colors_in(const std::vector<unsigned char>& pixels) { // pixels that are far from gray
+    int colored = 0;
+    for (size_t i = 0; i < pixels.size(); i += 4)
+        colored += ImMax(ImMax(pixels[i], pixels[i + 1]), pixels[i + 2]) - ImMin(ImMin(pixels[i], pixels[i + 1]), pixels[i + 2]) > 90;
+    return colored;
+}
+
+static void emoji() {
+    namespace fonts = resources::fonts;
+    static const char* const smile = "\xF0\x9F\x98\x80", * const heart = "\xE2\x9D\xA4\xEF\xB8\x8F", * const flag = "\xF0\x9F\x87\xA9\xF0\x9F\x87\xAA",
+        * const family = "\xF0\x9F\x91\xA8\xE2\x80\x8D\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7", * const one = "1\xEF\xB8\x8F\xE2\x83\xA3", * const thumb = "\xF0\x9F\x91\x8D\xF0\x9F\x8F\xBD";
+    const auto width = [](const char* text) { return render::text::size(text).x; };
+    const auto shown = [] { render::text::draw(core::drawlist(), t_vec2(20.f, 20.f), IM_COL32_WHITE, (std::string(smile) + heart + flag + family + one + thumb).c_str()); };
+    frame([] {});
+    const float apart = width(family);
+    const int plain = colors_in(picture(shown));
+
+#ifdef _WIN32
+    const bool of_the_system = fonts::use_emoji();
+    frame([] {});
+    report("", of_the_system && colors_in(picture(shown)) > 300 && width(family) < apart * 0.6f, "windows' own emoji are in color, a family is one: " + std::to_string((int)apart) + " to " + std::to_string((int)width(family)) + " pixels wide");
+    // characters no font of ours has, hebrew and thai
+    const t_typeface* font = core::font();
+    const auto* none = font->FindGlyph(0xFFFF);
+    const float missing[] = { none->U0, none->V0 };
+    const auto* alef = font->FindGlyph(0x5D0);
+    const bool alef_there = alef->Visible && (alef->U0 != missing[0] || alef->V0 != missing[1]) && !alef->Colored && alef->Y1 - alef->Y0 > 5.f;
+    const auto* ko_kai = font->FindGlyph(0xE01);
+    report("", alef_there && ko_kai->Visible && (ko_kai->U0 != missing[0] || ko_kai->V0 != missing[1]), "and what no font of ours has comes from its fonts");
+    const auto* noncharacter = font->FindGlyph(0x10FFFE);
+    report("", noncharacter->U0 == missing[0], "but not what it doesn't have either");
+#endif
+
+    report("", !fonts::use_emoji(resources::font_data::poppins_light, resources::font_data::poppins_light_size) && fonts::use_emoji(resources::font_data::emoji, resources::font_data::emoji_size), "emoji are in color from a font that has some");
+    frame([] {});
+    const int colored = colors_in(picture(shown));
+    report("", plain == 0 && colored > 300, "they're drawn in its colors: " + std::to_string(colored) + " pixels");
+    const float each = width(smile);
+    report("", width(flag) == each && width(family) == each && width(one) == each && width(thumb) == each && width(heart) == each, "a flag, a family, a number in a box and a skin tone are one each");
+    report("", width("\xE2\x9D\xA4") != each && width("11") == width("1") * 2.f, "a heart without the selector and digits are text");
+    const std::string unknown = std::string(smile) + "\xE2\x80\x8D" + thumb;
+    report("", width(unknown.c_str()) == each * 2.f, "what the font has no picture of is drawn one by one");
+    const std::string cut = std::string(family).substr(0, 9);
+    report("", width(cut.c_str()) > 0.f && render::text::size(family, family + 4).x == each, "text can end in the middle of one");
+
+    static std::string text;
+    text = std::string("a") + family + "b";
+    const t_ui box = [] { widgets::text_box("Emoji", &text); };
+    frame(box);
+    core::edit(core::id("Emoji"));
+    frame([&] { core::edit(core::id("Emoji")); box(); });
+    press_key(keys::end, box);
+    press_key(keys::left, box);
+    press_key(keys::backspace, box);
+    report("", text == "ab", "in a text box backspace takes all of it");
+    core::edit(0);
+
+    for (int i = 0; i < 6000; i++) { // text someone made up
+        const std::string made = std::string(smile) + "\xE2\x80\x8D\xF0\x9F" + (char)(0x80 + i / 64 % 16) + (char)(0x80 + i % 64) + "\xE2\x80\x8D\xF0\x9F" + (char)(0x80 + i / 1024) + "\x80";
+        width(made.c_str());
+    }
+    report("", width(family) == each, "thousands of made up ones don't get in the way");
+}
+
 static void menus() {
     static int saved = 0, opened = 0, off = 0;
     t_rect file, save, recent, old, label;
@@ -1795,6 +1860,7 @@ int main(int argc, char** argv) {
     lost_device();
     drawing(argc > 1 ? argv[1] : nullptr);
     many_effects();
+    emoji(); // last, the rest is with plain ones
 
     printf("%d broken\n", broken);
     platform::destroy();

@@ -69,7 +69,7 @@ namespace {
     }
 
     bool joins(unsigned int c) { // drawn with the character before it: accents, emoji variations and skin tones
-        return (c >= 0x300 && c <= 0x36F) || (c >= 0x1AB0 && c <= 0x1AFF) || (c >= 0x20D0 && c <= 0x20FF) || (c >= 0xFE00 && c <= 0xFE0F) || (c >= 0x1F3FB && c <= 0x1F3FF) || c == 0x200D;
+        return (c >= 0x300 && c <= 0x36F) || (c >= 0x1AB0 && c <= 0x1AFF) || (c >= 0x20D0 && c <= 0x20FF) || (c >= 0xFE00 && c <= 0xFE0F) || (c >= 0x1F3FB && c <= 0x1F3FF) || (c >= 0xE0020 && c <= 0xE007F) || c == 0x200D;
     }
     bool flag_half(unsigned int c) { return c >= 0x1F1E6 && c <= 0x1F1FF; }
 
@@ -165,7 +165,7 @@ namespace {
     const double keep = 600.0;       // seconds the state of one that isn't drawn stays
     const size_t most_edits = 1000;
 
-    float advance(ImFont* font, unsigned int c) { return font->GetCharAdvance(c <= IM_UNICODE_CODEPOINT_MAX ? c : IM_UNICODE_CODEPOINT_INVALID); } // like it's drawn, without kerning
+    float advance(ImFont* font, unsigned int c) { return font->GetCharAdvance(c); } // like it's drawn, without kerning
 
     struct t_font {
         ImFont* font;
@@ -174,7 +174,7 @@ namespace {
             float x = 0.f;
             unsigned int c;
             for (const char* at = text.data() + from, *end = text.data() + text.size(), *stop = text.data() + to; at < stop; ) {
-                at += decode(at, end, &c);
+                at += dot > 0.f ? decode(at, end, &c) : resources::fonts::next(at, end, &c);
                 x += dot > 0.f ? dot : advance(font, c) * scale;
             }
             return x;
@@ -202,7 +202,7 @@ namespace {
         for (const char* at = start; at < end; ) {
             const int i = (int)(at - start);
             unsigned int c = (unsigned char)*at;
-            const int length = c < 0x80 ? 1 : decode(at, end, &c);
+            const int length = c < 0x80 && (at + 1 == end || (unsigned char)at[1] < 0x80) ? 1 : resources::fonts::next(at, end, &c);
             at += length;
             if (c == '\n') {
                 lines.push_back({ line, i });
@@ -712,7 +712,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
             int begin = line.begin;
             float x = text_min.x - state.scroll;
             while (begin < line.end && x < clip.Min.x) {
-                const int next = next_character(*shown, begin);
+                const int next = options.password ? next_character(*shown, begin) : right_of(*shown, begin);
                 const float w = font.width(*shown, begin, next);
                 if (x + w >= clip.Min.x)
                     break;
@@ -721,7 +721,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
             }
             int end = begin;
             for (float right = x; end < line.end && right < clip.Max.x; ) {
-                const int next = next_character(*shown, end);
+                const int next = options.password ? next_character(*shown, end) : right_of(*shown, end);
                 right += font.width(*shown, end, next);
                 end = next;
             }

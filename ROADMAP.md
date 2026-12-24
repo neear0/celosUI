@@ -156,9 +156,7 @@ Merope already had to work around each of these.
    - on Linux an input method shows what it's putting together in a window of its own, not where it's typed
    - typing in a megabyte of text lays out all of it again for each key (about 2.5 ms), only the paragraph that changed would do
    - text from right to left
-3. **Text that covers real text.** *Done.* Each character is drawn the first time it shows, in any size, by a glyph cache of our own on FreeType, so ImGui's font code is gone. Characters Poppins doesn't have come from embedded fallback fonts (Greek, Cyrillic, arrows, math, symbols, emoji), Chinese, Japanese and Korean with `CELOSUI_CJK`. Poppins Italic and JetBrains Mono are embedded, and `celosui_embed_font()` adds an app's own. What's left:
-   - on Windows, DirectWrite for what no embedded font has, like in Merope's copy of `text.cpp`. It keeps the rule that fonts only come from memory compiled into the binary, Windows reads its own
-   - emoji in color, and ones put together from several (a family, flags, skin tones)
+3. **Text that covers real text.** *Done.* Each character is drawn the first time it shows, in any size, by a glyph cache of our own on FreeType, so ImGui's font code is gone. Characters Poppins doesn't have come from embedded fallback fonts (Greek, Cyrillic, arrows, math, symbols, emoji), Chinese, Japanese and Korean with `CELOSUI_CJK`. Poppins Italic and JetBrains Mono are embedded, and `celosui_embed_font()` adds an app's own. On Windows DirectWrite draws what no embedded font has, Windows reads its own fonts for that. Emoji can be in color, from Windows or an embedded font, with families, flags and skin tones put together. What's left:
    - text from right to left, and scripts whose letters join (Arabic, Hindi), which need text shaping
    - Merope's own copy of the missing ranges and its `text.cpp` can go
 

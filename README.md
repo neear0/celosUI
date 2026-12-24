@@ -332,7 +332,13 @@ fonts::add("default", { font_data::inter, font_data::inter_size, 16.f }); // eve
 ```
 They can be added at any time. The settings after the size are the hinting, `.bold`, `.italic` and `.pixelated`. An app that adds its own instead of calling `initialize::fonts()` only has those in its executable, the default ones take 1.8 MB.
 
-Characters a font doesn't have come from the fallbacks, `fonts::add_fallback()`, as big as the text around them. The default ones are parts of Noto Sans, Noto Sans Math, Noto Sans Symbols 2 and Noto Emoji (in the text's color). Chinese, Japanese and Korean need 4.5 to 8 MB each, so they're a setting: `-DCELOSUI_CJK="JP;KR"` downloads and compiles in Noto Sans for the ones it lists, `JP`, `KR`, `SC` and `TC` (simplified and traditional Chinese). The first one decides how a character more than one has is written. With Visual Studio, add a font with `fonts::add_fallback()` for them. Text from right to left and scripts whose letters join (Arabic, Hindi) aren't supported yet.
+Characters a font doesn't have come from the fallbacks, `fonts::add_fallback()`, as big as the text around them. The default ones are parts of Noto Sans, Noto Sans Math, Noto Sans Symbols 2 and Noto Emoji (in the text's color). Chinese, Japanese and Korean need 4.5 to 8 MB each, so they're a setting: `-DCELOSUI_CJK="JP;KR"` downloads and compiles in Noto Sans for the ones it lists, `JP`, `KR`, `SC` and `TC` (simplified and traditional Chinese). The first one decides how a character more than one has is written. With Visual Studio, add a font with `fonts::add_fallback()` for them. On Windows, what none of these has comes from the system's own fonts, drawn by Windows (DirectWrite). Text from right to left and scripts whose letters join (Arabic, Hindi) aren't supported yet.
+
+Emoji can be in color instead, with families, flags and skin tones put together:
+```cpp
+celosia::resources::fonts::use_emoji(); // the ones Windows has
+```
+`-DCELOSUI_COLOR_EMOJI=ON` compiles in [Twemoji](https://github.com/mozilla/twemoji-colr) for every system, 1.4 MB. Its pictures are licensed under CC-BY 4.0, so an app with them has to credit it. `use_emoji(data, size)` takes a font of your own with color layers (COLR version 0). An emoji that's also a text character, like ❤, is in color with a variation selector after it (U+FE0F), which is what emoji keyboards type.
 
 A character is drawn into the fonts' texture the first time it shows, and the texture grows when it's full.
 

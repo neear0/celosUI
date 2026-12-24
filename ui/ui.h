@@ -76,6 +76,13 @@ namespace celosia {
 			// text around it, times scale. false when it isn't a font
 			bool add_fallback(const unsigned char* data, int data_size, float scale = 1.f, e_hinting hinting = hinting_light);
 
+			// on windows, what none of those have comes from the system's fonts
+
+			// emoji are in the text's color. this has them in color from a font that has some (layers of them, COLR version 0),
+			// or without one from windows. families, flags and skin tones are put together then. false when there's no such font
+			bool use_emoji(const unsigned char* data = nullptr, int data_size = 0, float scale = 1.f);
+			int next(const char* text, const char* end, unsigned int* c); // the character text starts with, for ImFont::GetCharAdvance(), and how many bytes it is. an emoji put together from several is one, with a number after unicode's last
+
 			// for ui::begin() and the platform:
 			void new_frame(); // follows style::scale, and makes the texture bigger when it's full
 			void upload();    // what was drawn into the texture since the last time
