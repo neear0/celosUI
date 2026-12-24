@@ -808,6 +808,12 @@ static void changed_images() { // a frame's draw lists only say which image it i
     ok = is(platform::capture(), 60, 60, t_color(red));
     report("", ok && shows(blue), "an image can be replaced in the frame that draws it");
     platform::destroy_texture(image);
+
+    const t_rgba two[] = { red, blue };
+    image = platform::create_texture((const unsigned char*)two, 2, 1);
+    const std::vector<unsigned char> stretched = picture([] { draw(); });
+    report("", is(stretched, 41, 60, t_color(red)) && is(stretched, 78, 60, t_color(blue)), "the edge of a stretched image doesn't show its other side");
+    platform::destroy_texture(image);
 }
 
 static void shader_reload() {

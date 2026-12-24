@@ -9,7 +9,7 @@
 static std::vector<ID3D11PixelShader*> shaders; // by t_shader::index
 static ID3D11Buffer* constant_buffer = nullptr;
 static ID3D11Buffer* batch_buffer = nullptr;       // for the effects drawn along with everything else, see effects::batch
-static ID3D11SamplerState* clamp_sampler = nullptr; // the blur reads near the frame's edges, ImGui's sampler wraps around
+static ID3D11SamplerState* clamp_sampler = nullptr; // the blur reads the backdrop's smaller levels, ImGui's sampler only the first
 static ID3D11BlendState* no_blend = nullptr;        // the blur works out the final pixel itself, see blur.hlsl
 static ID3D11VertexShader* cover = nullptr;
 static ID3D11PixelShader* halve = nullptr;
