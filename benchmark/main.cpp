@@ -301,11 +301,11 @@ static int first_frame(t_clock::time_point started) { // what examples/demo/main
 	};
 	times.program = step();
 	initialize::context();
+	demo::images();
 	if (!platform::create("CelosUI benchmark", t_vec2(0, 0), ui::size))
 		return 1;
 	times.window = step();
 	initialize::fonts();
-	demo::images();
 	platform::poll();
 	ui::build(demo::window);
 	times.build = step();

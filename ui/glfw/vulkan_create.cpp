@@ -396,8 +396,8 @@ void celosia_glfw::vulkan::render(ImDrawData* draw_data) {
     if (slots.size() < wd->ImageCount)
         slots.resize(wd->ImageCount);
     t_slot& slot = slots[wd->SemaphoreIndex];
-    if (constants_there)
-        ImGui_ImplVulkan_RenderDrawData(draw_data, fd->CommandBuffer, &slot.vertices);
+    if (const VkPipeline pipeline = effect_renderer::drawing_pipeline(); pipeline && constants_there)
+        ImGui_ImplVulkan_RenderDrawData(draw_data, fd->CommandBuffer, &slot.vertices, pipeline);
 
     vkCmdEndRenderPass(fd->CommandBuffer);
     const bool windowed = wd->Surface != VK_NULL_HANDLE;

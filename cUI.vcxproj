@@ -368,6 +368,7 @@
       <AdditionalIncludeDirectories>$(FreeTypeIncludes);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <ClCompile Include="ui\resources\images.cpp" />
+    <ClCompile Include="ui\resources\loading.cpp" />
     <ClCompile Include="ui\resources\emoji.cpp" />
     <ClCompile Include="ui\resources\system_fonts.cpp" />
     <ClCompile Include="ui\resources\shaping.cpp" />
@@ -416,6 +417,7 @@
     <ClInclude Include="ui\types.h" />
     <ClInclude Include="ui\ui.h" />
     <ClInclude Include="ui\resources\emoji.h" />
+    <ClInclude Include="ui\resources\loading.h" />
     <ClInclude Include="ui\resources\system_fonts.h" />
     <ClInclude Include="ui\resources\shaping.h" />
     <ClInclude Include="ui\testing\testing.h" />

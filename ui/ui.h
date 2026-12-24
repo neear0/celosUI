@@ -96,10 +96,9 @@ namespace celosia {
 				t_vec2 size;   // in pixels
 			};
 
-			bool add(const std::string& name, const unsigned char* png, int png_size); // decodes a compiled in png and uploads it, after platform::create()
+			bool add(const std::string& name, const unsigned char* png, int png_size); // false when it isn't a png. it's decoded on another thread, a frame that shows it waits for that. before platform::create() it's done while the window is made
 			const t_image& get(std::string_view name); // one with a null texture when there's none by that name
 			void clear();  // frees every texture, platform::destroy() calls it
-			void restore(); // they're blank, see platform::lose_device()
 			std::vector<unsigned char> decode(const unsigned char* png, int png_size, int* width, int* height); // 4 bytes per pixel (rgba), row after row. empty when it isn't one
 			bool save(const std::string& path, const std::vector<unsigned char>& rgba, int width, int height); // as a png, platform::capture() for example
 			inline t_by_name<t_image> map;
@@ -393,6 +392,9 @@ namespace celosia {
 		// textures for images, after create(). rgba is 4 bytes per pixel, row after row
 		// a copy is kept to make it again when the graphics device is lost. without keep it's blank then until update_texture(), see on_device_restored
 		t_texture create_texture(const unsigned char* rgba, int width, int height, bool keep = true); // null when it couldn't be made
+		// for pixels that take a while: make() returns them on another thread, so it should only use what it brings along. a frame that
+		// shows the texture waits for it. instead of a copy being kept it's called again, what update_texture() changed is gone then. works before create() too
+		t_texture create_texture(int width, int height, std::function<std::vector<unsigned char>()> make);
 		// changes a part of it, the next frame that shows the texture is drawn even when the rest is the same. rgba is the whole image, image_width wide. shows: false when nothing shows that part yet. returns false when it couldn't be done
 		bool update_texture(t_texture texture, const unsigned char* rgba, int image_width, int x, int y, int width, int height, bool shows = true);
 		void destroy_texture(t_texture texture); // the frame that's being built can still show it
@@ -422,6 +424,8 @@ namespace celosia {
 		bool change_texture(void* native, const unsigned char* rgba, int image_width, int x, int y, int width, int height);
 		void free_texture(void* native);
 		uint64_t texture_version(t_texture texture); // another number whenever what it shows changed
+		bool textures_loading(); // some still wait for their pixels, see create_texture()
+		void finish_textures(const ImDrawData* shown); // the ones in it get their pixels, present() calls it. and one more that has them ready, so that the frame that shows it doesn't have to
 		void free_destroyed_textures(); // once the frame that may show them is drawn
 		void destroy_textures(); // all that are left, for destroy()
 

@@ -192,7 +192,6 @@ struct ImGui_ImplVulkan_Data
     VkDescriptorSetLayout       DescriptorSetLayout;
     VkDescriptorSetLayout       ConstantsSetLayout; // celosia: see ImGui_ImplVulkan_GetConstantsSetLayout()
     VkPipelineLayout            PipelineLayout;
-    VkPipeline                  Pipeline;
     VkDescriptorSet             Constants; // celosia: see ImGui_ImplVulkan_SetConstants()
     uint32_t                    ConstantsOffset;
     uint32_t                    Subpass;
@@ -400,8 +399,6 @@ void ImGui_ImplVulkan_RenderDrawData(ImDrawData* draw_data, VkCommandBuffer comm
         return;
 
     ImGui_ImplVulkan_Data* bd = ImGui_ImplVulkan_GetBackendData();
-    if (pipeline == VK_NULL_HANDLE)
-        pipeline = bd->Pipeline;
 
     if (draw_data->TotalVtxCount > 0)
     {
@@ -525,10 +522,11 @@ static void ImGui_ImplVulkan_CreateShaderModules(VkDevice device, const VkAlloca
     }
 }
 
-static void ImGui_ImplVulkan_CreatePipeline(VkDevice device, const VkAllocationCallbacks* allocator, VkPipelineCache pipelineCache, VkRenderPass renderPass, VkSampleCountFlagBits MSAASamples, VkPipeline* pipeline, uint32_t subpass, VkShaderModule fragment_shader = VK_NULL_HANDLE, bool blend = true, VkShaderModule vertex_shader = VK_NULL_HANDLE)
+// celosia: see imgui_impl_vulkan.h
+VkResult ImGui_ImplVulkan_CreatePipeline(VkPipeline* pipeline, VkRenderPass render_pass, VkShaderModule fragment_shader, bool blend, VkShaderModule vertex_shader)
 {
     ImGui_ImplVulkan_Data* bd = ImGui_ImplVulkan_GetBackendData();
-    ImGui_ImplVulkan_CreateShaderModules(device, allocator);
+    ImGui_ImplVulkan_InitInfo* v = &bd->VulkanInitInfo;
 
     VkPipelineShaderStageCreateInfo stage[2] = {};
     stage[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -583,7 +581,7 @@ static void ImGui_ImplVulkan_CreatePipeline(VkDevice device, const VkAllocationC
 
     VkPipelineMultisampleStateCreateInfo ms_info = {};
     ms_info.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    ms_info.rasterizationSamples = (MSAASamples != 0) ? MSAASamples : VK_SAMPLE_COUNT_1_BIT;
+    ms_info.rasterizationSamples = (v->MSAASamples != 0) ? v->MSAASamples : VK_SAMPLE_COUNT_1_BIT;
 
     VkPipelineColorBlendAttachmentState color_attachment[1] = {};
     color_attachment[0].blendEnable = blend ? VK_TRUE : VK_FALSE; // celosia: or the fragment shader's output replaces what's there
@@ -623,8 +621,8 @@ static void ImGui_ImplVulkan_CreatePipeline(VkDevice device, const VkAllocationC
     info.pColorBlendState = &blend_info;
     info.pDynamicState = &dynamic_state;
     info.layout = bd->PipelineLayout;
-    info.renderPass = renderPass;
-    info.subpass = subpass;
+    info.renderPass = render_pass;
+    info.subpass = bd->Subpass;
 
 #ifdef IMGUI_IMPL_VULKAN_HAS_DYNAMIC_RENDERING
     VkPipelineRenderingCreateInfoKHR pipelineRenderingCreateInfo = {};
@@ -638,8 +636,7 @@ static void ImGui_ImplVulkan_CreatePipeline(VkDevice device, const VkAllocationC
     }
 #endif
 
-    VkResult err = vkCreateGraphicsPipelines(device, pipelineCache, 1, &info, allocator, pipeline);
-    check_vk_result(err);
+    return vkCreateGraphicsPipelines(v->Device, v->PipelineCache, 1, &info, v->Allocator, pipeline);
 }
 
 bool ImGui_ImplVulkan_CreateDeviceObjects()
@@ -694,19 +691,9 @@ bool ImGui_ImplVulkan_CreateDeviceObjects()
         check_vk_result(err);
     }
 
-    ImGui_ImplVulkan_CreatePipeline(v->Device, v->Allocator, v->PipelineCache, bd->RenderPass, v->MSAASamples, &bd->Pipeline, bd->Subpass);
+    ImGui_ImplVulkan_CreateShaderModules(v->Device, v->Allocator); // celosia: the pipeline is made with ImGui_ImplVulkan_CreatePipeline()
 
     return true;
-}
-
-// celosia: see imgui_impl_vulkan.h
-VkPipeline ImGui_ImplVulkan_CreatePipelineWithFragmentShader(VkRenderPass render_pass, VkShaderModule fragment_shader, bool blend, VkShaderModule vertex_shader)
-{
-    ImGui_ImplVulkan_Data* bd = ImGui_ImplVulkan_GetBackendData();
-    ImGui_ImplVulkan_InitInfo* v = &bd->VulkanInitInfo;
-    VkPipeline pipeline = VK_NULL_HANDLE;
-    ImGui_ImplVulkan_CreatePipeline(v->Device, v->Allocator, v->PipelineCache, render_pass, v->MSAASamples, &pipeline, bd->Subpass, fragment_shader, blend, vertex_shader);
-    return pipeline;
 }
 
 VkPipelineLayout ImGui_ImplVulkan_GetPipelineLayout()
@@ -736,7 +723,6 @@ void    ImGui_ImplVulkan_DestroyDeviceObjects()
     if (bd->DescriptorSetLayout)  { vkDestroyDescriptorSetLayout(v->Device, bd->DescriptorSetLayout, v->Allocator); bd->DescriptorSetLayout = VK_NULL_HANDLE; }
     if (bd->ConstantsSetLayout)   { vkDestroyDescriptorSetLayout(v->Device, bd->ConstantsSetLayout, v->Allocator); bd->ConstantsSetLayout = VK_NULL_HANDLE; }
     if (bd->PipelineLayout)       { vkDestroyPipelineLayout(v->Device, bd->PipelineLayout, v->Allocator); bd->PipelineLayout = VK_NULL_HANDLE; }
-    if (bd->Pipeline)             { vkDestroyPipeline(v->Device, bd->Pipeline, v->Allocator); bd->Pipeline = VK_NULL_HANDLE; }
 }
 
 bool    ImGui_ImplVulkan_LoadFunctions(PFN_vkVoidFunction(*loader_func)(const char* function_name, void* user_data), void* user_data)

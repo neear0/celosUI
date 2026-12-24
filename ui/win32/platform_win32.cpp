@@ -368,6 +368,7 @@ void celosia::platform::present() {
     if (device_lost)
         return;
     resources::fonts::upload();
+    finish_textures(core::draw_data());
     const float clear_color_with_alpha[4] = { 0,0,0,0 };
     frame_stats.copied_pixels = 0;
     if (measure_gpu)

@@ -1,17 +1,22 @@
+#include "loading.h"
 #include "../ui.h"
+#include <algorithm>
 #include <thread>
 
 // textures, and getting going again when the graphics device is lost: the driver was updated or restarted, or the gpu is gone.
 // a t_texture is the address of the renderer's own handle, so it stays the same when everything on the gpu is made again
 
 struct t_held {
-    void* native = nullptr; // first, the renderers read it through the t_texture. null while there's no device to have it on
+    void* native = nullptr; // first, the renderers read it through the t_texture. null while there's no device to have it on, or no pixels
     uint64_t version = 0;   // another one whenever it changes
     int width = 0, height = 0;
     std::vector<unsigned char> pixels; // when it's kept
+    std::function<std::vector<unsigned char>()> make; // where they come from otherwise, if it's there
+    std::unique_ptr<celosia::t_loading<std::vector<unsigned char>>> loading; // while make() is at it
 };
 static std::unordered_map<const void*, std::unique_ptr<t_held>> list;
 static std::vector<std::unique_ptr<t_held>> destroyed; // the frame that's being built may show them
+static std::vector<t_held*> waiting;                   // of both, for their pixels
 static uint64_t versions = 0;
 
 static t_held* held(celosia::t_texture texture) {
@@ -42,10 +47,65 @@ celosia::t_texture celosia::platform::create_texture(const unsigned char* rgba, 
     return texture;
 }
 
+static void load(t_held& t) {
+    if (t.loading) // it is already
+        return;
+    t.loading = std::make_unique<celosia::t_loading<std::vector<unsigned char>>>(t.make);
+    waiting.push_back(&t);
+}
+
+static void loaded(t_held& t) { // waits for its pixels when they aren't there yet
+    using namespace celosia;
+    std::vector<unsigned char> pixels = std::move(t.loading->get());
+    t.loading.reset();
+    std::erase(waiting, &t);
+    pixels.resize((size_t)t.width * t.height * 4); // nothing shows when there are none
+    t.native = platform::make_texture(pixels.data(), t.width, t.height);
+    if (t.native || platform::device_lost)
+        return;
+    std::cerr << "[textures] no room for one of " << t.width << "x" << t.height << std::endl;
+    t.make = nullptr; // it's a blank one now
+    t.width = t.height = 1;
+    t.native = platform::make_texture(std::array<unsigned char, 4>{}.data(), 1, 1);
+    if (!t.native)
+        platform::lose_device("there's no memory left");
+}
+
+celosia::t_texture celosia::platform::create_texture(int width, int height, std::function<std::vector<unsigned char>()> make) {
+    if (!make || width <= 0 || height <= 0)
+        return nullptr;
+    auto t = std::make_unique<t_held>();
+    t->version = ++versions;
+    t->width = width;
+    t->height = height;
+    t->make = std::move(make);
+    load(*t);
+    const t_texture texture = t.get();
+    list[texture] = std::move(t);
+    return texture;
+}
+
+bool celosia::platform::textures_loading() { return !waiting.empty(); }
+
+void celosia::platform::finish_textures(const ImDrawData* shown) {
+    if (waiting.empty() || device_lost)
+        return;
+    const auto finish = [](const auto& it) {
+        if (it != waiting.end())
+            loaded(**it);
+    };
+    for (int n = 0; shown && n < shown->CmdListsCount; n++)
+        for (const ImDrawCmd& command : shown->CmdLists[n]->CmdBuffer)
+            finish(std::find(waiting.begin(), waiting.end(), (const void*)command.TextureId));
+    finish(std::find_if(waiting.begin(), waiting.end(), [](const t_held* t) { return t->loading->ready(); }));
+}
+
 bool celosia::platform::update_texture(t_texture texture, const unsigned char* rgba, int image_width, int x, int y, int width, int height, bool shows) {
     t_held* const t = held(texture);
     if (!t || x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > t->width || y + height > t->height)
         return false;
+    if (t->loading && !device_lost)
+        loaded(*t);
     if (shows)
         t->version = ++versions;
     for (int row = y; row < y + height && !t->pixels.empty(); row++)
@@ -61,9 +121,12 @@ void celosia::platform::destroy_texture(t_texture texture) {
 }
 
 void celosia::platform::free_destroyed_textures() {
-    for (const auto& t : destroyed)
+    for (const auto& t : destroyed) {
+        if (t->loading)
+            std::erase(waiting, t.get());
         if (t->native)
             free_texture(t->native);
+    }
     destroyed.clear();
 }
 
@@ -71,6 +134,7 @@ void celosia::platform::destroy_textures() {
     while (!list.empty())
         destroy_texture((t_texture)list.begin()->first);
     free_destroyed_textures();
+    loading::end();
 }
 
 void celosia::platform::lose_device(const char* why) {
@@ -88,6 +152,10 @@ static bool make_again() {
         return false;
     std::vector<unsigned char> blank;
     for (const auto& [texture, t] : list) {
+        if (t->make) {
+            load(*t);
+            continue;
+        }
         const size_t size = (size_t)t->width * t->height * 4;
         if (t->pixels.empty() && blank.size() < size)
             blank.resize(size);
@@ -96,7 +164,6 @@ static bool make_again() {
             return false;
     }
     resources::fonts::restore();
-    resources::images::restore();
     return !platform::device_lost;
 }
 

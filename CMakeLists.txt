@@ -143,6 +143,7 @@ set(celosui_sources
     ui/resources/emoji.cpp
     ui/resources/fonts.cpp
     ui/resources/images.cpp
+    ui/resources/loading.cpp
     ui/resources/save_png.cpp
     ui/resources/shaping.cpp
     ui/resources/system_fonts.cpp

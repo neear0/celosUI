@@ -13,13 +13,13 @@ int main() {
 #endif
 
     celosia::initialize::context();
+    demo::images(); // they're decoded while the window is made
 
     celosia::platform::resizable = true;
     celosia::platform::min_size = celosia::t_vec2(600.f, 420.f);
     if (!celosia::platform::create("Celosia UI", celosia::t_vec2(0, 0), celosia::ui::size))
         return 1;
     celosia::initialize::fonts(); // at the scale create() picked for the monitor
-    demo::images();
 
     while (celosia::platform::poll())
         celosia::ui::render(demo::window);
