@@ -393,6 +393,7 @@
     <ClCompile Include="ui\win32\window_effects.cpp" />
     <ClCompile Include="ui\win32\window_functions.cpp" />
     <ClCompile Include="ui\win32\platform_win32.cpp" />
+    <ClCompile Include="ui\win32\preview.cpp" />
     <ClCompile Include="ui\window_drag.cpp" />
   </ItemGroup>
   <ItemGroup>

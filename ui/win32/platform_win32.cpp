@@ -114,8 +114,8 @@ bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
     if (resizable) {
         const DWMNCRENDERINGPOLICY policy = DWMNCRP_DISABLED; // no shadow
         DwmSetWindowAttribute(hwnd, DWMWA_NCRENDERING_POLICY, &policy, sizeof(policy));
-        const DWORD corners = 1; // DWMWCP_DONOTROUND for DWMWA_WINDOW_CORNER_PREFERENCE, the ui rounds its own. windows 11 has it
-        DwmSetWindowAttribute(hwnd, 33, &corners, sizeof(corners));
+        const DWORD corners = 1; // DWMWCP_DONOTROUND for DWMWA_WINDOW_CORNER_PREFERENCE, the ui rounds its own. only windows 11 has it
+        celosia_win32::window::layouts = SUCCEEDED(DwmSetWindowAttribute(hwnd, 33, &corners, sizeof(corners)));
         set_frame(true);
     }
     celosia_win32::window::show(hwnd);
@@ -330,6 +330,7 @@ bool celosia::platform::renew_device() {
 void celosia::platform::destroy() {
     if (hwnd)
         celosia_win32::ui_automation::destroy(hwnd);
+    show_preview({});
     if (foreground_hook) {
         UnhookWinEvent(foreground_hook);
         foreground_hook = nullptr;
@@ -474,6 +475,11 @@ void celosia::platform::minimize() {
 }
 
 void celosia::platform::close() { closing = true; }
+
+void celosia::platform::show_preview(const t_preview& preview) {
+    if (hwnd)
+        celosia_win32::window::show_preview(hwnd, preview);
+}
 
 void* celosia::platform::native_window() { return hwnd; }
 

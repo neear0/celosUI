@@ -192,6 +192,7 @@ if(CELOSUI_PLATFORM STREQUAL "win32")
         ui/win32/d3d_create.cpp
         ui/win32/effects_d3d11.cpp
         ui/win32/platform_win32.cpp
+        ui/win32/preview.cpp
         ui/win32/ui_automation.cpp
         ui/win32/window_effects.cpp
         ui/win32/window_functions.cpp
@@ -238,6 +239,7 @@ elseif(CELOSUI_PLATFORM STREQUAL "glfw")
         ui/glfw/effects_vulkan.cpp
         ui/glfw/offscreen_vulkan.cpp
         ui/glfw/platform_glfw.cpp
+        ui/glfw/preview_x11.cpp
         ui/glfw/textures_vulkan.cpp
         ui/glfw/vulkan_create.cpp
     )
@@ -348,8 +350,8 @@ else()
     target_compile_definitions(celosui PRIVATE IMGUI_IMPL_VULKAN_NO_PROTOTYPES)
     target_link_libraries(celosui PRIVATE glfw ${CMAKE_DL_LIBS})
     if(NOT WIN32)
-        find_package(X11 REQUIRED) # blur_x11.cpp asks the x server for the compositor's blur
-        target_link_libraries(celosui PRIVATE X11::X11)
+        find_package(X11 REQUIRED) # for blur_x11.cpp and preview_x11.cpp
+        target_link_libraries(celosui PRIVATE X11::X11 X11::Xext)
     endif()
 endif()
 

@@ -34,6 +34,7 @@ void celosia::ui::begin() {
     framebuffer_scale = platform::framebuffer_scale();
 
     cursor = cursor_arrow;
+    platform::maximize_button = {};
     inputsystem::refresh();
     input::new_frame();
     accessibility::new_frame();
@@ -52,4 +53,4 @@ void celosia::ui::end() {
     show();
 }
 
-static const celosia::ui::t_kept kept(last_size);
+static const celosia::ui::t_kept kept(last_size, celosia::platform::maximize_button);

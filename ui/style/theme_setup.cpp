@@ -33,6 +33,7 @@ static void raise_contrast(celosia::style::themes::t_theme& theme) {
 	theme.groupbox.slide = 0.f;
 	theme.popup.tint = t_tone(tones::panel).alpha(1.f);
 	theme.dialog.behind = ImColor(0, 0, 0, 200);
+	theme.snap.border = accent;
 	theme.focus.thickness = ImMax(theme.focus.thickness, 3.f);
 	theme.disabled = ImMax(theme.disabled, 0.6f);
 }

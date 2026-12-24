@@ -170,6 +170,9 @@
     <ClCompile Include="ui\win32\platform_win32.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\win32\preview.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\window_drag.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

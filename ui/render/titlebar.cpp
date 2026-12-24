@@ -43,6 +43,8 @@ static void buttons() {
 		accessibility::item(accessibility::e_role::button, button == e_button::minimize ? words.minimize : button == e_button::close ? words.close : platform::window_state() == platform::window_normal ? words.maximize : words.restore);
 		if (!visible)
 			continue;
+		if (button == e_button::maximize && core::popup_count() == 0 && platform::window_state() != platform::window_fullscreen)
+			platform::maximize_button = bb;
 		bool hovered, held;
 		const bool pressed = core::button(bb, id, &hovered, &held, core::item_no_focus);
 		widgets::render_frame_animated(id, bb.Min, bb.Max, (button == e_button::close ? look.close : look.button).get(hovered, held && hovered), (float)style::general::rounding);

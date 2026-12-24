@@ -1,6 +1,6 @@
 #include "../win32/ui_win32.h"
 
-static bool mouse_tracked = false; // TrackMouseEvent() asked for a WM_MOUSELEAVE
+static DWORD mouse_tracked = 0;    // TrackMouseEvent()'s flags, it says when the mouse leaves
 static int buttons_down = 0;       // a bit per button
 
 static void mouse_button(HWND hwnd, int button, bool down) { // the window keeps getting the mouse while a button is held on it, also outside of it
@@ -12,10 +12,10 @@ static void mouse_button(HWND hwnd, int button, bool down) { // the window keeps
     celosia::input::add_mouse_button(button, down);
 }
 
-static void mouse_moved(HWND hwnd, POINT pos) { // in the window
-    if (!mouse_tracked) {
-        TRACKMOUSEEVENT track = { sizeof(track), TME_LEAVE, hwnd, 0 };
-        mouse_tracked = TrackMouseEvent(&track) != FALSE;
+static void mouse_moved(HWND hwnd, POINT pos, DWORD area = 0) { // in the window. area: TME_NONCLIENT over the maximize button
+    if (mouse_tracked != (TME_LEAVE | area)) {
+        TRACKMOUSEEVENT track = { sizeof(track), TME_LEAVE | area, hwnd, 0 };
+        mouse_tracked = TrackMouseEvent(&track) ? TME_LEAVE | area : 0;
     }
     celosia::input::add_mouse_pos(ImVec2((float)pos.x, (float)pos.y));
 }
@@ -74,13 +74,20 @@ LRESULT WINAPI celosia_win32::window::wnd_proc(HWND hwnd, UINT msg, WPARAM w_par
 {
     if (intptr_t result = 0; celosia::platform::on_message && celosia::platform::on_message(msg, w_param, l_param, result))
         return result;
+    // to windows the maximize button is one of its own, see WM_NCHITTEST. to the ui the mouse is like anywhere else in the window
+    POINT over_button = { GET_X_LPARAM(l_param), GET_Y_LPARAM(l_param) };
+    const bool on_button = w_param == HTMAXBUTTON && msg >= WM_NCMOUSEMOVE && msg <= WM_NCMBUTTONDBLCLK && ScreenToClient(hwnd, &over_button);
+    if (on_button)
+        msg += WM_MOUSEMOVE - WM_NCMOUSEMOVE; // they're in the same order
     switch (msg)
     {
     case WM_MOUSEMOVE:
-        mouse_moved(hwnd, { GET_X_LPARAM(l_param), GET_Y_LPARAM(l_param) });
+        mouse_moved(hwnd, on_button ? over_button : POINT{ GET_X_LPARAM(l_param), GET_Y_LPARAM(l_param) }, on_button ? TME_NONCLIENT : 0);
         return 0;
-    case WM_MOUSELEAVE:
-        mouse_tracked = false;
+    case WM_MOUSELEAVE: case WM_NCMOUSELEAVE:
+        if (mouse_tracked != (msg == WM_MOUSELEAVE ? TME_LEAVE : TME_LEAVE | TME_NONCLIENT)) // it only went from the button to the rest of the window, or back
+            return 0;
+        mouse_tracked = 0;
         celosia::input::add_mouse_pos(ImVec2(-FLT_MAX, -FLT_MAX));
         return 0;
     case WM_LBUTTONDOWN: case WM_LBUTTONDBLCLK: mouse_button(hwnd, celosia::input::left, true); return 0;
@@ -137,8 +144,10 @@ LRESULT WINAPI celosia_win32::window::wnd_proc(HWND hwnd, UINT msg, WPARAM w_par
         area = client_area(hwnd, area);
         return 0;
     }
-    case WM_NCHITTEST:
-        return HTCLIENT;
+    case WM_NCHITTEST: {
+        POINT pos = { GET_X_LPARAM(l_param), GET_Y_LPARAM(l_param) };
+        return layouts && ScreenToClient(hwnd, &pos) && celosia::platform::maximize_button.Contains(ImVec2((float)pos.x, (float)pos.y)) ? HTMAXBUTTON : HTCLIENT; // windows 11 shows its layouts then
+    }
     case WM_NCPAINT:
         return 0;
     case WM_NCACTIVATE:

@@ -229,6 +229,14 @@ namespace celosia::style {
 			t_states icon = { t(tones::text).alpha(0.7f), tones::text, tones::text };
 			t_tone close_icon = t_color(255, 255, 255); // while it's hovered
 		} titlebar;
+		struct t_snap { // on the screen, where the window goes when it's let go at the edge. see platform::snapping
+			t_tone fill = t(tones::accent).alpha(0.2f);
+			t_tone border = t(tones::accent).alpha(0.8f);
+			float border_size = 2.f;
+			float rounding = 8.f;
+			float gap = 8.f;    // how much smaller than the place it shows it is, on every side
+			float speed = 16.f; // it fades in and out
+		} snap;
 		float disabled = 0.4f;    // how much of a disabled widget shows
 		float color_speed = 10.f; // hover and press colors ease by this, most of the way in about a quarter second
 	};

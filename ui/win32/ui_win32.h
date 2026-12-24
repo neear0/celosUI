@@ -65,7 +65,9 @@ namespace celosia_win32 {
 		RECT client_area(HWND hwnd, const RECT& window); // of a window there, all of it
 		void rescaled(UINT dpi, ImVec2 pos); // it's on a monitor with another scale, windows says where it should go
 		void refit(); // the taskbar or the monitor changed, a maximized or full screen window follows
+		void show_preview(HWND over, const celosia::platform::t_preview& preview); // over: ours. see preview.cpp
 		inline LPCTSTR cursor = IDC_ARROW; // over the window
+		inline bool layouts = false; // windows has them for the maximize button, since 11
 		void show(HWND hwnd);
 		void move(HWND hwnd, ImVec2 pos);
 		void destroy();

@@ -47,6 +47,7 @@ namespace {
         FIELD(focus.color), FIELD(focus.gap), FIELD(focus.thickness), FIELD(focus.speed),
         FIELD(groupbox.fill), FIELD(groupbox.title_start), FIELD(groupbox.title_end), FIELD(groupbox.title_minimal), FIELD(groupbox.text), FIELD(groupbox.slide),
         FIELD(titlebar.fill), FIELD(titlebar.text), FIELD(titlebar.accent), FIELD(titlebar.button), FIELD(titlebar.close), FIELD(titlebar.icon), FIELD(titlebar.close_icon),
+        FIELD(snap.fill), FIELD(snap.border), FIELD(snap.border_size), FIELD(snap.rounding), FIELD(snap.gap), FIELD(snap.speed),
         FIELD(disabled), FIELD(color_speed),
     };
 #undef FIELD
