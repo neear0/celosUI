@@ -200,6 +200,10 @@ float celosia::platform::zoom() { return style::scale / content_scale; }
 bool celosia::platform::ready(float seconds) { return celosia_glfw::vulkan::ready(seconds); }
 
 void celosia::platform::handle_events(float seconds) {
+    if (seconds > 0.05f) { // nothing moves, so there may be no next frame that what's left would be freed after
+        celosia_glfw::vulkan::finish();
+        celosia_glfw::textures::release_spare(0);
+    }
     if (seconds > 0.f)
         glfwWaitEventsTimeout(seconds);
     else
@@ -249,6 +253,7 @@ void celosia::platform::present() {
 static void destroy_device() { // with everything on it
     using namespace celosia_glfw;
     celosia::windows::each([] { vulkan::destroy_frames(); });
+    vulkan::destroy_queue();
     textures::destroy();
     effect_renderer::destroy();
     if (backends) {

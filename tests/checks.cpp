@@ -403,7 +403,7 @@ static void find_shader() {
     report("", blur && (blur->uses & effects::uses_backdrop) && effects::find("gradient") && !effects::find("nothing"), "shaders are found by their file's name");
 }
 
-static std::vector<unsigned char> picture(void (*items)()) {
+static void picture_later(void (*items)()) { // it's still being drawn when this returns
     static void (*drawn)();
     drawn = items;
     ui::redraw();
@@ -413,6 +413,10 @@ static std::vector<unsigned char> picture(void (*items)()) {
         drawn();
         window::end();
     });
+}
+
+static std::vector<unsigned char> picture(void (*items)()) {
+    picture_later(items);
     return platform::capture();
 }
 
@@ -710,6 +714,64 @@ static void lost_device() {
     platform::on_device_restored = nullptr;
     platform::destroy_texture(kept);
     platform::destroy_texture(blank);
+}
+
+static void on_their_way() { // nothing waits for the gpu, so what a frame needs goes along with it, and what it used is only freed after it
+    static const char* more = "";
+    const auto characters = [] {
+        render::text::draw(core::drawlist(), t_vec2(20.f, 60.f), IM_COL32_WHITE, "Never seen in this size", nullptr, resources::fonts::get("default", 23.f));
+        render::text::draw(core::drawlist(), t_vec2(20.f, 100.f), IM_COL32_WHITE, "or this one", nullptr, resources::fonts::get("default", 51.f));
+        render::text::draw(core::drawlist(), t_vec2(20.f, 160.f), IM_COL32_WHITE, more, nullptr, resources::fonts::get("default", 23.f));
+        render::text::draw(core::drawlist(), t_vec2(20.f, 200.f), IM_COL32_WHITE, more, nullptr, resources::fonts::get("default", 51.f));
+    };
+    const std::vector<unsigned char> first = picture(characters);
+    const bool same = first == picture(characters) && first != picture([] {});
+    more = "\xD0\x96\xCE\xA9 {gj}";
+    const std::vector<unsigned char> added = picture(characters);
+    platform::lose_device("a check"); // all of the texture is sent again after it
+    report("", same && added != first && added == picture(characters), "new characters are there in the first frame that shows them");
+
+    static std::vector<t_texture> images;
+    const auto color = [](int i) { return t_color(20 * i, 255 - 20 * i, 128); };
+    const int width = 1024, height = 2048; // so that they're more than what's kept on its way at once
+    std::vector<t_rgba> pixels((size_t)width * height);
+    for (int i = 0; i < 12; i++) {
+        std::fill(pixels.begin(), pixels.end(), (t_rgba)color(i));
+        images.push_back(platform::create_texture((const unsigned char*)pixels.data(), width, height, false));
+    }
+    const auto show = [] {
+        for (size_t i = 0; i < images.size(); i++)
+            core::drawlist()->AddImage(images[i], t_vec2(10.f + 40.f * i, 50.f), t_vec2(40.f + 40.f * i, 80.f));
+    };
+    std::vector<unsigned char> shown = picture(show);
+    bool all = true;
+    for (int i = 0; i < 12; i++)
+        all &= is(shown, 25 + 40 * i, 65, color(i));
+    report("", all, "many large images made at once all show");
+
+    const t_rgba red = IM_COL32(255, 0, 0, 255), blue = IM_COL32(0, 0, 255, 255);
+    std::fill(pixels.begin(), pixels.end(), red);
+    platform::update_texture(images[0], (const unsigned char*)pixels.data(), width, 0, 0, width, height);
+    std::fill(pixels.begin(), pixels.end(), blue);
+    platform::update_texture(images[0], (const unsigned char*)pixels.data(), width, 0, 0, width / 2, height);
+    shown = picture(show);
+    report("", is(shown, 15, 65, t_color(blue)) && is(shown, 35, 65, t_color(red)), "changed twice before a frame, an image shows both changes");
+
+    for (int i = 0; i < 24; i++) { // the last frames are still being drawn, the validation layers say when something they use is gone
+        const t_rgba one = color(i % 12);
+        platform::destroy_texture(images[i % 12]);
+        images[i % 12] = platform::create_texture((const unsigned char*)&one, 1, 1);
+        picture_later(show);
+    }
+    shown = picture(show);
+    all = true;
+    for (int i = 0; i < 12; i++)
+        all &= is(shown, 25 + 40 * i, 65, color(i));
+    report("", all, "images that are replaced while they're drawn show the new one");
+    for (const t_texture image : images)
+        platform::destroy_texture(image);
+    images.clear();
+    picture([] {});
 }
 
 static void shader_reload() {
@@ -2492,6 +2554,7 @@ int main(int argc, char** argv) {
     several_windows();
     made_by_an_app();
     lost_device();
+    on_their_way();
     drawing(argc > 1 ? argv[1] : nullptr);
     many_effects();
 #ifdef WITH_SCRIPTS
