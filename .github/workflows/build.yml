@@ -54,7 +54,27 @@ jobs:
 
   visual-studio:
     runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [Debug, Release]
     steps:
       - uses: actions/checkout@v4
       - uses: microsoft/setup-msbuild@v2
-      - run: msbuild cUI.sln /p:Configuration=Release /p:Platform=x64 /m
+      - shell: bash # a shader of an app's own only has to be in the project, here it fills the demo's window
+        run: |
+          cp examples/shaders/shaders/aurora.hlsl .
+          sed -i 's|^ *<FxCompile Include="ui.shaders.noise.hlsl">|    <FxCompile Include="aurora.hlsl" />\n&|' cUI.vcxproj
+          sed -i 's|^#include "demo.h"|&\n#include <shaders/aurora.h>|; s|^    demo::images();|    celosia::style::fills::window = celosia::shaders::aurora{};\n&|' examples/demo/main.cpp
+          git diff
+      - run: msbuild cUI.sln /p:Configuration=${{ matrix.config }} /p:Platform=x64 /m
+      - if: matrix.config == 'Debug'
+        shell: bash # it's compiled again when it's saved while the demo runs
+        run: |
+          output/cUI.exe 2> printed.txt &
+          sleep 10
+          sed -i 's/uv.x \* (2.0/uv.x * (3.0/' aurora.hlsl
+          for try in $(seq 40); do grep -q "reloaded aurora" printed.txt && break; sleep 0.5; done
+          cat printed.txt
+          grep -q "reloaded aurora" printed.txt
+          taskkill //F //IM cUI.exe
