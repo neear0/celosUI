@@ -154,6 +154,49 @@ static void scale_round_trip() {
         std::to_string((int)margin) + " became " + std::to_string((int)style::general::popup_margin) + ", titlebar padding " + std::to_string(padding) + " became " + std::to_string(style::titlebar::padding));
 }
 
+static void scrolled_at_another_scale() { // a window that's moved to another monitor shows the same part of it
+    int top = -1;
+    bool with_list = false;
+    const t_ui items = [&] {
+        scroll_area::begin("rows", t_vec2(400.f * style::scale, 300.f * style::scale));
+        const auto row = [&](int i) {
+            if (core::cursor().y <= core::surface()->clip.Min.y + 1.f)
+                top = i;
+            core::layout(t_vec2(50.f * style::scale, (20.f + i % 5) * style::scale));
+        };
+        if (with_list)
+            widgets::list("list", 5000, row);
+        else
+            for (int i = 0; i < 200; i++)
+                row(i);
+        scroll_area::end();
+    };
+    for (const bool list : { false, true }) {
+        with_list = list;
+        frame(items);
+        input::add_mouse_pos(t_vec2(100.f, 100.f));
+        frame(items);
+        for (int i = 0; i < 12; i++) {
+            input::add_wheel(-1.f);
+            frame(items);
+        }
+        for (int i = 0; i < 60; i++)
+            frame(items);
+        const int before = top;
+        int off = 0;
+        for (const float scale : { 2.f, 1.25f, 3.f, 1.f }) {
+            style::set_scale(scale);
+            for (int i = 0; i < 30; i++) {
+                frame(items);
+                off = ImMax(off, abs(top - before));
+            }
+        }
+        report("", before > 20 && off <= 1, std::string(list ? "a list" : "what's scrolled") + " stays where it is when the scale changes, row " + std::to_string(before) + " on top, off by " + std::to_string(off) + " at most");
+    }
+    input::add_mouse_pos(t_vec2(-FLT_MAX, -FLT_MAX));
+    frame(items);
+}
+
 static void picked_row_contrast() {
     float worst = 21.f;
     for (const style::themes::t_theme* theme : { &style::themes::dark, &style::themes::light })
@@ -2268,6 +2311,7 @@ int main(int argc, char** argv) {
     late_font();
     picker_keyboard();
     scale_round_trip();
+    scrolled_at_another_scale();
     picked_row_contrast();
     layout_rules();
     cells();

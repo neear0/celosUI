@@ -40,6 +40,14 @@ struct t_heights { // of the rows, a binary indexed tree: changing one, summing 
         }
     }
 
+    void enlarge(float factor) {
+        estimate *= factor;
+        for (float& row : rows)
+            row *= factor;
+        for (t_node& node : tree)
+            node.sum *= factor;
+    }
+
     void forget() {
         std::fill(rows.begin(), rows.end(), -1.f);
         std::fill(tree.begin(), tree.end(), t_node());
@@ -102,6 +110,11 @@ void celosia::widgets::list(const char* label, int count, void (*row)(void* data
         heights.estimate = IM_ROUND(core::font_size() + style::frame::size_padding.y + style::general::spacing.y);
     const int rows_before = heights.count();
     heights.resize(count);
+    if (l.scale > 0.f && l.scale != style::scale) { // the surface is scrolled as much further
+        const float larger = style::scale / l.scale;
+        heights.enlarge(larger);
+        l.total *= larger, l.end *= larger;
+    }
 
     const ImVec2 start(s->cursor.x, IM_TRUNC(s->cursor.y));
     const bool at_end = s->scroll_target >= s->scroll_max - 1.f || s->scroll_target == l.end; // or nobody scrolled since it was sent there

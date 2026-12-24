@@ -743,6 +743,13 @@ t_surface* celosia::core::begin_surface(ImGuiID id, t_surface::e_kind kind, ImVe
 	s->padding = padding;
 	s->item_width = kind == t_surface::popup ? IM_TRUNC(font_size() * 16.f) : IM_TRUNC(size.x * 0.65f);
 
+	if (s->scale != style::scale) { // it's on another monitor now, and still scrolled to the same place
+		const float larger = created ? 1.f : style::scale / s->scale;
+		s->content *= larger;
+		s->scroll *= larger, s->scroll_target *= larger, s->scroll_eased *= larger;
+		s->scale = style::scale;
+	}
+
 	// a scrollbar when last frame's content didn't fit
 	s->scrollbar = kind != t_surface::window && !created && s->content.y + padding.y * 2.f > size.y;
 	s->inner = ImRect(s->pos, s->pos + size - ImVec2(s->scrollbar ? style::scrollbar::width : 0.f, 0.f));
