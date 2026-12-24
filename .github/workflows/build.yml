@@ -16,11 +16,14 @@ jobs:
       fail-fast: false
       matrix:
         config: [Debug, Release]
+    env: # the debug one runs with vulkan's validation layers, which also look for missing synchronization
+      VK_INSTANCE_LAYERS: ${{ matrix.config == 'Debug' && 'VK_LAYER_KHRONOS_validation' || '' }}
+      VK_LAYER_ENABLES: VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT
     steps:
       - uses: actions/checkout@v4
       - run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev glslang-tools mesa-vulkan-drivers xvfb openbox xdotool
+          sudo apt-get install -y ninja-build libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev glslang-tools mesa-vulkan-drivers vulkan-validationlayers xvfb openbox xdotool
       - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.config }} -DCELOSUI_WINDOW_TESTS=ON ${{ matrix.config == 'Debug' && '"-DCELOSUI_SCRIPTS=Arabic;Hebrew;Devanagari"' || '' }}
       - run: cmake --build build
       - run: ctest --test-dir build -C ${{ matrix.config }} --output-on-failure -E window # draws off-screen with mesa's software vulkan driver

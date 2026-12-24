@@ -149,7 +149,7 @@ namespace celosia::effects {
 	inline std::vector<float> constants;    // of all of them
 
 	void new_frame(); // forgets last frame's effects, called by ui::begin()
-	void prepare(const ImDrawData* data); // works out which parts of the frame the backdrop needs and when, the renderers call it before drawing
+	void prepare(const ImDrawData* data, const t_vec2& image = t_vec2(FLT_MAX, FLT_MAX)); // works out which parts of the frame the backdrop needs and when, the renderers call it before drawing. image: the size of what it's drawn into, in pixels, when that can be another one
 	int backdrop_levels(int width, int height); // how many the backdrop has, each half as big as the one before it
 
 	struct t_pass { // the renderers run these after a copy with something to blur, in order
