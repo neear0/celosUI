@@ -525,6 +525,19 @@ int main() {
     report(run([&] { return close_to(platform::window_rect().GetSize(), rect.GetSize()); }), "both ways");
     settle();
 
+#ifndef _WIN32
+    int resizes = 0; // by somebody else, the frame's image already has the new size while the window's event is still on its way
+    t_vec2 resized;
+    const auto resize = [&] {
+        resized = t_vec2(400.f + resizes * 37 % 300, 300.f + resizes * 23 % 200);
+        XResizeWindow(display, (Window)platform::native_window(), (unsigned int)resized.x, (unsigned int)resized.y);
+        XFlush(display);
+        return ++resizes == 30;
+    };
+    report(run(resize, 10.f) && run([&] { return is(platform::window_normal) && close_to(ui::size, resized); }), "it can be resized while it draws");
+    settle();
+#endif
+
     // the mouse
     platform::set_window_rect(rect);
     settle();

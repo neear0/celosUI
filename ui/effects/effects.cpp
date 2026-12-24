@@ -140,7 +140,7 @@ static bool same_blur(const celosia::effects::t_command& a, const celosia::effec
 
 // only the part of the frame a glass looks at is copied. a copy interrupts drawing, so glass shares one with the glass
 // before it when nothing was drawn since where it looks, the picture stays exactly the same
-void celosia::effects::prepare(const ImDrawData* data) {
+void celosia::effects::prepare(const ImDrawData* data, const ImVec2& image) {
     bool any = false;
     for (t_command& command : commands) {
         command.copy = command.soft = ImRect();
@@ -153,7 +153,7 @@ void celosia::effects::prepare(const ImDrawData* data) {
     static ImVector<ImRect> drawn; // since the copy, in framebuffer pixels
     drawn.resize(0);
     t_command* copier = nullptr;   // the effect the copy comes before
-    const ImRect frame(ImVec2(0.f, 0.f), data->DisplaySize * data->FramebufferScale);
+    const ImRect frame(ImVec2(0.f, 0.f), ImMin(data->DisplaySize * data->FramebufferScale, image));
     for (int n = 0; n < data->CmdListsCount; n++) {
         const ImDrawList* list = data->CmdLists[n];
         for (int i = 0; i < list->CmdBuffer.Size; i++) {

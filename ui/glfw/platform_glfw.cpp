@@ -245,7 +245,8 @@ void celosia::platform::present() {
     ImDrawData* draw_data = core::draw_data();
     if (draw_data->DisplaySize.x <= 0.0f || draw_data->DisplaySize.y <= 0.0f) // minimized
         return;
-    effects::prepare(draw_data);
+    const ImGui_ImplVulkanH_Window& window = celosia_glfw::vulkan::window_data;
+    effects::prepare(draw_data, ImVec2((float)window.Width, (float)window.Height)); // while the window is resized the swapchain can be ahead of its events
     celosia_glfw::vulkan::render(draw_data);
     celosia_glfw::vulkan::present();
 }

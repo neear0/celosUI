@@ -18,7 +18,9 @@ if("Arabic" IN_LIST CELOSUI_SCRIPTS AND "Hebrew" IN_LIST CELOSUI_SCRIPTS)
     target_compile_definitions(celosui_checks PRIVATE WITH_SCRIPTS)
 endif()
 
+set(misused "Validation Error") # vulkan's validation layers print it when they're on, see .github/workflows/build.yml
 add_test(NAME checks COMMAND celosui_checks)
+set_tests_properties(checks PROPERTIES FAIL_REGULAR_EXPRESSION ${misused})
 
 if(CELOSUI_WINDOW_TESTS)
     add_executable(celosui_window_checks window.cpp)
@@ -30,5 +32,5 @@ if(CELOSUI_WINDOW_TESTS)
         target_link_libraries(celosui_window_checks PRIVATE X11::X11)
     endif()
     add_test(NAME window COMMAND celosui_window_checks)
-    set_tests_properties(window PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+    set_tests_properties(window PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120 FAIL_REGULAR_EXPRESSION ${misused})
 endif()
