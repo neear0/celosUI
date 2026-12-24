@@ -33,6 +33,8 @@ jobs:
           DISPLAY=:9 openbox &
           sleep 2
           DISPLAY=:9 ctest --test-dir build -C ${{ matrix.config }} -V -R window
+      - if: matrix.config == 'Release'
+        run: build/celosui_benchmark --cpu && DISPLAY=:9 build/celosui_benchmark --start
 
   windows:
     runs-on: windows-2022
@@ -46,6 +48,9 @@ jobs:
       - run: cmake --build build --config ${{ matrix.config }} --parallel
       - run: ctest --test-dir build -C ${{ matrix.config }} --output-on-failure -E window
       - run: ctest --test-dir build -C ${{ matrix.config }} -V -R window
+      - if: matrix.config == 'Release'
+        shell: bash
+        run: build/Release/celosui_benchmark --cpu && build/Release/celosui_benchmark --start
 
   visual-studio:
     runs-on: windows-2022
