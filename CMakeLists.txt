@@ -101,6 +101,7 @@ set(celosui_sources
     ui/effects/reload.cpp
     ui/functions.cpp
     ui/idle.cpp
+    ui/state.cpp
     ui/initialize.cpp
     ui/input.cpp
     ui/inputsystem.cpp

@@ -314,6 +314,7 @@
     <ClCompile Include="ui\core\core.cpp" />
     <ClCompile Include="ui\core\surfaces.cpp" />
     <ClCompile Include="ui\idle.cpp" />
+    <ClCompile Include="ui\state.cpp" />
     <ClCompile Include="ui\initialize.cpp" />
     <ClCompile Include="ui\input.cpp" />
     <ClCompile Include="ui\inputsystem.cpp" />
@@ -406,6 +407,7 @@
     <ClInclude Include="ui\effects\effects.h" />
     <ClInclude Include="ui\types.h" />
     <ClInclude Include="ui\ui.h" />
+    <ClInclude Include="ui\state.h" />
     <ClInclude Include="ui\win32\ui_win32.h" />
   </ItemGroup>
   <ItemGroup Label="FreeType">

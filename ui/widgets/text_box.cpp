@@ -364,8 +364,8 @@ namespace {
         return line;
     }
 
+    double checked = 0.0;
     void forget() { // the states of boxes that are gone
-        static double checked = 0.0;
         if (ui::time - checked < 10.0)
             return;
         checked = ui::time;
@@ -785,13 +785,14 @@ widgets::t_text_result celosia::widgets::text_area(const char* label, std::strin
     return edit_text(label, text, ImMax(lines, 1), in_lines, false);
 }
 
+static std::string formatted_given;
+static std::string typing, showing, formatted; // only one is typed in at a time. formatted: what the value looks like, it only changes when typing is something else
+static ImGuiID typing_in = 0;
+static int typing_frame = 0;
+
 // a text box that holds the value as text while it's typed in. parse gives false when it isn't a number, the value stays then
 template <typename T, typename P, typename F>
 static bool number_box(const char* label, T* v, T min, T max, T step, bool (*allow)(unsigned int), const P& parse, const F& format) {
-    static std::string formatted_given;
-    static std::string typing, showing, formatted; // only one is typed in at a time. formatted: what the value looks like, it only changes when typing is something else
-    static ImGuiID typing_in = 0;
-    static int typing_frame = 0;
     if (typing_frame < core::frame() - 1) // it went away while it was typed in
         typing_in = 0;
     const ImGuiID id = core::id(label);
@@ -896,3 +897,5 @@ bool celosia::widgets::number(const char* label, int* v, int min, int max, int s
         },
         [](std::string& out, int value) { out = std::to_string(value); });
 }
+
+static const celosia::ui::t_kept kept(states, checked, formatted_given, typing, showing, formatted, typing_in, typing_frame);

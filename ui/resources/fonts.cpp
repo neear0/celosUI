@@ -21,12 +21,18 @@ namespace {
         float scale;
         e_hinting hinting;
     };
+    struct t_size : ImFont { // the characters of a font at a size it isn't used at right now, another ui may have another scale
+        float ascent, em;
+
+        t_size(ImFontAtlas* atlas, float size, float ascent, float em) : ImFont(atlas, size), ascent(ascent), em(em) {}
+    };
     struct t_added : ImFont { // what add() and get() return
         std::string name;
         t_font font;
         t_face* face;
         float ascent = 0.f; // from the top of a line to where its characters stand
         float em = 0.f;     // the size fallbacks are given to look as big
+        std::vector<std::unique_ptr<t_size>> sizes; // the other ones
 
         t_added(ImFontAtlas* atlas) : ImFont(atlas, 1.f) {}
     };
@@ -79,8 +85,10 @@ static void clear_texture() { // empties it, but for what the draw lists need to
     shelves.clear();
     shelves_end = gap;
     full = false;
-    for (const auto& font : list)
+    for (const auto& font : list) {
         font->ClearGlyphs();
+        font->sizes.clear();
+    }
 
     const ImVec2 texel(1.f / width, 1.f / height);
     int x = 0, y = 0;
@@ -130,13 +138,38 @@ static void set_size(t_face* face, float size) { // the height of a line, or the
     FT_Request_Size(face->face, &request);
 }
 
+static float size_now(const t_added* font) { return ImMax(1.f, IM_TRUNC(font->font.size * celosia::style::scale)); } // whole pixels, lines are laid out on them
+
 static void measure(t_added* font) { // for its size at the current scale
-    font->FontSize = ImMax(1.f, IM_TRUNC(font->font.size * celosia::style::scale)); // whole pixels, lines are laid out on them
+    font->FontSize = size_now(font);
     font->ClearGlyphs();
     set_size(font->face, font->FontSize);
     const FT_Face face = font->face->face;
     font->ascent = (float)((face->size->metrics.ascender + 63) >> 6);
     font->em = face->size->metrics.y_scale / 65536.f * face->units_per_EM / 64.f;
+}
+
+static void change_size(t_added* font) { // the characters it has at this one stay for when it comes back
+    const auto trade = [font](t_size& other) {
+        std::swap(font->FontSize, other.FontSize);
+        std::swap(font->ascent, other.ascent);
+        std::swap(font->em, other.em);
+        std::swap(font->Advances, other.Advances);
+        std::swap(font->Direct, other.Direct);
+        font->Pages.swap(other.Pages);
+        font->Glyphs.swap(other.Glyphs);
+    };
+    const float size = size_now(font);
+    for (const auto& other : font->sizes)
+        if (other->FontSize == size) {
+            trade(*other);
+            return;
+        }
+    if (font->Glyphs.Size > 0) {
+        font->sizes.push_back(std::make_unique<t_size>(&atlas, size, 0.f, 0.f));
+        trade(*font->sizes.back());
+    }
+    measure(font);
 }
 
 static bool takes_no_room(unsigned int c) { // characters that only say how the ones around them are written
@@ -243,6 +276,7 @@ ImFont* celosia::resources::fonts::add(const std::string& name, const t_font& fo
             added->font = font;
             added->font.size = size;
             added->face = face;
+            added->sizes.clear();
             measure(added.get());
             if (!replaced)
                 replaced = added.get();
@@ -282,8 +316,8 @@ bool celosia::resources::fonts::add_fallback(const unsigned char* data, int data
 
 void celosia::resources::fonts::new_frame() {
     for (const auto& font : list)
-        if (font->FontSize != ImMax(1.f, IM_TRUNC(font->font.size * style::scale)))
-            measure(font.get());
+        if (font->FontSize != size_now(font.get()))
+            change_size(font.get());
 
     static bool cleared = false; // last frame
     const bool cleared_before = cleared, grows = full && (width < largest || height < largest);

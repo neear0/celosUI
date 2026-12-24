@@ -205,11 +205,12 @@ void celosia::style::apply() {
 
 // scales a size that is kept in whole pixels. it remembers the size before rounding, so going to another scale and back
 // ends where it started. a size that was changed since the last time is taken as it is now
+struct t_exact { float size, whole; };
+static std::unordered_map<const void*, t_exact> exact_sizes;
+
 template <typename T>
 static void scale_whole(T& value, float factor, float (*to_whole)(float)) {
-	struct t_exact { float size, whole; };
-	static std::unordered_map<const T*, t_exact> sizes;
-	t_exact& exact = sizes.try_emplace(&value, t_exact{ (float)value, (float)value }).first->second;
+	t_exact& exact = exact_sizes.try_emplace(&value, t_exact{ (float)value, (float)value }).first->second;
 	if (exact.whole != (float)value)
 		exact.size = (float)value;
 	exact.size *= factor;
@@ -256,3 +257,5 @@ void celosia::style::set_scale(float new_scale) {
 	round(ui::size.y);
 	apply();
 }
+
+static const celosia::ui::t_kept kept(target, exact_sizes);

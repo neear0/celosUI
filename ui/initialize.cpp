@@ -13,6 +13,8 @@ void celosia::initialize::destroy() {
     ImGui::DestroyContext();
 }
 
+static ImVec2 last_size; // of the window, ui::size is something else when the app or set_scale() changed it
+
 void celosia::ui::begin() {
     static const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     const double now = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
@@ -21,10 +23,9 @@ void celosia::ui::begin() {
         time += fixed_step;
     }
     else {
-        delta_time = step_after(now > time ? (float)(now - time) : 1.f / 60.f); // the first frame has nothing to measure against
+        delta_time = step_after(time > 0.0 && now > time ? (float)(now - time) : 1.f / 60.f); // the first frame has nothing to measure against
         time = now;
     }
-    static ImVec2 last_size; // of the window, ui::size is something else when the app or set_scale() changed it
     if (last_size.x > 0.f && (size.x != last_size.x || size.y != last_size.y))
         platform::resize(size);
     display_size = platform::display_size();
@@ -50,3 +51,5 @@ void celosia::ui::end() {
     core::end_frame();
     show();
 }
+
+static const celosia::ui::t_kept kept(last_size);

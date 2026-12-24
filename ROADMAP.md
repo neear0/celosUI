@@ -196,7 +196,7 @@ What the codebase needs to grow in that direction:
   - saving a frame as a PNG (Merope's capture code)
   - CelosUI's own tests for layout, keyboard navigation and text (it has none yet)
 - **Swap chain.** *Done.* CelosUI uses Direct3D's newer presentation mode (flip) through DirectComposition, which keeps the window see-through. Where there's no DirectComposition, like in Wine, it uses the older one.
-- **State in one object instead of globals** (`style::scale`, `ui::time`, `variables::config`). That's the step towards several windows and tests that don't affect each other.
+- **State in one object instead of globals.** *Done.* A `ui::t_state` holds everything a UI remembers: its scale, sizes and theme, input, surfaces, what the widgets keep and `variables::config`. `ui::within in(state)` works on that one until the scope ends. The globals stay the way to use it, they're the UI being worked with, so a frame costs what it did. What several windows still need is a platform layer with more than one window and swap chain.
 - **Embedded data.** *Done.* The fonts are eight bytes to a number instead of one, which takes less than half the text and compiles faster, and an app only links the ones it uses.
 
 ## Keep as it is

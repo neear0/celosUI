@@ -186,3 +186,5 @@ void celosia::widgets::list(const char* label, int count, void (*row)(void* data
         l.end = -1.f;
     l.total = total;
 }
+
+static const celosia::ui::t_kept kept(lists);

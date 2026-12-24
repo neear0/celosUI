@@ -20,6 +20,7 @@
 #include "../external/imgui/imgui.h"
 #include "../external/imgui/imgui_internal.h"
 
+#include "state.h"
 #include "style/style.h"
 #include "core/core.h"
 #include "render/render.h"

@@ -40,9 +40,9 @@ void celosia::core::scroll_by(t_surface* s, float notches) {
     s->scroll_target = ImClamp((s->scrollbar ? s->scroll_target : s->scroll) - step, 0.f, s->scroll_max);
 }
 
-void celosia::core::scrollbar(t_surface* s) {
-    static float click_to_grab_center = 0.f; // where on the grab it was clicked, it stays there under the mouse while dragged
+static float click_to_grab_center = 0.f; // where on the scrollbar's grab it was clicked, it stays there under the mouse while dragged
 
+void celosia::core::scrollbar(t_surface* s) {
     const float width = style::scrollbar::width;
     const ImRect frame(ImMax(s->pos.x, s->pos.x + s->size.x - width), s->inner.Min.y, s->pos.x + s->size.x, s->inner.Max.y);
     if (frame.GetWidth() <= 0.f || frame.GetHeight() <= 0.f)
@@ -197,3 +197,5 @@ void celosia::popup::end() {
 void celosia::popup::close_current() {
     core::close_popup();
 }
+
+static const celosia::ui::t_kept kept(click_to_grab_center);
