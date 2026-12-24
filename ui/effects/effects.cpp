@@ -236,9 +236,20 @@ bool celosia::effects::draw(ImDrawList* drawlist, ImVec2 min, ImVec2 max, const 
     in.held = shape.held;
     in.scale = to_pixels(style::scale);
 
-    float* out = add(drawlist, *fill.shader, fill.floats, min, max, texture, fill.reach < FLT_MAX ? to_pixels(fill.reach * style::scale) : FLT_MAX, shape.alpha * style::opacity);
+    const float outside = ImMax(fill.outside * style::scale, 0.f);
+    if (outside > 0.f) { // it may go past the panel it's in, but not where the panel cuts off the shape itself
+        ImVec2 clip_min = drawlist->GetClipRectMin(), clip_max = drawlist->GetClipRectMax();
+        if (min.x >= clip_min.x) clip_min.x -= outside;
+        if (min.y >= clip_min.y) clip_min.y -= outside;
+        if (max.x <= clip_max.x) clip_max.x += outside;
+        if (max.y <= clip_max.y) clip_max.y += outside;
+        drawlist->PushClipRect(clip_min, clip_max);
+    }
+    float* out = add(drawlist, *fill.shader, fill.floats, min - ImVec2(outside, outside), max + ImVec2(outside, outside), texture, fill.reach < FLT_MAX ? to_pixels(fill.reach * style::scale) : FLT_MAX, shape.alpha * style::opacity);
     memcpy(out, &in, sizeof(in));
     fill.write(fill.look, out);
+    if (outside > 0.f)
+        drawlist->PopClipRect();
     return true;
 }
 

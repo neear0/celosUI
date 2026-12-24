@@ -6,7 +6,8 @@ static void tab_style(ImGuiID id, const ImRect bb, const char* label, ImVec2 lab
     const ImVec2 padding = celosia::style::frame::size_padding;
     const bool active = celosia::ui::tab_active == label;
     const float glow = celosia::animations::set(celosia::animations::key("tab_glow", id), active ? 1.f : 0.f);
-    if (glow > 0.01f) { // the active tab glows in the accent, fading in and out
+    const bool edge = !celosia::style::fills::tab.has_edge();
+    if (edge && glow > 0.01f) { // the active tab glows in the accent, fading in and out
         ImVec4 color = look.glow.get();
         color.w *= glow;
         celosia::effects::glow(celosia::core::drawlist(), bb.Min, bb.Max, ImColor(color), rounding, look.glow_size * celosia::style::scale);
@@ -16,7 +17,8 @@ static void tab_style(ImGuiID id, const ImRect bb, const char* label, ImVec2 lab
         const float hover = celosia::animations::set(celosia::animations::key("tab_hover", id), hovered ? 1.f : 0.f, celosia::style::themes::active.color_speed);
         celosia::effects::draw(celosia::core::drawlist(), bb.Min, bb.Max, celosia::style::fills::tab, { rounding, hover, glow });
     }
-    celosia::widgets::render_frame_border_animated(id, bb.Min, bb.Max, active ? look.border_active : look.border.get(hovered, held && hovered), rounding);
+    if (edge)
+        celosia::widgets::render_frame_border_animated(id, bb.Min, bb.Max, active ? look.border_active : look.border.get(hovered, held && hovered), rounding);
     celosia::render::text::draw_aligned(celosia::core::drawlist(), bb.Min + padding, bb.Max - padding, ImVec2(0.5f, 0.5f), look.text, label, celosia::render::text::label_end(label), &label_size, &bb);
 }
 

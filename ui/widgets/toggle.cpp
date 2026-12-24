@@ -37,7 +37,7 @@ bool celosia::widgets::toggle(const char* label, bool* v) {
     }
     const float hover = celosia::animations::set(celosia::animations::key("toggle_hover", id), hovered ? 1.f : 0.f, celosia::style::themes::active.color_speed);
     const ImVec4 off_track = ImLerp(look.track.idle.get(), look.track.get(true, held).get(), hover);
-    if (on > 0.01f) { // glows in the accent while it's on, a little more when hovered
+    if (on > 0.01f && !celosia::style::fills::accent.has_edge()) { // glows in the accent while it's on, a little more when hovered
         ImVec4 glow = ImLerp(look.glow.get(), look.glow_hovered.get(), hover);
         glow.w *= on;
         celosia::effects::glow(drawlist, track.Min, track.Max, ImColor(glow), radius, look.glow_size * scale);

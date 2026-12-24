@@ -568,8 +568,8 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
 
     const style::t_look::t_text_box& look = style::themes::active.text_box;
     if (visible) { // under the scrollbar, so before what's hovered is known
-        const ImGuiID hover = animations::key("text_box_hover", id);
-        if (!effects::draw(core::drawlist(), frame.Min, frame.Max, style::fills::frame, { rounding, style::fills::frame ? animations::get(hover) : 0.f, core::active() == id ? 1.f : 0.f }))
+        const effects::t_shape shape = style::fills::frame ? effects::t_shape{ rounding, animations::get(animations::key("text_box_hover", id)), animations::get(animations::key("text_box_held", id)) } : effects::t_shape{};
+        if (!effects::draw(core::drawlist(), frame.Min, frame.Max, style::fills::frame, shape))
             core::drawlist()->AddRectFilled(frame.Min, frame.Max, look.fill, rounding);
     }
 
@@ -584,8 +584,10 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
     core::button(frame, id, &hovered, &held, core::item_text);
     const bool clicked = core::activated(id) && input::mouse_clicked(input::left);
     const bool editing = core::editing(id);
-    if (style::fills::frame)
+    if (style::fills::frame) {
         animations::set(animations::key("text_box_hover", id), hovered ? 1.f : 0.f, style::themes::active.color_speed);
+        animations::set(animations::key("text_box_held", id), held || editing ? 1.f : 0.f, style::themes::active.color_speed); // also while it's typed into, the shader can show that
+    }
     if (hovered || held)
         ui::cursor = ui::cursor_text;
 
@@ -963,7 +965,8 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         ImDrawList* drawlist = core::drawlist();
         ImDrawList* under = area ? &surface->parent->drawlist : drawlist;
         const ImColor border = animations::set(animations::key("text_box_border", id), (editing ? look.border_editing : look.border.get(hovered, held)).get(), style::themes::active.color_speed);
-        under->AddRect(frame.Min, frame.Max, border, rounding, 0, style::frame::border_size);
+        if (!style::fills::frame.has_edge())
+            under->AddRect(frame.Min, frame.Max, border, rounding, 0, style::frame::border_size);
 
         const float edge = style::frame::border_size;
         const ImRect clip(ImVec2(text_min.x - cursor_width, frame.Min.y + edge), ImVec2(text_min.x + text_width + cursor_width, frame.Max.y - edge));

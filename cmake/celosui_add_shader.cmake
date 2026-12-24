@@ -64,8 +64,8 @@ endfunction()
 #   effects::draw(core::drawlist(), min, max, shaders::aurora{ .speed = 2.f });
 #
 # the types are float, float2, float4, int, bool, color (a default can be one of the theme's: accent, accent_end, background,
-# panel, text) and pixels (a size at scale 1, the shader gets it as big as the display needs it). see README.md for what else
-# a shader has.
+# panel, text) and pixels (a size at scale 1, the shader gets it as big as the display needs it). one that's called outside is
+# how far past its shape the shader draws. see README.md for what else a shader has.
 #
 # OWN_MAIN is for one that brings its own main() and draws with effects::t_constants, like the ones in ui/shaders/. it's
 # effects::shaders::<file name>. with BACKDROP it reads what's drawn under it. in a static library nothing uses its

@@ -3,9 +3,14 @@
 
 float4 main(ps_input input) : SV_Target
 {
+    from_edge = rounded_rect_distance(input.pos.xy, effect_rect, rounding);
     float4 color = effect_main(local_position(input.pos.xy), input.pos.xy - effect_rect.xy);
     color.rgb += dither(input.pos.xy);
-    float shape = coverage(rounded_rect_distance(input.pos.xy, effect_rect, rounding)) * input.col.a;
+#ifdef EFFECT_OUTSIDE // it goes on past the edge, for as many pixels as its parameter says
+    float shape = coverage(from_edge - outside) * input.col.a;
+#else
+    float shape = coverage(from_edge) * input.col.a;
+#endif
 #ifdef EFFECT_BEHIND // drawn without blending, what it returns takes the place of what's there. see blur.hlsl
     color = float4(saturate(color.rgb) * color.a, color.a);
     return lerp(source_texture.Load(int3(input.pos.xy, 0)), color, shape);

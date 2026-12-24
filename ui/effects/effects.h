@@ -71,7 +71,8 @@ namespace celosia::effects {
 		const t_shader* shader = nullptr;
 		int floats = 0;
 		t_texture image = nullptr;
-		float reach = FLT_MAX; // in pixels at scale 1
+		float reach = FLT_MAX; // both in pixels at scale 1
+		float outside = 0.f;
 		void (*write)(const void* look, float* out) = nullptr;
 		alignas(8) unsigned char look[max_look];
 
@@ -83,8 +84,10 @@ namespace celosia::effects {
 			memcpy(look, &from, sizeof(T));
 			if constexpr (requires { from.image; }) image = from.image;
 			if constexpr (requires { from.reach; }) reach = from.reach;
+			if constexpr (requires { from.outside; }) outside = from.outside;
 		}
 		explicit operator bool() const { return shader != nullptr; }
+		bool has_edge() const { return shader && outside > 0.f; } // it draws around its shape, a widget leaves out its own border and glow then
 	};
 
 	struct t_shape { // what's drawn on, beside where
