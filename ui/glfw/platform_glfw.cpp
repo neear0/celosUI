@@ -1,6 +1,7 @@
 #include "../glfw/ui_glfw.h"
 #include <atomic>
 #include <optional>
+#include <utility>
 
 // celosia::platform on top of glfw windows and the vulkan renderer in this folder
 
@@ -14,6 +15,7 @@ static ImVec2 last_scale(1.f, 1.f); // framebuffer_scale()
 static float content_scale = 1.f; // of the monitor it's on
 static float shows_for = 1.f / 60.f; // a frame, on the monitor the window opened on
 static bool closing = false; // close()
+static bool visible = false; // it's shown along with its first frame, so it's never seen empty
 struct t_blurred { // the desktop behind it, as the compositor was told last
     bool on = false;
     float rounding = 0.f;
@@ -102,10 +104,16 @@ static void follow_blur() { // the desktop behind the window is blurred as far a
     celosia_glfw::x11::set_blur(glfw_window, now.on, now.rounding);
 }
 
-static void show_window() {
+static void finish_window() {
     input_callbacks(glfw_window);
     normal_rect = celosia::platform::window_rect();
     follow_blur();
+}
+
+static void show_window() {
+    if (!glfw_window || std::exchange(visible, true))
+        return;
+    vkQueueWaitIdle(celosia_glfw::vulkan::queue); // or it's empty for as long as the first frame takes
     glfwShowWindow(glfw_window);
 }
 
@@ -135,7 +143,7 @@ bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
     if (!can_blur) // nothing blurs the desktop, use the shader background
         style::window::background = style::window::shader;
     set_blur(style::window::background == style::window::blur);
-    show_window();
+    finish_window();
     return true;
 }
 
@@ -172,7 +180,7 @@ bool celosia::platform::open_window(const char* title, ImVec2 pos, ImVec2 size, 
     celosia_glfw::effect_renderer::create_backdrop();
     if (!apart)
         celosia_glfw::x11::keep_above(glfw_window, first);
-    show_window();
+    finish_window();
     return true;
 }
 
@@ -184,7 +192,7 @@ void celosia::platform::close_window() {
     std::erase(opened, glfw_window);
     glfwDestroyWindow(glfw_window);
     glfw_window = nullptr;
-    iconified = maximized = full = false;
+    iconified = maximized = full = visible = false;
     blurred = {};
 }
 
@@ -250,6 +258,7 @@ void celosia::platform::present() {
     const ImGui_ImplVulkanH_Window& window = celosia_glfw::vulkan::window_data;
     effects::prepare(draw_data, ImVec2((float)window.Width, (float)window.Height)); // while the window is resized the swapchain can be ahead of its events
     celosia_glfw::vulkan::render(draw_data);
+    show_window(); // before it's presented, x11 drops what a hidden window is given
     celosia_glfw::vulkan::present();
 }
 
@@ -541,6 +550,7 @@ void celosia::platform::minimize() {
     std::optional<ui::meanwhile> in;
     if (windows::stays_above()) // the one it stays above takes it along
         in.emplace(nullptr);
+    show_window(); // one that isn't there yet can't be
     if (glfw_window)
         glfwIconifyWindow(glfw_window);
 }
@@ -613,4 +623,4 @@ void celosia::platform::announce(const char*, bool) {}
 bool celosia::platform::blur_supported() { return can_blur; } // only known after create(), the compositor is asked once
 void celosia::platform::set_blur(bool enabled) { blur = enabled; } // each window follows with its next frame
 
-static const celosia::ui::t_kept kept(celosia::ui::of_window, glfw_window, iconified, maximized, full, normal_rect, window_pos, window_size, framebuffer_size, last_scale, content_scale, shows_for, closing, blurred);
+static const celosia::ui::t_kept kept(celosia::ui::of_window, glfw_window, iconified, maximized, full, normal_rect, window_pos, window_size, framebuffer_size, last_scale, content_scale, shows_for, closing, visible, blurred);

@@ -145,7 +145,7 @@ static void change_list() { // what was opened and closed, never while one is bu
         t_window& window = *list[i];
         if (window.draw_next)
             window.draw = std::exchange(window.draw_next, nullptr);
-        if (!window.made && !window.closes && !platform::device_lost) { // it's made again along with the first one's next frame
+        if (!window.made && !window.closes && !platform::device_lost && ui::time > 0.0) { // it's made again along with the first one's next frame, which also has to be there first
             window.made = make(window);
             if (!window.made) {
                 std::cerr << "[windows] \"" << window.name << "\" couldn't be opened" << std::endl;

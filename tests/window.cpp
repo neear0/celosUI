@@ -57,6 +57,7 @@ static bool run(const std::function<bool()>& until, float seconds = 3.f, void (*
 
 #ifdef _WIN32
 static const bool see_through = true; // the desktop can show windows that are
+static bool shows() { return IsWindowVisible((HWND)platform::native_window()); }
 static t_rgba on_screen(t_vec2 pos) {
     const HDC screen = GetDC(nullptr);
     const COLORREF color = GetPixel(screen, (int)pos.x, (int)pos.y);
@@ -66,6 +67,10 @@ static t_rgba on_screen(t_vec2 pos) {
 #else
 static Display* const display = XOpenDisplay(nullptr);
 static const bool see_through = display && XGetSelectionOwner(display, XInternAtom(display, "_NET_WM_CM_S0", False)) != None;
+static bool shows() {
+    XWindowAttributes window;
+    return XGetWindowAttributes(display, (Window)platform::native_window(), &window) && window.map_state == IsViewable;
+}
 static t_rgba on_screen(t_vec2 pos) { // red first, like windows has it
     XImage* image = XGetImage(display, DefaultRootWindow(display), (int)pos.x, (int)pos.y, 1, 1, AllPlanes, ZPixmap);
     const unsigned long pixel = XGetPixel(image, 0, 0);
@@ -467,8 +472,13 @@ int main() {
         return 77;
     }
     initialize::fonts();
+    const bool hidden = !shows() && platform::poll() && !shows();
+    ui::render(draw_square);
+    const bool shown_then = shows();
+    const auto square = [] { return (on_screen(platform::window_rect().Min + t_vec2(150.f, 150.f)) & 0xFFFFFF) == IM_COL32(0, 255, 0, 0); };
+    report(hidden && shown_then && run(square, 3.f, draw_square), "a window opens with its first frame in it");
     settle();
-    report(is(platform::window_normal) && close_to(ui::size, t_vec2(500.f, 400.f) * style::scale), "a window opens at its size");
+    report(is(platform::window_normal) && close_to(ui::size, t_vec2(500.f, 400.f) * style::scale), "at its size");
 #ifdef _WIN32
     report(messages > 0, "on_message sees windows' messages");
     platform::set_blur(false);
