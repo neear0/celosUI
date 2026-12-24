@@ -169,7 +169,6 @@ static bool create_surface(GLFWwindow* window) {
 }
 
 bool celosia_glfw::vulkan::create_device(GLFWwindow* window) {
-    frame_layout = window ? VK_IMAGE_LAYOUT_PRESENT_SRC_KHR : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
     if (!create_instance(window != nullptr)) {
         std::cerr << "[vulkan] couldn't create an instance" << std::endl;
         return false;
@@ -400,6 +399,17 @@ void celosia_glfw::vulkan::render(ImDrawData* draw_data) {
 
     vkCmdEndRenderPass(fd->CommandBuffer);
     const bool windowed = wd->Surface != VK_NULL_HANDLE;
+    VkImageMemoryBarrier drawn = {}; // ready for the screen, or for capture() to copy
+    drawn.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    drawn.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    drawn.dstAccessMask = windowed ? 0 : VK_ACCESS_TRANSFER_READ_BIT;
+    drawn.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    drawn.newLayout = windowed ? VK_IMAGE_LAYOUT_PRESENT_SRC_KHR : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    drawn.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    drawn.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    drawn.image = wd->Frames[wd->FrameIndex].Backbuffer;
+    drawn.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+    vkCmdPipelineBarrier(fd->CommandBuffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, windowed ? VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT : VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &drawn);
     if (timed)
         vkCmdWriteTimestamp(fd->CommandBuffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, timestamps, wd->SemaphoreIndex * 2 + 1);
     check_result(vkEndCommandBuffer(fd->CommandBuffer));

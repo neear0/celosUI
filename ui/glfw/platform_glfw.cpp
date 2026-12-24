@@ -49,7 +49,7 @@ static GLFWmonitor* monitor_at(ImVec2 pos) { // the monitor the window opens on,
 
 static bool create_renderer() { // ImGui's and the effects', for all windows
     using namespace celosia_glfw;
-    vulkan::resume_pass = ImGui_ImplVulkanH_CreateRenderPass(vulkan::device, vulkan::frame_format, false, true, nullptr, vulkan::frame_layout);
+    vulkan::resume_pass = ImGui_ImplVulkanH_CreateRenderPass(vulkan::device, vulkan::frame_format, false, true, nullptr);
     ImGui_ImplVulkan_InitInfo init_info = {};
     init_info.Instance = vulkan::instance;
     init_info.PhysicalDevice = vulkan::physical_device;
