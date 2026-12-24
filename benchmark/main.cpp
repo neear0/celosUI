@@ -19,7 +19,9 @@
 #endif
 
 // what a frame of the demo costs, in a few situations, always the same way: a fixed time step and scripted input, drawn
-// off-screen. draw calls, copied pixels and allocations don't depend on the machine, CI checks them against limits.txt.
+// off-screen. draw calls, copied and drawn pixels and allocations don't depend on the machine, CI checks them against limits.txt.
+// most scenes draw all of every frame, which is what the first one of a window takes. in an app only what changed is drawn after
+// that, the ones that say "in parts" do the same
 //
 //   celosui_benchmark                    a table
 //   celosui_benchmark --window           the same in a real window, with what asking the window system costs. leave the mouse alone
@@ -90,6 +92,7 @@ struct t_scene {
 	const char* tab;                 // of the demo
 	std::function<void(int)> input;  // before frame n, counted from the scene's first
 	const style::themes::t_theme* theme = &style::themes::dark;
+	bool parts = false;              // only what changed is drawn, see core/changes.cpp
 };
 
 static void click(int frame, int at, t_vec2 pos) { // moves there and clicks, over a few frames
@@ -98,11 +101,26 @@ static void click(int frame, int at, t_vec2 pos) { // moves there and clicks, ov
 	if (frame == at + 3) input::add_mouse_button(input::left, false);
 }
 
+static void hover(int frame) { input::add_mouse_pos(t_vec2(215.f, 200.f + 80.f * sinf(frame * 0.2f))); } // up and down the buttons
+
+static void type(int frame) { // a letter, and then undoing it
+	click(frame, 5, t_vec2(400.f, 300.f));
+	if (frame > 20 && frame % 2 == 0)
+		input::add_char('a');
+	else if (frame > 20)
+		for (const bool down : { true, false }) {
+			input::add_key(keys::control, down);
+			input::add_key('Z', down);
+		}
+}
+
+static style::themes::t_theme still; // the dark one without the moving background, which would change all of the window
+
 static const std::vector<t_scene> scenes = {
 	{ "widgets", demo::window, "Widgets", [](int) {} },
 	{ "appearance", demo::window, "Appearance", [](int) {} },
-	{ "moving", demo::window, "Widgets", [](int frame) { // the mouse goes up and down the buttons while they scroll
-		input::add_mouse_pos(t_vec2(215.f, 200.f + 80.f * sinf(frame * 0.2f)));
+	{ "moving", demo::window, "Widgets", [](int frame) { // and scrolling
+		hover(frame);
 		if (frame % 10 == 0)
 			input::add_wheel(frame % 80 < 40 ? -1.f : 1.f);
 	} },
@@ -113,23 +131,17 @@ static const std::vector<t_scene> scenes = {
 		input::add_mouse_pos(t_vec2(400.f, 300.f));
 		input::add_wheel(frame % 120 < 60 ? -3.f : 3.f);
 	} },
-	{ "typing", typing, "", [](int frame) { // a letter, and then undoing it
-		click(frame, 5, t_vec2(400.f, 300.f));
-		if (frame > 20 && frame % 2 == 0)
-			input::add_char('a');
-		else if (frame > 20)
-			for (const bool down : { true, false }) {
-				input::add_key(keys::control, down);
-				input::add_key('Z', down);
-			}
-	} },
+	{ "typing", typing, "", type },
 	{ "flat", demo::window, "Widgets", [](int) {}, &style::themes::graphite }, // the first one without any of the effects
+	{ "in parts, flat", demo::window, "Widgets", hover, &style::themes::graphite, true },
+	{ "in parts, glass", demo::window, "Widgets", hover, &still, true },
+	{ "in parts, typing", typing, "", type, &style::themes::graphite, true },
 };
 
 struct t_result {
 	std::string name;
-	double poll = 0.0, build = 0.0, submit = 0.0, gpu = 0.0; // medians in ms
-	int draws = 0, switches = 0, copied = 0, allocations = 0; // the most in a frame, copied in thousands of pixels
+	double poll = 0.0, build = 0.0, compare = 0.0, submit = 0.0, gpu = 0.0; // medians in ms
+	int draws = 0, switches = 0, copied = 0, drawn = 0, allocations = 0; // the most in a frame, copied and drawn in thousands of pixels
 };
 
 static void reset_input() { // nothing held, the mouse nowhere, no popup open
@@ -141,7 +153,7 @@ static void reset_input() { // nothing held, the mouse nowhere, no popup open
 static t_result run(const t_scene& scene, int frames, bool draw, const std::string& capture_dir) {
 	t_result result;
 	result.name = scene.name;
-	std::vector<double> poll, build, submit, gpu;
+	std::vector<double> poll, build, compare, submit, gpu;
 	ui::tab_active = ui::tab_current = scene.tab;
 	style::themes::set(*scene.theme, true);
 	reset_input();
@@ -157,29 +169,39 @@ static t_result run(const t_scene& scene, int frames, bool draw, const std::stri
 		const t_clock::time_point polled = t_clock::now();
 		ui::build(scene.window);
 		const t_clock::time_point built = t_clock::now();
+		core::changes::find(); // from here on it's what ui::show() does, a step at a time
+		const t_clock::time_point compared = t_clock::now();
 		const int allocated = allocations::stop();
-		if (draw && (measured || frame > settle - 5)) // the gpu's time comes in a few frames late
-			platform::present();
+		if (!scene.parts)
+			core::changes::undrawn.whole = true;
+		if ((measured || frame > settle - 5) && !core::changes::undrawn.empty()) { // the gpu's time comes in a few frames late
+			if (draw)
+				platform::present();
+			else
+				core::drawing::plan(core::draw_data(), core::changes::to_draw()); // for the counts
+			core::changes::undrawn.clear();
+		}
 		const t_clock::time_point presented = t_clock::now();
 		if (!measured)
 			continue;
 
 		poll.push_back(ms(start, polled));
 		build.push_back(ms(polled, built));
-		submit.push_back(ms(built, presented));
+		compare.push_back(ms(built, compared));
+		submit.push_back(ms(compared, presented));
 		gpu.push_back(platform::frame_stats.gpu_ms);
 		int draws = 0, switches = 0;
-		const ImDrawData* data = core::draw_data();
-		for (int n = 0; n < data->CmdListsCount; n++)
-			for (const ImDrawCmd& command : data->CmdLists[n]->CmdBuffer)
-				(command.UserCallback ? switches : draws) += command.UserCallback || command.ElemCount > 0;
+		for (const core::drawing::t_step& step : core::drawing::steps)
+			(step.callback ? switches : draws)++;
 		result.draws = ImMax(result.draws, draws);
 		result.switches = ImMax(result.switches, switches);
 		result.copied = ImMax(result.copied, platform::frame_stats.copied_pixels / 1000);
+		result.drawn = ImMax(result.drawn, platform::frame_stats.drawn_pixels / 1000);
 		result.allocations = ImMax(result.allocations, allocated);
 	}
 	result.poll = median(poll);
 	result.build = median(build);
+	result.compare = median(compare);
 	result.submit = median(submit);
 	result.gpu = median(gpu);
 	if (!capture_dir.empty()) {
@@ -239,7 +261,10 @@ static void shader_costs(int frames) {
 			shader->uses & effects::uses_image ? "has an image " : "", shader->uses & effects::uses_backdrop ? "copies what's behind it" : "");
 }
 
-static bool check(const std::vector<t_result>& results, const std::string& path) { // a line per scene: draws switches copied allocations name
+static constexpr const char* counted[] = { "draw calls", "shader switches", "thousand copied pixels", "thousand drawn pixels", "allocations" };
+static std::vector<int> counts(const t_result& r) { return { r.draws, r.switches, r.copied, r.drawn, r.allocations }; }
+
+static bool check(const std::vector<t_result>& results, const std::string& path) { // a line per scene: its counts and its name
 	std::ifstream file(path);
 	if (!file) {
 		fprintf(stderr, "couldn't read %s\n", path.c_str());
@@ -252,9 +277,10 @@ static bool check(const std::vector<t_result>& results, const std::string& path)
 		if (line.empty() || line[0] == '#')
 			continue;
 		std::istringstream in(line);
-		int limits[4];
+		int limits[std::size(counted)];
 		std::string name;
-		in >> limits[0] >> limits[1] >> limits[2] >> limits[3];
+		for (int& limit : limits)
+			in >> limit;
 		std::getline(in >> std::ws, name);
 		const auto result = std::find_if(results.begin(), results.end(), [&](const t_result& r) { return r.name == name; });
 		if (!in || result == results.end()) {
@@ -263,15 +289,14 @@ static bool check(const std::vector<t_result>& results, const std::string& path)
 			continue;
 		}
 		found++;
-		const int counts[4] = { result->draws, result->switches, result->copied, result->allocations };
-		const char* const what[4] = { "draw calls", "shader switches", "thousand copied pixels", "allocations" };
-		for (int i = 0; i < 4; i++) {
-			if (counts[i] > limits[i]) {
-				printf("%s: %d %s a frame, the limit is %d\n", name.c_str(), counts[i], what[i], limits[i]);
+		for (size_t i = 0; i < std::size(counted); i++) {
+			const int count = counts(*result)[i];
+			if (count > limits[i]) {
+				printf("%s: %d %s a frame, the limit is %d\n", name.c_str(), count, counted[i], limits[i]);
 				ok = false;
 			}
-			else if (counts[i] < limits[i])
-				printf("%s: %d %s a frame, down from %d. --save makes it the new limit\n", name.c_str(), counts[i], what[i], limits[i]);
+			else if (count < limits[i])
+				printf("%s: %d %s a frame, down from %d. --save makes it the new limit\n", name.c_str(), count, counted[i], limits[i]);
 		}
 	}
 	if (found != results.size()) {
@@ -283,9 +308,12 @@ static bool check(const std::vector<t_result>& results, const std::string& path)
 
 static bool save(const std::vector<t_result>& results, const std::string& path) {
 	std::ofstream file(path);
-	file << "# the most a frame of each scene may take: draw calls, shader switches, thousands of pixels copied, allocations. see main.cpp\n";
-	for (const t_result& r : results)
-		file << r.draws << ' ' << r.switches << ' ' << r.copied << ' ' << r.allocations << ' ' << r.name << '\n';
+	file << "# the most a frame of each scene may take: draw calls, shader switches, thousands of pixels copied and drawn, allocations. see main.cpp\n";
+	for (const t_result& r : results) {
+		for (const int count : counts(r))
+			file << count << ' ';
+		file << r.name << '\n';
+	}
 	return (bool)file;
 }
 
@@ -395,11 +423,13 @@ int main(int argc, char** argv) {
 		initialize::destroy();
 		return 0;
 	}
+	still = style::themes::dark;
+	still.effects.background = 0.f;
 	std::vector<t_result> results;
-	printf("%-12s %9s %9s %9s %9s | %6s %8s %8s %7s\n", "", "poll ms", "build ms", "submit ms", "gpu ms", "draws", "switches", "copied k", "allocs");
+	printf("%-16s %9s %9s %10s %9s %9s | %6s %8s %8s %8s %7s\n", "", "poll ms", "build ms", "compare ms", "submit ms", "gpu ms", "draws", "switches", "copied k", "drawn k", "allocs");
 	for (const t_scene& scene : scenes) {
 		const t_result& r = results.emplace_back(run(scene, frames, draw, capture_dir));
-		printf("%-12s %9.3f %9.3f %9.3f %9.3f | %6d %8d %8d %7d\n", r.name.c_str(), r.poll, r.build, r.submit, r.gpu, r.draws, r.switches, r.copied, r.allocations);
+		printf("%-16s %9.3f %9.3f %10.3f %9.3f %9.3f | %6d %8d %8d %8d %7d\n", r.name.c_str(), r.poll, r.build, r.compare, r.submit, r.gpu, r.draws, r.switches, r.copied, r.drawn, r.allocations);
 		fflush(stdout);
 	}
 	printf("\ntimes are medians of %d frames, counts the most in one. allocations are %s's, without drawing\n", frames, allocations::counted);

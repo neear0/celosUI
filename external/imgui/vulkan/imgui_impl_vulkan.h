@@ -138,9 +138,10 @@ IMGUI_IMPL_API VkSurfaceFormatKHR   ImGui_ImplVulkanH_SelectSurfaceFormat(VkPhys
 IMGUI_IMPL_API VkPresentModeKHR     ImGui_ImplVulkanH_SelectPresentMode(VkPhysicalDevice physical_device, VkSurfaceKHR surface, const VkPresentModeKHR* request_modes, int request_modes_count);
 IMGUI_IMPL_API int                  ImGui_ImplVulkanH_GetMinImageCountFromPresentMode(VkPresentModeKHR present_mode);
 IMGUI_IMPL_API void                 ImGui_ImplVulkanH_DestroyFrameRenderBuffers(VkDevice device, ImGui_ImplVulkanH_FrameRenderBuffers* buffers, const VkAllocationCallbacks* allocator);
-// celosia: the window's render pass. resume = true makes one that keeps what's already drawn, to continue a frame after
-// ending the pass mid-frame (e.g. to copy it). both are compatible with the window's framebuffers and pipelines,
-// and both leave the image in VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL
+// celosia: the window's render pass. clear = true makes the one a frame starts with. resume = true makes one that keeps what's
+// already drawn, to continue a frame after ending the pass mid-frame (e.g. to copy it). with neither all of the render area has to
+// be drawn over. they're all compatible with the window's framebuffers and pipelines, and leave the image in
+// VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL. the ones that don't clear expect it to be in that layout
 IMGUI_IMPL_API VkRenderPass         ImGui_ImplVulkanH_CreateRenderPass(VkDevice device, VkFormat format, bool clear, bool resume, const VkAllocationCallbacks* allocator);
 
 // Helper structure to hold the data needed by one rendering frame

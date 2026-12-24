@@ -255,8 +255,6 @@ void celosia::platform::present() {
     finish_textures(draw_data);
     if (draw_data->DisplaySize.x <= 0.0f || draw_data->DisplaySize.y <= 0.0f) // minimized
         return;
-    const ImGui_ImplVulkanH_Window& window = celosia_glfw::vulkan::window_data;
-    effects::prepare(draw_data, ImVec2((float)window.Width, (float)window.Height)); // while the window is resized the swapchain can be ahead of its events
     celosia_glfw::vulkan::render(draw_data);
     show_window(); // before it's presented, x11 drops what a hidden window is given
     celosia_glfw::vulkan::present();

@@ -25,6 +25,9 @@
     <FxCompile Include="ui\shaders\drawing.hlsl">
       <Filter>Shader Files</Filter>
     </FxCompile>
+    <FxCompile Include="ui\shaders\clear.hlsl">
+      <Filter>Shader Files</Filter>
+    </FxCompile>
     <FxCompile Include="ui\shaders\cover.hlsl">
       <Filter>Shader Files</Filter>
     </FxCompile>
@@ -227,7 +230,13 @@
     <ClCompile Include="ui\widgets\add_rect_filled_half_rounded.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\core\changes.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\core\core.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\core\drawing.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ui\core\surfaces.cpp">
@@ -391,7 +400,13 @@
     <ClInclude Include="examples\demo\demo.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="ui\core\changes.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="ui\core\core.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\core\drawing.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\accessibility\accessibility.h">

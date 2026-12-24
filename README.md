@@ -63,7 +63,7 @@ Both draw off-screen (`platform::create_offscreen()`), so they need a Vulkan or 
 ctest --test-dir build -C Release
 build/celosui_benchmark
 ```
-`tests/checks.cpp` feeds input into the UI and checks what it does. `celosui_benchmark` measures frames of the demo in a few situations: the time for building the UI, handing it to the GPU and drawing it, the draw calls, how much of the frame gets copied for the glass, and the memory allocations. `ctest` fails when one of those counts goes over `benchmark/limits.txt`. `--start` measures how long the demo takes from being started to its first frame, `--window` a real window, `--shaders` what each shader costs the GPU, `--capture dir` saves a picture of each scene to compare before and after a change, `--save benchmark/limits.txt` sets new limits.
+`tests/checks.cpp` feeds input into the UI and checks what it does. `celosui_benchmark` measures frames of the demo in a few situations: the time for building the UI, handing it to the GPU and drawing it, the draw calls, how many pixels are drawn and copied for the glass, and the memory allocations. Most situations draw all of every frame, the ones that say "in parts" only what changed, like an app does. `ctest` fails when one of those counts goes over `benchmark/limits.txt`. `--start` measures how long the demo takes from being started to its first frame, `--window` a real window, `--shaders` what each shader costs the GPU, `--capture dir` saves a picture of each scene to compare before and after a change, `--save benchmark/limits.txt` sets new limits.
 
 ### Testing your app
 The helpers in `ui/testing/testing.h` use your app's window the way a person would, without opening one. Things are found by what's written on them:
@@ -125,7 +125,9 @@ int main() {
     celosia::initialize::destroy();
 }
 ```
-Frames are only drawn when they differ from the last. Once nothing moves, `platform::poll()` waits for an event before the next one, at most `ui::idle_interval` seconds (0.1), after which the UI is built once to see if the app has something new to show. `ui::wake()` ends the wait right away, from any thread. The animated background and the sliding titles move 30 times a second, and pause while the window isn't focused.
+An app builds its whole UI for every frame, and CelosUI finds out what's different from the last one: only those parts of the window are drawn, and nothing at all when it's the same. There's nothing to tell it. Only what an app draws with a callback of its own in the draw list can be anywhere, so a frame with one is drawn as a whole.
+
+Once nothing moves, `platform::poll()` waits for an event before the next one, at most `ui::idle_interval` seconds (0.1), after which the UI is built once to see if the app has something new to show. `ui::wake()` ends the wait right away, from any thread. The animated background and the sliding titles move 30 times a second, and pause while the window isn't focused.
 
 The window opens with its first frame in it. What it shows is ready by then: shaders and images are made on other threads while the app starts, and a frame only waits for the ones it shows. So however many an app has, it doesn't start later.
 
@@ -181,7 +183,7 @@ Where things are:
 * `ui/ui.h`: the public namespaces (`platform`, `effects`, `resources`, `animations`, `variables`, ...)
 * `ui/types.h`: positions, colors, rectangles and ids (`t_vec2`, `t_color`, `t_rect`, `t_id`). ImGui's names for them (`ImVec2`, `ImColor`, `ImRect`, `ImGuiID`) are the same types and work too
 * `ui/render/`: the window parts (titlebar, tabs, groupboxes, panels, text)
-* `ui/core/`: what the widgets are built on (`core.h`): ids, the mouse over items, layout, and the window, scroll areas and popups
+* `ui/core/`: what the widgets are built on (`core.h`): ids, the mouse over items, layout, and the window, scroll areas and popups. `changes.cpp` finds what's different from the last frame, `drawing.cpp` works out what the renderers draw and copy for it
 * `ui/accessibility/`: what screen readers are told, reduced motion and high contrast
 * `ui/layout/`: rows, columns, grids and measuring
 * `ui/widgets/`: our widgets (`celosia::widgets`, `widgets.h`)

@@ -149,9 +149,7 @@ namespace celosia::effects {
 		t_texture textures[max_textures] = {}; // beside the one of the draw: what's behind it, then its pictures
 		float reach = 0.f;  // for a shader reading the backdrop: how many framebuffer pixels past its shape it looks
 		int level = 0;      // for the blur: which of the backdrop's levels it reads the blurred frame from
-		t_rect copy;        // the part of the frame to copy into the backdrop before it, in framebuffer pixels. empty when it's there already, see prepare()
-		int soften = -1;    // with a copy: the blur that needs it blurred, by index. -1 when none does
-		t_rect soft;        // the part to blur, in framebuffer pixels
+		int copy = -1;      // the one of core::drawing::copies that has to be made before it. -1: the backdrop has what it needs
 	};
 	// gradients, glows and film grain are drawn by the shader that draws everything else too (shaders/drawing.hlsl), so they
 	// don't interrupt a draw. it finds one's constants by the vertices' texture coordinate, x is batched_uv + where it is in batch
@@ -164,6 +162,8 @@ namespace celosia::effects {
 	inline constexpr int max_batched = 256;       // in a frame, as much as every renderer can look into at once. more are drawn with their own shader
 	inline constexpr float batched_uv = 65536.f;
 	inline std::vector<t_batched> batch;          // this frame's
+	struct t_quad { const t_drawlist* list; int vertex; };
+	inline std::vector<t_quad> batch_quads;       // where each one's four vertices are
 	inline double time = 0.0; // seconds the shaders have been moving, it stands still while the window isn't focused
 	// the background and the sliding titles move this often a second, whatever the display does. they're so slow that a pixel
 	// changes by one step of its 8 bits from one to the next, or not at all, so more often looks the same. the window rests in between
@@ -174,15 +174,7 @@ namespace celosia::effects {
 	inline std::vector<t_moving> moving;    // all of this frame's. a frame where nothing else changed leaves the window idle, see ui::show()
 
 	void new_frame(); // forgets last frame's effects, called by ui::begin()
-	void prepare(const ImDrawData* data, const t_vec2& image = t_vec2(FLT_MAX, FLT_MAX)); // works out which parts of the frame the backdrop needs and when, the renderers call it before drawing. image: the size of what it's drawn into, in pixels, when that can be another one
 	int backdrop_levels(int width, int height); // how many the backdrop has, each half as big as the one before it
-
-	struct t_pass { // the renderers run these after a copy with something to blur, in order
-		int level;          // it draws into, from the one before it
-		bool soften;        // with soften.hlsl and the constants of command.soften, or with halve.hlsl
-		int x, y, w, h;     // the part of the level
-	};
-	int passes(const t_command& command, int width, int height, t_pass (&out)[4]); // for a backdrop that big, returns how many
 	void reload_changed(); // compiles the shaders whose file was saved again and swaps them in, new_frame() calls it in debug builds (CELOSUI_SHADER_RELOAD)
 }
 

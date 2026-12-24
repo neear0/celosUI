@@ -23,6 +23,7 @@ namespace celosia_glfw {
 		inline bool swapchain_rebuild = false;
 
 		void check_result(VkResult err);
+		VkRect2D to_vulkan(const ImRect& rect); // of whole pixels
 		uint32_t memory_type(uint32_t type_bits, VkMemoryPropertyFlags properties); // index of a memory type with those properties, -1 if there's none
 		bool create_device(GLFWwindow* window); // instance and device, one that can draw to the window. null when there's none
 		void destroy_device();
@@ -31,6 +32,7 @@ namespace celosia_glfw {
 		void resize_swapchain(GLFWwindow* window);
 		bool ready(float seconds); // see platform::ready()
 		void render(ImDrawData* draw_data);
+		void resume(VkCommandBuffer commands); // goes on drawing the frame after its render pass was ended, or begins with one that's only drawn in parts
 		void present();
 
 		// what goes to the gpu, for all windows. see queue_vulkan.cpp

@@ -35,6 +35,7 @@ namespace celosia_win32 {
 		void destroy_frames();
 		void resize(ImVec2 size); // the swapchain, when it's another size
 		bool ready(float seconds); // see platform::ready()
+		void begin_frame(); // plans it, and clears what's going to be drawn again
 		void present();
 		void finish(); // waits until the gpu has drawn everything
 		void look_for_loss(); // something failed, or a frame's done off-screen: platform::lose_device() when the device is gone
@@ -49,6 +50,7 @@ namespace celosia_win32 {
 		void update_backdrop(); // before each frame, keeps the window's backdrop the size of the back buffer
 		void destroy_backdrop();
 		void upload_batch(); // before drawing a frame
+		void clear(const celosia::core::changes::t_region& parts); // of the image that's drawn into. it leaves its own state behind, drawing begins with setting all of it
 	}
 
 	// for that long at most, true once the object (null for none) is signaled. messages: one that comes in ends it too.

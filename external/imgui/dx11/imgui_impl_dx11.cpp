@@ -36,6 +36,7 @@
 #include "../imgui.h"
 #ifndef IMGUI_DISABLE
 #include "imgui_impl_dx11.h"
+#include "../../../ui/core/drawing.h"
 
 // DirectX
 #include <stdio.h>
@@ -245,47 +246,29 @@ void ImGui_ImplDX11_RenderDrawData(ImDrawData* draw_data)
     // Setup desired DX state
     ImGui_ImplDX11_SetupRenderState(draw_data, ctx);
 
-    // Render command lists
-    // (Because we merged all buffers into a single one, we maintain our own offset into them)
-    int global_idx_offset = 0;
-    int global_vtx_offset = 0;
-    ImVec2 clip_off = draw_data->DisplayPos;
-    for (int n = 0; n < draw_data->CmdListsCount; n++)
+    // celosia: what the command lists come down to, see celosia::core::drawing::plan()
+    for (const celosia::core::drawing::t_step& step : celosia::core::drawing::steps)
     {
-        const ImDrawList* cmd_list = draw_data->CmdLists[n];
-        for (int cmd_i = 0; cmd_i < cmd_list->CmdBuffer.Size; cmd_i++)
+        if (step.callback != nullptr)
         {
-            const ImDrawCmd* pcmd = &cmd_list->CmdBuffer[cmd_i];
-            if (pcmd->UserCallback != nullptr)
-            {
-                // User callback, registered via ImDrawList::AddCallback()
-                // (ImDrawCallback_ResetRenderState is a special callback value used by the user to request the renderer to reset render state.)
-                if (pcmd->UserCallback == ImDrawCallback_ResetRenderState)
-                    ImGui_ImplDX11_SetupRenderState(draw_data, ctx);
-                else
-                    pcmd->UserCallback(cmd_list, pcmd);
-            }
+            // User callback, registered via ImDrawList::AddCallback()
+            // (ImDrawCallback_ResetRenderState is a special callback value used by the user to request the renderer to reset render state.)
+            if (step.callback->UserCallback == ImDrawCallback_ResetRenderState)
+                ImGui_ImplDX11_SetupRenderState(draw_data, ctx);
             else
-            {
-                // Project scissor/clipping rectangles into framebuffer space
-                ImVec2 clip_min(pcmd->ClipRect.x - clip_off.x, pcmd->ClipRect.y - clip_off.y);
-                ImVec2 clip_max(pcmd->ClipRect.z - clip_off.x, pcmd->ClipRect.w - clip_off.y);
-                if (clip_max.x <= clip_min.x || clip_max.y <= clip_min.y)
-                    continue;
-
-                // Apply scissor/clipping rectangle
-                const D3D11_RECT r = { (LONG)clip_min.x, (LONG)clip_min.y, (LONG)clip_max.x, (LONG)clip_max.y };
-                ctx->RSSetScissorRects(1, &r);
-
-                // Bind texture, Draw
-                // celosia: a texture's id is the address of its view, see celosia::platform::create_texture()
-                ID3D11ShaderResourceView* texture_srv = pcmd->GetTexID() ? *(ID3D11ShaderResourceView**)pcmd->GetTexID() : nullptr;
-                ctx->PSSetShaderResources(0, 1, &texture_srv);
-                ctx->DrawIndexed(pcmd->ElemCount, pcmd->IdxOffset + global_idx_offset, pcmd->VtxOffset + global_vtx_offset);
-            }
+                step.callback->UserCallback(step.list, step.callback);
         }
-        global_idx_offset += cmd_list->IdxBuffer.Size;
-        global_vtx_offset += cmd_list->VtxBuffer.Size;
+        else
+        {
+            // Apply scissor/clipping rectangle
+            const D3D11_RECT r = { step.x, step.y, step.x + step.w, step.y + step.h };
+            ctx->RSSetScissorRects(1, &r);
+
+            // Bind texture, Draw
+            // celosia: a texture's id is the address of its view, see celosia::platform::create_texture()
+            ctx->PSSetShaderResources(0, 1, (ID3D11ShaderResourceView**)step.texture);
+            ctx->DrawIndexed(step.count, step.first, step.vertex);
+        }
     }
 
     // Restore modified DX state

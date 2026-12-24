@@ -41,6 +41,18 @@ static void draw_square() { // on the window's see-through background
     window::end();
 }
 
+static int moved = 0;
+static void draw_moving() { // in front of glass and behind it, nothing's see-through
+    window::begin("window checks", t_vec2(0.f, 0.f), ui::size);
+    t_drawlist* const list = core::drawlist();
+    list->AddRectFilled(t_vec2(0.f, 0.f), ui::size, IM_COL32(40, 60, 80, 255));
+    const t_vec2 at((float)(moved * 53 % 400), (float)(moved * 31 % 300));
+    list->AddRectFilled(at, at + t_vec2(40.f, 40.f), IM_COL32(255, 200, 0, 255));
+    effects::blur(list, t_vec2(120.f, 80.f), t_vec2(360.f, 260.f), t_color(1.f, 1.f, 1.f, 0.1f), 8.f, 14.f);
+    list->AddRectFilled(ui::size - at - t_vec2(60.f, 30.f), ui::size - at - t_vec2(30.f, 10.f), IM_COL32(255, 255, 255, 255));
+    window::end();
+}
+
 static void (*shown)() = draw;
 
 static bool run(const std::function<bool()>& until, float seconds = 3.f, void (*window)() = shown) { // frames until it's true, false when it never is
@@ -64,6 +76,22 @@ static t_rgba on_screen(t_vec2 pos) {
     ReleaseDC(nullptr, screen);
     return color;
 }
+static std::vector<t_rgba> window_on_screen() {
+    const t_rect rect = platform::window_rect();
+    const int width = (int)rect.GetWidth(), height = (int)rect.GetHeight();
+    std::vector<t_rgba> pixels((size_t)width * height);
+    BITMAPINFO info = { { sizeof(BITMAPINFOHEADER), width, -height, 1, 32, BI_RGB } };
+    const HDC screen = GetDC(nullptr), copy = CreateCompatibleDC(screen);
+    const HBITMAP bitmap = CreateCompatibleBitmap(screen, width, height);
+    const HGDIOBJ before = SelectObject(copy, bitmap);
+    BitBlt(copy, 0, 0, width, height, screen, (int)rect.Min.x, (int)rect.Min.y, SRCCOPY);
+    SelectObject(copy, before);
+    GetDIBits(copy, bitmap, 0, height, pixels.data(), &info, DIB_RGB_COLORS);
+    DeleteObject(bitmap);
+    DeleteDC(copy);
+    ReleaseDC(nullptr, screen);
+    return pixels;
+}
 #else
 static Display* const display = XOpenDisplay(nullptr);
 static const bool see_through = display && XGetSelectionOwner(display, XInternAtom(display, "_NET_WM_CM_S0", False)) != None;
@@ -76,6 +104,16 @@ static t_rgba on_screen(t_vec2 pos) { // red first, like windows has it
     const unsigned long pixel = XGetPixel(image, 0, 0);
     XDestroyImage(image);
     return IM_COL32(pixel >> 16 & 0xFF, pixel >> 8 & 0xFF, pixel & 0xFF, 0);
+}
+static std::vector<t_rgba> window_on_screen() {
+    const t_rect rect = platform::window_rect();
+    XImage* image = XGetImage(display, DefaultRootWindow(display), (int)rect.Min.x, (int)rect.Min.y, (unsigned int)rect.GetWidth(), (unsigned int)rect.GetHeight(), AllPlanes, ZPixmap);
+    std::vector<t_rgba> pixels;
+    for (int y = 0; y < image->height; y++)
+        for (int x = 0; x < image->width; x++)
+            pixels.push_back((t_rgba)XGetPixel(image, x, y) & 0xFFFFFF);
+    XDestroyImage(image);
+    return pixels;
 }
 #endif
 
@@ -507,6 +545,38 @@ int main() {
     report(run([] { return close_to(platform::window_rect(), t_rect(150.f, 120.f, 700.f, 520.f)); }), "it can be placed");
     settle();
     const t_rect rect = platform::window_rect();
+
+    shown = draw_moving;
+    settle();
+    int different = 0, most = 0; // pixels
+    for (int round = 0; round < 6; round++) {
+        for (int i = 0; i < 9; i++) {
+            moved++;
+            ui::render(shown);
+            platform::poll();
+            most = ImMax(most, i > 4 ? platform::frame_stats.drawn_pixels : 0); // the images drawn into first still have to catch up
+        }
+        const auto rest = [] { run([] { return false; }, 0.15f); }; // it's on the screen then
+        rest();
+        const std::vector<t_rgba> in_parts = window_on_screen();
+        core::changes::only = false;
+        for (int i = 0; i < 4; i++) { // all of the window's images
+            ui::redraw();
+            ui::render(shown);
+        }
+        core::changes::only = true;
+        rest();
+        const std::vector<t_rgba> whole = window_on_screen();
+        for (size_t i = 0; i < whole.size(); i++)
+            different += in_parts.size() != whole.size() || in_parts[i] != whole[i];
+        moved++;
+        ui::render(shown);
+    }
+    report(different == 0, "drawn only where it changed, " + std::to_string((int)(100.f * most / rect.GetWidth() / rect.GetHeight())) + "% of it at most, the screen shows the same as drawn as a whole");
+    if (different)
+        printf("         %d pixels are different\n", different);
+    shown = draw;
+    settle();
 
     platform::maximize();
     report(run([&] { return is(platform::window_maximized) && ui::size.x > rect.GetWidth() && ui::size.y > rect.GetHeight(); }), "it's maximized");

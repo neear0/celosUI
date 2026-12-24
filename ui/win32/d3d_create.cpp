@@ -1,4 +1,5 @@
 #include "../win32/ui_win32.h"
+#include <algorithm>
 
 #ifdef _DEBUG
 static ID3D11InfoQueue* info_queue = nullptr; // debug layer messages, only there when the layer is installed
@@ -25,6 +26,19 @@ template<class T> static void release(T*& object) {
     if (object)
         object->Release();
     object = nullptr;
+}
+
+// a frame is only drawn where it's different from the last one. the window has a few images that take turns, so the one that's next
+// still shows a frame from a while ago. windows makes up for it when it's presented: what the frames in between drew is copied from
+// the last one's image, where this one didn't draw anything itself
+static IDXGISwapChain1* takes_parts = nullptr; // the window's swapchain, when it works like that
+static bool first = true;                      // the frame that's next has to be drawn as a whole, there's no telling what the image has
+static std::vector<celosia::core::changes::t_region> older; // what the last frames drew, one for each of the other images. the one that's next doesn't have it while it's drawn into
+
+static void forget_frames() {
+    first = true;
+    for (celosia::core::changes::t_region& frame : older)
+        frame.whole = true;
 }
 
 static bool create() { // the device
@@ -132,6 +146,7 @@ void celosia_win32::d3d::resize(ImVec2 size) {
         std::cerr << "[d3d11] the swapchain couldn't be resized to " << size.x << "x" << size.y << std::endl;
     if (!create_view())
         celosia::platform::lose_device("the window's frames couldn't be resized");
+    forget_frames();
     celosia::ui::redraw();
 }
 
@@ -193,7 +208,9 @@ static bool create_composed(ImVec2 size) {
     IDXGISwapChain1* created = nullptr;
     if (FAILED(dxgi.factory2->CreateSwapChainForComposition(dxgi.device, &desc, nullptr, &created)))
         return false;
-    d3d::swapchain = created;
+    d3d::swapchain = takes_parts = created;
+    older.resize(desc.BufferCount - 1);
+    forget_frames();
     if (FAILED(composition->CreateVisual(&composition_visual)) || FAILED(composition_visual->SetContent(created)))
         return false;
     if (IDXGISwapChain2* waitable = nullptr; celosia::platform::low_latency && SUCCEEDED(created->QueryInterface(IID_PPV_ARGS(&waitable)))) {
@@ -250,10 +267,39 @@ bool celosia_win32::d3d::ready(float seconds) {
     return true;
 }
 
-void celosia_win32::d3d::present() {
-    const HRESULT res = swapchain->Present(1, 0); // with vsync
+void celosia_win32::d3d::begin_frame() {
+    using namespace celosia::core;
+    changes::t_region changed = changes::to_draw(), not_there;
+    changed.whole |= first || changed.empty(); // empty: it's the same one once more
+    for (const changes::t_region& frame : older)
+        not_there.add(frame, true);
+    drawing::plan(draw_data(), changed, ImVec2(FLT_MAX, FLT_MAX), not_there);
+    first = swapchain && !takes_parts; // the older way of showing frames doesn't keep them
+
+    const float nothing[4] = {};
+    device_context->OMSetRenderTargets(1, &render_target_view, nullptr);
+    if (drawing::region.whole)
+        device_context->ClearRenderTargetView(render_target_view, nothing);
+    else
+        effect_renderer::clear(drawing::to_clear);
+}
+
+void celosia_win32::d3d::present() { // with vsync
+    const celosia::core::changes::t_region& region = celosia::core::drawing::region;
+    RECT rects[celosia::core::changes::t_region::most];
+    DXGI_PRESENT_PARAMETERS parts = {}; // without any it's all new
+    for (; !region.whole && parts.DirtyRectsCount < (UINT)region.count; parts.pDirtyRects = rects) {
+        const ImRect& part = region.rects[parts.DirtyRectsCount];
+        rects[parts.DirtyRectsCount++] = { (LONG)part.Min.x, (LONG)part.Min.y, (LONG)part.Max.x, (LONG)part.Max.y };
+    }
+    const HRESULT res = takes_parts ? takes_parts->Present1(1, 0, &parts) : swapchain->Present(1, 0);
     if (res == DXGI_ERROR_DEVICE_REMOVED || res == DXGI_ERROR_DEVICE_RESET)
         celosia::platform::lose_device("the gpu's driver says so");
+    std::rotate(older.begin(), older.end() - (older.empty() ? 0 : 1), older.end());
+    if (!older.empty())
+        older[0] = region;
+    if (res != S_OK) // there's no telling which image is next
+        forget_frames();
     frames_waiting++;
     presented_at = std::chrono::steady_clock::now();
 }
@@ -291,6 +337,9 @@ void celosia_win32::d3d::destroy_frames() {
     release(composition_target);
     release(composition_visual);
     release(swapchain);
+    takes_parts = nullptr;
+    older.clear();
+    first = true;
     if (device_context)
         device_context->Flush(); // what's released only goes with the next commands
 }
@@ -310,4 +359,4 @@ void celosia_win32::d3d::destroy_device() { // once the windows' frames are gone
     release(device);
 }
 
-static const celosia::ui::t_kept kept(celosia::ui::of_window, celosia_win32::d3d::swapchain, celosia_win32::d3d::render_target_view, composition_target, composition_visual, frame_shown, frames_waiting, presented_at, timers, timer);
+static const celosia::ui::t_kept kept(celosia::ui::of_window, celosia_win32::d3d::swapchain, celosia_win32::d3d::render_target_view, takes_parts, first, older, composition_target, composition_visual, frame_shown, frames_waiting, presented_at, timers, timer);

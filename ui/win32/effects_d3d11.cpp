@@ -1,5 +1,6 @@
 #include "../win32/ui_win32.h"
 #include "../resources/loading.h"
+#include "shaders/clear_dxbc.h"
 #include "shaders/cover_dxbc.h"
 #include "shaders/halve_dxbc.h"
 #include "shaders/soften_dxbc.h"
@@ -15,12 +16,14 @@ static ID3D11BlendState* no_blend = nullptr;        // the blur works out the fi
 static ID3D11VertexShader* cover = nullptr;
 static ID3D11PixelShader* halve = nullptr;
 static ID3D11PixelShader* soften = nullptr;
+static ID3D11PixelShader* nothing = nullptr;
+static ID3D11RasterizerState* cut_out = nullptr;    // only draws inside of the scissor rectangle
 
 // of the window that's being worked with
 static ID3D11Texture2D* backdrop = nullptr;           // copy of the back buffer the blur reads from
 static ID3D11ShaderResourceView* backdrop_view = nullptr;
 namespace {
-    struct t_level { // of the backdrop, the blur draws into the smaller ones. see effects::passes()
+    struct t_level { // of the backdrop, the blur draws into the smaller ones. see core::drawing::passes()
         ID3D11ShaderResourceView* view = nullptr;
         ID3D11RenderTargetView* target = nullptr;
         int width = 0, height = 0;
@@ -34,6 +37,7 @@ void celosia_win32::effect_renderer::destroy_backdrop() {
         if (level.target) level.target->Release();
     }
     levels.clear();
+    celosia::core::changes::lost.clear(); // everything that was in it
     if (backdrop_view) { backdrop_view->Release(); backdrop_view = nullptr; }
     if (backdrop) { backdrop->Release(); backdrop = nullptr; }
 }
@@ -49,7 +53,8 @@ bool celosia_win32::effect_renderer::create() {
         shaders.emplace_back([shader] { return make_shader(shader->code, shader->size); });
     if (FAILED(d3d::device->CreateVertexShader(cover_dxbc, sizeof(cover_dxbc), nullptr, &cover)) ||
         FAILED(d3d::device->CreatePixelShader(halve_dxbc, sizeof(halve_dxbc), nullptr, &halve)) ||
-        FAILED(d3d::device->CreatePixelShader(soften_dxbc, sizeof(soften_dxbc), nullptr, &soften)))
+        FAILED(d3d::device->CreatePixelShader(soften_dxbc, sizeof(soften_dxbc), nullptr, &soften)) ||
+        FAILED(d3d::device->CreatePixelShader(clear_dxbc, sizeof(clear_dxbc), nullptr, &nothing)))
         return false;
 
     D3D11_BUFFER_DESC buffer = {};
@@ -70,6 +75,14 @@ bool celosia_win32::effect_renderer::create() {
     sampler.ComparisonFunc = D3D11_COMPARISON_ALWAYS;
     sampler.MaxLOD = D3D11_FLOAT32_MAX;
     if (FAILED(d3d::device->CreateSamplerState(&sampler, &clamp_sampler)))
+        return false;
+
+    D3D11_RASTERIZER_DESC raster = {};
+    raster.FillMode = D3D11_FILL_SOLID;
+    raster.CullMode = D3D11_CULL_NONE;
+    raster.ScissorEnable = TRUE;
+    raster.DepthClipEnable = TRUE;
+    if (FAILED(d3d::device->CreateRasterizerState(&raster, &cut_out)))
         return false;
 
     D3D11_BLEND_DESC blend = {};
@@ -141,6 +154,8 @@ void celosia_win32::effect_renderer::destroy() {
     if (cover) { cover->Release(); cover = nullptr; }
     if (halve) { halve->Release(); halve = nullptr; }
     if (soften) { soften->Release(); soften = nullptr; }
+    if (nothing) { nothing->Release(); nothing = nullptr; }
+    if (cut_out) { cut_out->Release(); cut_out = nullptr; }
 }
 
 void celosia_win32::effect_renderer::upload_batch() {
@@ -153,13 +168,40 @@ void celosia_win32::effect_renderer::upload_batch() {
     d3d::device_context->PSSetConstantBuffers(1, 1, &batch_buffer); // nothing else uses 1, it stays
 }
 
-static void copy_frame(const ImRect& area) { // what's been drawn so far, for the blur to read
-    const D3D11_BOX box = { (UINT)area.Min.x, (UINT)area.Min.y, 0, (UINT)area.Max.x, (UINT)area.Max.y, 1 };
+static D3D11_RECT to_d3d(const ImRect& rect) { return { (LONG)rect.Min.x, (LONG)rect.Min.y, (LONG)rect.Max.x, (LONG)rect.Max.y }; }
+
+static void cover_parts(const celosia::core::changes::t_region& parts, ImVec2 size, ID3D11PixelShader* shader) { // of a target that big. cover.hlsl is set
+    ID3D11DeviceContext* context = celosia_win32::d3d::device_context;
+    const D3D11_VIEWPORT whole = { 0.f, 0.f, size.x, size.y, 0.f, 1.f };
+    context->RSSetViewports(1, &whole);
+    context->PSSetShader(shader, nullptr, 0);
+    for (int i = 0; i < parts.count; i++) {
+        const D3D11_RECT part = to_d3d(parts.rects[i]);
+        context->RSSetScissorRects(1, &part);
+        context->Draw(3, 0);
+    }
+}
+
+void celosia_win32::effect_renderer::clear(const celosia::core::changes::t_region& parts) {
+    ID3D11DeviceContext* context = d3d::device_context;
+    context->IASetInputLayout(nullptr);
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    context->VSSetShader(cover, nullptr, 0);
+    context->RSSetState(cut_out);
+    context->OMSetBlendState(no_blend, nullptr, 0xffffffff);
+    cover_parts(parts, parts.bounds().Max, nothing);
+}
+
+static void copy_frame(const celosia::core::drawing::t_copy& copy) { // what's been drawn so far, for the blur to read
     ID3D11Resource* back_buffer = nullptr;
     celosia_win32::d3d::render_target_view->GetResource(&back_buffer);
-    celosia_win32::d3d::device_context->CopySubresourceRegion(backdrop, 0, box.left, box.top, 0, back_buffer, 0, &box);
+    for (int i = 0; i < copy.parts.count; i++) {
+        const D3D11_RECT part = to_d3d(copy.parts.rects[i]);
+        const D3D11_BOX box = { (UINT)part.left, (UINT)part.top, 0, (UINT)part.right, (UINT)part.bottom, 1 };
+        celosia_win32::d3d::device_context->CopySubresourceRegion(backdrop, 0, box.left, box.top, 0, back_buffer, 0, &box);
+    }
     back_buffer->Release();
-    celosia::platform::frame_stats.copied_pixels += (int)((box.right - box.left) * (box.bottom - box.top));
+    celosia::platform::frame_stats.copied_pixels += (int)copy.parts.pixels();
 }
 
 static void upload_constants(const celosia::effects::t_command& effect) {
@@ -172,9 +214,9 @@ static void upload_constants(const celosia::effects::t_command& effect) {
     context->PSSetConstantBuffers(0, 1, &constant_buffer);
 }
 
-static void blur_backdrop(const celosia::effects::t_command& effect) { // after the copy, into the smaller levels
-    celosia::effects::t_pass passes[4];
-    const int count = levels.empty() ? 0 : celosia::effects::passes(effect, levels[0].width, levels[0].height, passes);
+static void blur_backdrop(const celosia::core::drawing::t_copy& copy) { // after it, into the smaller levels
+    celosia::core::drawing::t_pass passes[4];
+    const int count = levels.empty() ? 0 : celosia::core::drawing::passes(copy, levels[0].width, levels[0].height, passes);
     if (count == 0)
         return;
     ID3D11DeviceContext* context = celosia_win32::d3d::device_context;
@@ -188,20 +230,15 @@ static void blur_backdrop(const celosia::effects::t_command& effect) { // after 
 
     context->VSSetShader(cover, nullptr, 0);
     context->IASetInputLayout(nullptr);
-    upload_constants(celosia::effects::commands[effect.soften]);
+    upload_constants(celosia::effects::commands[copy.soften]);
     for (int i = 0; i < count; i++) {
-        const celosia::effects::t_pass& pass = passes[i];
+        const celosia::core::drawing::t_pass& pass = passes[i];
         const t_level& level = levels[pass.level];
-        const D3D11_VIEWPORT whole = { 0.f, 0.f, (float)level.width, (float)level.height, 0.f, 1.f };
-        const D3D11_RECT area = { pass.x, pass.y, pass.x + pass.w, pass.y + pass.h };
         ID3D11ShaderResourceView* none[1 + celosia::effects::max_textures] = {};
         context->PSSetShaderResources(0, IM_ARRAYSIZE(none), none); // one may still be the level that's drawn into now
         context->OMSetRenderTargets(1, &level.target, nullptr);
         context->PSSetShaderResources(0, 1, &levels[pass.level - 1].view);
-        context->RSSetViewports(1, &whole);
-        context->RSSetScissorRects(1, &area);
-        context->PSSetShader(pass.soften ? soften : halve, nullptr, 0);
-        context->Draw(3, 0);
+        cover_parts(pass.parts, ImVec2((float)level.width, (float)level.height), pass.soften ? soften : halve);
     }
 
     context->OMSetRenderTargets(1, &celosia_win32::d3d::render_target_view, nullptr);
@@ -217,9 +254,10 @@ static void bind(const celosia::effects::t_command& effect) {
     if (effect.shader->uses & celosia::effects::uses_backdrop) {
         context->PSSetSamplers(0, 1, &clamp_sampler); // ImGui puts its own sampler and blending back when the effect ends
         context->OMSetBlendState(no_blend, nullptr, 0xffffffff);
-        if (effect.copy.GetWidth() > 0.f && effect.copy.GetHeight() > 0.f) {
-            copy_frame(effect.copy);
-            blur_backdrop(effect);
+        if (effect.copy >= 0) {
+            const celosia::core::drawing::t_copy& copy = celosia::core::drawing::copies[effect.copy];
+            copy_frame(copy);
+            blur_backdrop(copy);
         }
     }
     ID3D11ShaderResourceView* textures[celosia::effects::max_textures] = {};

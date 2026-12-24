@@ -23,6 +23,7 @@
 #include "state.h"
 #include "style/style.h"
 #include "core/core.h"
+#include "core/drawing.h"
 #include "render/render.h"
 #include "debug/debug.h"
 #include "accessibility/accessibility.h"
@@ -312,7 +313,8 @@ namespace celosia {
 		std::vector<unsigned char> capture(); // the last frame presented off-screen, 4 bytes per pixel (rgba, multiplied by the alpha), row after row. empty with a window
 		inline bool measure_gpu = false; // fills in frame_stats.gpu_ms, costs a little
 		struct t_frame_stats {
-			int copied_pixels = 0; // of the last frame, by effects that read what's under them
+			int drawn_pixels = 0;  // of the last frame that was drawn, the rest looked like before
+			int copied_pixels = 0; // by effects that read what's under them
 			float gpu_ms = 0.f;    // how long the gpu took for the last frame it's known of, a few back
 		};
 		inline t_frame_stats frame_stats;

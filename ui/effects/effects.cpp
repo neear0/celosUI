@@ -58,26 +58,6 @@ int celosia::effects::backdrop_levels(int width, int height) {
     return levels;
 }
 
-int celosia::effects::passes(const t_command& command, int width, int height, t_pass (&out)[4]) {
-    if (command.soften < 0)
-        return 0;
-    const int last = ImMin(commands[command.soften].level, backdrop_levels(width, height) - 1);
-    for (int level = 1; level <= last; level++) {
-        const ImRect& area = level == last ? command.soft : command.copy;
-        const int size = 1 << level;
-        t_pass& pass = out[level - 1];
-        pass.level = level;
-        pass.soften = level == last;
-        pass.x = (int)area.Min.x / size;
-        pass.y = (int)area.Min.y / size;
-        pass.w = ImMin(((int)area.Max.x + size - 1) / size, width >> level) - pass.x;
-        pass.h = ImMin(((int)area.Max.y + size - 1) / size, height >> level) - pass.y;
-        if (pass.w <= 0 || pass.h <= 0) // nothing but the last odd row or column of the frame
-            return level - 1;
-    }
-    return last;
-}
-
 static bool goes_on = false;  // something in the frame moves with the time
 static double last_time = 0.0; // ui::time of the frame before
 
@@ -162,6 +142,7 @@ static void add_batched(ImDrawList* drawlist, int kind, const celosia::effects::
     if (moves)
         moving.push_back({ true, (int)((batch.size() * sizeof(t_batched) + offsetof(t_batched, params.w)) / sizeof(float)) });
     batch.push_back({ c.rect, c.color_a, c.color_b, c.params });
+    batch_quads.push_back({ drawlist, drawlist->VtxBuffer.Size });
     drawlist->PrimReserve(6, 4);
     drawlist->PrimRectUV(min, max, uv, uv, IM_COL32_WHITE);
 }
@@ -171,6 +152,8 @@ void celosia::effects::new_frame() {
     constants.clear();
     batch.clear();
     batch.reserve(max_batched);
+    batch_quads.clear();
+    core::changes::new_frame();
     moving.clear();
     open.clear();
 #ifdef CELOSUI_SHADER_RELOAD
@@ -180,98 +163,6 @@ void celosia::effects::new_frame() {
         time += goes_on ? ui::time - last_time : ui::delta_time; // while something moves the time goes on during a wait too
     last_time = ui::time;
     goes_on = false;
-}
-
-static ImRect drawn_area(const ImDrawList* list, const ImDrawCmd& command) { // what a draw covers, in units
-    ImRect area(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
-    const ImDrawVert* vertices = list->VtxBuffer.Data + command.VtxOffset;
-    const ImDrawIdx* indices = list->IdxBuffer.Data + command.IdxOffset;
-    for (unsigned int i = 0; i < command.ElemCount; i++)
-        area.Add(vertices[indices[i]].pos);
-    area.ClipWithFull(ImRect(command.ClipRect));
-    return area;
-}
-
-static bool same_blur(const celosia::effects::t_command& a, const celosia::effects::t_command& b) { // one blurred frame does for both
-    using celosia::effects::constants;
-    constexpr size_t radius = offsetof(celosia::effects::t_constants, params) / sizeof(float) + 1;
-    return a.level == b.level && constants[a.first + radius] == constants[b.first + radius];
-}
-
-// only the part of the frame a glass looks at is copied. a copy interrupts drawing, so glass shares one with the glass
-// before it when nothing was drawn since where it looks, the picture stays exactly the same
-void celosia::effects::prepare(const ImDrawData* data, const ImVec2& image) {
-    bool any = false;
-    for (t_command& command : commands) {
-        command.copy = command.soft = ImRect();
-        command.soften = -1;
-        any |= (command.shader->uses & uses_backdrop) != 0;
-    }
-    if (!any)
-        return;
-
-    static ImVector<ImRect> drawn; // since the copy, in framebuffer pixels
-    drawn.resize(0);
-    t_command* copier = nullptr;   // the effect the copy comes before
-    const ImRect frame(ImVec2(0.f, 0.f), ImMin(data->DisplaySize * data->FramebufferScale, image));
-    for (int n = 0; n < data->CmdListsCount; n++) {
-        const ImDrawList* list = data->CmdLists[n];
-        for (int i = 0; i < list->CmdBuffer.Size; i++) {
-            const ImDrawCmd& command = list->CmdBuffer[i];
-            if (!command.UserCallback) {
-                if (copier && command.ElemCount > 0) {
-                    ImRect area = drawn_area(list, command);
-                    area.Min *= data->FramebufferScale;
-                    area.Max *= data->FramebufferScale;
-                    drawn.push_back(area);
-                }
-                continue;
-            }
-            if (command.UserCallback != platform::draw_effect || i + 1 >= list->CmdBuffer.Size)
-                continue;
-            t_command& effect = commands[(size_t)(intptr_t)command.UserCallbackData];
-            if (!(effect.shader->uses & uses_backdrop))
-                continue;
-
-            ImRect area(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX); // up to the next callback, it's what the effect draws
-            for (int k = i + 1; k < list->CmdBuffer.Size && !list->CmdBuffer[k].UserCallback; k++)
-                if (list->CmdBuffer[k].ElemCount > 0)
-                    area.Add(drawn_area(list, list->CmdBuffer[k]));
-            if (area.GetWidth() <= 0.f || area.GetHeight() <= 0.f)
-                continue;
-            ImRect needed = frame;
-            if (effect.reach < FLT_MAX) {
-                needed = ImRect(area.Min * data->FramebufferScale, area.Max * data->FramebufferScale);
-                needed.Expand(effect.reach + 2.f); // and what linear filtering touches
-                needed.Min = ImFloor(needed.Min);
-                needed.Max = ImFloor(needed.Max + ImVec2(1.f, 1.f));
-                needed.ClipWithFull(frame);
-            }
-            ImRect soft;
-            if (effect.level > 0) { // the shape and what sampling the level reaches past it
-                const float margin = (float)(2 << effect.level);
-                soft = ImRect(ImFloor(area.Min * data->FramebufferScale - ImVec2(margin, margin)), ImFloor(area.Max * data->FramebufferScale + ImVec2(margin, margin)));
-                soft.ClipWithFull(frame);
-            }
-            bool share = copier != nullptr && (effect.level == 0 || copier->soften < 0 || same_blur(commands[copier->soften], effect));
-            for (int k = 0; share && k < drawn.Size; k++)
-                share = !drawn[k].Overlaps(needed);
-            if (share) {
-                copier->copy.Add(needed);
-                if (effect.level > 0 && copier->soften >= 0)
-                    copier->soft.Add(soft);
-            }
-            else {
-                effect.copy = needed;
-                copier = &effect;
-                drawn.resize(0);
-            }
-            if (effect.level > 0 && copier->soften < 0) {
-                copier->soften = (int)(&effect - commands.data());
-                copier->soft = soft;
-            }
-        }
-    }
 }
 
 static bool add_command(const celosia::effects::t_fill& fill, ImVec2 min, ImVec2 max, const celosia::effects::t_shape& shape, bool own_shape) { // false when it can't be drawn
