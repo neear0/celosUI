@@ -449,15 +449,27 @@ Rounded corners, smooth edges, clipping, banding and fading along with a tab are
 | `mouse` | where the mouse is, like `uv`. `(-10, -10)` while it isn't over the window |
 | `hovered`, `held` | 0 to 1 and eased, when it fills a widget |
 | `size`, `rounding`, `scale` | of the shape in pixels, of its corners, of the UI on this display |
+| `from_edge` | how many pixels it's from the shape's edge, negative inside of it |
 | `image(uv)` | the picture it's given: `shaders::ripple{ .image = resources::images::get("test").texture }` |
 | `behind(uv)` | what's drawn under it. `.reach` is how far past its edges it looks, less is cheaper |
 | `rounded_rect_distance()`, `coverage()`, `dither()` | see `ui/shaders/effect.hlsli` |
 
 A shader has `image()` or `behind()`, not both. What it returns is blended by its alpha, except with `behind()`, where it takes the place of what's there. One that uses `time` keeps the window drawing while it shows, the others don't.
 
+**Around its shape:** with a parameter called `outside` a shader draws that far past its shape too, for a glow, a shadow or a ring. A widget filled with one leaves out its own border and glow. It may leave the panel it's in, but not where the panel cuts off the shape itself, like one that's scrolled halfway out.
+```hlsl
+parameter(color, light, accent)
+parameter(pixels, outside, 12)
+
+float4 effect_main(float2 uv, float2 pixel)
+{
+    return float4(light.rgb, exp(-4.0 * abs(from_edge) / outside)); // brightest right at the edge
+}
+```
+
 **Debug builds reload it.** Save the file while the app runs and the window shows the change. A mistake prints the compiler's message and the last version that worked stays. A new parameter needs a build, since the C++ side changes. Release builds have nothing of this in them, and `-DCELOSUI_SHADER_RELOAD=OFF` turns it off for debug builds.
 
-`examples/shaders/` (`build/celos_shaders`) is a gallery to start from: light curtains as the background, buttons lit up by the mouse, stripes, a grid of dots, a picture under water and a glass lens. `celosui_benchmark --shaders` lists what each shader costs the GPU.
+`examples/shaders/` (`build/celos_shaders`) is a gallery to start from: light curtains as the background, buttons lit up by the mouse, one with a light running around it, stripes, a grid of dots, a picture under water and a glass lens. `celosui_benchmark --shaders` lists what each shader costs the GPU.
 
 The built-in ones in `ui/shaders/` bring their own `main()` and share one set of constants (`effects::t_constants`), `celosui_add_shader(app file.hlsl OWN_MAIN)` takes such a file. The Visual Studio project only knows that kind, shaders with an `effect_main()` need the CMake build.
 

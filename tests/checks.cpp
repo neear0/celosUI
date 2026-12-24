@@ -5,8 +5,10 @@
 #include <filesystem>
 #include <celosui_fonts/emoji.h>
 #include <celosui_fonts/poppins_light.h>
+#include <shaders/around.h>
 #include <shaders/edited.h>
 #include <shaders/moving.h>
+#include <shaders/plain.h>
 #include <shaders/probe.h>
 #include <shaders/swapped.h>
 
@@ -455,6 +457,45 @@ static void shader_parameters() {
             "drawing says whether there was a shader to draw");
     });
     report("", is(behind, 150, 150, t_vec4(0.5f, 0.f, 1.f, 1.f)) && is(behind, 110, 110, t_vec4(1.f, 0.5f, 0.f, 1.f)), "a shader can change what's behind it");
+}
+
+static const t_vec4 background_color(20 / 255.f, 20 / 255.f, 20 / 255.f, 1.f); // of picture()
+
+static void shader_outside() { // tests/shaders/around.hlsl, blue inside its shape and green for 20 pixels around it
+    const t_vec4 blue(0.f, 0.f, 1.f, 1.f), green(0.f, 1.f, 0.f, 1.f);
+    const std::vector<unsigned char> alone = picture([] { effects::draw(core::drawlist(), t_vec2(100, 100), t_vec2(200, 200), shaders::around{}, { 10.f }); });
+    report("", is(alone, 102, 150, blue) && is(alone, 98, 150, green) && is(alone, 150, 218, green) && is(alone, 101, 101, green), "a shader can go on around its shape");
+    report("", is(alone, 150, 222, background_color) && is(alone, 78, 150, background_color) && is(alone, 84, 84, background_color), "as far as its parameter says, which goes around the corners");
+    const std::vector<unsigned char> wider = picture([] { effects::draw(core::drawlist(), t_vec2(100, 100), t_vec2(200, 200), shaders::around{ .outside = 50.f }); });
+    report("", is(wider, 150, 248, green) && is(wider, 150, 252, background_color), "or the app");
+
+    const std::vector<unsigned char> panel = picture([] {
+        core::drawlist()->PushClipRect(t_vec2(95, 100), t_vec2(300, 180)); // cuts off its lower part, and has 5 pixels left of it
+        effects::draw(core::drawlist(), t_vec2(100, 100), t_vec2(200, 200), shaders::around{});
+        core::drawlist()->AddRectFilled(t_vec2(0, 0), t_vec2(95, 400), IM_COL32(255, 0, 0, 255));
+        core::drawlist()->PopClipRect();
+    });
+    report("", is(panel, 82, 150, green) && is(panel, 150, 82, green), "it can leave the panel it's in");
+    report("", is(panel, 150, 178, blue) && is(panel, 150, 182, background_color) && is(panel, 82, 182, background_color), "but not where that cuts off the shape itself");
+
+    static const auto bare = [] { // a button and its frame, hovered
+        input::add_mouse_pos(t_vec2(150, 120));
+        core::set_cursor(t_vec2(100, 100));
+        widgets::button("##bare", t_vec2(100, 40));
+    };
+    static const t_color clear(0, 0, 0, 0);
+    const auto drawn = [](void (*items)()) { // how many pixels aren't the background, once nothing eases anymore
+        for (int i = 0; i < 60; i++)
+            picture_later(items);
+        const std::vector<unsigned char> pixels = picture(items);
+        int out = 0;
+        for (size_t i = 0; i < pixels.size(); i += 4)
+            out += pixels[i] != 20 || pixels[i + 1] != 20 || pixels[i + 2] != 20;
+        return out;
+    };
+    report("", drawn([] { style::scoped look(style::fills::button, shaders::around{ .inner = clear, .outer = clear }); bare(); }) == 0 &&
+        drawn([] { style::scoped look(style::fills::button, shaders::plain{ .tint = clear }); bare(); }) > 200, "a widget leaves its border and glow to one like that");
+    input::add_mouse_pos(t_vec2(-FLT_MAX, -FLT_MAX));
 }
 
 static void shader_fills() {
@@ -2655,6 +2696,7 @@ int main(int argc, char** argv) {
     text();
     find_shader();
     shader_parameters();
+    shader_outside();
     shader_fills();
     customizing();
     theme_files();

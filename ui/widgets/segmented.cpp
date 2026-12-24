@@ -43,7 +43,8 @@ bool celosia::widgets::segmented(const char* label, int* current, const char* co
     // the frame like a button's: the idle color with an outline a little towards the text color
     if (!celosia::effects::draw(drawlist, frame.Min, frame.Max, celosia::style::fills::frame, { rounding }))
         drawlist->AddRectFilled(frame.Min, frame.Max, look.fill, rounding);
-    drawlist->AddRect(frame.Min, frame.Max, look.border, rounding, 0, celosia::style::frame::border_size);
+    if (!celosia::style::fills::frame.has_edge())
+        drawlist->AddRect(frame.Min, frame.Max, look.border, rounding, 0, celosia::style::frame::border_size);
 
     bool changed = false;
     for (int i = 0; i < count; i++) {
@@ -80,7 +81,8 @@ bool celosia::widgets::segmented(const char* label, int* current, const char* co
         ImVec4 glow = look.glow.get(), pill = look.pill.get();
         glow.w *= pill_alpha;
         pill.w *= pill_alpha;
-        celosia::effects::glow(drawlist, pill_min, pill_max, ImColor(glow), rounding, look.glow_size * scale);
+        if (!celosia::style::fills::accent.has_edge())
+            celosia::effects::glow(drawlist, pill_min, pill_max, ImColor(glow), rounding, look.glow_size * scale);
         const float pill_rounding = ImMax(rounding - inset * 0.5f, 0.f);
         if (!celosia::effects::draw(drawlist, pill_min, pill_max, celosia::style::fills::accent, { pill_rounding, 0.f, 0.f, pill_alpha }))
             drawlist->AddRectFilled(pill_min, pill_max, ImColor(pill), pill_rounding);

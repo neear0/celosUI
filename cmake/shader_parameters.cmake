@@ -45,7 +45,7 @@ if(uses_image AND uses_behind)
     message(FATAL_ERROR "${SOURCE}: a shader can use image() or behind(), not both, there's one texture")
 endif()
 
-set(taken size mouse time rounding hovered held scale image behind reach shader uses main write
+set(taken size mouse time rounding hovered held scale from_edge image behind reach shader uses main write
     effect_rect source_texture source_sampler)
 set(theme_colors accent accent_end background panel text)
 set(floats 13) # those of effects::t_inputs come first
@@ -53,6 +53,7 @@ set(padding 0)
 set(fields "")   # of the shader's constant buffer
 set(members "")  # of the struct
 set(writes "")
+set(uses_outside FALSE)
 string(REPLACE "\n" ";" lines "${text}")
 foreach(line ${lines})
     if(NOT line MATCHES "^[ \t]*parameter[ \t]*[(]")
@@ -71,6 +72,12 @@ foreach(line ${lines})
     endif()
     if(parameter IN_LIST taken)
         message(FATAL_ERROR "${SOURCE}: ${parameter} is something every shader has, the parameter needs another name")
+    endif()
+    if(parameter STREQUAL "outside")
+        if(NOT type STREQUAL "pixels")
+            message(FATAL_ERROR "${SOURCE}: outside is how far past its shape the shader draws, so it's parameter(pixels, outside, ${value})")
+        endif()
+        set(uses_outside TRUE)
     endif()
 
     string(REGEX REPLACE "([0-9]+[.][0-9]*|[.][0-9]+)f?" "\\1f" cpp_value "${value}") # 0.5 is a double in c++
@@ -132,6 +139,9 @@ if(uses_time)
 endif()
 if(uses_mouse)
     string(APPEND traits " | effects::uses_mouse")
+endif()
+if(uses_outside)
+    string(APPEND defines "#define EFFECT_OUTSIDE\n")
 endif()
 if(uses_image)
     string(APPEND traits " | effects::uses_image")

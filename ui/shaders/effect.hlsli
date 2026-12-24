@@ -37,6 +37,8 @@ effect_buffer { // matches celosia::effects::t_inputs, the parameters come after
     EFFECT_PARAMETERS
 };
 
+static float from_edge; // how far the pixel is from the edge of the shape in pixels, negative inside of it
+
 // declares a parameter, celosui_add_shader() reads these and makes the c++ side from them: parameter(type, name, default)
 #define parameter(type, name, value)
 

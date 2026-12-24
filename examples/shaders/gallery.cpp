@@ -4,6 +4,7 @@
 #include <shaders/aurora.h>
 #include <shaders/dots.h>
 #include <shaders/lens.h>
+#include <shaders/neon.h>
 #include <shaders/ripple.h>
 #include <shaders/spotlight.h>
 #include <shaders/stripes.h>
@@ -25,6 +26,11 @@ static void widgets_box() {
 	{
 		style::scoped look(style::fills::button, shaders::stripes{ .width = 8.f }); // up to the end of the scope
 		widgets::button("Only this one");
+	}
+	core::same_line();
+	{
+		style::scoped look(style::fills::button, shaders::neon{});
+		widgets::button("Past its edges");
 	}
 	static bool on = true;
 	static float value = 60.f;

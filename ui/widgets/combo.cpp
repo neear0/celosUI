@@ -88,7 +88,8 @@ bool celosia::widgets::combo(const char* label, int* current, const char* const 
             core::drawlist()->AddRectFilled(frame.Min, ImVec2(value_x2, frame.Max.y), look.fill, rounding, ImDrawFlags_RoundCornersLeft);
         if (value_x2 + arrow_size - padding.x <= frame.Max.x && !render::icon(core::drawlist(), style::themes::active.icons.down, ImVec2(value_x2 + arrow_size * 0.5f, frame.GetCenter().y), core::font_size(), arrow))
             ImGui::RenderArrow(core::drawlist(), ImVec2(value_x2 + padding.y, frame.Min.y + padding.y), arrow, ImGuiDir_Down, 1.f);
-        render_frame_border_animated(id, frame.Min, frame.Max, border, rounding);
+        if (!style::fills::frame.has_edge())
+            render_frame_border_animated(id, frame.Min, frame.Max, border, rounding);
 
         if (picked_item)
             render::text::draw_aligned(core::drawlist(), frame.Min + padding, ImVec2(value_x2, frame.Max.y), ImVec2(0.f, 0.f), look.text, picked_item, render::text::label_end(picked_item));
