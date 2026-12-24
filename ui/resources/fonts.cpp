@@ -580,7 +580,7 @@ void celosia::resources::fonts::upload() {
     if (send_all) // it couldn't be, the next frame tries again
         return;
     for (t_shelf& shelf : shelves) // only what's new
-        if (shelf.used > shelf.sent && platform::update_texture(atlas.TexID, rgba, width, shelf.sent, shelf.y, shelf.used - shelf.sent, shelf.height))
+        if (shelf.used > shelf.sent && platform::update_texture(atlas.TexID, rgba, width, shelf.sent, shelf.y, shelf.used - shelf.sent, shelf.height, false))
             shelf.sent = shelf.used;
 }
 

@@ -393,8 +393,9 @@ namespace celosia {
 		// textures for images, after create(). rgba is 4 bytes per pixel, row after row
 		// a copy is kept to make it again when the graphics device is lost. without keep it's blank then until update_texture(), see on_device_restored
 		t_texture create_texture(const unsigned char* rgba, int width, int height, bool keep = true); // null when it couldn't be made
-		bool update_texture(t_texture texture, const unsigned char* rgba, int image_width, int x, int y, int width, int height); // changes a part of it. rgba is the whole image, image_width wide, false when it couldn't be done
-		void destroy_texture(t_texture texture);
+		// changes a part of it, the next frame that shows the texture is drawn even when the rest is the same. rgba is the whole image, image_width wide. shows: false when nothing shows that part yet. returns false when it couldn't be done
+		bool update_texture(t_texture texture, const unsigned char* rgba, int image_width, int x, int y, int width, int height, bool shows = true);
+		void destroy_texture(t_texture texture); // the frame that's being built can still show it
 
 		// the graphics device can be lost while the app runs: the driver is updated or restarts, or the gpu is unplugged. the next
 		// frame makes it and everything on it again then, a t_texture stays the same
@@ -420,6 +421,8 @@ namespace celosia {
 		void* make_texture(const unsigned char* rgba, int width, int height); // the renderer's own handle, a t_texture points at one
 		bool change_texture(void* native, const unsigned char* rgba, int image_width, int x, int y, int width, int height);
 		void free_texture(void* native);
+		uint64_t texture_version(t_texture texture); // another number whenever what it shows changed
+		void free_destroyed_textures(); // once the frame that may show them is drawn
 		void destroy_textures(); // all that are left, for destroy()
 
 		// renderer side of effects

@@ -39,6 +39,7 @@ static uint64_t mix(uint64_t hash, const void* data, size_t size) { // eight byt
 static uint64_t hash_frame(const ImDrawData* data) {
     uint64_t hash = mix(0, &data->DisplaySize, sizeof(data->DisplaySize));
     hash = mix(hash, &data->FramebufferScale, sizeof(data->FramebufferScale));
+    celosia::t_texture texture = nullptr;
     for (int n = 0; n < data->CmdListsCount; n++) {
         const ImDrawList* list = data->CmdLists[n];
         hash = mix(hash, list->VtxBuffer.Data, (size_t)list->VtxBuffer.size_in_bytes());
@@ -46,6 +47,8 @@ static uint64_t hash_frame(const ImDrawData* data) {
         for (const ImDrawCmd& command : list->CmdBuffer) {
             hash = mix(hash, &command.ClipRect, sizeof(command.ClipRect));
             hash = mix(hash, (uint64_t)(uintptr_t)command.TextureId);
+            if (command.TextureId != texture)
+                hash = mix(hash, celosia::platform::texture_version(texture = command.TextureId));
             hash = mix(hash, (uint64_t)command.VtxOffset << 32 | command.IdxOffset);
             hash = mix(hash, (uint64_t)command.ElemCount);
             hash = mix(hash, (uint64_t)(uintptr_t)command.UserCallback);
@@ -95,6 +98,7 @@ void celosia::ui::show(bool draw) {
         behind = false;
         platform::present();
     }
+    platform::free_destroyed_textures();
 }
 
 bool celosia::ui::idle() { return same_frames >= settled; }

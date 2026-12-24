@@ -291,6 +291,7 @@ bool celosia::platform::poll() {
         windows::step();
         return true;
     }
+    platform::free_destroyed_textures();
     built(first);
     if (input::used())
         tell_others(first);
