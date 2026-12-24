@@ -199,7 +199,13 @@ void celosia_glfw::vulkan::destroy_device() { // whatever create_device() got th
 }
 
 static constexpr uint32_t min_image_count = 2;
-static std::vector<ImGui_ImplVulkanH_FrameRenderBuffers> vertices; // one per slot, see render()
+namespace {
+    struct t_slot { // see render()
+        ImGui_ImplVulkanH_FrameRenderBuffers vertices;
+        uint64_t number = 0; // of the last frame in it, see vulkan::send()
+    };
+}
+static std::vector<t_slot> slots;
 static bool acquired = false;      // the image the next frame goes into
 static uint64_t presented = 0;     // the last frame's number
 static std::chrono::steady_clock::time_point presented_at;
@@ -283,10 +289,8 @@ static void read_timestamps(uint32_t slot) { // of the frame that used the slot 
 }
 
 static bool begin_timestamps(VkCommandBuffer commands, uint32_t slot, uint32_t slots) {
-    if (timestamps && timestamp_slots != slots) { // the swapchain was rebuilt with another number of images, the device was idle then
-        vkDeviceWaitIdle(celosia_glfw::vulkan::device);
+    if (timestamps && timestamp_slots != slots) // the swapchain was rebuilt with another number of images, the device was idle then
         destroy_timestamps();
-    }
     if (!timestamps) {
         VkQueryPoolCreateInfo info = {};
         info.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
@@ -315,6 +319,9 @@ static bool acquire(uint64_t timeout) { // waits for the slot and an image to dr
         check_result(err);
     if (celosia::platform::device_lost)
         return false;
+    if (wd->SemaphoreIndex < slots.size())
+        done(slots[wd->SemaphoreIndex].number);
+    celosia_glfw::textures::release_spare(30);
     if (!wd->Surface) {
         wd->FrameIndex = wd->SemaphoreIndex;
         return acquired = true;
@@ -360,16 +367,12 @@ void celosia_glfw::vulkan::render(ImDrawData* draw_data) {
     }
     acquired = false;
     ImGui_ImplVulkanH_Frame* fd = &wd->Frames[wd->SemaphoreIndex];
-    VkSemaphore image_acquired = wd->FrameSemaphores[wd->SemaphoreIndex].ImageAcquiredSemaphore;
 
     celosia::platform::frame_stats.copied_pixels = 0;
     if (celosia::platform::measure_gpu)
         read_timestamps(wd->SemaphoreIndex);
 
-    const bool windowed = wd->Surface != VK_NULL_HANDLE;
     check_result(vkResetFences(device, 1, &fd->Fence));
-    VkSemaphore render_complete = wd->FrameSemaphores[wd->FrameIndex].RenderCompleteSemaphore;
-
     check_result(vkResetCommandPool(device, fd->CommandPool, 0));
     VkCommandBufferBeginInfo begin_info = {};
     begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
@@ -389,27 +392,20 @@ void celosia_glfw::vulkan::render(ImDrawData* draw_data) {
     pass_info.pClearValues = &wd->ClearValue;
     vkCmdBeginRenderPass(fd->CommandBuffer, &pass_info, VK_SUBPASS_CONTENTS_INLINE);
 
-    if (vertices.size() < wd->ImageCount)
-        vertices.resize(wd->ImageCount);
+    if (slots.size() < wd->ImageCount)
+        slots.resize(wd->ImageCount);
+    t_slot& slot = slots[wd->SemaphoreIndex];
     if (constants_there)
-        ImGui_ImplVulkan_RenderDrawData(draw_data, fd->CommandBuffer, &vertices[wd->SemaphoreIndex]);
+        ImGui_ImplVulkan_RenderDrawData(draw_data, fd->CommandBuffer, &slot.vertices);
 
     vkCmdEndRenderPass(fd->CommandBuffer);
+    const bool windowed = wd->Surface != VK_NULL_HANDLE;
     if (timed)
         vkCmdWriteTimestamp(fd->CommandBuffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, timestamps, wd->SemaphoreIndex * 2 + 1);
     check_result(vkEndCommandBuffer(fd->CommandBuffer));
 
-    VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    VkSubmitInfo submit_info = {};
-    submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-    submit_info.waitSemaphoreCount = windowed ? 1 : 0; // off-screen nothing else touches the images
-    submit_info.pWaitSemaphores = &image_acquired;
-    submit_info.pWaitDstStageMask = &wait_stage;
-    submit_info.commandBufferCount = 1;
-    submit_info.pCommandBuffers = &fd->CommandBuffer;
-    submit_info.signalSemaphoreCount = windowed ? 1 : 0;
-    submit_info.pSignalSemaphores = &render_complete;
-    check_result(vkQueueSubmit(queue, 1, &submit_info, fd->Fence));
+    slot.number = send(fd->CommandBuffer, windowed ? wd->FrameSemaphores[wd->SemaphoreIndex].ImageAcquiredSemaphore : VK_NULL_HANDLE,
+        windowed ? wd->FrameSemaphores[wd->FrameIndex].RenderCompleteSemaphore : VK_NULL_HANDLE, fd->Fence); // off-screen nothing else touches the images
     frame_pending = !celosia::platform::device_lost;
 }
 
@@ -451,8 +447,8 @@ void celosia_glfw::vulkan::destroy_frames() { // whatever create_frames() got th
         vkDeviceWaitIdle(device);
         effect_renderer::destroy_window();
         destroy_timestamps();
-        for (ImGui_ImplVulkanH_FrameRenderBuffers& buffers : vertices)
-            ImGui_ImplVulkanH_DestroyFrameRenderBuffers(device, &buffers, nullptr);
+        for (t_slot& slot : slots)
+            ImGui_ImplVulkanH_DestroyFrameRenderBuffers(device, &slot.vertices, nullptr);
         if (window_data.Surface)
             ImGui_ImplVulkanH_DestroyWindow(instance, device, &window_data, nullptr); // the surface along with the swapchain
         else
@@ -461,7 +457,7 @@ void celosia_glfw::vulkan::destroy_frames() { // whatever create_frames() got th
     else if (window_data.Surface)
         vkDestroySurfaceKHR(instance, window_data.Surface, nullptr);
     window_data = ImGui_ImplVulkanH_Window();
-    vertices.clear();
+    slots.clear();
     acquired = false;
     shown = true;
     frame_pending = false;
@@ -469,4 +465,4 @@ void celosia_glfw::vulkan::destroy_frames() { // whatever create_frames() got th
     presented = 0;
 }
 
-static const celosia::ui::t_kept kept(celosia::ui::of_window, celosia_glfw::vulkan::window_data, celosia_glfw::vulkan::swapchain_rebuild, vertices, acquired, presented, presented_at, shown, frame_pending, timestamps, timestamp_slots, timestamps_written);
+static const celosia::ui::t_kept kept(celosia::ui::of_window, celosia_glfw::vulkan::window_data, celosia_glfw::vulkan::swapchain_rebuild, slots, acquired, presented, presented_at, shown, frame_pending, timestamps, timestamp_slots, timestamps_written);

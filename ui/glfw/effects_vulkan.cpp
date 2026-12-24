@@ -88,8 +88,7 @@ bool celosia::platform::replace_shader(const effects::t_shader& shader, const vo
     const VkPipeline pipeline = make_pipeline(shader, code, size);
     if (pipeline == VK_NULL_HANDLE)
         return false;
-    vkDeviceWaitIdle(celosia_glfw::vulkan::device); // the frames in flight may still draw with the old one
-    vkDestroyPipeline(celosia_glfw::vulkan::device, pipelines[shader.index], nullptr);
+    celosia_glfw::vulkan::later([old = pipelines[shader.index]] { vkDestroyPipeline(celosia_glfw::vulkan::device, old, nullptr); });
     pipelines[shader.index] = pipeline;
     return true;
 }
@@ -171,11 +170,8 @@ static bool make_buffer(t_constant_buffer& b, VkDeviceSize size) {
 bool celosia_glfw::effect_renderer::upload_constants(uint32_t slot, uint32_t slots) {
     using namespace celosia::effects;
     current_constants = VK_NULL_HANDLE;
-    if (constant_buffers.size() != slots) {
-        vkDeviceWaitIdle(vulkan::device);
-        if (!create_constants(slots))
-            return false;
-    }
+    if (constant_buffers.size() != slots && !create_constants(slots)) // it's the first frame, or the swapchain was rebuilt with another number of images and the device was idle then
+        return false;
 
     offsets.resize(commands.size());
     VkDeviceSize needed = constants_range; // the batch

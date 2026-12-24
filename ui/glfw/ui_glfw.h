@@ -33,6 +33,14 @@ namespace celosia_glfw {
 		bool ready(float seconds); // see platform::ready()
 		void render(ImDrawData* draw_data);
 		void present();
+
+		// what goes to the gpu, for all windows. see queue_vulkan.cpp
+		VkCommandBuffer before_frame();          // to record what the next frame needs to be there, whichever window's it is. null when there's no memory for it
+		uint64_t send(VkCommandBuffer frame, VkSemaphore image, VkSemaphore drawn, VkFence fence); // a frame, with what was recorded for it. its number, for done()
+		void later(std::function<void()> free);  // calls it once the gpu is done with the next frame, up to that one something may be in use
+		void done(uint64_t number);              // the gpu is, with the frame of that number and all before it
+		void finish();                           // waits for everything, when something is left to be freed or recorded
+		void destroy_queue();                    // the device has to be idle
 	}
 
 	namespace offscreen { // frames without a window, see offscreen_vulkan.cpp
@@ -42,6 +50,7 @@ namespace celosia_glfw {
 	}
 
 	namespace textures { // images' textures, see textures_vulkan.cpp
+		void release_spare(int frames); // the buffers for uploading that weren't used for as many, called for each frame
 		void destroy(); // what create_texture() keeps around, the device has to be idle
 	}
 
