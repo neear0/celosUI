@@ -258,7 +258,7 @@ namespace celosia {
 		void add_wheel(float notches);    // positive is away from the user, scrolling up
 		void add_key(int key, bool down); // celosia::keys code, a key held down comes again as it repeats
 		void add_char(unsigned int character); // typed, a unicode code point. with the keyboard's layout and dead keys worked out already
-		void add_composition(const std::string& text, int cursor); // what an input method is putting together (utf-8, the cursor in bytes), it isn't typed until it arrives by add_char(). empty when there's nothing
+		void add_composition(const std::string& text, int cursor, int marked_from = 0, int marked_to = 0); // what an input method is putting together (utf-8, the cursor in bytes), it isn't typed until it arrives by add_char(). empty when there's nothing. marked is the part of a sentence that something is picked for
 		void add_focus(bool focused);     // losing it lets go of the keys and buttons, without them counting as released
 		bool settled();                   // it's known where the next key goes. not after tab, enter, escape or a click, until the ui showed where that led
 
@@ -291,6 +291,7 @@ namespace celosia {
 		bool take(int key);              // takes one press of it out of typed() and key_pressed(), unless shift, ctrl or alt was held. false when there's none
 		const std::string& composition(); // see add_composition()
 		int composition_cursor();
+		void composition_marked(int* from, int* to); // the same when there's none
 		void end_composition();           // it's dropped, the platform's input method starts over
 	}
 

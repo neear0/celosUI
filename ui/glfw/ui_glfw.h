@@ -87,6 +87,15 @@ namespace celosia_glfw {
 		void draws();  // the window's next frame begins
 		bool drawn();  // that was built, and it's waited for
 		void answer(); // it's on the screen
+		// input methods, see input_method_x11.cpp
+		void follow_input_method();           // before glfwInit()
+		void open_input_method();             // reads x11's accents as well, a key that goes down calls it at the latest
+		bool asks_about_keys();               // some wait until one said whether it uses them
+		void settle_keys(int milliseconds);   // the ones it said it about, and gives it that long for the rest
+		void set_text_input(GLFWwindow* window, const ImRect* cursor); // see platform::set_text_input()
+		void focus_changed(GLFWwindow* window, bool focused);
+		void end_composition();
+		void forget_input_method(GLFWwindow* window); // the window is closed, null when the last one was
 	}
 
 	namespace effect_renderer { // vulkan side of celosia::effects, see effects_vulkan.cpp

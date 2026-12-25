@@ -27,8 +27,14 @@ static std::vector<celosia::input::t_typed> typed_now; // this frame
 static int way = 0;                   // the frames since a key or a click may have led the keyboard elsewhere, until it's there what's typed waits. 0: it is
 static int way_key = 0;               // that key, 0: it was a click
 static constexpr int longest_way = 8; // something else may move it all the time
-static std::string composed, composed_next; // composed_next is what the platform last said
-static int composed_cursor = 0, composed_cursor_next = 0;
+namespace {
+    struct t_composition {
+        std::string text;
+        int cursor = 0, marked_from = 0, marked_to = 0;
+        bool operator==(const t_composition& other) const = default;
+    };
+}
+static t_composition composed, composed_next; // the second one is what the platform last said
 
 struct t_last_click { // for double clicks
     double time = -1.0;
@@ -63,9 +69,10 @@ void celosia::input::add_char(unsigned int character) {
         events.push_back({ t_event::character, ImVec2(), (int)character, false, 0.f });
 }
 
-void celosia::input::add_composition(const std::string& text, int cursor) {
-    composed_next = text;
-    composed_cursor_next = ImClamp(cursor, 0, (int)text.size());
+void celosia::input::add_composition(const std::string& text, int cursor, int marked_from, int marked_to) {
+    const int size = (int)text.size();
+    marked_from = ImClamp(marked_from, 0, size);
+    composed_next = { text, ImClamp(cursor, 0, size), marked_from, ImClamp(marked_to, marked_from, size) };
 }
 
 void celosia::input::add_focus(bool focused) { events.push_back({ t_event::focus, ImVec2(), 0, focused, 0.f }); }
@@ -92,7 +99,6 @@ void celosia::input::new_frame() {
     wheel_notches = 0.f;
     was_used = composed != composed_next;
     composed = composed_next;
-    composed_cursor = composed_cursor_next;
 
     bool button_changed = false, wheeled = false, led = false;
     std::array<bool, button_count> changed{};
@@ -183,16 +189,18 @@ bool celosia::input::take(int key) {
         }
     return false;
 }
-const std::string& celosia::input::composition() { return composed; }
-int celosia::input::composition_cursor() { return composed_cursor; }
+const std::string& celosia::input::composition() { return composed.text; }
+int celosia::input::composition_cursor() { return composed.cursor; }
+void celosia::input::composition_marked(int* from, int* to) {
+    *from = composed.marked_from;
+    *to = composed.marked_to;
+}
 
 void celosia::input::end_composition() {
-    if (composed.empty() && composed_next.empty())
+    if (composed.text.empty() && composed_next.text.empty())
         return;
-    composed.clear();
-    composed_next.clear();
-    composed_cursor = composed_cursor_next = 0;
+    composed = composed_next = {};
     platform::end_composition();
 }
 
-static const celosia::ui::t_kept kept(events, mouse, buttons_down, buttons_clicked, buttons_released, wheel_notches, was_used, keys_down, keys_pressed, keys_pressed_first, has_focus, typed_now, way, way_key, composed, composed_next, composed_cursor, composed_cursor_next, last_click, clicks);
+static const celosia::ui::t_kept kept(events, mouse, buttons_down, buttons_clicked, buttons_released, wheel_notches, was_used, keys_down, keys_pressed, keys_pressed_first, has_focus, typed_now, way, way_key, composed, composed_next, last_click, clicks);

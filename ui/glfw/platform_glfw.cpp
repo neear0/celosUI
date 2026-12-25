@@ -139,6 +139,7 @@ bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
     glfwInitVulkanLoader(vkGetInstanceProcAddr);
     if (glfwPlatformSupported(GLFW_PLATFORM_X11)) // wayland doesn't let windows move themselves or stay on top, xwayland does
         glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_X11);
+    celosia_glfw::x11::follow_input_method();
     if (!glfwInit())
         return false;
     waits_for_events = true;
@@ -201,6 +202,7 @@ void celosia::platform::close_window() {
         return;
     show_preview({}); // it may be held somewhere
     celosia_glfw::x11::stop_waiting();
+    celosia_glfw::x11::forget_input_method(glfw_window);
     std::erase(opened, glfw_window);
     glfwDestroyWindow(glfw_window);
     glfw_window = nullptr;
@@ -233,11 +235,13 @@ void celosia::platform::handle_events(float seconds) {
     if (seconds > 0.05f) { // nothing moves, so there may be no next frame that what's left would be freed after
         celosia_glfw::vulkan::finish();
         celosia_glfw::textures::release_spare(0);
+        celosia_glfw::x11::open_input_method();
     }
     if (seconds > 0.f)
-        glfwWaitEventsTimeout(seconds);
+        glfwWaitEventsTimeout(celosia_glfw::x11::asks_about_keys() ? ImMin(seconds, 0.1f) : seconds);
     else
         glfwPollEvents();
+    celosia_glfw::x11::settle_keys(3); // most answer within one or two, what was typed shows in the next frame already
 }
 
 void celosia::platform::wake() {
@@ -322,6 +326,7 @@ void celosia::platform::destroy() { // also cleans up after a create() that fail
     destroy_device();
     device_lost = false;
     close_window();
+    celosia_glfw::x11::forget_input_method(nullptr);
     waits_for_events = false;
     glfwTerminate();
     cursors = {}; // it freed them
@@ -459,6 +464,7 @@ static void input_callbacks(GLFWwindow* window) {
     });
     glfwSetWindowFocusCallback(window, [](GLFWwindow* w, int focused) {
         const t_event event(w);
+        celosia_glfw::x11::focus_changed(w, focused != 0);
         celosia::input::add_focus(focused != 0);
         if (focused && glfwGetWindowAttrib(w, GLFW_HOVERED)) { // losing it forgot where the mouse is, a click may come before it moves
             double x, y;
@@ -649,9 +655,11 @@ void celosia::platform::set_cursor(ui::e_cursor cursor) {
     glfwSetCursor(glfw_window, made);
 }
 
-// glfw passes on what an input method typed, which shows what it's putting together in a window of its own
-void celosia::platform::set_text_input(const ImRect*) {}
-void celosia::platform::end_composition() {}
+void celosia::platform::set_text_input(const ImRect* cursor) {
+    if (glfw_window)
+        celosia_glfw::x11::set_text_input(glfw_window, cursor);
+}
+void celosia::platform::end_composition() { celosia_glfw::x11::end_composition(); }
 
 const celosia::platform::t_preferences& celosia::platform::preferences() {
     static const t_preferences none;

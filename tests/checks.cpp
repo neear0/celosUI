@@ -1538,6 +1538,13 @@ static void typing() {
     input::add_char(0x6F22);
     frame(items);
     report("", waits && other == "tab\xE6\xBC\xA2", "what an input method puts together is typed once it's done");
+    int drawn[3];
+    for (const int to : { 0, 2, 5 }) { // how much of it something is picked for
+        input::add_composition("kanji", 5, 0, to);
+        frame(items);
+        drawn[to / 2] = core::draw_data()->TotalVtxCount;
+    }
+    report("", drawn[1] > drawn[0] && drawn[2] == drawn[0], "a part of it that something is picked for stands out, all of it doesn't");
     input::add_composition("ka", 2);
     frame(items);
     click(first, items);

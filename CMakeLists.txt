@@ -222,10 +222,12 @@ elseif(CELOSUI_PLATFORM STREQUAL "glfw")
     set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
     set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
     set(GLFW_BUILD_WAYLAND ${CELOSUI_WAYLAND} CACHE BOOL "" FORCE)
+    file(SHA256 ${CMAKE_CURRENT_SOURCE_DIR}/external/glfw_patch/patch.cmake glfw_patch) # when it changes glfw is patched again
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/external/glfw_patch/patch.cmake)
     FetchContent_Declare(glfw
         URL https://github.com/glfw/glfw/archive/refs/tags/3.4.tar.gz
         URL_HASH SHA256=c038d34200234d071fae9345bc455e4a8f2f544ab60150765d7704e08f3dac01
-        PATCH_COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/external/glfw_patch/patch.cmake # an alpha channel for vulkan windows on x11, and what window managers ask
+        PATCH_COMMAND ${CMAKE_COMMAND} -D version=${glfw_patch} -P ${CMAKE_CURRENT_SOURCE_DIR}/external/glfw_patch/patch.cmake # an alpha channel for vulkan windows on x11, what window managers ask and input methods
     )
     # headers and volk are only downloaded, their own cmake projects aren't needed (SOURCE_SUBDIR has no CMakeLists.txt)
     FetchContent_Declare(vulkan_headers
@@ -248,6 +250,8 @@ elseif(CELOSUI_PLATFORM STREQUAL "glfw")
         ui/glfw/dbus.cpp
         ui/glfw/drag_x11.cpp
         ui/glfw/effects_vulkan.cpp
+        ui/glfw/ibus.cpp
+        ui/glfw/input_method_x11.cpp
         ui/glfw/offscreen_vulkan.cpp
         ui/glfw/platform_glfw.cpp
         ui/glfw/preview_x11.cpp
