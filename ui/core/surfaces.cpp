@@ -35,7 +35,7 @@ void celosia::scroll_area::end() {
 }
 
 void celosia::core::scroll_by(t_surface* s, float notches) {
-    const float step = whole(smaller(5.f * font_size(), s->inner.GetHeight() * 0.67f)) * notches * style::general::scroll_multiplier;
+    const float step = whole(smaller(5.f * font_size(), s->inner.height() * 0.67f)) * notches * style::general::scroll_multiplier;
     // from where it's heading, so quick wheel ticks add up. without a scrollbar there's nothing to ease
     s->scroll_target = clamp((s->scrollbar ? s->scroll_target : s->scroll) - step, 0.f, s->scroll_max);
 }
@@ -44,22 +44,22 @@ static float click_to_grab_center = 0.f; // where on the scrollbar's grab it was
 
 void celosia::core::scrollbar(t_surface* s) {
     const float width = style::scrollbar::width;
-    const t_rect frame(larger(s->pos.x, s->pos.x + s->size.x - width), s->inner.Min.y, s->pos.x + s->size.x, s->inner.Max.y);
-    if (frame.GetWidth() <= 0.f || frame.GetHeight() <= 0.f)
+    const t_rect frame(larger(s->pos.x, s->pos.x + s->size.x - width), s->inner.min.y, s->pos.x + s->size.x, s->inner.max.y);
+    if (frame.width() <= 0.f || frame.height() <= 0.f)
         return;
     // too short to grab, it fades out
     float alpha = 1.f;
-    if (frame.GetHeight() < font_size() + style::frame::size_padding.y * 2.f)
-        alpha = saturate((frame.GetHeight() - font_size()) / (style::frame::size_padding.y * 2.f));
+    if (frame.height() < font_size() + style::frame::size_padding.y * 2.f)
+        alpha = saturate((frame.height() - font_size()) / (style::frame::size_padding.y * 2.f));
     if (alpha <= 0.f)
         return;
 
     t_rect bb = frame;
-    bb.Expand(t_vec2(-clamp(whole((frame.GetWidth() - 2.f) * 0.5f), 0.f, 3.f), -clamp(whole((frame.GetHeight() - 2.f) * 0.5f), 0.f, 3.f)));
-    const float track = bb.GetHeight();
+    bb.expand(t_vec2(-clamp(whole((frame.width() - 2.f) * 0.5f), 0.f, 3.f), -clamp(whole((frame.height() - 2.f) * 0.5f), 0.f, 3.f)));
+    const float track = bb.height();
 
     // the grab is as big as the part that shows, never shorter than grab_min
-    const int64_t visible = (int64_t)s->inner.GetHeight(), total = (int64_t)(s->content.y + s->padding.y * 2.f);
+    const int64_t visible = (int64_t)s->inner.height(), total = (int64_t)(s->content.y + s->padding.y * 2.f);
     const int64_t total_or_visible = larger(larger(total, visible), (int64_t)1);
     const float grab_height = clamp(track * ((float)visible / (float)total_or_visible), style::scrollbar::grab_min, track);
     const float grab_norm = grab_height / track;
@@ -73,7 +73,7 @@ void celosia::core::scrollbar(t_surface* s) {
     int64_t scroll = (int64_t)s->scroll;
     float grab_v = saturate((float)scroll / (float)scroll_max) * (track - grab_height) / track;
     if (held && alpha >= 1.f && grab_norm < 1.f) {
-        const float clicked = saturate((input::mouse_pos().y - bb.Min.y) / track);
+        const float clicked = saturate((input::mouse_pos().y - bb.min.y) / track);
         hover(id);
         bool seek = false; // clicked off the grab, it jumps there
         if (activated(id)) {
@@ -91,11 +91,11 @@ void celosia::core::scrollbar(t_surface* s) {
     const style::t_look::t_scrollbar& look = style::themes::active.scrollbar;
     t_drawlist* drawlist = s->parent ? &s->parent->drawlist : &s->drawlist; // a scroll area's goes into what it's in, before its content
     const float rounding = s->kind == t_surface::popup ? (float)style::general::rounding_popup : 0.f;
-    drawlist->fill_rect(frame.Min, frame.Max, look.track, rounding, corners::top_right | corners::bottom_right);
+    drawlist->fill_rect(frame.min, frame.max, look.track, rounding, corners::top_right | corners::bottom_right);
     t_vec4 grab = look.grab.get(hovered, held).get();
     grab.w *= alpha;
-    const t_rect grab_rect(bb.Min.x, lerp(bb.Min.y, bb.Max.y, grab_v), bb.Max.x, lerp(bb.Min.y, bb.Max.y, grab_v) + grab_height);
-    drawlist->fill_rect(grab_rect.Min, grab_rect.Max, t_color(animations::set(animations::key("scrollbar_grab", s->id), grab, style::themes::active.color_speed)), style::scrollbar::rounding);
+    const t_rect grab_rect(bb.min.x, lerp(bb.min.y, bb.max.y, grab_v), bb.max.x, lerp(bb.min.y, bb.max.y, grab_v) + grab_height);
+    drawlist->fill_rect(grab_rect.min, grab_rect.max, t_color(animations::set(animations::key("scrollbar_grab", s->id), grab, style::themes::active.color_speed)), style::scrollbar::rounding);
 }
 
 void celosia::popup::open(t_id id) {
@@ -123,19 +123,19 @@ static t_vec2 fit_size(t_vec2 content, t_vec2 padding, float min_width, float ma
 static t_vec2 place(const t_rect& anchor, t_vec2 size) { // under the anchor, above it when there's no room below, inside the window's edges
     const float margin = celosia::style::general::popup_margin;
     t_rect room = celosia::core::window_rect();
-    room.Expand(t_vec2(room.GetWidth() > margin * 2.f ? -margin : 0.f, room.GetHeight() > margin * 2.f ? -margin : 0.f));
+    room.expand(t_vec2(room.width() > margin * 2.f ? -margin : 0.f, room.height() > margin * 2.f ? -margin : 0.f));
     const t_vec2 tries[] = {
-        t_vec2(anchor.Min.x, anchor.Max.y),                   // below, from the left edge
-        t_vec2(anchor.Min.x, anchor.Min.y - size.y),          // above, from the left edge
-        t_vec2(anchor.Max.x - size.x, anchor.Max.y),          // below, from the right edge
-        t_vec2(anchor.Max.x - size.x, anchor.Min.y - size.y), // above, from the right edge
+        t_vec2(anchor.min.x, anchor.max.y),                   // below, from the left edge
+        t_vec2(anchor.min.x, anchor.min.y - size.y),          // above, from the left edge
+        t_vec2(anchor.max.x - size.x, anchor.max.y),          // below, from the right edge
+        t_vec2(anchor.max.x - size.x, anchor.min.y - size.y), // above, from the right edge
     };
     for (const t_vec2& pos : tries)
-        if (room.Contains(t_rect(pos, pos + size)))
+        if (room.contains(t_rect(pos, pos + size)))
             return pos;
-    t_vec2 pos = anchor.GetBL(); // nowhere it fits, kept on screen as far as it goes
-    pos.x = larger(smaller(pos.x + size.x, room.Max.x) - size.x, room.Min.x);
-    pos.y = larger(smaller(pos.y + size.y, room.Max.y) - size.y, room.Min.y);
+    t_vec2 pos = anchor.bottom_left(); // nowhere it fits, kept on screen as far as it goes
+    pos.x = larger(smaller(pos.x + size.x, room.max.x) - size.x, room.min.x);
+    pos.y = larger(smaller(pos.y + size.y, room.max.y) - size.y, room.min.y);
     return pos;
 }
 
@@ -171,7 +171,7 @@ bool celosia::popup::begin_centered(t_id id, t_vec2 padding, float width) {
     const t_surface* existing = core::find(id);
     const t_vec2 size = fit_size(t_vec2(width - padding.x * 2.f, existing ? existing->content.y : 0.f), padding, 0.f, FLT_MAX);
     core::begin_popup();
-    glass(core::begin_surface(id, t_surface::popup, core::window_rect().Min + (ui::display_size - size) * 0.5f, size, padding));
+    glass(core::begin_surface(id, t_surface::popup, core::window_rect().min + (ui::display_size - size) * 0.5f, size, padding));
     core::surface()->item_width = size.x - padding.x * 2.f;
     return true;
 }
@@ -183,7 +183,7 @@ bool celosia::popup::begin(t_id id, const t_rect& anchor, t_vec2 padding, float 
     // sized to what it held last frame. the frame it opens it isn't shown, there's nothing to size it by yet
     const t_surface* existing = core::find(id);
     const t_vec2 size = fit_size(existing ? existing->content : t_vec2(0.f, 0.f), padding, min_width, max_height);
-    const t_vec2 pos = existing && existing->frame == core::frame() - 1 ? ::place(anchor, size) : anchor.GetBL();
+    const t_vec2 pos = existing && existing->frame == core::frame() - 1 ? ::place(anchor, size) : anchor.bottom_left();
 
     core::begin_popup();
     glass(core::begin_surface(id, t_surface::popup, pos, size, padding));

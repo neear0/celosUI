@@ -40,8 +40,8 @@ void celosia_win32::window::show_preview(HWND over, const t_preview& preview) {
             WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, GetModuleHandle(nullptr), nullptr); // transparent: the mouse goes through
     shown = preview;
 
-    SIZE size = { larger((LONG)preview.rect.GetWidth(), 1L), larger((LONG)preview.rect.GetHeight(), 1L) };
-    POINT pos = { (LONG)preview.rect.Min.x, (LONG)preview.rect.Min.y }, from = {};
+    SIZE size = { larger((LONG)preview.rect.width(), 1L), larger((LONG)preview.rect.height(), 1L) };
+    POINT pos = { (LONG)preview.rect.min.x, (LONG)preview.rect.min.y }, from = {};
     BITMAPINFO info = {};
     info.bmiHeader = { sizeof(info.bmiHeader), size.cx, -size.cy, 1, 32, BI_RGB }; // from the top down
     void* pixels = nullptr;

@@ -44,7 +44,7 @@ static t_rect placement() { // where it goes back to from being maximized or sna
 
 static void place(t_rect rect) { // now
     goes_to.reset();
-    SetWindowPos(hwnd, nullptr, (int)rect.Min.x, (int)rect.Min.y, (int)rect.GetWidth(), (int)rect.GetHeight(), SWP_NOZORDER | SWP_NOACTIVATE);
+    SetWindowPos(hwnd, nullptr, (int)rect.min.x, (int)rect.min.y, (int)rect.width(), (int)rect.height(), SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
 static void arrive() {
@@ -59,7 +59,7 @@ void celosia_win32::window::resized(t_vec2 size, bool maximized) {
         return;
     if (maximized && state == celosia::platform::window_normal) { // by maximize(), or by the system's own ways to
         const t_rect rect = placement();
-        normal_rect = t_rect(rect.Min, rect.Min + rect.GetSize() / celosia::style::scale);
+        normal_rect = t_rect(rect.min, rect.min + rect.size() / celosia::style::scale);
     }
     state = maximized ? celosia::platform::window_maximized : celosia::platform::window_normal;
 }
@@ -359,14 +359,14 @@ void celosia::platform::set_text_input(const t_rect* cursor) {
         ImmAssociateContextEx(hwnd, nullptr, takes_text ? IACE_DEFAULT : 0);
     }
     const t_rect& last = takes_text_at;
-    if (!takes_text || (cursor->Min.x == last.Min.x && cursor->Min.y == last.Min.y && cursor->Max.x == last.Max.x && cursor->Max.y == last.Max.y))
+    if (!takes_text || (cursor->min.x == last.min.x && cursor->min.y == last.min.y && cursor->max.x == last.max.x && cursor->max.y == last.max.y))
         return;
     takes_text_at = *cursor;
     if (const HIMC context = ImmGetContext(hwnd)) {
-        const POINT pos = { (LONG)cursor->Min.x, (LONG)cursor->Min.y };
+        const POINT pos = { (LONG)cursor->min.x, (LONG)cursor->min.y };
         COMPOSITIONFORM composition = { CFS_FORCE_POSITION, pos, {} };
         ImmSetCompositionWindow(context, &composition);
-        CANDIDATEFORM candidates = { 0, CFS_EXCLUDE, pos, { pos.x, pos.y, (LONG)cursor->Max.x, (LONG)cursor->Max.y } }; // next to the line, not over it
+        CANDIDATEFORM candidates = { 0, CFS_EXCLUDE, pos, { pos.x, pos.y, (LONG)cursor->max.x, (LONG)cursor->max.y } }; // next to the line, not over it
         ImmSetCandidateWindow(context, &candidates);
         ImmReleaseContext(hwnd, context);
     }
@@ -551,7 +551,7 @@ celosia::platform::t_screen celosia::platform::screen_at(t_vec2 pos) {
 t_vec2 celosia::platform::size_before_snap() { // windows remembers another size for it than it has
     if (!hwnd || goes_to || state != window_normal || !resizable)
         return t_vec2(0.f, 0.f);
-    const t_vec2 size = placement().GetSize(), now = window_rect().GetSize();
+    const t_vec2 size = placement().size(), now = window_rect().size();
     return size.x != now.x || size.y != now.y ? size : t_vec2(0.f, 0.f);
 }
 
@@ -562,7 +562,7 @@ void celosia::platform::move(t_vec2 pos) {
 }
 
 void celosia::platform::resize(t_vec2 size) {
-    const t_vec2 pos = window_rect().Min;
+    const t_vec2 pos = window_rect().min;
     if (state == window_normal && client_size.x > 0.f)
         set_window_rect(t_rect(pos, pos + size));
 }
@@ -572,9 +572,9 @@ bool celosia::platform::drag(int, t_vec2) { return false; }
 void celosia::platform::set_window_rect(t_rect rect) {
     if (!hwnd)
         return;
-    const t_vec2 size(whole(rect.GetWidth()), whole(rect.GetHeight()));
-    rect.Min = t_vec2(whole(rect.Min.x), whole(rect.Min.y));
-    rect.Max = rect.Min + size;
+    const t_vec2 size(whole(rect.width()), whole(rect.height()));
+    rect.min = t_vec2(whole(rect.min.x), whole(rect.min.y));
+    rect.max = rect.min + size;
     if (!composed || state != window_normal || client_size.x <= 0.f || !goes_to && size.x == client_size.x && size.y == client_size.y) {
         place(rect);
         return;
@@ -600,7 +600,7 @@ static void change_state(celosia::platform::e_window_state to) {
     }
     if (state == platform::window_normal) {
         const t_rect rect = platform::window_rect();
-        normal_rect = t_rect(rect.Min, rect.Min + rect.GetSize() / style::scale);
+        normal_rect = t_rect(rect.min, rect.min + rect.size() / style::scale);
     }
     state = to;
     if (platform::resizable)
@@ -610,8 +610,8 @@ static void change_state(celosia::platform::e_window_state to) {
     else {
         if (IsZoomed(hwnd))
             ShowWindow(hwnd, SW_RESTORE);
-        const t_vec2 size = normal_rect.GetSize() * style::scale;
-        platform::set_window_rect(t_rect(normal_rect.Min, normal_rect.Min + t_vec2(rounded(size.x), rounded(size.y))));
+        const t_vec2 size = normal_rect.size() * style::scale;
+        platform::set_window_rect(t_rect(normal_rect.min, normal_rect.min + t_vec2(rounded(size.x), rounded(size.y))));
     }
 }
 

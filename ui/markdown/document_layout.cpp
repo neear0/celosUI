@@ -88,8 +88,8 @@ namespace {
             const bool same = link >= 0 && (int)out.stops.size() > out.boxes[block].stops && out.stops.back().link == link;
             if (!same)
                 out.stops.push_back({ link, block, (int)out.rects.size(), (int)out.rects.size() });
-            else if (t_rect& last = out.rects.back(); last.Min.y < rect.Max.y && last.Max.y > rect.Min.y && fabsf(last.Max.x - rect.Min.x) < 0.5f) { // in another font
-                last.Add(rect);
+            else if (t_rect& last = out.rects.back(); last.min.y < rect.max.y && last.max.y > rect.min.y && fabsf(last.max.x - rect.min.x) < 0.5f) { // in another font
+                last.add(rect);
                 return;
             }
             out.rects.push_back(rect);

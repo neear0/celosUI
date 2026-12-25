@@ -48,7 +48,7 @@ static void draw(Display* display, const t_preview& preview, int width, int heig
 static void create(Display* display, const t_preview& preview) {
     const int screen = DefaultScreen(display);
     const Window root = RootWindow(display, screen);
-    const int width = larger((int)preview.rect.GetWidth(), 1), height = larger((int)preview.rect.GetHeight(), 1);
+    const int width = larger((int)preview.rect.width(), 1), height = larger((int)preview.rect.height(), 1);
     XVisualInfo visual = {};
     XSetWindowAttributes attributes = {};
     attributes.override_redirect = True;
@@ -67,7 +67,7 @@ static void create(Display* display, const t_preview& preview) {
         attributes.background_pixel = nearest.pixel;
         set |= CWBackPixel;
     }
-    window = XCreateWindow(display, root, (int)preview.rect.Min.x, (int)preview.rect.Min.y, width, height, 0, composited ? 32 : CopyFromParent, InputOutput,
+    window = XCreateWindow(display, root, (int)preview.rect.min.x, (int)preview.rect.min.y, width, height, 0, composited ? 32 : CopyFromParent, InputOutput,
         composited ? visual.visual : CopyFromParent, set, &attributes);
     XShapeCombineRectangles(display, window, ShapeInput, 0, 0, nullptr, 0, ShapeSet, Unsorted); // the mouse goes through
     const Atom type = XInternAtom(display, "_NET_WM_WINDOW_TYPE_DND", False); // the closest there is, compositors leave out the shadow then
@@ -80,26 +80,26 @@ static void cut(Display* display, const t_preview& preview, const t_rect& hole) 
     std::vector<XRectangle> left;
     const auto add = [&](float x0, float y0, float x1, float y1) {
         if (x1 > x0 && y1 > y0)
-            left.push_back({ (short)(x0 - preview.rect.Min.x), (short)(y0 - preview.rect.Min.y), (unsigned short)(x1 - x0), (unsigned short)(y1 - y0) });
+            left.push_back({ (short)(x0 - preview.rect.min.x), (short)(y0 - preview.rect.min.y), (unsigned short)(x1 - x0), (unsigned short)(y1 - y0) });
     };
     const auto add_around_hole = [&](const t_rect& part) {
-        if (!part.Overlaps(hole))
-            return add(part.Min.x, part.Min.y, part.Max.x, part.Max.y);
-        const float top = larger(part.Min.y, hole.Min.y), bottom = smaller(part.Max.y, hole.Max.y);
-        add(part.Min.x, part.Min.y, part.Max.x, top);
-        add(part.Min.x, top, hole.Min.x, bottom);
-        add(hole.Max.x, top, part.Max.x, bottom);
-        add(part.Min.x, bottom, part.Max.x, part.Max.y);
+        if (!part.overlaps(hole))
+            return add(part.min.x, part.min.y, part.max.x, part.max.y);
+        const float top = larger(part.min.y, hole.min.y), bottom = smaller(part.max.y, hole.max.y);
+        add(part.min.x, part.min.y, part.max.x, top);
+        add(part.min.x, top, hole.min.x, bottom);
+        add(hole.max.x, top, part.max.x, bottom);
+        add(part.min.x, bottom, part.max.x, part.max.y);
     };
     const t_rect& all = preview.rect;
     if (composited)
         add_around_hole(all);
     else {
         const float border = larger(preview.border_size, 1.f);
-        add_around_hole(t_rect(all.Min.x, all.Min.y, all.Max.x, all.Min.y + border));
-        add_around_hole(t_rect(all.Min.x, all.Max.y - border, all.Max.x, all.Max.y));
-        add_around_hole(t_rect(all.Min.x, all.Min.y + border, all.Min.x + border, all.Max.y - border));
-        add_around_hole(t_rect(all.Max.x - border, all.Min.y + border, all.Max.x, all.Max.y - border));
+        add_around_hole(t_rect(all.min.x, all.min.y, all.max.x, all.min.y + border));
+        add_around_hole(t_rect(all.min.x, all.max.y - border, all.max.x, all.max.y));
+        add_around_hole(t_rect(all.min.x, all.min.y + border, all.min.x + border, all.max.y - border));
+        add_around_hole(t_rect(all.max.x - border, all.min.y + border, all.max.x, all.max.y - border));
     }
     XShapeCombineRectangles(display, window, ShapeBounding, 0, 0, left.data(), (int)left.size(), ShapeSet, Unsorted);
 }
@@ -123,7 +123,7 @@ void celosia_glfw::x11::show_preview(const t_preview& preview, const t_rect& ove
         const unsigned long opacity = (unsigned long)(0xffffffffu * (double)preview.opacity);
         XChangeProperty(display, window, XInternAtom(display, "_NET_WM_WINDOW_OPACITY", False), XA_CARDINAL, 32, PropModeReplace, (const unsigned char*)&opacity, 1);
     }
-    if (visible && (made || over.Min != cut_out.Min || over.Max != cut_out.Max))
+    if (visible && (made || over.min != cut_out.min || over.max != cut_out.max))
         cut(display, preview, over);
     if (made)
         XMapRaised(display, window);

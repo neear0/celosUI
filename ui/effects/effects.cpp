@@ -230,7 +230,7 @@ bool celosia::effects::draw(t_drawlist* drawlist, t_vec2 min, t_vec2 max, const 
         return false;
     const float outside = larger(fill.outside * style::scale, 0.f);
     if (outside > 0.f) { // it may go past the panel it's in, but not where the panel cuts off the shape itself
-        t_vec2 clip_min = drawlist->clip().Min, clip_max = drawlist->clip().Max;
+        t_vec2 clip_min = drawlist->clip().min, clip_max = drawlist->clip().max;
         if (min.x >= clip_min.x) clip_min.x -= outside;
         if (min.y >= clip_min.y) clip_min.y -= outside;
         if (max.x <= clip_max.x) clip_max.x += outside;
@@ -277,7 +277,7 @@ void celosia::effects::gradient(t_drawlist* drawlist, t_vec2 min, t_vec2 max, t_
     if (strength <= 0.f)
         return add_plain(drawlist, min, max, a, rounding);
     if (strength < 1.f)
-        b = lerp(a.Value, b.Value, strength);
+        b = lerp(a.value, b.value, strength);
     t_constants c = look(min, max, rounding);
     c.color_a = a;
     c.color_b = b;
@@ -288,23 +288,23 @@ void celosia::effects::gradient(t_drawlist* drawlist, t_vec2 min, t_vec2 max, t_
 }
 
 void celosia::effects::glow(t_drawlist* drawlist, t_vec2 min, t_vec2 max, t_color color, float rounding, float radius) {
-    color.Value.w *= style::themes::active.effects.glow;
-    if (color.Value.w <= 0.f)
+    color.value.w *= style::themes::active.effects.glow;
+    if (color.value.w <= 0.f)
         return;
     t_constants c = look(min, max, rounding);
     c.color_a = color;
     c.params.y = to_pixels(radius);
 
     const t_vec2 reach(radius, radius);
-    drawlist->push_clip(drawlist->clip().Min - reach, drawlist->clip().Max + reach); // the glow may spill a little past the clip rect
+    drawlist->push_clip(drawlist->clip().min - reach, drawlist->clip().max + reach); // the glow may spill a little past the clip rect
     add_batched(drawlist, 1, shaders::glow, c, min - reach, max + reach);
     drawlist->pop_clip();
 }
 
 void celosia::effects::blur(t_drawlist* drawlist, t_vec2 min, t_vec2 max, t_color tint, float rounding, float radius) {
     const t_texture backdrop = platform::backdrop_texture();
-    tint.Value.w = style::window::glass_alpha(tint.Value.w);
-    if (tint.Value.w >= 1.f || !backdrop) // nothing shows through it, or the renderer can't copy the frame
+    tint.value.w = style::window::glass_alpha(tint.value.w);
+    if (tint.value.w >= 1.f || !backdrop) // nothing shows through it, or the renderer can't copy the frame
         return add_plain(drawlist, min, max, tint, rounding);
 
     t_constants c = look(min, max, rounding);
@@ -329,8 +329,8 @@ void celosia::effects::background(t_drawlist* drawlist, t_vec2 min, t_vec2 max, 
     const float strength = style::themes::active.effects.background;
     if (strength <= 0.f)
         return add_plain(drawlist, min, max, base, rounding);
-    one.Value.w *= strength;
-    two.Value.w *= strength;
+    one.value.w *= strength;
+    two.value.w *= strength;
     t_constants c = look(min, max, rounding);
     c.color_a = base;
     c.color_b = one;

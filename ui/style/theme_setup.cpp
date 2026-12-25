@@ -7,13 +7,13 @@ static celosia::style::themes::t_theme target; // what set() was last given, act
 static void raise_contrast(celosia::style::themes::t_theme& theme) {
 	using namespace celosia::style;
 	const auto& system = celosia::platform::preferences();
-	const bool own = system.high_contrast && system.text.Value.w > 0.f;
+	const bool own = system.high_contrast && system.text.value.w > 0.f;
 	const bool light = themes::luminance(theme.background) > 0.4f;
 	theme.background = own ? system.background : light ? t_color(255, 255, 255) : t_color(0, 0, 0);
 	theme.text = own ? system.text : light ? t_color(0, 0, 0) : t_color(255, 255, 255);
 	theme.background_darker = theme.idle = theme.frame_fill = theme.frame_border = theme.background;
-	theme.hovered = theme.active = t_color(lerp(theme.background.Value, theme.text.Value, 0.25f));
-	theme.held = t_color(lerp(theme.background.Value, theme.text.Value, 0.35f));
+	theme.hovered = theme.active = t_color(lerp(theme.background.value, theme.text.value, 0.25f));
+	theme.held = t_color(lerp(theme.background.value, theme.text.value, 0.35f));
 	theme.glass_floor = 1.f;
 
 	const t_tone text = tones::text, accent = tones::accent, faint = t_tone(tones::text).alpha(0.5f);
@@ -129,7 +129,7 @@ void celosia::style::themes::set(const t_theme& theme, bool instant) {
 	active.name = theme.name;
 	active.fonts = theme.fonts;
 	active.icons = theme.icons;
-	if (theme.accent.Value.w > 0.f)
+	if (theme.accent.value.w > 0.f)
 		general::main_color = active.accent = theme.accent;
 	if (instant)
 		use_sizes(theme.sizes, active.sizes);
@@ -147,11 +147,11 @@ void celosia::style::themes::update() {
 	const float close = 0.0005f; // it never gets all the way there otherwise, less than a step of an 8 bit color
 	const float t = 1.f - expf(-animations::delta_time * ui::shared_step * lerp_speed); // the same share of the way each second, whatever the frame rate and however many windows there are
 	for (t_color t_theme::* color : colors) {
-		const t_vec4 from = (active.*color).Value, to = (target.*color).Value;
+		const t_vec4 from = (active.*color).value, to = (target.*color).value;
 		if (from.x == to.x && from.y == to.y && from.z == to.z && from.w == to.w)
 			continue;
 		const float left = larger(larger(fabsf(to.x - from.x), fabsf(to.y - from.y)), larger(fabsf(to.z - from.z), fabsf(to.w - from.w)));
-		(active.*color).Value = left < close ? to : lerp(from, to, t);
+		(active.*color).value = left < close ? to : lerp(from, to, t);
 		ui::animate();
 	}
 	// what the widgets make of it, a struct of floats
@@ -189,8 +189,8 @@ float celosia::style::window::glass_alpha(float alpha) {
 t_color celosia::style::window::background_color() {
 	t_color color = themes::active.background;
 	if (background == blur) // the theme's alpha alone hides most of the blurred desktop
-		color.Value.w *= glass_cover();
-	color.Value.w = glass_alpha(color.Value.w);
+		color.value.w *= glass_cover();
+	color.value.w = glass_alpha(color.value.w);
 	return color;
 }
 
@@ -199,7 +199,7 @@ void celosia::style::keep_in_limits() {
 	window::glass_opacity = clamp(window::glass_opacity, limits::glass_opacity_min, 1.f);
 	window::noise = clamp(window::noise, 0.f, limits::noise_max);
 
-	t_vec4& color = general::main_color.Value;
+	t_vec4& color = general::main_color.value;
 	float h, s, v;
 	to_hsv(color.x, color.y, color.z, h, s, v);
 	if (s < limits::saturation_min || v < limits::value_min) // a color already in limits isn't round tripped, it stays exactly as set
@@ -212,7 +212,7 @@ void celosia::style::apply() {
 	const auto& system = platform::preferences();
 	if (!accessibility::more_contrast)
 		general::accent = themes::readable(general::main_color, themes::active.background, limits::accent_contrast_min); // follows the theme as it eases
-	else if (system.high_contrast && system.text.Value.w > 0.f)
+	else if (system.high_contrast && system.text.value.w > 0.f)
 		general::accent = themes::readable(system.accent, themes::active.background, limits::accent_contrast_min);
 	else
 		general::accent = themes::readable(general::main_color, themes::active.background, 7.f);

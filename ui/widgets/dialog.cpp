@@ -19,11 +19,11 @@ bool celosia::dialog::begin(const char* title, float width) {
         return false;
 
     const t_rect window = core::window_rect();
-    core::t_surface* behind = core::begin_surface(dim_id, core::t_surface::popup, window.Min, window.GetSize(), t_vec2(0.f, 0.f));
+    core::t_surface* behind = core::begin_surface(dim_id, core::t_surface::popup, window.min, window.size(), t_vec2(0.f, 0.f));
     behind->shown = true;
     t_vec4 color = style::themes::active.dialog.behind.get();
     color.w *= animations::set(dim_id, 1.f, style::themes::active.color_speed);
-    behind->drawlist.fill_rect(window.Min, window.Max, t_color(color), style::window::rounding());
+    behind->drawlist.fill_rect(window.min, window.max, t_color(color), style::window::rounding());
     core::end_surface();
 
     const t_vec2 padding = style::frame::size_padding * 2.f;

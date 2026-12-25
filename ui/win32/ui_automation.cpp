@@ -104,7 +104,7 @@ namespace {
         UiaRect on_screen(const t_rect& rect) const {
             POINT corner = {};
             ClientToScreen(window.hwnd, &corner);
-            return { corner.x + (double)rect.Min.x, corner.y + (double)rect.Min.y, (double)rect.GetWidth(), (double)rect.GetHeight() };
+            return { corner.x + (double)rect.min.x, corner.y + (double)rect.min.y, (double)rect.width(), (double)rect.height() };
         }
     };
 }

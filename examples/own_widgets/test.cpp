@@ -10,7 +10,7 @@ int main(int argc, char** argv) {
 	testing::t_app app(own_widgets);
 	app.click("Lamp");
 	check(app.on("Lamp"), "a click lights the lamp");
-	app.click(app.find("Rating")->rect.Min + t_vec2(55.f, 10.f)); // in the middle of the five, click("Rating") counts the label too
+	app.click(app.find("Rating")->rect.min + t_vec2(55.f, 10.f)); // in the middle of the five, click("Rating") counts the label too
 	check(app.value("Rating") == "3 of 5", "a star is clicked");
 	app.press(keys::tab); // after a click the first one shows where the keyboard is
 	app.press(keys::right);

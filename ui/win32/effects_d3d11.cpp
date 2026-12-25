@@ -128,7 +128,7 @@ void celosia_win32::effect_renderer::upload_batch() {
     d3d::device_context->PSSetConstantBuffers(1, 1, &batch_buffer); // nothing else uses 1, it stays
 }
 
-static D3D11_RECT to_d3d(const t_rect& rect) { return { (LONG)rect.Min.x, (LONG)rect.Min.y, (LONG)rect.Max.x, (LONG)rect.Max.y }; }
+static D3D11_RECT to_d3d(const t_rect& rect) { return { (LONG)rect.min.x, (LONG)rect.min.y, (LONG)rect.max.x, (LONG)rect.max.y }; }
 
 static void cover_parts(const celosia::core::changes::t_region& parts, t_vec2 size, ID3D11PixelShader* shader) { // of a target that big. cover.hlsl is set
     ID3D11DeviceContext* context = celosia_win32::d3d::device_context;
@@ -144,7 +144,7 @@ static void cover_parts(const celosia::core::changes::t_region& parts, t_vec2 si
 void celosia_win32::effect_renderer::clear(const celosia::core::changes::t_region& parts) {
     renderer::cover_begins();
     d3d::device_context->VSSetShader(cover, nullptr, 0);
-    cover_parts(parts, parts.bounds().Max, nothing);
+    cover_parts(parts, parts.bounds().max, nothing);
 }
 
 static void copy_frame(const celosia::core::drawing::t_copy& copy) { // what's been drawn so far, for the blur to read

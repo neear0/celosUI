@@ -10,27 +10,27 @@ using celosia::core::changes::t_region;
 namespace effects = celosia::effects;
 
 // a rectangle costs something beside its pixels, whatever shows in it is drawn once more
-static float cost(const t_rect& rect) { return (rect.GetWidth() + 32.f) * (rect.GetHeight() + 32.f); }
-static t_rect both(t_rect a, const t_rect& b) { a.Add(b); return a; }
+static float cost(const t_rect& rect) { return (rect.width() + 32.f) * (rect.height() + 32.f); }
+static t_rect both(t_rect a, const t_rect& b) { a.add(b); return a; }
 
 static t_buffer<t_rect> parts; // the ones add() and contains() work with
 
 static void leave_out(const t_rect& hole) { // of the parts
     for (int i = parts.size() - 1; i >= 0; i--) {
         const t_rect part = parts[i];
-        if (!part.Overlaps(hole))
+        if (!part.overlaps(hole))
             continue;
         parts[i] = parts.back();
         parts.pop_back();
-        const float top = larger(part.Min.y, hole.Min.y), bottom = smaller(part.Max.y, hole.Max.y);
-        if (part.Min.y < top)
-            parts.push_back(t_rect(part.Min.x, part.Min.y, part.Max.x, top));
-        if (bottom < part.Max.y)
-            parts.push_back(t_rect(part.Min.x, bottom, part.Max.x, part.Max.y));
-        if (part.Min.x < hole.Min.x)
-            parts.push_back(t_rect(part.Min.x, top, hole.Min.x, bottom));
-        if (hole.Max.x < part.Max.x)
-            parts.push_back(t_rect(hole.Max.x, top, part.Max.x, bottom));
+        const float top = larger(part.min.y, hole.min.y), bottom = smaller(part.max.y, hole.max.y);
+        if (part.min.y < top)
+            parts.push_back(t_rect(part.min.x, part.min.y, part.max.x, top));
+        if (bottom < part.max.y)
+            parts.push_back(t_rect(part.min.x, bottom, part.max.x, part.max.y));
+        if (part.min.x < hole.min.x)
+            parts.push_back(t_rect(part.min.x, top, hole.min.x, bottom));
+        if (hole.max.x < part.max.x)
+            parts.push_back(t_rect(hole.max.x, top, part.max.x, bottom));
     }
 }
 
@@ -42,9 +42,9 @@ static float join(int first, int second, bool overlap, t_rect* joined) {
     taken.assign(parts.size(), 0);
     taken[first] = taken[second] = 1;
     for (int i = 0; i < parts.size() && !overlap; i++)
-        if (!taken[i] && joined->Overlaps(parts[i])) {
+        if (!taken[i] && joined->overlaps(parts[i])) {
             sum += cost(parts[i]);
-            joined->Add(parts[i]);
+            joined->add(parts[i]);
             taken[i] = 1;
             i = -1; // it's larger now
         }
@@ -52,12 +52,12 @@ static float join(int first, int second, bool overlap, t_rect* joined) {
 }
 
 void t_region::add(t_rect rect, bool overlap) {
-    if (whole || rect.Min.x >= rect.Max.x || rect.Min.y >= rect.Max.y)
+    if (whole || rect.min.x >= rect.max.x || rect.min.y >= rect.max.y)
         return;
     parts.clear();
     parts.push_back(rect);
     for (int i = 0; i < count; i++) {
-        if (rects[i].Contains(rect))
+        if (rects[i].contains(rect))
             return;
         if (!overlap)
             leave_out(rects[i]);
@@ -81,7 +81,7 @@ void t_region::add(t_rect rect, bool overlap) {
         if (most_saved < 0.f && parts.size() <= most)
             break;
         for (int i = parts.size() - 1; i >= 0; i--)
-            if (best.Contains(parts[i])) {
+            if (best.contains(parts[i])) {
                 parts[i] = parts.back();
                 parts.pop_back();
             }
@@ -99,15 +99,15 @@ void t_region::add(const t_region& other, bool overlap) {
 
 void t_region::clip(const t_rect& to) {
     for (int i = count - 1; i >= 0; i--) {
-        rects[i].ClipWith(to);
-        if (rects[i].Min.x >= rects[i].Max.x || rects[i].Min.y >= rects[i].Max.y)
+        rects[i].clip(to);
+        if (rects[i].min.x >= rects[i].max.x || rects[i].min.y >= rects[i].max.y)
             rects[i] = rects[--count];
     }
 }
 
 bool t_region::overlaps(const t_rect& rect) const {
     for (int i = 0; i < count; i++)
-        if (rects[i].Overlaps(rect))
+        if (rects[i].overlaps(rect))
             return true;
     return whole;
 }
@@ -123,14 +123,14 @@ bool t_region::contains(const t_rect& rect) const {
 t_rect t_region::bounds() const {
     t_rect out = count > 0 ? rects[0] : t_rect();
     for (int i = 1; i < count; i++)
-        out.Add(rects[i]);
+        out.add(rects[i]);
     return out;
 }
 
 float t_region::pixels() const {
     float sum = 0.f;
     for (int i = 0; i < count; i++)
-        sum += rects[i].GetArea();
+        sum += rects[i].area();
     return sum;
 }
 
@@ -177,7 +177,7 @@ static void report(const t_rect& area) { // in framebuffer pixels
 
 static t_rect to_pixels(const t_rect& area) { // the ones it touches
     const t_vec2 scale = celosia::ui::framebuffer_scale;
-    return t_rect(floorf(area.Min.x * scale.x), floorf(area.Min.y * scale.y), ceilf(area.Max.x * scale.x), ceilf(area.Max.y * scale.y));
+    return t_rect(floorf(area.min.x * scale.x), floorf(area.min.y * scale.y), ceilf(area.max.x * scale.x), ceilf(area.max.y * scale.y));
 }
 
 static void look_up_textures(const t_draw_data* data) {
@@ -452,13 +452,13 @@ static void changed_triangles(t_side& side, int from, int to) {
     do {
         const bool quad = several && index + 6 <= end && index[3] == index[0] && index[4] == index[2]; // two at once, text is made of them
         const t_vec2 a = vertices[index[0]].pos, b = vertices[index[1]].pos, c = vertices[index[2]].pos, d = quad ? vertices[index[5]].pos : c;
-        const t_rect area(larger(smaller(smaller(a.x, b.x), smaller(c.x, d.x)), clip.Min.x), larger(smaller(smaller(a.y, b.y), smaller(c.y, d.y)), clip.Min.y),
-            smaller(larger(larger(a.x, b.x), larger(c.x, d.x)), clip.Max.x), smaller(larger(larger(a.y, b.y), larger(c.y, d.y)), clip.Max.y));
+        const t_rect area(larger(smaller(smaller(a.x, b.x), smaller(c.x, d.x)), clip.min.x), larger(smaller(smaller(a.y, b.y), smaller(c.y, d.y)), clip.min.y),
+            smaller(larger(larger(a.x, b.x), larger(c.x, d.x)), clip.max.x), smaller(larger(larger(a.y, b.y), larger(c.y, d.y)), clip.max.y));
         index += quad ? 6 : 3;
-        if (area.Min.x >= area.Max.x || area.Min.y >= area.Max.y || (any_pending && pending.Contains(area)))
+        if (area.min.x >= area.max.x || area.min.y >= area.max.y || (any_pending && pending.contains(area)))
             continue;
         if (any_pending) {
-            const t_rect joined(smaller(pending.Min.x, area.Min.x), smaller(pending.Min.y, area.Min.y), larger(pending.Max.x, area.Max.x), larger(pending.Max.y, area.Max.y));
+            const t_rect joined(smaller(pending.min.x, area.min.x), smaller(pending.min.y, area.min.y), larger(pending.max.x, area.max.x), larger(pending.max.y, area.max.y));
             if (cost(joined) <= cost(pending) + cost(area)) {
                 pending = joined;
                 continue;
@@ -485,9 +485,9 @@ static void same_behind(const t_draw_data* data, const t_drawlist* list, int cal
     lost = lost_before[last_effect];
     const t_region under = found;
     for (int i = 0; i < under.count; i++)
-        if (under.rects[i].Overlaps(sight.needed)) {
+        if (under.rects[i].overlaps(sight.needed)) {
             t_rect part = under.rects[i];
-            part.ClipWith(sight.needed);
+            part.clip(sight.needed);
             lost.add(part, true);
             report(sight.seen_from(part));
         }

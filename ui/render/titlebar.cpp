@@ -48,8 +48,8 @@ static void buttons() {
 			platform::maximize_button = core::in_window(bb);
 		bool hovered, held;
 		const bool pressed = core::button(bb, id, &hovered, &held, core::item_no_focus);
-		widgets::render_frame_animated(id, bb.Min, bb.Max, (button == e_button::close ? look.close : look.button).get(hovered, held && hovered), (float)style::general::rounding);
-		icon(core::drawlist(), button, bb.GetCenter(), button == e_button::close && hovered ? look.close_icon : look.icon.get(hovered, held));
+		widgets::render_frame_animated(id, bb.min, bb.max, (button == e_button::close ? look.close : look.button).get(hovered, held && hovered), (float)style::general::rounding);
+		icon(core::drawlist(), button, bb.center(), button == e_button::close && hovered ? look.close_icon : look.icon.get(hovered, held));
 		if (!pressed)
 			continue;
 		if (button == e_button::minimize)

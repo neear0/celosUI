@@ -9,16 +9,16 @@ static void draw(t_id id, const t_rect bb, const char* label, t_vec2 label_size,
     if (edge && glow > 0.01f) { // hovered buttons glow faintly in the accent
         t_vec4 color = look.glow.get();
         color.w *= glow;
-        celosia::effects::glow(celosia::core::drawlist(), bb.Min, bb.Max, t_color(color), rounding, look.glow_size * celosia::style::scale);
+        celosia::effects::glow(celosia::core::drawlist(), bb.min, bb.max, t_color(color), rounding, look.glow_size * celosia::style::scale);
     }
 
     const bool pushed = held && hovered;
     const float press = celosia::style::fills::button ? celosia::animations::set(celosia::animations::key("button_held", id), held ? 1.f : 0.f, celosia::style::themes::active.color_speed) : 0.f;
-    if (!celosia::effects::draw(celosia::core::drawlist(), bb.Min, bb.Max, celosia::style::fills::button, { rounding, glow, press }))
-        celosia::widgets::render_frame_animated(id, bb.Min, bb.Max, look.fill.get(hovered, pushed), rounding);
+    if (!celosia::effects::draw(celosia::core::drawlist(), bb.min, bb.max, celosia::style::fills::button, { rounding, glow, press }))
+        celosia::widgets::render_frame_animated(id, bb.min, bb.max, look.fill.get(hovered, pushed), rounding);
     if (edge)
-        celosia::widgets::render_frame_border_animated(id, bb.Min, bb.Max, look.border.get(hovered, pushed), rounding);
-    celosia::render::text::draw_aligned(celosia::core::drawlist(), bb.Min + padding, bb.Max - padding, t_vec2(0.5f, 0.5f), look.text, label, celosia::render::text::label_end(label), &label_size, &bb);
+        celosia::widgets::render_frame_border_animated(id, bb.min, bb.max, look.border.get(hovered, pushed), rounding);
+    celosia::render::text::draw_aligned(celosia::core::drawlist(), bb.min + padding, bb.max - padding, t_vec2(0.5f, 0.5f), look.text, label, celosia::render::text::label_end(label), &label_size, &bb);
 }
 
 bool celosia::widgets::button(const char* label, const t_vec2& size_arg) {

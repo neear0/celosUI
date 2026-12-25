@@ -13,5 +13,5 @@ void celosia::widgets::image(const char* name, t_vec2 size, float rounding) {
     accessibility::item(accessibility::e_role::image, name);
     if (!visible)
         return;
-    core::drawlist()->image(image.texture, bb.Min, bb.Max, t_vec2(0, 0), t_vec2(1, 1), white, rounding);
+    core::drawlist()->image(image.texture, bb.min, bb.max, t_vec2(0, 0), t_vec2(1, 1), white, rounding);
 }

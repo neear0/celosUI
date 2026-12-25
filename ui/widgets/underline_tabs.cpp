@@ -21,15 +21,15 @@ bool celosia::widgets::underline_tabs(const char* label, int* current, const cha
 
     t_drawlist* drawlist = core::drawlist();
     const float hairline = larger(1.f, rounded(style::scale));
-    drawlist->fill_rect(t_vec2(total.Min.x, total.Max.y - hairline), total.Max, look.track);
+    drawlist->fill_rect(t_vec2(total.min.x, total.max.y - hairline), total.max, look.track);
     bool changed = false;
     float x = pos.x, picked_x = -1.f, picked_width = 0.f;
     for (int i = 0; i < count; i++) {
         const char* end = render::text::label_end(items[i]);
         const float w = render::text::size(items[i], end).x;
-        t_rect rect(x, pos.y, x + w, total.Max.y);
+        t_rect rect(x, pos.y, x + w, total.max.y);
         const t_id item = hash_of(i, id);
-        rect.Expand(t_vec2(whole(gap * 0.5f), 0.f)); // the names meet, there's no gap to click into
+        rect.expand(t_vec2(whole(gap * 0.5f), 0.f)); // the names meet, there's no gap to click into
         const bool shows = core::add(rect, item); // all of them, the keyboard can go to those that don't
         accessibility::item(accessibility::e_role::tab, items[i], { .state = *current == i ? accessibility::state_picked : 0u });
         if (shows) {
@@ -50,7 +50,7 @@ bool celosia::widgets::underline_tabs(const char* label, int* current, const cha
     accessibility::end();
     if (picked_x >= 0.f && visible) {
         const float left = animations::set(animations::key("underline_x", id), picked_x, look.speed), wide = animations::set(animations::key("underline_width", id), picked_width, look.speed);
-        drawlist->fill_rect(t_vec2(pos.x + left, total.Max.y - thickness), t_vec2(pos.x + left + wide, total.Max.y), look.line, thickness * 0.5f);
+        drawlist->fill_rect(t_vec2(pos.x + left, total.max.y - thickness), t_vec2(pos.x + left + wide, total.max.y), look.line, thickness * 0.5f);
     }
     core::last = tabs;
     return changed;

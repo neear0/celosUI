@@ -18,9 +18,9 @@ static t_rect drawn_area(const t_draw_data* data, const t_drawlist* list, const 
     const t_vertex* vertices = list->vertices.data() + command.vertex;
     const t_index* indices = list->indices.data() + command.index;
     for (unsigned int i = 0; i < command.count; i++)
-        area.Add(vertices[indices[i]].pos);
-    area.ClipWithFull(command.clip);
-    return t_rect(area.Min * data->scale, area.Max * data->scale);
+        area.add(vertices[indices[i]].pos);
+    area.clip_inside(command.clip);
+    return t_rect(area.min * data->scale, area.max * data->scale);
 }
 
 static bool is_rect(const t_drawlist* list, const t_draw& command) { // the draw is one, straight up
@@ -33,14 +33,14 @@ static bool is_rect(const t_drawlist* list, const t_draw& command) { // the draw
 }
 
 static t_rect widened(t_rect rect, float by, const t_rect& to) { // to whole pixels, not past to
-    rect.Expand(by);
-    rect.ClipWith(to);
-    return t_rect(floorf(rect.Min.x), floorf(rect.Min.y), ceilf(rect.Max.x), ceilf(rect.Max.y));
+    rect.expand(by);
+    rect.clip(to);
+    return t_rect(floorf(rect.min.x), floorf(rect.min.y), ceilf(rect.max.x), ceilf(rect.max.y));
 }
 
 t_rect t_sight::looks_at(const t_rect& part) const {
     t_rect own = part;
-    own.ClipWith(area);
+    own.clip(area);
     return widened(own, reach, needed);
 }
 
@@ -53,10 +53,10 @@ t_sight celosia::core::drawing::sight(const t_draw_data* data, const t_drawlist*
     bool straight = true;
     for (int k = callback + 1; k < list->draws.size() && !list->draws[k].callback; k++) // up to the next callback, it's what the effect draws
         if (list->draws[k].count > 0) {
-            area.Add(drawn_area(data, list, list->draws[k]));
+            area.add(drawn_area(data, list, list->draws[k]));
             straight = straight && draws++ == 0 && is_rect(list, list->draws[k]);
         }
-    if (area.GetWidth() <= 0.f || area.GetHeight() <= 0.f)
+    if (area.width() <= 0.f || area.height() <= 0.f)
         return {};
 
     t_sight out = { area };
@@ -66,18 +66,18 @@ t_sight celosia::core::drawing::sight(const t_draw_data* data, const t_drawlist*
     out.needed = frame;
     if (effect.reach < FLT_MAX) {
         out.needed = area;
-        out.needed.Expand(effect.reach + 2.f); // and what linear filtering touches
-        out.needed.Min = floored(out.needed.Min);
-        out.needed.Max = floored(out.needed.Max + t_vec2(1.f, 1.f));
-        out.needed.ClipWithFull(frame);
+        out.needed.expand(effect.reach + 2.f); // and what linear filtering touches
+        out.needed.min = floored(out.needed.min);
+        out.needed.max = floored(out.needed.max + t_vec2(1.f, 1.f));
+        out.needed.clip_inside(frame);
     }
     out.reach = effect.level > 0 ? effect.reach + 2.f : FLT_MAX; // a shader of an app's own says how far it looks past its shape, not from where
     if (effect.level > 0) { // the shape and what sampling the level reaches past it
         const float margin = (float)(2 << effect.level);
-        out.soft = t_rect(floored(area.Min - t_vec2(margin, margin)), floored(area.Max + t_vec2(margin, margin)));
-        out.soft.ClipWithFull(frame);
+        out.soft = t_rect(floored(area.min - t_vec2(margin, margin)), floored(area.max + t_vec2(margin, margin)));
+        out.soft.clip_inside(frame);
         if (straight) // the built-in one, a shader of an app's own may leave out pixels
-            out.covers = t_rect(ceilf(area.Min.x), ceilf(area.Min.y), floorf(area.Max.x), floorf(area.Max.y));
+            out.covers = t_rect(ceilf(area.min.x), ceilf(area.min.y), floorf(area.max.x), floorf(area.max.y));
     }
     return out;
 }
@@ -104,7 +104,7 @@ static int before[t_region::most]; // and which of the commands that one has to 
 
 static bool is_drawn(const t_rect& area, int at) {
     for (int r = 0; r < region.count; r++)
-        if (at >= from[r] && region.rects[r].Overlaps(area))
+        if (at >= from[r] && region.rects[r].overlaps(area))
             return true;
     return false;
 }
@@ -129,14 +129,14 @@ static void find_glass(const t_draw_data* data, const t_rect& frame) {
             if (command.callback != celosia::platform::draw_effect || !(effects::commands[index].shader->uses & effects::uses_backdrop))
                 continue;
             t_sight sight = celosia::core::drawing::sight(data, list, i);
-            sight.needed.ClipWithFull(frame);
-            sight.soft.ClipWithFull(frame);
-            if (sight.needed.GetWidth() <= 0.f || sight.needed.GetHeight() <= 0.f)
+            sight.needed.clip_inside(frame);
+            sight.soft.clip_inside(frame);
+            if (sight.needed.width() <= 0.f || sight.needed.height() <= 0.f)
                 continue;
             const effects::t_command& effect = effects::commands[index];
             bool share = group >= 0 && (effect.level == 0 || blur < 0 || same_blur(effects::commands[blur], effect));
             for (int k = 0; share && k < drawn.size(); k++)
-                share = !drawn[k].Overlaps(sight.needed);
+                share = !drawn[k].overlaps(sight.needed);
             if (!share) {
                 group++;
                 blur = -1;
@@ -152,30 +152,30 @@ static void find_glass(const t_draw_data* data, const t_rect& frame) {
 // what the frame's commands draw in there from that one on, a rectangle around all of it
 static t_rect drawn_since(const t_draw_data* data, int since, const t_rect& there) {
     t_rect out(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
-    const t_rect units(there.Min / data->scale, there.Max / data->scale);
+    const t_rect units(there.min / data->scale, there.max / data->scale);
     int at = 0;
     for (int n = 0; n < data->lists.size(); at += data->lists[n++]->draws.size()) {
         const t_drawlist* list = data->lists[n];
         for (int i = larger(since - at, 0); i < list->draws.size(); i++) {
             const t_draw& command = list->draws[i];
             t_rect clip = units;
-            clip.ClipWith(command.clip);
-            if (command.callback || clip.Min.x >= clip.Max.x || clip.Min.y >= clip.Max.y)
+            clip.clip(command.clip);
+            if (command.callback || clip.min.x >= clip.max.x || clip.min.y >= clip.max.y)
                 continue;
             const t_vertex* vertices = list->vertices.data() + command.vertex;
             const t_index* index = list->indices.data() + command.index;
             for (const t_index* const end = index + command.count; index < end; index += 3) {
                 const t_vec2 a = vertices[index[0]].pos, b = vertices[index[1]].pos, c = vertices[index[2]].pos;
                 const t_rect triangle(smaller(smaller(a, b), c), larger(larger(a, b), c));
-                if (triangle.Overlaps(clip)) {
+                if (triangle.overlaps(clip)) {
                     t_rect part = triangle;
-                    part.ClipWith(clip);
-                    out.Add(part);
+                    part.clip(clip);
+                    out.add(part);
                 }
             }
         }
     }
-    return out.Min.x < out.Max.x && out.Min.y < out.Max.y ? widened(t_rect(out.Min * data->scale, out.Max * data->scale), 0.f, there) : t_rect();
+    return out.min.x < out.max.x && out.min.y < out.max.y ? widened(t_rect(out.min * data->scale, out.max * data->scale), 0.f, there) : t_rect();
 }
 
 // the copy for the glass from begin to end, when any of it is drawn that needs it. it's taken from the image, that has it from the
@@ -191,15 +191,15 @@ static bool plan_copy(const t_draw_data* data, int begin, int end) {
         if (first < 0)
             first = k;
         for (int r = 0; r < region.count; r++) {
-            if (g.at < from[r] || !region.rects[r].Overlaps(g.sight.area))
+            if (g.at < from[r] || !region.rects[r].overlaps(g.sight.area))
                 continue;
             const t_rect looks_at = g.sight.looks_at(region.rects[r]);
             for (int l = 0; l < g.lost.count; l++) {
                 t_rect part = g.lost.rects[l];
-                if (!part.Overlaps(looks_at))
+                if (!part.overlaps(looks_at))
                     continue;
-                part.ClipWith(looks_at);
-                copy.parts.add(part.Overlaps(g.sight.area) ? g.lost.rects[l] : part, true); // in the glass it's drawn again too because of that, and looks further. it ends with all of it
+                part.clip(looks_at);
+                copy.parts.add(part.overlaps(g.sight.area) ? g.lost.rects[l] : part, true); // in the glass it's drawn again too because of that, and looks further. it ends with all of it
             }
         }
     }
@@ -250,7 +250,7 @@ static bool plan_copy(const t_draw_data* data, int begin, int end) {
 }
 
 static bool plan_copies(const t_draw_data* data, const t_rect& frame) { // for all of the glass in the region. false when it has to begin again with more in it
-    if (region.whole || region.pixels() > frame.GetArea() * celosia::core::changes::nearly_all) {
+    if (region.whole || region.pixels() > frame.area() * celosia::core::changes::nearly_all) {
         region.whole = true;
         region.count = 1;
         region.rects[0] = frame;
@@ -258,7 +258,7 @@ static bool plan_copies(const t_draw_data* data, const t_rect& frame) { // for a
     for (int r = 0; r < region.count; r++) {
         from[r] = 0;
         for (const t_glass& g : glass)
-            if (!region.whole && g.at < before[r] && g.sight.covers.Contains(region.rects[r]))
+            if (!region.whole && g.at < before[r] && g.sight.covers.contains(region.rects[r]))
                 from[r] = g.at;
     }
     const std::vector<t_region>& lost = celosia::core::changes::lost;
@@ -319,11 +319,11 @@ static void make_steps(const t_draw_data* data) {
             }
             if (hidden || command.count == 0 || !command.texture)
                 continue;
-            const t_rect clip(command.clip.Min * data->scale, command.clip.Max * data->scale);
+            const t_rect clip(command.clip.min * data->scale, command.clip.max * data->scale);
             for (int r = 0; r < region.count; r++) {
                 t_rect part = region.rects[r];
-                part.ClipWith(clip);
-                const int x = (int)part.Min.x, y = (int)part.Min.y, w = (int)part.Max.x - x, h = (int)part.Max.y - y;
+                part.clip(clip);
+                const int x = (int)part.min.x, y = (int)part.min.y, w = (int)part.max.x - x, h = (int)part.max.y - y;
                 if (here >= from[r] && w > 0 && h > 0)
                     steps.push_back({ .texture = command.texture, .x = x, .y = y, .w = w, .h = h, .first = first_index + command.index, .count = command.count, .vertex = first_vertex + command.vertex });
             }
@@ -364,7 +364,7 @@ int celosia::core::drawing::passes(const t_copy& copy, int width, int height, t_
         pass = { level, level == last };
         for (int i = 0; i < parts.count; i++) {
             const t_rect& part = parts.rects[i];
-            pass.parts.add(widened(t_rect(part.Min / size, part.Max / size), 0.f, t_rect(0.f, 0.f, (float)(width >> level), (float)(height >> level))), true);
+            pass.parts.add(widened(t_rect(part.min / size, part.max / size), 0.f, t_rect(0.f, 0.f, (float)(width >> level), (float)(height >> level))), true);
         }
         if (pass.parts.empty()) // nothing but the last odd row or column of the frame
             return level - 1;

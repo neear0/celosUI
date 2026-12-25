@@ -473,12 +473,12 @@ static void draw_glyphs(t_drawlist* drawlist, t_typeface* font, float scale, t_v
         const t_character& what = font->character(at->c);
         const float x = pos.x + at->x * scale, y = pos.y;
         t_vec2 from(x + what.min.x * scale, y + (what.min.y + at->y) * scale), to(x + what.max.x * scale, y + (what.max.y + at->y) * scale);
-        if (!what.visible || to.x < clip.Min.x || from.x > clip.Max.x)
+        if (!what.visible || to.x < clip.min.x || from.x > clip.max.x)
             continue;
         t_vec2 uv_min = what.uv_min, uv_max = what.uv_max;
         if (cut) {
             const t_vec2 per_pixel((uv_max.x - uv_min.x) / (to.x - from.x), (uv_max.y - uv_min.y) / (to.y - from.y));
-            const t_vec2 inner_min(larger(from.x, clip.Min.x), larger(from.y, clip.Min.y)), inner_max(smaller(to.x, clip.Max.x), smaller(to.y, clip.Max.y));
+            const t_vec2 inner_min(larger(from.x, clip.min.x), larger(from.y, clip.min.y)), inner_max(smaller(to.x, clip.max.x), smaller(to.y, clip.max.y));
             if (inner_min.x >= inner_max.x || inner_min.y >= inner_max.y)
                 continue;
             uv_max = t_vec2(uv_max.x - (to.x - inner_max.x) * per_pixel.x, uv_max.y - (to.y - inner_max.y) * per_pixel.y);
@@ -500,9 +500,9 @@ void shaping::draw(t_drawlist* drawlist, t_typeface* font, float scale, t_vec2 p
     float y = whole(pos.y);
     const float left = whole(pos.x);
     for (const t_line& line : layout.lines) {
-        if (y > clip.Max.y)
+        if (y > clip.max.y)
             break;
-        if (y + height >= clip.Min.y)
+        if (y + height >= clip.min.y)
             draw_glyphs(drawlist, font, scale, t_vec2(left + line.x * scale, y), color, clip, layout.glyphs.data() + line.glyphs, layout.glyphs.data() + line.glyphs_end, cut);
         y += height;
     }

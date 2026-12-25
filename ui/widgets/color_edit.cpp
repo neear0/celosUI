@@ -17,7 +17,7 @@ static void shade(t_drawlist* drawlist, int vertex_start, t_vec2 p0, t_vec2 p1, 
 
 static void gradient_rect(t_drawlist* drawlist, const t_rect& rect, t_vec2 p0, t_vec2 p1, t_vec4 c0, t_vec4 c1, float rounding, int flags = 0) {
     const int start = drawlist->vertices.size();
-    drawlist->fill_rect(rect.Min, rect.Max, white, rounding, flags);
+    drawlist->fill_rect(rect.min, rect.max, white, rounding, flags);
     shade(drawlist, start, p0, p1, c0, c1);
 }
 
@@ -53,14 +53,14 @@ static bool drag_area(const char* id, const char* name, const t_rect& rect, t_ve
         return true;
     }
     const t_vec2 mouse = input::mouse_pos();
-    *position = t_vec2(saturate((mouse.x - rect.Min.x) / rect.GetWidth()), saturate((mouse.y - rect.Min.y) / rect.GetHeight()));
+    *position = t_vec2(saturate((mouse.x - rect.min.x) / rect.width()), saturate((mouse.y - rect.min.y) / rect.height()));
     return true;
 }
 
 static void bar_handle(t_drawlist* drawlist, const t_rect& bar, float t) { // across a vertical bar at t (0 top, 1 bottom)
-    const float y = lerp(bar.Min.y, bar.Max.y, t);
+    const float y = lerp(bar.min.y, bar.max.y, t);
     const float scale = celosia::style::scale;
-    const t_vec2 top_left(bar.Min.x - 2.f * scale, y - 3.f * scale), bottom_right(bar.Max.x + 2.f * scale, y + 3.f * scale);
+    const t_vec2 top_left(bar.min.x - 2.f * scale, y - 3.f * scale), bottom_right(bar.max.x + 2.f * scale, y + 3.f * scale);
     drawlist->rect(top_left - t_vec2(1, 1), bottom_right + t_vec2(1, 1), rgba(0, 0, 0, 90), 4.f * scale, 1.f);
     drawlist->rect(top_left, bottom_right, white, 3.f * scale, 2.f * scale);
 }
@@ -85,9 +85,9 @@ bool celosia::widgets::color_picker(const char* label, float col[4], bool alpha,
     const float square = look.square * scale, bar = look.bar * scale, gap = look.gap * scale;
     const t_vec2 pos = core::cursor();
     const t_rect sv_rect(pos, pos + t_vec2(square, square));
-    const t_rect hue_rect(t_vec2(sv_rect.Max.x + gap, pos.y), t_vec2(sv_rect.Max.x + gap + bar, sv_rect.Max.y));
-    const t_rect alpha_rect(t_vec2(hue_rect.Max.x + gap, pos.y), t_vec2(hue_rect.Max.x + gap + bar, sv_rect.Max.y));
-    const t_rect total(pos, alpha ? alpha_rect.Max : hue_rect.Max);
+    const t_rect hue_rect(t_vec2(sv_rect.max.x + gap, pos.y), t_vec2(sv_rect.max.x + gap + bar, sv_rect.max.y));
+    const t_rect alpha_rect(t_vec2(hue_rect.max.x + gap, pos.y), t_vec2(hue_rect.max.x + gap + bar, sv_rect.max.y));
+    const t_rect total(pos, alpha ? alpha_rect.max : hue_rect.max);
     core::layout(total);
 
     const auto sv_position = [&] { // of s and v in the square, 0 to 1
@@ -125,9 +125,9 @@ bool celosia::widgets::color_picker(const char* label, float col[4], bool alpha,
     // saturation left to right, value top to bottom, each from its min. a color is v * lerp(white, hue, s), linear in both,
     // so a white to hue gradient under a black one that gets opaque by 1 - v is exact
     const t_vec4 least_saturated = lerp(t_vec4(1, 1, 1, 1), hue_color, saturation_min);
-    gradient_rect(drawlist, sv_rect, sv_rect.Min, t_vec2(sv_rect.Max.x, sv_rect.Min.y), least_saturated, hue_color, rounding);
-    gradient_rect(drawlist, sv_rect, sv_rect.Min, t_vec2(sv_rect.Min.x, sv_rect.Max.y), t_vec4(0, 0, 0, 0), t_vec4(0, 0, 0, 1.f - value_min), rounding);
-    const t_vec2 marker = sv_rect.Min + sv_position() * sv_rect.GetSize();
+    gradient_rect(drawlist, sv_rect, sv_rect.min, t_vec2(sv_rect.max.x, sv_rect.min.y), least_saturated, hue_color, rounding);
+    gradient_rect(drawlist, sv_rect, sv_rect.min, t_vec2(sv_rect.min.x, sv_rect.max.y), t_vec4(0, 0, 0, 0), t_vec4(0, 0, 0, 1.f - value_min), rounding);
+    const t_vec2 marker = sv_rect.min + sv_position() * sv_rect.size();
     drawlist->fill_circle(marker, 6.f * scale, packed(opaque));
     drawlist->circle(marker, 7.f * scale, rgba(0, 0, 0, 90), 1.f);
     drawlist->circle(marker, 6.f * scale, white, 2.f * scale);
@@ -135,15 +135,15 @@ bool celosia::widgets::color_picker(const char* label, float col[4], bool alpha,
     // hue, six segments between the primary and secondary colors, the ends rounded
     static const t_vec4 hues[7] = { {1,0,0,1}, {1,1,0,1}, {0,1,0,1}, {0,1,1,1}, {0,0,1,1}, {1,0,1,1}, {1,0,0,1} };
     for (int i = 0; i < 6; i++) {
-        const t_rect segment(t_vec2(hue_rect.Min.x, lerp(hue_rect.Min.y, hue_rect.Max.y, i / 6.f)), t_vec2(hue_rect.Max.x, lerp(hue_rect.Min.y, hue_rect.Max.y, (i + 1) / 6.f)));
+        const t_rect segment(t_vec2(hue_rect.min.x, lerp(hue_rect.min.y, hue_rect.max.y, i / 6.f)), t_vec2(hue_rect.max.x, lerp(hue_rect.min.y, hue_rect.max.y, (i + 1) / 6.f)));
         const int corners = i == 0 ? corners::top : i == 5 ? corners::bottom : corners::none;
-        gradient_rect(drawlist, segment, segment.Min, t_vec2(segment.Min.x, segment.Max.y), hues[i], hues[i + 1], rounding, corners);
+        gradient_rect(drawlist, segment, segment.min, t_vec2(segment.min.x, segment.max.y), hues[i], hues[i + 1], rounding, corners);
     }
     bar_handle(drawlist, hue_rect, h);
 
     if (alpha) { // opaque at the top, see-through at the bottom, over a checkerboard
         render::checkered(drawlist, alpha_rect, rgba(0, 0, 0, 0), bar / 2.f, rounding);
-        gradient_rect(drawlist, alpha_rect, alpha_rect.Min, t_vec2(alpha_rect.Min.x, alpha_rect.Max.y), opaque, t_vec4(opaque.x, opaque.y, opaque.z, 0.f), rounding);
+        gradient_rect(drawlist, alpha_rect, alpha_rect.min, t_vec2(alpha_rect.min.x, alpha_rect.max.y), opaque, t_vec4(opaque.x, opaque.y, opaque.z, 0.f), rounding);
         bar_handle(drawlist, alpha_rect, 1.f - col[3]);
     }
 
@@ -187,18 +187,18 @@ bool celosia::widgets::color_edit(const char* label, float col[4], bool alpha, f
     const t_vec4 color(col[0], col[1], col[2], (alpha ? col[3] : 1.f) * style::opacity);
     const float glow = celosia::animations::set(celosia::animations::key("color_edit_glow", id), hovered ? 1.f : 0.f);
     if (glow > 0.01f) // glows in its own color while hovered
-        celosia::effects::glow(core::drawlist(), swatch.Min, swatch.Max, t_color(color.x, color.y, color.z, look.glow * glow * style::opacity), rounding, look.glow_size * celosia::style::scale);
+        celosia::effects::glow(core::drawlist(), swatch.min, swatch.max, t_color(color.x, color.y, color.z, look.glow * glow * style::opacity), rounding, look.glow_size * celosia::style::scale);
     render::checkered(core::drawlist(), swatch, packed(color), size / 4.f, rounding);
-    core::drawlist()->rect(swatch.Min, swatch.Max, rgba(255, 255, 255, (int)((40 + 60 * glow) * style::opacity)), rounding);
+    core::drawlist()->rect(swatch.min, swatch.max, rgba(255, 255, 255, (int)((40 + 60 * glow) * style::opacity)), rounding);
     if (label_size.x > 0.f)
-        celosia::render::text::draw(core::drawlist(), t_vec2(swatch.Max.x + inner.x, pos.y + (size - label_size.y) * 0.5f), look.text, label, celosia::render::text::label_end(label));
+        celosia::render::text::draw(core::drawlist(), t_vec2(swatch.max.x + inner.x, pos.y + (size - label_size.y) * 0.5f), look.text, label, celosia::render::text::label_end(label));
 
     core::push_id(label);
     if (pressed)
         popup::open(popup_id);
 
     bool changed = false;
-    const t_rect anchor(swatch.Min, swatch.Max + t_vec2(0.f, style::general::spacing.y + 4.f * celosia::style::scale)); // a little gap under the swatch
+    const t_rect anchor(swatch.min, swatch.max + t_vec2(0.f, style::general::spacing.y + 4.f * celosia::style::scale)); // a little gap under the swatch
     if (popup::begin(popup_id, anchor, celosia::style::general::padding)) {
         accessibility::begin(popup_id, accessibility::e_role::group, label, {}, accessibility::place_in_last);
         changed = color_picker("##body", col, alpha, saturation_min, value_min);

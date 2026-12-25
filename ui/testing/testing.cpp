@@ -197,7 +197,7 @@ bool testing::t_app::mouse(const t_what& what, int button, int times, const char
         return fail(start + " can't be scrolled into view", where);
     const t_id id = node->id;
     const bool is_item = node->is_item;
-    const t_vec2 pos = node->shown.GetCenter();
+    const t_vec2 pos = node->shown.center();
     to_front();
     use([pos] { input::add_mouse_pos(pos); });
     step();
@@ -415,7 +415,7 @@ bool testing::t_app::same_as(const std::string& png, int tolerance, int pixels_o
         for (int channel = 0; channel < 4; channel++)
             if (abs(now[i * 4 + channel] - before[i * 4 + channel]) > tolerance) {
                 off++;
-                part.Add(t_vec2((float)(i % width), (float)(i / width)));
+                part.add(t_vec2((float)(i % width), (float)(i / width)));
                 break;
             }
     std::error_code ignored;
@@ -424,6 +424,6 @@ bool testing::t_app::same_as(const std::string& png, int tolerance, int pixels_o
         return true;
     }
     char text[160];
-    snprintf(text, sizeof(text), "%d pixels are off, between %d,%d and %d,%d. it's saved to ", off, (int)part.Min.x, (int)part.Min.y, (int)part.Max.x, (int)part.Max.y);
+    snprintf(text, sizeof(text), "%d pixels are off, between %d,%d and %d,%d. it's saved to ", off, (int)part.min.x, (int)part.min.y, (int)part.max.x, (int)part.max.y);
     return fail("same_as: " + png + " looks different, " + text + keep(another), where);
 }

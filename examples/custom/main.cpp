@@ -13,10 +13,10 @@ static void draw_toggle(const widgets::t_item& item) { // a lever in a box, wher
 	const style::t_tone accent = style::tones::accent, text = style::tones::text;
 	const float scale = style::scale, rounding = 3.f * scale;
 	const t_rect& box = item.frame;
-	item.drawlist->rect(box.Min, box.Max, accent.alpha(0.4f + 0.6f * larger(item.amount, item.hovered)), rounding, 1.5f * scale);
-	const float half = box.GetWidth() * 0.5f, x = box.Min.x + half * item.amount;
-	item.drawlist->fill_rect(t_vec2(x + 3.f * scale, box.Min.y + 3.f * scale), t_vec2(x + half - 3.f * scale, box.Max.y - 3.f * scale), text.alpha(0.3f).mix(accent, item.amount).alpha(0.3f + 0.7f * item.amount), rounding);
-	render::text::draw(item.drawlist, t_vec2(box.Max.x + 8.f * scale, box.GetCenter().y - render::text::size("a").y * 0.5f), text, item.label, render::text::label_end(item.label));
+	item.drawlist->rect(box.min, box.max, accent.alpha(0.4f + 0.6f * larger(item.amount, item.hovered)), rounding, 1.5f * scale);
+	const float half = box.width() * 0.5f, x = box.min.x + half * item.amount;
+	item.drawlist->fill_rect(t_vec2(x + 3.f * scale, box.min.y + 3.f * scale), t_vec2(x + half - 3.f * scale, box.max.y - 3.f * scale), text.alpha(0.3f).mix(accent, item.amount).alpha(0.3f + 0.7f * item.amount), rounding);
+	render::text::draw(item.drawlist, t_vec2(box.max.x + 8.f * scale, box.center().y - render::text::size("a").y * 0.5f), text, item.label, render::text::label_end(item.label));
 }
 
 static void draw_window() {

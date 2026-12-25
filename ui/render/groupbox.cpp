@@ -12,13 +12,13 @@ static void rect(celosia::render::groupbox::e_group_layout layout, t_vec2* offse
 	const int columns = layout == e_group_layout::four ? 2 : 1;
 	const int rows = layout == e_group_layout::fullscreen ? 1 : 2;
 	const int cell = celosia::render::groupbox::index % (columns * rows);
-	const float left = room.Min.x + padding.x;
-	const float width = (room.Max.x - padding.x - left) / columns;
-	const float height = (room.GetHeight() / rows) - padding.y;
+	const float left = room.min.x + padding.x;
+	const float width = (room.max.x - padding.x - left) / columns;
+	const float height = (room.height() / rows) - padding.y;
 
 	*offset = {
 		left + width * (cell % columns),
-		room.Min.y + celosia::animations::get(active_spacing) + padding.y + (height * (cell / columns))
+		room.min.y + celosia::animations::get(active_spacing) + padding.y + (height * (cell / columns))
 	};
 	*offset_max = {
 		offset->x + width - (cell % columns < columns - 1 ? padding.x : 0.f), // a gap between columns, the last one ends at the window's padding
@@ -60,10 +60,10 @@ void celosia::render::groupbox::body(t_drawlist* drawlist, const t_vec2 offset, 
 		if (!effects::draw(drawlist, offset, t_vec2(offset_max.x, offset.y + height), style::fills::title, { (float)style::general::rounding }))
 			effects::gradient(drawlist, offset, t_vec2(offset_max.x, offset.y + height), a, b, (float)style::general::rounding, 0.f, look.slide); // slowly slides back and forth
 
-		const float text_color_goal = style::themes::text_on(lerp(a.Value, b.Value, 0.5f * style::themes::active.effects.gradient)).Value.x; // against the middle of the bar's gradient
+		const float text_color_goal = style::themes::text_on(lerp(a.value, b.value, 0.5f * style::themes::active.effects.gradient)).value.x; // against the middle of the bar's gradient
 
 		const float text_color_fl = animations::set(text_color_key, text_color_goal, 1.f);
-		text_color = t_color(text_color_fl, text_color_fl, text_color_fl, text_color.Value.w);
+		text_color = t_color(text_color_fl, text_color_fl, text_color_fl, text_color.value.w);
 
 		break;
 	}

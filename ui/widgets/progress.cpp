@@ -11,7 +11,7 @@ void celosia::widgets::progress(const char* label, float amount) {
     const t_vec2 pos = core::cursor();
     const float line = core::font_size(), height = larger(1.f, rounded(look.height * style::scale)), top = pos.y + whole((line - height) * 0.5f);
     const t_rect bar(pos.x, top, pos.x + core::item_width(label_size.x), top + height);
-    const t_vec2 size(bar.GetWidth() + (label_size.x > 0.f ? inner.x + label_size.x : 0.f), line);
+    const t_vec2 size(bar.width() + (label_size.x > 0.f ? inner.x + label_size.x : 0.f), line);
     core::layout(size, 0.f);
     const bool visible = core::add(t_rect(pos, pos + size), id, core::item_no_focus);
     if (accessibility::active) {
@@ -25,7 +25,7 @@ void celosia::widgets::progress(const char* label, float amount) {
 
     t_drawlist* drawlist = core::drawlist();
     const float rounding = height * 0.5f;
-    drawlist->fill_rect(bar.Min, bar.Max, look.track, rounding);
+    drawlist->fill_rect(bar.min, bar.max, look.track, rounding);
     float from = 0.f, to;
     float alpha = 1.f;
     if (amount < 0.f && accessibility::less_motion) { // all of it, fading in and out
@@ -40,7 +40,7 @@ void celosia::widgets::progress(const char* label, float amount) {
     else
         to = animations::set(animations::key("progress", id), saturate(amount), style::themes::active.color_speed);
     if (to > from) { // clipped, a bar shorter than it's tall keeps the round end
-        const t_vec2 left(bar.Min.x + bar.GetWidth() * from, bar.Min.y), right(bar.Min.x + bar.GetWidth() * to, bar.Max.y);
+        const t_vec2 left(bar.min.x + bar.width() * from, bar.min.y), right(bar.min.x + bar.width() * to, bar.max.y);
         drawlist->push_clip(left, right, true);
         const t_vec2 round_left(smaller(left.x, right.x - height), left.y);
         if (!effects::draw(drawlist, round_left, right, style::fills::accent, { rounding, 0.f, 0.f, alpha })) {
@@ -51,7 +51,7 @@ void celosia::widgets::progress(const char* label, float amount) {
         drawlist->pop_clip();
     }
     if (label_size.x > 0.f)
-        render::text::draw(drawlist, t_vec2(bar.Max.x + inner.x, pos.y), look.text, label, render::text::label_end(label));
+        render::text::draw(drawlist, t_vec2(bar.max.x + inner.x, pos.y), look.text, label, render::text::label_end(label));
 }
 
 void celosia::widgets::spinner(const char* label, float size) {

@@ -317,7 +317,7 @@ namespace celosia {
 	}
 
 	namespace platform { // one implementation per backend: win32/ (Win32 + D3D11) and glfw/ (GLFW + Vulkan). it's about the window that's being drawn
-		bool create(const char* title, t_vec2 pos, t_vec2 size); // window, device and ImGui's renderer, call after initialize::context(). size is at scale 1, it becomes ui::size times style::scale (the window and the layout), see style::set_scale(). it's on the screen from its first frame on
+		bool create(const char* title, t_vec2 pos, t_vec2 size); // window, device and renderer, call after initialize::context(). size is at scale 1, it becomes ui::size times style::scale (the window and the layout), see style::set_scale(). it's on the screen from its first frame on
 		bool create_offscreen(t_vec2 size); // the same without a window, for tests and benchmarks: frames are drawn into an image that capture() reads. there's no input but what's added to celosia::input
 		bool poll();         // handles the windows' events and waits for them, see windows.cpp. false once the window has been closed
 		void new_frame();
@@ -378,7 +378,7 @@ namespace celosia {
 			float border_size = 0.f, rounding = 0.f; // in pixels
 			float opacity = 0.f;
 			bool same_picture(const t_preview& other) const { // it's only faded
-				return rect.Min == other.rect.Min && rect.Max == other.rect.Max && fill == other.fill && border == other.border && border_size == other.border_size && rounding == other.rounding;
+				return rect.min == other.rect.min && rect.max == other.rect.max && fill == other.fill && border == other.border && border_size == other.border_size && rounding == other.rounding;
 			}
 		};
 		void show_preview(const t_preview& preview); // every frame while there's one

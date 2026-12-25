@@ -268,7 +268,7 @@ An app can draw a widget itself. The mouse, the keyboard, the value and the layo
 ```cpp
 style::drawing::toggle = [](const widgets::t_item& item) {
     // item.frame is where it goes, item.amount how far it's on, eased, item.hovered and item.held too
-    item.drawlist->rect(item.frame.Min, item.frame.Max, style::t_tone(style::tones::accent).alpha(0.4f + 0.6f * item.amount));
+    item.drawlist->rect(item.frame.min, item.frame.max, style::t_tone(style::tones::accent).alpha(0.4f + 0.6f * item.amount));
 };
 ```
 That goes for buttons, tabs, checkboxes, toggles, sliders and combos, for all of them or in a scope. `examples/custom/` (`build/celos_custom`) does all of this, and `style::fills` puts shaders on widgets, see Effects.
@@ -285,7 +285,7 @@ bool lamp(const char* label, bool* on) {
     if (w.pressed)                                 // clicked, or enter or space
         *on = !*on;
     if (w.visible)
-        w.drawlist->fill_circle(w.frame.GetCenter(), 10.f * style::scale, w.ease("light", *on ? style::tones::accent : style::tones::idle));
+        w.drawlist->fill_circle(w.frame.center(), 10.f * style::scale, w.ease("light", *on ? style::tones::accent : style::tones::idle));
     return w.pressed;
 }
 ```
@@ -298,7 +298,7 @@ It works in rows, lists, popups and disabled scopes like the built-in ones.
 * **Other keys:** `core::focus_key(w.id, keys::del)` is true when the keyboard is on it and one is pressed.
 * **Only showing something:** `.shows_only = true`.
 * **From right to left:** it's mirrored like the built-in ones. `core::from_left` keeps a part of it as it is, the arc of a knob for example, see From right to left.
-* **Shaders:** `effects::draw(w.drawlist, w.frame.Min, w.frame.Max, shaders::plasma{}, { .rounding = 8.f, .hovered = w.hovered })`.
+* **Shaders:** `effects::draw(w.drawlist, w.frame.min, w.frame.max, shaders::plasma{}, { .rounding = 8.f, .hovered = w.hovered })`.
 
 Sizes you draw with are times `style::scale`. `examples/own_widgets/` (`build/celos_own`) has this lamp, a line of values, a rating with stars and a knob, with their test. What `custom()` is made of is in `core/core.h`, for widgets with more than one part like the color picker.
 

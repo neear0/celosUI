@@ -179,7 +179,7 @@ static LRESULT WINAPI wnd_proc(HWND hwnd, UINT msg, WPARAM w_param, LPARAM l_par
     }
     case WM_NCHITTEST: {
         POINT pos = { GET_X_LPARAM(l_param), GET_Y_LPARAM(l_param) };
-        return layouts && ScreenToClient(hwnd, &pos) && celosia::platform::maximize_button.Contains(t_vec2((float)pos.x, (float)pos.y)) ? HTMAXBUTTON : HTCLIENT; // windows 11 shows its layouts then
+        return layouts && ScreenToClient(hwnd, &pos) && celosia::platform::maximize_button.contains(t_vec2((float)pos.x, (float)pos.y)) ? HTMAXBUTTON : HTCLIENT; // windows 11 shows its layouts then
     }
     case WM_NCPAINT:
         return 0;

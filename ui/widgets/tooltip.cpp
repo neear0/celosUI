@@ -48,7 +48,7 @@ static void draw_tooltip() {
     const t_vec2 text = core::font()->measure(tip.text.c_str(), nullptr, 0.f, width);
     const t_vec2 size = whole(text + padding * 2.f + t_vec2(0.99f, 0.99f));
     t_rect anchor = tip.rect;
-    anchor.Expand(t_vec2(0.f, gap));
+    anchor.expand(t_vec2(0.f, gap));
     const core::t_surface* surface = popup::begin_floating(hash("##tooltip"), popup::place(anchor, size), size, padding, false);
     core::drawlist()->text(surface->pos + padding, look.text, tip.text.c_str(), nullptr, { .wrap_width = width });
     core::end_surface();

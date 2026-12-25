@@ -50,14 +50,14 @@ int celosia::widgets::suggestions(const char* label, const char* const items[], 
     const int rows = smaller(count, larger(max_items, 1));
     const t_vec2 size = whole(t_vec2(larger(core::item_width(), core::font_size() * 12.f), rows * row + padding.y));
     t_rect anchor = box.rect;
-    anchor.Expand(t_vec2(0.f, whole(4.f * style::scale)));
+    anchor.expand(t_vec2(0.f, whole(4.f * style::scale)));
     core::t_surface* surface = popup::begin_floating(id, popup::place(anchor, size), size, t_vec2(padding.x, whole(padding.y * 0.5f)), true);
     accessibility::begin(id, accessibility::e_role::list, label, {}, accessibility::place_on_top);
     core::set_cursor(surface->padding);
     const float top = core::cursor().y;
     for (int i = 0; i < count; i++) {
         core::push_id(i);
-        const t_rect rect(surface->pos.x + padding.x * 0.5f, top + row * i, surface->inner.Max.x - padding.x * 0.5f, top + row * (i + 1));
+        const t_rect rect(surface->pos.x + padding.x * 0.5f, top + row * i, surface->inner.max.x - padding.x * 0.5f, top + row * (i + 1));
         const t_id item = core::id("##item");
         bool hovered = false, held = false;
         const bool visible = core::add(rect, item, core::item_no_focus);
@@ -69,8 +69,8 @@ int celosia::widgets::suggestions(const char* label, const char* const items[], 
                 selected = i;
             if (hovered)
                 mouse = input::mouse_pos();
-            render_frame_animated(item, rect.Min, rect.Max, look.row.get(i == selected, held), (float)style::general::rounding * 0.5f);
-            render::text::draw_aligned(core::drawlist(), t_vec2(rect.Min.x + padding.x * 0.5f, rect.Min.y), t_vec2(rect.Max.x - padding.x * 0.5f, rect.Max.y), t_vec2(0.f, 0.5f), look.text, items[i], render::text::label_end(items[i]));
+            render_frame_animated(item, rect.min, rect.max, look.row.get(i == selected, held), (float)style::general::rounding * 0.5f);
+            render::text::draw_aligned(core::drawlist(), t_vec2(rect.min.x + padding.x * 0.5f, rect.min.y), t_vec2(rect.max.x - padding.x * 0.5f, rect.max.y), t_vec2(0.f, 0.5f), look.text, items[i], render::text::label_end(items[i]));
         }
         core::pop_id();
     }
@@ -78,7 +78,7 @@ int celosia::widgets::suggestions(const char* label, const char* const items[], 
     core::layout(t_vec2(1.f, row * count));
     accessibility::end();
     if (moved) { // what the keys went to comes into view
-        const float view = surface->inner.GetHeight() - surface->padding.y * 2.f;
+        const float view = surface->inner.height() - surface->padding.y * 2.f;
         surface->scroll_target = clamp(surface->scroll_target, row * (selected + 1) - view, row * selected);
     }
     core::end_surface();

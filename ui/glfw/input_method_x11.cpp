@@ -174,7 +174,7 @@ static XIC create(GLFWwindow* window, XIM server, XIMCallback* destroyed) {
 static void tell(XIC to) { // where text is typed. it waits for the answer, so only when a key may open the list
     const celosia::ui::meanwhile in(state_of((XPointer)typing));
     spot.method = to;
-    spot.window = celosia::platform::window_rect().Min;
+    spot.window = celosia::platform::window_rect().min;
     if (spot == told)
         return;
     told = spot;
@@ -304,7 +304,7 @@ void celosia_glfw::x11::set_text_input(GLFWwindow* window, const t_rect* cursor)
         return;
     if (cursor) {
         typing = window;
-        spot.at = { (short)cursor->Min.x, (short)cursor->Max.y };
+        spot.at = { (short)cursor->min.x, (short)cursor->max.y };
     }
     else if (typing == window)
         typing = nullptr;

@@ -30,7 +30,7 @@ static int broken = 0;
 
 static void report(bool ok, const std::string& what) {
     const t_rect rect = platform::window_rect();
-    printf("%-8s %s (%.0f,%.0f %.0fx%.0f)\n", ok ? "ok" : "BROKEN", what.c_str(), rect.Min.x, rect.Min.y, rect.GetWidth(), rect.GetHeight());
+    printf("%-8s %s (%.0f,%.0f %.0fx%.0f)\n", ok ? "ok" : "BROKEN", what.c_str(), rect.min.x, rect.min.y, rect.width(), rect.height());
     fflush(stdout);
     broken += !ok;
 }
@@ -86,13 +86,13 @@ static t_rgba on_screen(t_vec2 pos) {
     return color;
 }
 static std::vector<t_rgba> on_screen(const t_rect& rect) { // 0xRRGGBB, a row after the other
-    const int width = (int)rect.GetWidth(), height = (int)rect.GetHeight();
+    const int width = (int)rect.width(), height = (int)rect.height();
     std::vector<t_rgba> pixels((size_t)width * height);
     BITMAPINFO info = { { sizeof(BITMAPINFOHEADER), width, -height, 1, 32, BI_RGB } };
     const HDC screen = GetDC(nullptr), copy = CreateCompatibleDC(screen);
     const HBITMAP bitmap = CreateCompatibleBitmap(screen, width, height);
     const HGDIOBJ before = SelectObject(copy, bitmap);
-    BitBlt(copy, 0, 0, width, height, screen, (int)rect.Min.x, (int)rect.Min.y, SRCCOPY);
+    BitBlt(copy, 0, 0, width, height, screen, (int)rect.min.x, (int)rect.min.y, SRCCOPY);
     SelectObject(copy, before);
     GetDIBits(copy, bitmap, 0, height, pixels.data(), &info, DIB_RGB_COLORS);
     for (t_rgba& pixel : pixels)
@@ -134,7 +134,7 @@ static t_rgba on_screen(t_vec2 pos) { // red first, like windows has it
     return rgba(pixel >> 16 & 0xFF, pixel >> 8 & 0xFF, pixel & 0xFF, 0);
 }
 static std::vector<t_rgba> on_screen(const t_rect& rect) { // 0xRRGGBB, a row after the other
-    XImage* image = XGetImage(display, DefaultRootWindow(display), (int)rect.Min.x, (int)rect.Min.y, (unsigned int)rect.GetWidth(), (unsigned int)rect.GetHeight(), AllPlanes, ZPixmap);
+    XImage* image = XGetImage(display, DefaultRootWindow(display), (int)rect.min.x, (int)rect.min.y, (unsigned int)rect.width(), (unsigned int)rect.height(), AllPlanes, ZPixmap);
     std::vector<t_rgba> pixels;
     for (int y = 0; y < image->height; y++)
         for (int x = 0; x < image->width; x++)
@@ -204,12 +204,12 @@ static bool shows_square_over_red() { // on the screen, the background tints wha
     const auto start = std::chrono::steady_clock::now();
     while (std::chrono::steady_clock::now() - start < std::chrono::seconds(3) && platform::poll()) {
         ui::render(draw_square);
-        const t_vec2 corner = platform::window_rect().Min;
+        const t_vec2 corner = platform::window_rect().min;
         const COLORREF outside = on_screen(corner + t_vec2(300.f, 300.f));
         if (on_screen(corner + t_vec2(150.f, 150.f)) == RGB(0, 255, 0) && GetRValue(outside) >= GetGValue(outside) + 50 && GetRValue(outside) >= GetBValue(outside) + 50)
             return true;
     }
-    const t_vec2 corner = platform::window_rect().Min;
+    const t_vec2 corner = platform::window_rect().min;
     printf("         on the screen: %06x in the square, %06x next to it\n", on_screen(corner + t_vec2(150.f, 150.f)), on_screen(corner + t_vec2(300.f, 300.f)));
     return false;
 }
@@ -328,8 +328,8 @@ static void read_form(t_reader& reader) {
 static void settle() { run([] { return false; }, 0.3f); }
 
 static bool close_to(t_vec2 a, t_vec2 b) { return fabsf(a.x - b.x) <= 1.f && fabsf(a.y - b.y) <= 1.f; }
-static bool close_to(t_rect a, t_rect b) { return close_to(a.Min, b.Min) && close_to(a.Max, b.Max); }
-static bool is(platform::e_window_state state) { return platform::window_state() == state && close_to(platform::window_rect().GetSize(), ui::size) && close_to(ui::size, ui::display_size); }
+static bool close_to(t_rect a, t_rect b) { return close_to(a.min, b.min) && close_to(a.max, b.max); }
+static bool is(platform::e_window_state state) { return platform::window_state() == state && close_to(platform::window_rect().size(), ui::size) && close_to(ui::size, ui::display_size); }
 
 static void move_mouse(t_vec2 pos) { // on the screen
 #ifdef _WIN32
@@ -398,9 +398,9 @@ static void draw_bordered() {
 
 static void report_fits(const t_rect& rect, bool left) { // pulls an edge back and forth and looks at the screen meanwhile. a frame of another size than its window's is missing a border, or has the edge that nobody pulls in another place
     const t_rgba red = 0xFF0000, green = 0x00FF00;
-    const t_rect row(rect.Min.x - 140.f, rect.GetCenter().y, rect.Max.x + 240.f, rect.GetCenter().y + 1.f);
-    const t_vec2 from(left ? rect.Min.x + 2.f : rect.Max.x - 2.f, row.Min.y);
-    const int still = (int)((left ? rect.Max.x - 1.f : rect.Min.x) - row.Min.x);
+    const t_rect row(rect.min.x - 140.f, rect.center().y, rect.max.x + 240.f, rect.center().y + 1.f);
+    const t_vec2 from(left ? rect.min.x + 2.f : rect.max.x - 2.f, row.min.y);
+    const int still = (int)((left ? rect.max.x - 1.f : rect.min.x) - row.min.x);
     int looks = 0, fit = 0, furthest = 0;
     shown = draw_bordered;
     mouse_to(from);
@@ -459,7 +459,7 @@ static void square(const t_rect& rect) {
     accessibility::item(accessibility::e_role::toggle, "Square", { .state = switched ? accessibility::state_on : 0u });
     if (core::button(rect, id))
         switched = !switched;
-    core::drawlist()->fill_rect(rect.Min, rect.Max, switched ? rgba(0, 255, 0, 255) : rgba(0, 0, 255, 255));
+    core::drawlist()->fill_rect(rect.min, rect.max, switched ? rgba(0, 255, 0, 255) : rgba(0, 0, 255, 255));
 }
 
 static void draw_other() {
@@ -506,32 +506,32 @@ static std::string other_title() { // as the system knows it
 static void several_windows(const t_rect& rect) { // the first one is there
     const auto shows = [](bool on) { // both of them, on the screen
         const t_rgba color = on ? rgba(0, 255, 0, 0) : rgba(0, 0, 255, 0);
-        return on_screen(platform::window_rect().Min + first_square.GetCenter()) == color && on_screen(other_rect().Min + other_square.GetCenter()) == color;
+        return on_screen(platform::window_rect().min + first_square.center()) == color && on_screen(other_rect().min + other_square.center()) == color;
     };
     const auto report_both = [&](bool ok, const char* what) {
         report(ok, what);
         if (!ok && windows::is_open(other_name))
-            printf("         the other one is at %.0f,%.0f, on the screen: %06x and %06x\n", other_rect().Min.x, other_rect().Min.y, on_screen(platform::window_rect().Min + first_square.GetCenter()), on_screen(other_rect().Min + other_square.GetCenter()));
+            printf("         the other one is at %.0f,%.0f, on the screen: %06x and %06x\n", other_rect().min.x, other_rect().min.y, on_screen(platform::window_rect().min + first_square.center()), on_screen(other_rect().min + other_square.center()));
     };
     shown = draw_first;
     platform::set_window_rect(rect);
     settle();
     const auto open = [] { windows::open(other_name, t_vec2(320.f, 200.f), draw_other); };
     open();
-    report_both(run([&] { return windows::state(other_name) && close_to(other_rect().GetSize(), t_vec2(320.f, 200.f) * style::scale) && shows(false); }), "another window opens over the first");
-    report_both(close_to(other_rect().GetCenter(), rect.GetCenter()) && other_title() == other_name, "in the middle of it, with its title");
+    report_both(run([&] { return windows::state(other_name) && close_to(other_rect().size(), t_vec2(320.f, 200.f) * style::scale) && shows(false); }), "another window opens over the first");
+    report_both(close_to(other_rect().center(), rect.center()) && other_title() == other_name, "in the middle of it, with its title");
 
-    click(other_rect().Min + other_square.GetCenter());
+    click(other_rect().min + other_square.center());
     report_both(run([&] { return shows(true); }) && other_title() == "It's on", "a click in it shows in both, and a title it changes in the taskbar");
-    click(rect.Min + first_square.GetCenter());
+    click(rect.min + first_square.center());
     settle();
     report_both(shows(false), "and so does one in the first, which stays under it");
 
     const t_rect before = other_rect();
-    pull(before.Min + t_vec2(150.f, 20.f), t_vec2(60.f, -70.f));
-    report_both(close_to(other_rect(), t_rect(before.Min + t_vec2(60.f, -70.f), before.Max + t_vec2(60.f, -70.f))) && close_to(platform::window_rect(), rect), "the mouse moves it, the first stays");
+    pull(before.min + t_vec2(150.f, 20.f), t_vec2(60.f, -70.f));
+    report_both(close_to(other_rect(), t_rect(before.min + t_vec2(60.f, -70.f), before.max + t_vec2(60.f, -70.f))) && close_to(platform::window_rect(), rect), "the mouse moves it, the first stays");
 
-    mouse_to(t_vec2(rect.Min.x + 5.f, rect.Max.y + 60.f)); // over neither
+    mouse_to(t_vec2(rect.min.x + 5.f, rect.max.y + 60.f)); // over neither
     settle();
     other_moves = true;
     first_frames = other_frames = 0;
@@ -562,13 +562,13 @@ static void several_windows(const t_rect& rect) { // the first one is there
     windows::open("Third", t_vec2(320.f, 200.f), [] {});
     run([] { return windows::state("Second") && windows::state("Third"); });
     const float down = whole(style::titlebar::height);
-    report(close_to(rect_of("Second"), before) && close_to(rect_of("Third").Min, before.Min + t_vec2(down, down)), "one that would open right over another goes a little further down");
+    report(close_to(rect_of("Second"), before) && close_to(rect_of("Third").min, before.min + t_vec2(down, down)), "one that would open right over another goes a little further down");
     windows::close("Second");
     windows::close("Third");
     settle();
 
     const float size = whole(style::titlebar::button_size), gap = whole((style::titlebar::height - size) * 0.5f);
-    click(t_vec2(moved.Max.x - gap - size * 0.5f, moved.Min.y + gap + size * 0.5f));
+    click(t_vec2(moved.max.x - gap - size * 0.5f, moved.min.y + gap + size * 0.5f));
     report(run([] { return !windows::is_open(other_name); }), "its button closes it, the first goes on");
     open();
     report_both(run([&] { return windows::state(other_name) && shows(false); }) && close_to(other_rect(), moved), "opened again it's where it was");
@@ -633,7 +633,7 @@ static t_rect box_of(const char* label) { // in the window that's worked with, o
     const std::lock_guard lock(accessibility::tree_mutex);
     for (const accessibility::t_node& node : description->tree().nodes)
         if (node.name == label)
-            return t_rect(node.rect.Min + platform::window_rect().Min, node.rect.Max + platform::window_rect().Min);
+            return t_rect(node.rect.min + platform::window_rect().min, node.rect.max + platform::window_rect().min);
     return {};
 }
 
@@ -649,7 +649,7 @@ static void links(const t_rect& rect) { // in a text, they open in the browser
     };
     platform::set_window_rect(rect);
     settle();
-    const t_vec2 link = box_of("a link").GetCenter();
+    const t_vec2 link = box_of("a link").center();
     mouse_to(link);
     report(ui::cursor == ui::cursor_hand, "the mouse is a hand over a link");
 #ifndef _WIN32
@@ -678,7 +678,7 @@ static void typing(const t_rect& rect) {
     shown = [] { draw_texts("window checks", "Text", &texts[0], true); };
     platform::set_window_rect(rect);
     settle();
-    click(box_of("Text").GetCenter());
+    click(box_of("Text").center());
     for (const BYTE key : { (BYTE)'A', (BYTE)'B', (BYTE)VK_TAB, (BYTE)'C', (BYTE)'D' }) { // all at once, like a password manager
         keybd_event(key, 0, 0, 0);
         keybd_event(key, 0, KEYEVENTF_KEYUP, 0);
@@ -703,7 +703,7 @@ static void input_methods(const t_rect& rect) { // like the ones for chinese, ja
         return run([=] { return input::composition() == letters && texts[which] == text; });
     };
     const t_rect box = box_of("Text"), password = box_of("Password");
-    click(box.GetCenter());
+    click(box.center());
     key("a b");
     int from, to;
     bool ok = composes("ab", "");
@@ -714,7 +714,7 @@ static void input_methods(const t_rect& rect) { // like the ones for chinese, ja
         const std::lock_guard lock(method->mutex);
         std::copy(std::begin(method->at), std::end(method->at), at);
     }
-    report(box.Contains(t_vec2((float)at[0], (float)at[1])) && box.Contains(t_vec2((float)(at[0] + at[2]), (float)(at[1] + at[3]))), "it knows where on the screen that is");
+    report(box.contains(t_vec2((float)at[0], (float)at[1])) && box.contains(t_vec2((float)(at[0] + at[2]), (float)(at[1] + at[3]))), "it knows where on the screen that is");
     key("BackSpace");
     report(composes("a", ""), "a key it uses does nothing else");
     key("space c Return");
@@ -722,7 +722,7 @@ static void input_methods(const t_rect& rect) { // like the ones for chinese, ja
 
     key("d");
     composes("d", "AC");
-    click(t_vec2(box.Min.x + 12.f, box.GetCenter().y));
+    click(t_vec2(box.min.x + 12.f, box.center().y));
     report(composes("", "ACd"), "a click in the text finishes a word, once");
     key("Home e");
     composes("e", "ACd");
@@ -736,14 +736,14 @@ static void input_methods(const t_rect& rect) { // like the ones for chinese, ja
     run([] { return windows::state(name) != nullptr; });
     settle();
     texts[0].clear();
-    click(box.GetCenter());
+    click(box.center());
     key("f");
     ok = composes("f", "");
     const auto more = [] {
         const ui::meanwhile in(windows::state(name));
         return box_of("More");
     };
-    click(more().GetCenter());
+    click(more().center());
     ok &= run([] { return texts[0] == "f"; });
     key("g space");
     report(ok && run([] { return texts[1] == "G"; }) && texts[0] == "f", "each window has its own, and one that loses the focus keeps what was there");
@@ -751,7 +751,7 @@ static void input_methods(const t_rect& rect) { // like the ones for chinese, ja
     settle();
 
     texts[0].clear();
-    click(box.GetCenter());
+    click(box.center());
     key("h");
     ok = composes("h", "");
     method->stop();
@@ -800,7 +800,7 @@ static void screen_readers(const t_rect& rect) { // like orca, see screen_reader
         const std::string push = reader->find("Push"), wifi = reader->find("Wifi"), volume = reader->find("Volume"), text = reader->find("Note");
         expect(!push.empty() && !wifi.empty() && !volume.empty() && !text.empty(), "and the widgets in it by their names");
         expect(reader->role(push) == t::push_button && reader->role(wifi) == t::toggle_button && reader->role(volume) == t::slider && reader->role(text) == t::entry, "and what they are");
-        expect(reader->at(reader->place(push).GetCenter()) == push, "the button is where it says");
+        expect(reader->at(reader->place(push).center()) == push, "the button is where it says");
         expect(reader->press(push) && wait([] { return pushed == 1; }), "it can be pressed");
 
         reader->listen();
@@ -857,7 +857,7 @@ int main() {
     const bool hidden = !shows() && platform::poll() && !shows();
     ui::render(draw_square);
     const bool shown_then = shows();
-    const auto square = [] { return (on_screen(platform::window_rect().Min + t_vec2(150.f, 150.f)) & 0xFFFFFF) == rgba(0, 255, 0, 0); };
+    const auto square = [] { return (on_screen(platform::window_rect().min + t_vec2(150.f, 150.f)) & 0xFFFFFF) == rgba(0, 255, 0, 0); };
     report(hidden && shown_then && run(square, 3.f, draw_square), "a window opens with its first frame in it");
     settle();
     report(is(platform::window_normal) && close_to(ui::size, t_vec2(500.f, 400.f) * style::scale), "at its size");
@@ -884,7 +884,7 @@ int main() {
     settle();
 
     ui::size = t_vec2(600.f, 450.f);
-    report(run([] { return close_to(platform::window_rect().GetSize(), t_vec2(600.f, 450.f)); }) && is(platform::window_normal), "changing ui::size resizes the window");
+    report(run([] { return close_to(platform::window_rect().size(), t_vec2(600.f, 450.f)); }) && is(platform::window_normal), "changing ui::size resizes the window");
     platform::set_window_rect(t_rect(150.f, 120.f, 700.f, 520.f));
     report(run([] { return close_to(platform::window_rect(), t_rect(150.f, 120.f, 700.f, 520.f)); }), "it can be placed");
     settle();
@@ -916,7 +916,7 @@ int main() {
         moved++;
         ui::render(shown);
     }
-    const int percent = (int)(100.f * most / rect.GetWidth() / rect.GetHeight());
+    const int percent = (int)(100.f * most / rect.width() / rect.height());
     report(different == 0 && percent < 20, "drawn only where it changed, " + std::to_string(percent) + "% of it at most, the screen shows the same as drawn as a whole");
     if (different)
         printf("         %d pixels are different\n", different);
@@ -924,7 +924,7 @@ int main() {
     settle();
 
     platform::maximize();
-    report(run([&] { return is(platform::window_maximized) && ui::size.x > rect.GetWidth() && ui::size.y > rect.GetHeight(); }), "it's maximized");
+    report(run([&] { return is(platform::window_maximized) && ui::size.x > rect.width() && ui::size.y > rect.height(); }), "it's maximized");
     settle();
     const t_rect maximized = platform::window_rect();
     platform::fullscreen();
@@ -938,7 +938,7 @@ int main() {
     settle();
     platform::minimize();
     report(run([] { return ui::display_size.x == 0.f; }), "a minimized window has no size");
-    report(close_to(ui::size, rect.GetSize()), "but the ui keeps its own");
+    report(close_to(ui::size, rect.size()), "but the ui keeps its own");
 #ifndef _WIN32
     const Atom other = XInternAtom(display, "CELOSUI_CHECKS", False); // glfw's way of bringing it back hangs on gnome when anything else happens to it then
     XChangeProperty(display, (Window)platform::native_window(), other, other, 8, PropModeReplace, (const unsigned char*)"x", 1);
@@ -950,13 +950,13 @@ int main() {
 
     const float scale = style::scale;
     style::set_scale(scale * 1.25f);
-    report(run([&] { return close_to(platform::window_rect().GetSize(), rect.GetSize() * 1.25f); }), "it follows the scale");
+    report(run([&] { return close_to(platform::window_rect().size(), rect.size() * 1.25f); }), "it follows the scale");
     style::set_scale(scale);
-    report(run([&] { return close_to(platform::window_rect().GetSize(), rect.GetSize()); }), "both ways");
+    report(run([&] { return close_to(platform::window_rect().size(), rect.size()); }), "both ways");
     style::set_scale(scale * 0.5f);
-    report(run([&] { return close_to(platform::window_rect().GetSize(), rect.GetSize() * 0.5f); }), "and to less than its smallest size was before");
+    report(run([&] { return close_to(platform::window_rect().size(), rect.size() * 0.5f); }), "and to less than its smallest size was before");
     style::set_scale(scale);
-    run([&] { return close_to(platform::window_rect().GetSize(), rect.GetSize()); });
+    run([&] { return close_to(platform::window_rect().size(), rect.size()); });
     settle();
 
 #ifndef _WIN32
@@ -976,24 +976,24 @@ int main() {
     platform::set_window_rect(rect);
     settle();
     const auto expect = [&](t_rect goal, const std::string& what) {
-        report(close_to(platform::window_rect(), goal) && close_to(ui::size, goal.GetSize()), what);
+        report(close_to(platform::window_rect(), goal) && close_to(ui::size, goal.size()), what);
         platform::set_window_rect(rect);
         settle();
     };
     for (const std::string also : { "", ", in a ui from the right too" }) {
         ui::right_to_left = !also.empty();
-        pull(rect.Min + t_vec2(200.f, 20.f), t_vec2(40.f, 60.f));
+        pull(rect.min + t_vec2(200.f, 20.f), t_vec2(40.f, 60.f));
         report(!input::mouse_down(input::left) && !platform::key_held(keys::mouse_left), "the button is up again once the titlebar was let go of" + also);
-        expect(t_rect(rect.Min + t_vec2(40.f, 60.f), rect.Max + t_vec2(40.f, 60.f)), "which moves it" + also);
-        const t_vec2 out(-rect.Min.x - 150.f, 40.f);
-        pull(rect.Min + t_vec2(200.f, 20.f), out);
-        expect(t_rect(rect.Min + out, rect.Max + out), "past the edge of the screen too" + also);
-        pull(t_vec2(rect.Max.x - 2.f, rect.Min.y + 200.f), t_vec2(80.f, 30.f));
-        expect(t_rect(rect.Min, rect.Max + t_vec2(80.f, 0.f)), "the right edge makes it wider" + also);
-        pull(rect.Min + t_vec2(2.f, 2.f), t_vec2(-60.f, -40.f));
-        expect(t_rect(rect.Min - t_vec2(60.f, 40.f), rect.Max), "the top left corner pulls both, the others stay" + also);
-        pull(rect.Max - t_vec2(2.f, 2.f), t_vec2(-300.f, -280.f));
-        expect(t_rect(rect.Min, rect.Min + platform::min_size * style::scale), "not smaller than its smallest size" + also);
+        expect(t_rect(rect.min + t_vec2(40.f, 60.f), rect.max + t_vec2(40.f, 60.f)), "which moves it" + also);
+        const t_vec2 out(-rect.min.x - 150.f, 40.f);
+        pull(rect.min + t_vec2(200.f, 20.f), out);
+        expect(t_rect(rect.min + out, rect.max + out), "past the edge of the screen too" + also);
+        pull(t_vec2(rect.max.x - 2.f, rect.min.y + 200.f), t_vec2(80.f, 30.f));
+        expect(t_rect(rect.min, rect.max + t_vec2(80.f, 0.f)), "the right edge makes it wider" + also);
+        pull(rect.min + t_vec2(2.f, 2.f), t_vec2(-60.f, -40.f));
+        expect(t_rect(rect.min - t_vec2(60.f, 40.f), rect.max), "the top left corner pulls both, the others stay" + also);
+        pull(rect.max - t_vec2(2.f, 2.f), t_vec2(-300.f, -280.f));
+        expect(t_rect(rect.min, rect.min + platform::min_size * style::scale), "not smaller than its smallest size" + also);
     }
     ui::right_to_left = false;
     for (const bool left : { false, true }) {
@@ -1004,62 +1004,62 @@ int main() {
 
     float furthest = 0.f;
     for (int i = 0; i < 4; i++) {
-        mouse_to(rect.Min + t_vec2(200.f, 20.f));
+        mouse_to(rect.min + t_vec2(200.f, 20.f));
         flick();
-        mouse_to(rect.Min + t_vec2(350.f, 170.f));
+        mouse_to(rect.min + t_vec2(350.f, 170.f));
         settle();
-        const t_vec2 off = platform::window_rect().Min - rect.Min;
+        const t_vec2 off = platform::window_rect().min - rect.min;
         furthest = larger(furthest, larger(fabsf(off.x), fabsf(off.y)));
     }
-    report(furthest <= 12.f && platform::window_rect().GetSize().x == rect.GetWidth(), "let go of right away it doesn't stick to the mouse");
+    report(furthest <= 12.f && platform::window_rect().size().x == rect.width(), "let go of right away it doesn't stick to the mouse");
     platform::set_window_rect(rect);
     settle();
 
-    mouse_to(rect.Min + t_vec2(200.f, 20.f));
+    mouse_to(rect.min + t_vec2(200.f, 20.f));
     for (int i = 0; i < 2; i++) {
         mouse_button(true);
         mouse_button(false);
     }
     report(run([] { return is(platform::window_maximized); }), "a double click on the titlebar maximizes it");
     settle();
-    const t_vec2 held(maximized.Min.x + maximized.GetWidth() * 0.5f, maximized.Min.y + 20.f);
+    const t_vec2 held(maximized.min.x + maximized.width() * 0.5f, maximized.min.y + 20.f);
     pull(held, t_vec2(30.f, 100.f));
     const t_rect now = platform::window_rect();
-    report(is(platform::window_normal) && close_to(now.GetSize(), rect.GetSize()) && fabsf(now.GetCenter().x - held.x - 30.f) <= 2.f && fabsf(now.Min.y - maximized.Min.y - 100.f) <= (ours ? 2.f : 12.f), "pulling it down brings its own size back, under the mouse");
+    report(is(platform::window_normal) && close_to(now.size(), rect.size()) && fabsf(now.center().x - held.x - 30.f) <= 2.f && fabsf(now.min.y - maximized.min.y - 100.f) <= (ours ? 2.f : 12.f), "pulling it down brings its own size back, under the mouse");
 
     // held at the edge of the screen
-    const platform::t_screen screen = platform::screen_at(rect.Min);
-    const t_vec2 center(whole(screen.work.GetCenter().x), whole(screen.work.GetCenter().y));
+    const platform::t_screen screen = platform::screen_at(rect.min);
+    const t_vec2 center(whole(screen.work.center().x), whole(screen.work.center().y));
     if (!ours)
         printf("this window manager snaps windows its own way, that isn't checked\n");
     else {
         platform::set_window_rect(rect);
         settle();
 #ifdef _WIN32
-        const HWND behind = red_window((int)center.x, (int)screen.all.Min.y, (int)(screen.all.Max.x - center.x), (int)screen.all.GetHeight());
+        const HWND behind = red_window((int)center.x, (int)screen.all.min.y, (int)(screen.all.max.x - center.x), (int)screen.all.height());
 #endif
         shown = draw_square;
         settle();
         const style::t_look::t_snap& look = style::themes::active.snap;
-        const t_vec2 corner = t_vec2(center.x, screen.work.Min.y) + t_vec2(look.gap, look.gap) * style::scale; // of the preview, at the top left of the right half
+        const t_vec2 corner = t_vec2(center.x, screen.work.min.y) + t_vec2(look.gap, look.gap) * style::scale; // of the preview, at the top left of the right half
         const t_vec2 border = corner + t_vec2(0.f, 60.f), inside = corner + t_vec2(60.f, 60.f);
         const t_rgba border_before = on_screen(border), inside_before = on_screen(inside);
         const auto tinted = [](t_rgba now, t_rgba before, const t_vec4& color, bool always = false) { // a compositor mixes them
-            const t_vec4 under = t_color(before).Value, is = t_color(now).Value;
+            const t_vec4 under = t_color(before).value, is = t_color(now).value;
             const float amount = see_through ? color.w : always ? 1.f : 0.f;
             const auto close = [&](float is, float under, float color) { return fabsf(is - (under + (color - under) * amount)) < 0.02f; };
             return close(is.x, under.x, color.x) && close(is.y, under.y, color.y) && close(is.z, under.z, color.z);
         };
-        const t_vec2 from = rect.Min + t_vec2(200.f, 20.f);
-        hold(from, t_vec2(screen.all.Max.x - 1.f, screen.all.GetCenter().y) - from);
+        const t_vec2 from = rect.min + t_vec2(200.f, 20.f);
+        hold(from, t_vec2(screen.all.max.x - 1.f, screen.all.center().y) - from);
         const auto report_colors = [&](bool ok, const char* what) {
             report(ok, what);
             if (!ok)
                 printf("         on the screen: %06x became %06x at its border, %06x became %06x inside\n", border_before, on_screen(border), inside_before, on_screen(inside));
         };
         report_colors(run([&] { return tinted(on_screen(border), border_before, look.border.get(), true) && tinted(on_screen(inside), inside_before, look.fill.get()); }), "held at the right edge a preview shows that half");
-        report(on_screen(platform::window_rect().Min + t_vec2(150.f, 150.f)) == rgba(0, 255, 0, 0), "under the window, not over it");
-        mouse_to(screen.all.GetCenter());
+        report(on_screen(platform::window_rect().min + t_vec2(150.f, 150.f)) == rgba(0, 255, 0, 0), "under the window, not over it");
+        mouse_to(screen.all.center());
         report_colors(run([&] { return tinted(on_screen(border), border_before, {}) && tinted(on_screen(inside), inside_before, {}); }), "pulled away it's gone");
         mouse_button(false);
         shown = draw;
@@ -1073,16 +1073,16 @@ int main() {
         const auto drop = [&](t_vec2 at, t_rect goal, const char* what) {
             platform::set_window_rect(rect);
             settle();
-            const t_vec2 from = rect.Min + t_vec2(200.f, 20.f);
+            const t_vec2 from = rect.min + t_vec2(200.f, 20.f);
             pull(from, at - from);
-            report(close_to(platform::window_rect(), goal) && close_to(ui::size, goal.GetSize()), what);
+            report(close_to(platform::window_rect(), goal) && close_to(ui::size, goal.size()), what);
         };
-        drop(t_vec2(screen.all.Max.x - 1.f, screen.all.GetCenter().y), t_rect(t_vec2(center.x, screen.work.Min.y), screen.work.Max), "dropped at the right edge it fills that half");
-        drop(t_vec2(screen.all.Min.x, screen.all.Min.y + 5.f), t_rect(screen.work.Min, center), "in the top left corner a quarter");
-        drop(t_vec2(screen.all.Min.x, screen.all.GetCenter().y), t_rect(screen.work.Min, t_vec2(center.x, screen.work.Max.y)), "at the left edge that half");
-        pull(screen.work.Min + t_vec2(200.f, 20.f), t_vec2(100.f, 100.f));
-        report(close_to(platform::window_rect().GetSize(), rect.GetSize()), "pulled away it has its own size again");
-        drop(t_vec2(screen.all.GetCenter().x, screen.all.Min.y), maximized, "at the top it's maximized");
+        drop(t_vec2(screen.all.max.x - 1.f, screen.all.center().y), t_rect(t_vec2(center.x, screen.work.min.y), screen.work.max), "dropped at the right edge it fills that half");
+        drop(t_vec2(screen.all.min.x, screen.all.min.y + 5.f), t_rect(screen.work.min, center), "in the top left corner a quarter");
+        drop(t_vec2(screen.all.min.x, screen.all.center().y), t_rect(screen.work.min, t_vec2(center.x, screen.work.max.y)), "at the left edge that half");
+        pull(screen.work.min + t_vec2(200.f, 20.f), t_vec2(100.f, 100.f));
+        report(close_to(platform::window_rect().size(), rect.size()), "pulled away it has its own size again");
+        drop(t_vec2(screen.all.center().x, screen.all.min.y), maximized, "at the top it's maximized");
         report(is(platform::window_maximized), "really");
         platform::restore();
         run([] { return is(platform::window_normal); });
@@ -1097,7 +1097,7 @@ int main() {
         keybd_event(key, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, 0);
         keybd_event(VK_LWIN, 0, KEYEVENTF_KEYUP, 0);
     };
-    click(rect.Min + t_vec2(200.f, 20.f)); // it has the keyboard then
+    click(rect.min + t_vec2(200.f, 20.f)); // it has the keyboard then
     windows_key(VK_UP);
     report(run([] { return is(platform::window_maximized); }) && close_to(platform::window_rect(), maximized), "win+up maximizes it");
     settle();
@@ -1105,13 +1105,13 @@ int main() {
     report(run([&] { return is(platform::window_normal) && close_to(platform::window_rect(), rect); }), "win+down brings it back");
     settle();
     windows_key(VK_LEFT);
-    report(run([&] { return close_to(platform::window_rect(), t_rect(screen.work.Min, t_vec2(center.x, screen.work.Max.y))); }), "win+left snaps it to the left half");
+    report(run([&] { return close_to(platform::window_rect(), t_rect(screen.work.min, t_vec2(center.x, screen.work.max.y))); }), "win+left snaps it to the left half");
     settle();
     keybd_event(VK_ESCAPE, 0, 0, 0); // windows may offer other windows for the other half
     keybd_event(VK_ESCAPE, 0, KEYEVENTF_KEYUP, 0);
     settle();
-    pull(platform::window_rect().Min + t_vec2(200.f, 20.f), t_vec2(100.f, 100.f));
-    report(close_to(platform::window_rect().GetSize(), rect.GetSize()), "and pulling it away gives it its own size");
+    pull(platform::window_rect().min + t_vec2(200.f, 20.f), t_vec2(100.f, 100.f));
+    report(close_to(platform::window_rect().size(), rect.size()), "and pulling it away gives it its own size");
     platform::set_window_rect(rect);
     settle();
 #endif
@@ -1121,7 +1121,7 @@ int main() {
     const auto button = [](int from_right) {
         const float size = whole(style::titlebar::button_size), gap = whole((style::titlebar::height - size) * 0.5f);
         const t_rect now = platform::window_rect();
-        return t_vec2(now.Max.x - gap - size * 0.5f - from_right * (size + whole(gap * 0.5f)), now.Min.y + gap + size * 0.5f);
+        return t_vec2(now.max.x - gap - size * 0.5f - from_right * (size + whole(gap * 0.5f)), now.min.y + gap + size * 0.5f);
     };
     const auto press = [&](int from_right) { click(button(from_right)); };
 #ifdef _WIN32
@@ -1162,7 +1162,7 @@ int main() {
         asks.xclient.format = 32;
         asks.xclient.data.l[0] = (long)XInternAtom(display, "_NET_WM_SYNC_REQUEST", False);
         asks.xclient.data.l[2] = next;
-        const t_vec2 wider = rect.GetSize() + t_vec2(30.f, 20.f);
+        const t_vec2 wider = rect.size() + t_vec2(30.f, 20.f);
         XSendEvent(display, asks.xclient.window, False, NoEventMask, &asks);
         XResizeWindow(display, asks.xclient.window, (unsigned int)wider.x, (unsigned int)wider.y);
         XFlush(display);

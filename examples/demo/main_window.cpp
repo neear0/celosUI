@@ -4,7 +4,7 @@
 // Appearance is a settings page for the look: presets first, the picker and the sliders for going further, all of them
 // only as far as style::limits lets them
 
-static float color[4] = { celosia::style::general::main_color.Value.x, celosia::style::general::main_color.Value.y, celosia::style::general::main_color.Value.z, celosia::style::general::main_color.Value.w };
+static float color[4] = { celosia::style::general::main_color.value.x, celosia::style::general::main_color.value.y, celosia::style::general::main_color.value.z, celosia::style::general::main_color.value.w };
 
 static void widgets_tab() {
     using namespace celosia;

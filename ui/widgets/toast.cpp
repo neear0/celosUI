@@ -69,9 +69,9 @@ void celosia::widgets::draw_toasts() {
         if (visible && core::button(rect, id, &hovered, nullptr, core::item_no_focus))
             toast.left = 0.f;
         t_drawlist* drawlist = core::drawlist();
-        drawlist->push_clip(rect.Min, rect.Max);
-        drawlist->fill_rect(rect.Min + padding, t_vec2(rect.Min.x + padding.x + bar, rect.Max.y - padding.y), look.kinds[toast.kind], bar * 0.5f);
-        drawlist->text(rect.Min + padding + t_vec2(bar + padding.x, 0.f), look.text, toast.text.c_str(), nullptr, { .wrap_width = text_width });
+        drawlist->push_clip(rect.min, rect.max);
+        drawlist->fill_rect(rect.min + padding, t_vec2(rect.min.x + padding.x + bar, rect.max.y - padding.y), look.kinds[toast.kind], bar * 0.5f);
+        drawlist->text(rect.min + padding + t_vec2(bar + padding.x, 0.f), look.text, toast.text.c_str(), nullptr, { .wrap_width = text_width });
         drawlist->pop_clip();
         core::end_surface();
 

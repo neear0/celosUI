@@ -33,7 +33,7 @@ namespace celosia::style {
 		t_tone() {}
 		t_tone(tones::e_role role) { color[role] = opacity[role] = 1.f; }
 		t_tone(const t_vec4& own) { add[0] = own.x; add[1] = own.y; add[2] = own.z; add[3] = own.w; }
-		t_tone(const t_color& own) : t_tone(own.Value) {}
+		t_tone(const t_color& own) : t_tone(own.value) {}
 		t_tone alpha(float alpha) const;                   // the same color with this alpha
 		t_tone mix(const t_tone& other, float amount) const; // some of the way to other, with its own alpha
 		t_tone brightness(float factor) const;

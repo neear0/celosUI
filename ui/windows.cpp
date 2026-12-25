@@ -110,22 +110,22 @@ static bool make(t_window& window) {
     }
     const t_vec2 size = window.size * style::scale;
     const t_vec2 top = pos + t_vec2(size.x * 0.5f, style::titlebar::height * 0.5f); // what it's moved by
-    if (platform::on_screen() && (pos.x == FLT_MAX || !platform::screen_at(top).all.Contains(top))) { // in the middle of the first one, but all of it on the screen. also when the screen it was on is gone
-        const t_vec2 center = platform::window_rect().GetCenter();
+    if (platform::on_screen() && (pos.x == FLT_MAX || !platform::screen_at(top).all.contains(top))) { // in the middle of the first one, but all of it on the screen. also when the screen it was on is gone
+        const t_vec2 center = platform::window_rect().center();
         const t_rect work = platform::screen_at(center).work;
-        pos = larger(work.Min, smaller(center - size * 0.5f, work.Max - size));
+        pos = larger(work.min, smaller(center - size * 0.5f, work.max - size));
         pos = t_vec2(whole(pos.x), whole(pos.y));
         const auto taken = [&pos] {
             return std::any_of(list.begin(), list.end(), [&pos](const auto& other) {
                 if (!other->made)
                     return false;
                 const ui::meanwhile in(other.get());
-                const t_vec2 there = platform::window_rect().Min;
+                const t_vec2 there = platform::window_rect().min;
                 return there.x == pos.x && there.y == pos.y;
             });
         };
         const t_vec2 step = whole(t_vec2(style::titlebar::height, style::titlebar::height));
-        while (taken() && work.Contains(t_rect(pos, pos + size + step))) // one after the other, so that all of them can be seen
+        while (taken() && work.contains(t_rect(pos, pos + size + step))) // one after the other, so that all of them can be seen
             pos += step;
     }
     const bool snapping = platform::snapping, topmost = platform::topmost;
@@ -156,7 +156,7 @@ static void change_list() { // what was opened and closed, never while one is bu
             if (window.made && platform::on_screen()) {
                 ui::within in(window);
                 if (platform::window_state() == platform::window_normal && platform::display_size().x > 0.f)
-                    places[window.name] = { platform::window_rect().Min, ui::size / style::scale };
+                    places[window.name] = { platform::window_rect().min, ui::size / style::scale };
             }
             list.erase(list.begin() + i--);
             continue;
