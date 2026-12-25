@@ -35,6 +35,8 @@ namespace celosia::render {
 		void draw(t_drawlist* drawlist, t_vec2 pos, const effects::t_fill& fill, const char* text, const char* text_end = nullptr, t_typeface* font = nullptr);
 		// in the current font, placed in min..max by align (0 left/top, 1 right/bottom) and cut off at clip (min..max when nullptr)
 		void draw_aligned(t_drawlist* drawlist, t_vec2 min, t_vec2 max, t_vec2 align, t_rgba color, const char* text, const char* text_end = nullptr, const t_vec2* known_size = nullptr, const t_rect* clip = nullptr);
+		// what of it there's room for, with ... where the rest was, only its first line. keep_end: that's at its start, for the path of a file. good until the next call
+		std::string_view fitting(std::string_view text, float room, t_typeface* font = nullptr, bool keep_end = false);
 	}
 
 	enum class e_tabs_layout { vertical, horizontal };
