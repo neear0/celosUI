@@ -152,13 +152,7 @@ std::string celosia::platform::file_at(std::string_view address) {
             return "";
         address.remove_prefix(path);
     }
-    std::string out;
-    const auto digit = [](char c) { return c >= '0' && c <= '9' ? c - '0' : (c | 0x20) >= 'a' && (c | 0x20) <= 'f' ? (c | 0x20) - 'a' + 10 : -1; };
-    for (size_t i = 0; i < address.size(); i++) {
-        const int high = address[i] == '%' && i + 2 < address.size() ? digit(address[i + 1]) : -1, low = high >= 0 ? digit(address[i + 2]) : -1;
-        out += low >= 0 ? (char)(high * 16 + low) : address[i];
-        i += low >= 0 ? 2 : 0;
-    }
+    std::string out = decoded(address);
     if (out.find('\0') != std::string::npos)
         return "";
 #ifdef _WIN32
