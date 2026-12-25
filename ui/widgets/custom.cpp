@@ -12,7 +12,8 @@ t_custom celosia::widgets::custom(const char* label, const t_custom_options& opt
     const t_id id = core::id(label);
     const t_vec2 label_size = options.label ? render::text::size(label, render::text::label_end(label)) : t_vec2();
     const t_vec2 padding = style::frame::size_padding;
-    const t_vec2 size = core::item_size(t_vec2(rounded(options.size.x * style::scale), rounded(options.size.y * style::scale)), core::item_width(label_size.x), core::frame_height());
+    const auto pixels = [](float size) { return size < 0.f ? smaller(-rounded(-size * style::scale), -FLT_MIN) : rounded(size * style::scale); }; // 0 is another thing than close to it
+    const t_vec2 size = core::item_size(t_vec2(pixels(options.size.x), pixels(options.size.y)), core::item_width(label_size.x), core::frame_height());
     const t_rect frame(core::cursor(), core::cursor() + size);
     const t_rect rect(frame.min, frame.max + t_vec2(label_size.x > 0.f ? style::general::inner_spacing.x + label_size.x : 0.f, 0.f));
     core::layout(rect, label_size.x > 0.f ? whole(larger((size.y - label_size.y) * 0.5f, 0.f)) : padding.y);
