@@ -22,6 +22,9 @@ namespace celosia_win32 {
 		object = nullptr;
 	}
 
+	std::wstring wide(std::string_view text); // windows' own text is utf-16
+	std::string narrow(const wchar_t* text, int length = -1); // -1: up to the zero
+
 	namespace d3d {
 		inline ID3D11Device* device;
 		inline ID3D11DeviceContext* device_context;
