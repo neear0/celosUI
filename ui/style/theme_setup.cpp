@@ -19,11 +19,13 @@ static void raise_contrast(celosia::style::themes::t_theme& theme) {
 	const t_tone text = tones::text, accent = tones::accent, faint = t_tone(tones::text).alpha(0.5f);
 	const t_states border = { text, accent, accent };
 	theme.button.border = theme.tab.border = theme.checkbox.border = theme.combo.border = theme.text_box.border = border;
-	theme.segmented.border = theme.groupbox.border = theme.popup.border = text;
+	theme.segmented.border = theme.groupbox.border = theme.popup.border = theme.card.border = text;
+	theme.card.fill = tones::background;
+	theme.ask.border = accent;
 	theme.effects = { 0.f, 0.f, 0.f, 0.f, 0.f };
 	theme.toggle.track = theme.slider.track = { faint, faint, faint };
 	theme.progress.track = theme.spinner.track = theme.underline_tabs.track = theme.menu.separator = faint;
-	theme.combo.arrow = theme.menu.shortcut = theme.toggle.knob = text;
+	theme.combo.arrow = theme.menu.shortcut = theme.toggle.knob = theme.fold.about = theme.fold.arrow = theme.fold.done = text;
 	theme.combo.row.held = theme.menu.row.held = tones::held;
 	theme.underline_tabs.text = theme.icon_button.icon = theme.titlebar.icon = { text, text, text };
 	theme.text_box.hint = t_tone(tones::text).alpha(0.75f);

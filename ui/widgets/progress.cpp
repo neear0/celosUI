@@ -54,6 +54,21 @@ void celosia::widgets::progress(const char* label, float amount) {
         render::text::draw(drawlist, t_vec2(bar.max.x + inner.x, pos.y), look.text, label, render::text::label_end(label));
 }
 
+void celosia::render::spinner(t_drawlist* drawlist, t_vec2 center, float across, float alpha) {
+    const style::t_look::t_spinner& look = style::themes::active.spinner;
+    const float thickness = look.thickness * style::scale, radius = (across - thickness) * 0.5f;
+    const auto faded = [&](const style::t_tone& tone, float by) { t_vec4 color = tone.get(); color.w *= by; return t_color(color); };
+    drawlist->circle(center, radius, faded(look.track, alpha), thickness);
+    if (accessibility::less_motion) {
+        drawlist->circle(center, radius, faded(look.arc, pulse() * alpha), thickness);
+        return;
+    }
+    const core::from_left clockwise(center.x - across * 0.5f, center.x + across * 0.5f);
+    const float turn = (float)fmod(ui::time * look.speed, 1.0) * pi * 2.f;
+    drawlist->path_arc(center, radius, turn, turn + pi * 0.6f);
+    drawlist->stroke(faded(look.arc, alpha), thickness);
+}
+
 void celosia::widgets::spinner(const char* label, float size) {
     const style::t_look::t_spinner& look = style::themes::active.spinner;
     const t_vec2 inner = style::general::inner_spacing, label_size = render::text::size(label, render::text::label_end(label));
@@ -65,18 +80,7 @@ void celosia::widgets::spinner(const char* label, float size) {
     if (!visible)
         return;
 
-    t_drawlist* drawlist = core::drawlist();
-    const float thickness = look.thickness * style::scale, radius = (across - thickness) * 0.5f;
-    const t_vec2 center(pos.x + across * 0.5f, pos.y + height * 0.5f);
-    drawlist->circle(center, radius, look.track, thickness);
-    if (accessibility::less_motion)
-        drawlist->circle(center, radius, look.arc.alpha(pulse()), thickness);
-    else {
-        const core::from_left clockwise(pos.x, pos.x + across);
-        const float turn = (float)fmod(ui::time * look.speed, 1.0) * pi * 2.f;
-        drawlist->path_arc(center, radius, turn, turn + pi * 0.6f);
-        drawlist->stroke(look.arc, thickness);
-    }
+    render::spinner(core::drawlist(), t_vec2(pos.x + across * 0.5f, pos.y + height * 0.5f), across);
     if (label_size.x > 0.f)
-        render::text::draw(drawlist, t_vec2(pos.x + across + inner.x, pos.y + (height - label_size.y) * 0.5f), look.text, label, render::text::label_end(label));
+        render::text::draw(core::drawlist(), t_vec2(pos.x + across + inner.x, pos.y + (height - label_size.y) * 0.5f), look.text, label, render::text::label_end(label));
 }

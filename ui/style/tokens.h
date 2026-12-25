@@ -204,6 +204,28 @@ namespace celosia::style {
 			t_states fill = { t(tones::hovered).alpha(0.f), tones::hovered, tones::held };
 			t_states icon = { t(tones::text).alpha(0.7f), tones::text, tones::text };
 		} icon_button;
+		struct t_fold {
+			t_states fill = { t(tones::text).alpha(0.f), t(tones::text).alpha(0.06f), t(tones::text).alpha(0.1f) };
+			t_tone text = tones::text;
+			t_tone about = t(tones::text).alpha(0.55f); // more about it, and the value at its end
+			t_tone arrow = t(tones::text).alpha(0.55f);
+			t_tone done = t_color(80, 180, 100);
+			t_tone failed = t_color(220, 70, 70);
+			float speed = 14.f; // it opens and closes
+		} fold;
+		struct t_card {
+			t_tone fill = t(tones::text).alpha(0.05f);
+			t_tone border = t(tones::text).alpha(0.1f);
+			float border_size = 1.f;
+			float padding = 12.f;
+		} card;
+		struct t_ask { // a card with a question
+			t_tone border = t(tones::accent).alpha(0.6f);
+			t_tone question = tones::text;
+			t_states fill = { tones::accent, t(tones::accent).mix(tones::text, 0.15f), t(tones::accent).brightness(0.85f) }; // of the first answer
+			t_tone text = tones::on_accent;
+			float wait = 0.5f; // seconds until it can be answered
+		} ask;
 		struct t_markdown {
 			t_tone text = tones::text;
 			t_tone heading = tones::text;

@@ -30,8 +30,8 @@
 #include "render/render.h"
 #include "debug/debug.h"
 #include "accessibility/accessibility.h"
-#include "widgets/widgets.h"
 #include "layout/layout.h"
+#include "widgets/widgets.h"
 #include "effects/effects.h"
 #include "old_names.h"
 

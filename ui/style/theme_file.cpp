@@ -43,6 +43,8 @@ namespace {
         FIELD(spinner.track), FIELD(spinner.arc), FIELD(spinner.text), FIELD(spinner.thickness), FIELD(spinner.speed),
         FIELD(underline_tabs.text), FIELD(underline_tabs.text_active), FIELD(underline_tabs.line), FIELD(underline_tabs.track), FIELD(underline_tabs.thickness), FIELD(underline_tabs.gap), FIELD(underline_tabs.speed),
         FIELD(icon_button.fill), FIELD(icon_button.icon),
+        FIELD(fold.fill), FIELD(fold.text), FIELD(fold.about), FIELD(fold.arrow), FIELD(fold.done), FIELD(fold.failed), FIELD(fold.speed),
+        FIELD(card.fill), FIELD(card.border), FIELD(card.border_size), FIELD(card.padding), FIELD(ask.border), FIELD(ask.question), FIELD(ask.fill), FIELD(ask.text), FIELD(ask.wait),
         FIELD(markdown.text), FIELD(markdown.heading), FIELD(markdown.link), FIELD(markdown.link_line), FIELD(markdown.code), FIELD(markdown.code_fill), FIELD(markdown.block), FIELD(markdown.block_fill),
         FIELD(markdown.block_border), FIELD(markdown.language), FIELD(markdown.quote), FIELD(markdown.quote_bar), FIELD(markdown.marker), FIELD(markdown.line), FIELD(markdown.selection),
         FIELD_AS(markdown.headings[0], "markdown.heading_1"), FIELD_AS(markdown.headings[1], "markdown.heading_2"), FIELD_AS(markdown.headings[2], "markdown.heading_3"),

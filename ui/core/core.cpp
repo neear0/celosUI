@@ -859,8 +859,10 @@ void celosia::core::text_cursor(const t_rect& rect) {
 void celosia::core::press(t_id id) { activate_id = id; }
 void celosia::core::focus(t_id id) { focus_next = id; }
 void celosia::core::show(t_id surface, const t_rect& rect) {
-	if (t_surface* s = find(surface))
+	if (t_surface* s = find(surface)) {
 		scroll_into_view(s, rect);
+		s->sent = true;
+	}
 }
 t_id celosia::core::keyboard_item() { return focus_level == (int)popups.size() && find_focusable(focus_id) >= 0 ? focus_id : 0; }
 
@@ -926,7 +928,7 @@ t_surface* celosia::core::begin_surface(t_id id, t_surface::e_kind kind, t_vec2 
 	const bool appearing = s->frame < frame_count - 1; // wasn't there last frame
 
 	s->kind = kind;
-	s->floating = false;
+	s->floating = s->sent = false;
 	s->before = last;
 	s->id = id;
 	s->parent = kind == t_surface::scroll_area ? surface() : nullptr;
