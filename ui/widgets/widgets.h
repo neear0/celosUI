@@ -48,6 +48,19 @@ namespace celosia::widgets {
 		list(label, count, [](void* data, int index) { (*(std::remove_reference_t<T>*)data)(index); }, (void*)std::addressof(row), options);
 	}
 
+	// a text written in markdown: headings, bold, italic and struck text, lists, tasks, quotes, tables, code, links and pictures,
+	// see markdown/markdown.h. as wide as the room there is, in the theme's colors (t_look::markdown) and fonts. it's selected
+	// with the mouse and copied with ctrl+c. a picture's address is the name of a resources::images image
+	//   widgets::markdown("answer", answer, { .growing = busy });
+	// it's read and laid out once, a text that got longer goes on where it was: one that comes in letter by letter costs as much
+	// as its last lines, however long it is by then
+	struct t_markdown_options {
+		bool growing = false;    // more of it is coming: what's only begun at its end looks finished already
+		bool opens_links = true; // to the web or a mail, in the user's browser. "#heading" goes there in any case
+	};
+	std::string_view markdown(const char* label, std::string_view text, const t_markdown_options& options = {}); // the address of the link that was clicked, mostly empty
+	std::string selected_text(); // what's selected in one of them
+
 	// text the user types. the text is the app's, utf-8, and can be changed by the app at any time.
 	//   if (widgets::text_box("Search", &query, { .hint = "Name or tag" })) search(query);
 	// all options are optional and in any scope: ctrl+arrows go by words, a double click picks a word and a triple one a line,

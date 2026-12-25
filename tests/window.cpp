@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <thread>
 #include <utility>
 #ifdef _WIN32
@@ -635,6 +637,41 @@ static t_rect box_of(const char* label) { // in the window that's worked with, o
     return {};
 }
 
+static void links(const t_rect& rect) { // in a text, they open in the browser
+    accessibility::listen(true);
+    shown = [] {
+        window::begin("window checks", t_vec2(0.f, 0.f), ui::size);
+        render::titlebar();
+        render::groupbox::begin("Links");
+        widgets::markdown("Text", "This is [a link](https://example.com/?a='1'&b=2).");
+        render::groupbox::end();
+        window::end();
+    };
+    platform::set_window_rect(rect);
+    settle();
+    const t_vec2 link = box_of("a link").GetCenter();
+    mouse_to(link);
+    report(ui::cursor == ui::cursor_hand, "the mouse is a hand over a link");
+#ifndef _WIN32
+    char folder[] = "/tmp/celosui_XXXXXX"; // with something in it that says it's the browser
+    const std::string in = mkdtemp(folder), path = getenv("PATH");
+    std::ofstream(in + "/xdg-open") << "#!/bin/sh\necho \"$@\" > " << in << "/opened\n";
+    std::filesystem::permissions(in + "/xdg-open", std::filesystem::perms::owner_all);
+    setenv("PATH", (in + ":" + path).c_str(), 1);
+    click(link);
+    report(run([&] {
+        std::string opened;
+        std::getline(std::ifstream(in + "/opened"), opened);
+        return opened == "https://example.com/?a=%271%27&b=2";
+    }), "which opens in the browser");
+    setenv("PATH", path.c_str(), 1);
+    std::filesystem::remove_all(in);
+#endif
+    for (int i = 0; i < ui::cursor_count; i++)
+        platform::set_cursor((ui::e_cursor)i);
+    accessibility::listen(false);
+}
+
 #ifdef _WIN32
 static void typing(const t_rect& rect) {
     accessibility::listen(true);
@@ -1133,6 +1170,7 @@ int main() {
     }
 #endif
 
+    links(rect);
 #ifdef _WIN32
     typing(rect);
 #else
