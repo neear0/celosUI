@@ -124,6 +124,7 @@ namespace celosia::core {
 	// escape end it. it gets every other key (input::typed()), so the arrows, enter and space don't move the keyboard then
 	void edit(t_id id);    // from the app: core::edit(core::id("Name")) puts the keyboard in that text box, 0 in none
 	bool editing(t_id id);
+	t_id edited();         // the one it is, 0 for none. it can't be used while it's measured, but this knows then too
 	// what goes with a text box takes these from it, called every frame: up, down, enter, tab and escape without shift or ctrl
 	void take_keys();
 	const std::vector<int>& taken_keys(); // this frame
@@ -174,7 +175,7 @@ namespace celosia::core {
 	t_surface* surface();          // the one being filled
 	t_rect clip_in_window(const t_surface* surface); // its clip, where that is in the window
 	t_surface* find(t_id id);   // a surface by id, null when there's none
-	t_surface* begin_surface(t_id id, t_surface::e_kind kind, t_vec2 pos, t_vec2 size, t_vec2 padding);
+	t_surface* begin_surface(t_id id, t_surface::e_kind kind, t_vec2 pos, t_vec2 size, t_vec2 padding, float content = -1.f); // content: how tall what's in it is going to be, when that's known before it's there. otherwise it's as tall as last frame
 	void end_surface();
 	// what's added up to end_measure() only takes up room, on a surface like the one being filled: nothing is drawn, nothing
 	// can be used and nothing is remembered of it. see layout::measure()

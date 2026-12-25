@@ -72,19 +72,32 @@ static void working() {
 	render::groupbox::end();
 }
 
-static void commands() {
-	static std::string text;
-	static const char* const all[] = { "/clear", "/close", "/compact", "/help", "/history", "/settings" };
+static void message_box() {
+	static std::string message;
+	static const struct { const char* name, * about; } all[] = {
+		{ "/clear", "Forgets what was said" }, { "/close", "Closes the window" }, { "/compact", "Sums it up" },
+		{ "/help", "What it can do" }, { "/history", "Everything from before" }, { "/settings", "Themes and fonts" },
+	};
 
+	const widgets::t_text_result typed = widgets::text_area("##message", &message, 1, { .hint = "Type / for a list", .enter_submits = true, .max_lines = 5 });
+	std::vector<const char*> fitting, about;
+	for (const auto& command : all)
+		if (!typed.word.empty() && std::string_view(command.name).starts_with(typed.word)) {
+			fitting.push_back(command.name);
+			about.push_back(command.about);
+		}
+	if (const int picked = widgets::suggestions("Commands", fitting.data(), (int)fitting.size(), 8, about.data()); picked >= 0)
+		widgets::complete(fitting[picked]);
+	if (typed.submitted) {
+		widgets::toast(message.c_str());
+		message.clear();
+	}
+}
+
+static void commands() {
 	render::groupbox::begin("Commands", "", render::groupbox::two);
-	widgets::text_box("Command", &text, { .hint = "Type / for a list" });
-	std::vector<const char*> fitting;
-	for (const char* command : all)
-		if (!text.empty() && std::string_view(command).starts_with(text))
-			fitting.push_back(command);
-	if (const int picked = widgets::suggestions("##commands", fitting.data(), (int)fitting.size()); picked >= 0)
-		text = fitting[picked];
-	widgets::paragraph("The list is under the text box while something in it fits. Up and down go through it, enter picks one and escape hides it.");
+	layout::row({ layout::grow() }, message_box);
+	widgets::paragraph("The list is there while something in it fits. Up and down go through it, enter picks one and escape hides it. The box gets taller with its text.");
 	render::groupbox::end();
 }
 

@@ -161,7 +161,7 @@ bool celosia::accessibility::given_number(t_id id, double* number) {
 }
 
 bool celosia::accessibility::given_text(t_id id, std::string* text) {
-    if (action.what != e_action::set_text || action.id != id || core::disabled || core::measuring())
+    if (action.what != e_action::set_text || action.id != id || core::disabled) // also while it's measured, a text area can be as tall as its text
         return false;
     *text = action.text;
     return true;

@@ -844,8 +844,9 @@ void celosia::core::edit(t_id id) {
 	}
 }
 
-bool celosia::core::editing(t_id id) { return id != 0 && edit_id == id && focus_id == id && focus_level == (int)popups.size() && !disabled && !measuring(); }
-bool celosia::core::typing() { return edit_id != 0 && edit_id == focus_id && focus_level == (int)popups.size(); }
+bool celosia::core::editing(t_id id) { return id != 0 && edited() == id && !disabled && !measuring(); }
+t_id celosia::core::edited() { return edit_id == focus_id && focus_level == (int)popups.size() ? edit_id : 0; }
+bool celosia::core::typing() { return edited() != 0; }
 
 void celosia::core::take_keys() { take_next = true; }
 const std::vector<int>& celosia::core::taken_keys() { return taken; }
@@ -898,7 +899,7 @@ bool celosia::core::kept_bytes(t_id id, uint64_t* bytes) {
 }
 void celosia::core::hover(t_id id) { hovered_id = id; }
 
-t_surface* celosia::core::begin_surface(t_id id, t_surface::e_kind kind, t_vec2 pos, t_vec2 size, t_vec2 padding) {
+t_surface* celosia::core::begin_surface(t_id id, t_surface::e_kind kind, t_vec2 pos, t_vec2 size, t_vec2 padding, float content) {
 	if (measuring()) { // what's in a scroll area doesn't change how much room it takes
 		t_surface* s = push_scratch();
 		s->kind = kind;
@@ -950,7 +951,9 @@ t_surface* celosia::core::begin_surface(t_id id, t_surface::e_kind kind, t_vec2 
 	}
 
 	// a scrollbar when last frame's content didn't fit
-	s->scrollbar = kind != t_surface::window && !created && s->content.y + padding.y * 2.f > size.y;
+	if (content >= 0.f)
+		s->content.y = content;
+	s->scrollbar = kind != t_surface::window && (!created || content >= 0.f) && s->content.y + padding.y * 2.f > size.y;
 	s->inner = t_rect(s->pos, s->pos + size - t_vec2(s->scrollbar ? style::scrollbar::width : 0.f, 0.f));
 	s->scroll_max = larger(0.f, s->content.y + padding.y * 2.f - s->inner.height());
 	s->scroll = smaller(s->scroll, s->scroll_max);
@@ -972,8 +975,10 @@ t_surface* celosia::core::begin_surface(t_id id, t_surface::e_kind kind, t_vec2 
 	if (wheel_target == id)
 		scroll_by(s, input::wheel());
 	if (kind != t_surface::window) {
-		if (s->scrollbar)
+		if (s->scrollbar) {
 			scrollbar(s);
+			last = s->before; // not the scrollbar, the text area it's in is told about yet
+		}
 		// eased towards where the wheel or the scrollbar sent it, on whole pixels
 		s->scroll_target = clamp(s->scroll_target, 0.f, s->scroll_max);
 		s->scroll_eased = s->scrollbar ? animations::functions::calc_smooth(smaller(s->scroll_eased, s->scroll_max), s->scroll_target, style::general::scroll_speed) : s->scroll_target;
