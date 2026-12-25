@@ -401,6 +401,7 @@ if(CELOSUI_BUILD_TESTS)
 endif()
 
 if(CELOSUI_BUILD_EXAMPLES)
+    add_subdirectory(examples/chat)
     add_subdirectory(examples/custom)
     add_subdirectory(examples/demo)
     add_subdirectory(examples/markdown)
