@@ -50,6 +50,7 @@ namespace celosia::testing {
 		// another window it opened, or is going to, with windows::open(). used like the first one: app.window("Settings").click("Wifi")
 		t_app& window(std::string_view title);
 		bool is_open(std::string_view title);
+		void resize(t_vec2 size); // the window, for how it looks in a small one. it starts out like start() says
 
 		// each of these goes on until nothing moves anymore, for 3 seconds at most. false when it couldn't be done
 		bool click(const t_what& what, at where = at::current());
@@ -110,6 +111,7 @@ namespace celosia::testing {
 
 		void (*draw)() = nullptr;
 		ui::t_state state;
+		t_vec2 size;             // of the app's first window, all apps draw into the same one
 		std::vector<std::unique_ptr<t_app>> others; // window()
 		t_app* front = this;     // the one that was used last
 		t_app* of = nullptr;     // the app, when this is one of its other windows

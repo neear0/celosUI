@@ -12,6 +12,7 @@ using accessibility::t_node;
 
 static constexpr int longest = 180; // frames it waits for things to stop moving
 static int count_broken = 0;
+static t_vec2 first_size; // start()'s
 
 static const char* role_name(e_role role) {
     static const char* const names[] = { "window", "group", "text", "image", "button", "checkbox", "toggle", "slider", "number", "text box", "progress",
@@ -38,7 +39,7 @@ static std::string quoted(const testing::t_what& what) {
 
 bool celosia::testing::start(t_vec2 size) {
     initialize::context();
-    ui::size = size;
+    ui::size = first_size = size;
     if (!platform::create_offscreen(size)) {
         initialize::destroy();
         return false;
@@ -69,7 +70,7 @@ bool celosia::testing::check(bool ok, const char* what, at where) {
 
 int celosia::testing::broken() { return count_broken; }
 
-testing::t_app::t_app(void (*window)()) : draw(window) {
+testing::t_app::t_app(void (*window)()) : draw(window), size(first_size) {
     use([] { input::add_focus(true); });
     settle();
 }
@@ -85,6 +86,14 @@ testing::t_app& testing::t_app::window(std::string_view title) {
 bool testing::t_app::is_open(std::string_view title) {
     const ui::within in(first().state);
     return windows::is_open(title);
+}
+
+void testing::t_app::resize(t_vec2 size) {
+    if (of)
+        use([size] { platform::resize_offscreen(size); });
+    else
+        this->size = size;
+    settle();
 }
 
 testing::t_app::t_in::t_in(t_app& of) : app(of.first().state) {
@@ -109,6 +118,7 @@ void testing::t_app::to_front() { // the one that's used has the focus, like on 
 bool testing::t_app::step(bool show) { // a frame of all the app's windows. true when nothing moves in any of them
     t_app& app = first();
     const ui::within in(app.state);
+    platform::resize_offscreen(app.size);
     ui::build(app.draw);
     ui::show(show);
     const bool still = windows::step(show);

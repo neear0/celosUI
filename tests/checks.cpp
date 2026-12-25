@@ -4382,6 +4382,12 @@ static void tested() { // the helpers for an app's own tests. what they can do i
     const bool back = app.same_as(path, 0) && !std::filesystem::exists(another);
     report("", !first && again && !changed && back, "a picture is compared with the one before, and a different one is saved next to it");
     std::filesystem::remove(path);
+    const t_vec2 size = ui::size;
+    const int saved = saves;
+    app.resize({ 300.f, 200.f });
+    const bool resized = app.picture().size() == 300 * 200 * 4 && app.click("Far down") && app.click("Save") && saves == saved + 1;
+    app.resize(size);
+    report("", resized && went_wrong.empty() && app.picture().size() == (size_t)(size.x * size.y) * 4 && size == ui::size, "the window can be made smaller and larger");
 
     std::vector<unsigned char> noise(61 * 47 * 4), out; // through every length and distance deflate has
     unsigned int random = 1;
