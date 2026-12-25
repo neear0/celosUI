@@ -15,6 +15,7 @@
 #include <X11/Xutil.h>
 #include <X11/extensions/sync.h>
 #include "input_method.h"
+#include "screen_reader.h"
 #endif
 
 // checks a real window: its size, maximized and full screen, and moving and resizing it with the real mouse. it takes the
@@ -141,6 +142,48 @@ static std::vector<t_rgba> on_screen(const t_rect& rect) { // 0xRRGGBB, a row af
 }
 #endif
 
+// a screen reader reads and uses the window from another thread, while the windows go on
+static std::atomic<int> pushed = 0;
+static std::string note = "two words";
+static void draw_form() {
+    static bool wifi = false;
+    static float volume = 20.f;
+    window::begin("window checks", t_vec2(0.f, 0.f), ui::size);
+    render::groupbox::area(t_rect(t_vec2(0.f, 0.f), ui::size));
+    render::groupbox::begin("Form");
+    pushed += widgets::button("Push");
+    widgets::toggle("Wifi", &wifi);
+    widgets::slider_float("Volume", &volume, 0.f, 100.f);
+    widgets::text_box("Note", &note);
+    render::groupbox::end();
+    window::end();
+}
+
+static std::vector<std::pair<bool, std::string>> expected; // by that thread
+static void expect(bool ok, const std::string& what) { expected.push_back({ ok, what }); }
+template<class F> static bool wait(const F& until) { // there
+    for (int i = 0; i < 100; i++) {
+        if (until())
+            return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    }
+    return false;
+}
+template<class F> static void meanwhile(const F& reads) {
+    std::atomic<bool> done = false;
+    std::thread thread([&] {
+        reads();
+        done = true;
+    });
+    run([&] { return done.load(); }, 60.f);
+    report(done, "the window answers a screen reader");
+    if (!done) // it would never end
+        std::_Exit(1);
+    thread.join();
+    for (const auto& [ok, what] : std::exchange(expected, {}))
+        report(ok, what);
+}
+
 #ifdef _WIN32
 static HWND red_window(int x, int y, int width, int height) { // behind ours
     WNDCLASSW red = {};
@@ -169,42 +212,13 @@ static bool shows_square_over_red() { // on the screen, the background tints wha
     return false;
 }
 
-// reads and uses the window like a screen reader does
-static std::atomic<int> pushed = 0;
-static std::string note = "two words";
-static void draw_form() {
-    static bool wifi = false;
-    static float volume = 20.f;
-    window::begin("window checks", t_vec2(0.f, 0.f), ui::size);
-    render::groupbox::area(t_rect(t_vec2(0.f, 0.f), ui::size));
-    render::groupbox::begin("Form");
-    pushed += widgets::button("Push");
-    widgets::toggle("Wifi", &wifi);
-    widgets::slider_float("Volume", &volume, 0.f, 100.f);
-    widgets::text_box("Note", &note);
-    render::groupbox::end();
-    window::end();
-}
-
 using Microsoft::WRL::ComPtr;
 
-struct t_reader { // of one window, on a thread of its own
+struct t_reader { // of one window
     const HWND hwnd = (HWND)platform::native_window();
     const std::shared_ptr<accessibility::t_description> description = accessibility::description();
     ComPtr<IUIAutomation> automation;
     ComPtr<IUIAutomationElement> window;
-    std::vector<std::pair<bool, std::string>> results;
-
-    void expect(bool ok, const char* what) { results.push_back({ ok, what }); }
-
-    template<class F> static bool wait(const F& until) {
-        for (int i = 0; i < 100; i++) {
-            if (until())
-                return true;
-            Sleep(30);
-        }
-        return false;
-    }
 
     ComPtr<IUIAutomationElement> find(const wchar_t* name) {
         ComPtr<IUIAutomationElement> found;
@@ -219,32 +233,21 @@ struct t_reader { // of one window, on a thread of its own
     }
 };
 
-static void read(t_reader& reader, void (*reads)(t_reader&)) { // the windows have to go on meanwhile
-    std::atomic<bool> done = false;
-    std::thread thread([&] {
-        if (SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) {
-            if (SUCCEEDED(CoCreateInstance(__uuidof(CUIAutomation), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&reader.automation))) && SUCCEEDED(reader.automation->ElementFromHandle(reader.hwnd, &reader.window)))
-                reads(reader);
-            else
-                reader.expect(false, "ui automation finds the window");
-            reader.window.Reset();
-            reader.automation.Reset();
-            CoUninitialize();
-        }
-        done = true;
+static void read(t_reader& reader, void (*reads)(t_reader&)) {
+    meanwhile([&] {
+        if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED)))
+            return expect(false, "ui automation is there");
+        if (SUCCEEDED(CoCreateInstance(__uuidof(CUIAutomation), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&reader.automation))) && SUCCEEDED(reader.automation->ElementFromHandle(reader.hwnd, &reader.window)))
+            reads(reader);
+        else
+            expect(false, "ui automation finds the window");
+        reader.window.Reset();
+        reader.automation.Reset();
+        CoUninitialize();
     });
-    run([&] { return done.load(); }, 60.f);
-    report(done, "the window answers a screen reader");
-    if (!done) // it would never end
-        std::_Exit(1);
-    thread.join();
-    for (const auto& [ok, what] : reader.results)
-        report(ok, what);
 }
 
 static void read_form(t_reader& reader) {
-    const auto expect = [&](bool ok, const char* what) { reader.expect(ok, what); };
-    const auto wait = [](const auto& until) { return t_reader::wait(until); };
     const auto find = [&](const wchar_t* name) { return reader.find(name); };
     const ComPtr<IUIAutomation>& automation = reader.automation;
     const auto type = [](const ComPtr<IUIAutomationElement>& element) {
@@ -437,6 +440,10 @@ static void report_fits(const t_rect& rect, bool left) { // pulls an edge back a
     report(!waits || fit * 100 >= looks * 90, text);
 }
 
+#ifndef _WIN32
+static t_screen_reader* reader = nullptr;
+#endif
+
 // another window of the app, both show and switch the same thing
 static const char* const other_name = "Another window";
 static const t_rect first_square(30.f, 100.f, 80.f, 150.f), other_square(100.f, 80.f, 200.f, 160.f); // in their windows
@@ -574,7 +581,7 @@ static void several_windows(const t_rect& rect) { // the first one is there
             ComPtr<IUIAutomationTogglePattern> toggle;
             if (square)
                 square->GetCurrentPatternAs(UIA_TogglePatternId, IID_PPV_ARGS(&toggle));
-            reader.expect(toggle && SUCCEEDED(toggle->Toggle()) && t_reader::wait([] { return switched.load(); }), "a screen reader finds what's in the other window and uses it");
+            expect(toggle && SUCCEEDED(toggle->Toggle()) && wait([] { return switched.load(); }), "a screen reader finds what's in the other window and uses it");
         });
         switched = false;
         ui::wake();
@@ -587,6 +594,19 @@ static void several_windows(const t_rect& rect) { // the first one is there
     report_both(run([&] { return size_of_other() == 0.f; }), "minimizing the first takes it along");
     platform::restore();
     report_both(run([&] { return size_of_other() > 0.f && shows(false); }), "and it comes back with it");
+#else
+    reader->turn(true);
+    run([] { return reader->knows_app(); });
+    meanwhile([] {
+        const std::vector<std::string> windows = reader->children(t_screen_reader::root);
+        const std::string square = windows.size() == 2 ? reader->find("Square", windows[1]) : "";
+        expect(!square.empty() && reader->press(square) && wait([] { return switched.load(); }), "a screen reader finds what's in the other window and uses it");
+        expect(wait([&] { return reader->is(reader->find("Square", windows[0]), t_screen_reader::pressed); }), "and sees it in the first one");
+    });
+    reader->stop();
+    report(run([] { return !accessibility::active; }), "when the bus is gone it goes on without");
+    switched = false;
+    ui::wake();
 #endif
     settle();
     shown = draw;
@@ -717,14 +737,76 @@ static void input_methods(const t_rect& rect) { // like the ones for chinese, ja
     settle();
     accessibility::listen(false);
 }
+static void screen_readers(const t_rect& rect) { // like orca, see screen_reader.h
+    shown = draw_form;
+    platform::set_window_rect(rect);
+    settle();
+    report(!accessibility::active && !reader->knows_app(), "nothing is described as long as nobody turned a screen reader on");
+    bool ok = !accessibility::less_motion && !accessibility::more_contrast;
+    const auto follows = [&](const std::vector<t_screen_reader::t_setting>& settings, bool motion, bool contrast) {
+        reader->set(settings);
+        ok &= run([&] { return accessibility::less_motion == motion && accessibility::more_contrast == contrast; });
+    };
+    follows({ { "org.freedesktop.appearance", "reduced-motion", "u", 1 } }, true, false);
+    follows({ { "org.freedesktop.appearance", "contrast", "u", 1 }, { "org.gnome.desktop.interface", "enable-animations", "b", 0 } }, true, true);
+    follows({ { "org.gnome.desktop.a11y.interface", "high-contrast", "b", 1 }, { "org.gnome.desktop.interface", "enable-animations", "b", 1 } }, false, true);
+    follows({ { "org.kde.kdeglobals.KDE", "AnimationDurationFactor", "s", 0 } }, true, false);
+    follows({ { "org.kde.kdeglobals.KDE", "AnimationDurationFactor", "s", 1 } }, false, false);
+    report(ok, "less motion and more contrast follow the desktop's settings");
+    settle();
+    reader->turn(true);
+    report(run([] { return reader->knows_app(); }) && !accessibility::active, "then it's among the apps a reader knows, which costs nothing until one asks");
+    meanwhile([] {
+        using t = t_screen_reader;
+        const std::vector<std::string> windows = reader->children(t::root);
+        expect(windows.size() == 1 && reader->name(windows[0]) == "CelosUI window checks" && reader->role(windows[0]) == t::frame, "it has the window");
+        const std::string push = reader->find("Push"), wifi = reader->find("Wifi"), volume = reader->find("Volume"), text = reader->find("Note");
+        expect(!push.empty() && !wifi.empty() && !volume.empty() && !text.empty(), "and the widgets in it by their names");
+        expect(reader->role(push) == t::push_button && reader->role(wifi) == t::toggle_button && reader->role(volume) == t::slider && reader->role(text) == t::entry, "and what they are");
+        expect(reader->at(reader->place(push).GetCenter()) == push, "the button is where it says");
+        expect(reader->press(push) && wait([] { return pushed == 1; }), "it can be pressed");
+
+        reader->listen();
+        expect(!reader->is(wifi, t::pressed) && reader->press(wifi) && wait([&] { return reader->is(wifi, t::pressed); }), "a toggle says whether it's on, and is switched");
+        expect(wait([&] { return reader->heard(wifi + " Object StateChanged pressed 1 0 "); }), "which is told to who listens");
+        expect(reader->value(volume) == 20.0 && reader->set(volume, 60.0) && wait([&] { return reader->value(volume) == 60.0; }), "a slider is read and set");
+        expect(reader->set(volume, 1000.0) && wait([&] { return reader->value(volume) == 100.0; }), "not past its end, but that's no error: orca wouldn't survive one");
+
+        expect(reader->text(text, 0, -1) == "two words" && reader->part(text, 5, 1) == "words 4 9" && reader->part(text, 5, 0) == "o 5 6", "a text box is read by words and letters");
+        expect(reader->write(text, "three") && wait([&] { return reader->text(text, 0, -1) == "three"; }), "and written to");
+        expect(reader->focus(text) && wait([&] { return reader->is(text, t::focused); }) && wait([&] { return reader->heard(text + " Object StateChanged focused 1 0 "); }), "the keyboard can be sent to it");
+        key("End 5");
+        expect(wait([&] { return reader->heard(text + " Object TextChanged insert 5 1 5"); }), "what's typed there is told");
+
+        std::string error;
+        reader->ask("/org/a11y/atspi/accessible/1/2", "org.a11y.atspi.Accessible", "GetRole", "", {}, &error);
+        bool ok = error == "org.freedesktop.DBus.Error.UnknownObject";
+        reader->ask(push, "org.a11y.atspi.Component", "GetExtents", "s", {}, &error);
+        ok &= error == "org.freedesktop.DBus.Error.InvalidArgs";
+        reader->ask(push, "org.a11y.atspi.Component", "GetExtents", "u", {}, &error); // without what it says it has
+        ok &= error == "org.freedesktop.DBus.Error.InvalidArgs";
+        reader->ask(push, "org.a11y.atspi.Nonsense", "", "", {}, &error);
+        ok &= error == "org.freedesktop.DBus.Error.UnknownMethod";
+        expect(ok && reader->name(push) == "Push", "nonsense gets an error, and nothing else happens");
+        reader->ask("/", "org.freedesktop.DBus.Peer", "Ping", "", {}, &error);
+        expect(error.empty(), "asked whether it's still there it says so, or newer systems forget it");
+    });
+    reader->turn(false);
+    report(run([] { return !accessibility::active && !reader->knows_app(); }), "turned off again nothing is described");
+    shown = draw;
+    core::edit(0);
+    settle();
+}
 #endif
 
 int main() {
 #ifdef _WIN32
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 #else
-    t_input_method made;
-    method = &made;
+    t_input_method types;
+    method = &types;
+    t_screen_reader reads;
+    reader = &reads;
 #endif
     initialize::context();
     platform::resizable = true;
@@ -1055,6 +1137,7 @@ int main() {
     typing(rect);
 #else
     input_methods(rect);
+    screen_readers(rect);
 #endif
     several_windows(rect);
     press(0);
