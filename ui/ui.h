@@ -335,6 +335,11 @@ namespace celosia {
 		void move(t_vec2 pos);
 		void resize(t_vec2 size);          // changing ui::size does the same. not while it's maximized or full screen
 		void set_window_rect(t_rect rect); // both at once
+		// the system takes the window: it moves it along with the mouse, or pulls its edges (e_edge added up), until the button is let go of. from is
+		// where on the screen it was pressed. called every frame until the button is up, which it is for the ui once the system has the window. false
+		// when it leaves that to window::drag(), like windows, which would stop the app meanwhile
+		enum e_edge { edge_left = 1, edge_right = 2, edge_top = 4, edge_bottom = 8 };
+		bool drag(int edges, t_vec2 from);
 
 		// set these before create()
 		inline bool resizable = false;             // from its edges, and by a double click on the titlebar. see style::window::resize_edge

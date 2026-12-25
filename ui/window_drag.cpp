@@ -1,16 +1,19 @@
 #include "ui.h"
 
-// the window moves by its titlebar and resizes by its edges, both followed here instead of by the system: windows' own
-// loop for it stops the app while the mouse is held
+// the window moves by its titlebar and resizes by its edges. where the system can do that well it takes over once the mouse moves
+// (platform::drag()), otherwise both are followed here: windows' own loop for it stops the app while the mouse is held
+
+using celosia::platform::edge_left, celosia::platform::edge_right, celosia::platform::edge_top, celosia::platform::edge_bottom;
 
 static bool dragging = false;
 static ImVec2 grabbed;     // where in the window, moving it
+static ImVec2 start_mouse; // where on the screen it began
+static bool asked = false; // the system, to take it from there
+static bool ours = false;  // it left it to us
 
-enum e_edge { edge_left = 1, edge_right = 2, edge_top = 4, edge_bottom = 8 };
 static int over = 0;       // the edges under the mouse
 static int resizing = 0;   // the ones being pulled
-static ImRect start;       // the window when that began, and the mouse on the screen
-static ImVec2 start_mouse;
+static ImRect start;       // the window when that began
 static ImRect resized_to;  // what the window was last told
 
 static bool moved = false;  // since it was grabbed
@@ -146,12 +149,6 @@ std::vector<uint32_t> celosia::platform::preview_corners(const t_preview& previe
 
 static void move(ImVec2 mouse) {
     using namespace celosia;
-    if (input::mouse_clicked(input::left)) {
-        moved_scale = style::scale;
-        moved_to = platform::window_rect().Min; // the mouse may have gone on since it clicked
-        pulled = moved = false;
-        return;
-    }
     if (platform::window_state() == platform::window_maximized) { // it comes back to its own size once it's pulled away, under the mouse
         ui::animate(); // the system may take a while
         if (pulled || ImLengthSqr(mouse - grabbed - moved_to) < 25.f * style::scale * style::scale)
@@ -193,15 +190,14 @@ void celosia::window::drag() { // once the window is drawn
     if (!ui::active)
         over = 0;
     if (!input::mouse_down(input::left) || !ui::active) { // the window stays where it is then, even if the cursor moved since the last frame
-        if (dragging && moved && ui::active)
+        if (dragging && ours && moved && ui::active)
             snap();
         dragging = moved = at_place = false;
         resizing = 0;
     }
     else if (clicked && over) {
         resizing = over;
-        start = platform::window_rect();
-        start_mouse = start.Min + input::mouse_in_window(); // where it clicked, it may be further by now
+        start = resized_to = platform::window_rect();
     }
     else if (clicked && platform::window_state() != platform::window_fullscreen && ImRect(0.f, 0.f, ui::size.x, style::titlebar::height).Contains(input::mouse_in_window())) {
         if (platform::resizable && input::mouse_clicks(input::left) == 2)
@@ -209,18 +205,34 @@ void celosia::window::drag() { // once the window is drawn
         else {
             dragging = true;
             grabbed = input::mouse_in_window();
+            moved_scale = style::scale;
+            moved_to = platform::window_rect().Min;
+            pulled = moved = false;
             screen = {}; // the taskbar may have moved
         }
     }
 
-    if (dragging || resizing) {
+    if (clicked) {
+        start_mouse = platform::window_rect().Min + input::mouse_in_window(); // the mouse may be further by now
+        asked = ours = false;
+    }
+    else if (dragging || resizing) {
         const ImVec2 mouse = platform::cursor_pos();
-        if (dragging) {
-            move(mouse);
-            at_place = moved && find_place(mouse);
+        ImVec2 from = start_mouse;
+        if (!asked && !same(mouse, from)) {
+            asked = true;
+            if (ImLengthSqr(mouse - from) > 32.f * 32.f) { // in a single frame. gnome doesn't take it then, and kde puts the mouse back
+                from = mouse;
+                if (platform::window_state() == platform::window_normal)
+                    dragging ? move(mouse) : resize(mouse);
+            }
         }
-        else
-            resize(mouse);
+        if (asked && !ours)
+            ours = !platform::drag(resizing, from);
+        if (ours) {
+            dragging ? move(mouse) : resize(mouse);
+            at_place = dragging && moved && find_place(mouse);
+        }
     }
     preview();
     if (const int edges = resizing ? resizing : over) {
@@ -229,4 +241,4 @@ void celosia::window::drag() { // once the window is drawn
     }
 }
 
-static const celosia::ui::t_kept kept(dragging, grabbed, over, resizing, start, start_mouse, resized_to, moved, own_size, screen, place, at_place, maximizes, preview_shown, moved_scale, moved_to, pulled);
+static const celosia::ui::t_kept kept(dragging, grabbed, asked, ours, over, resizing, start, start_mouse, resized_to, moved, own_size, screen, place, at_place, maximizes, preview_shown, moved_scale, moved_to, pulled);

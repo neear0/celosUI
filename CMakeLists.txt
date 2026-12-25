@@ -225,7 +225,7 @@ elseif(CELOSUI_PLATFORM STREQUAL "glfw")
     FetchContent_Declare(glfw
         URL https://github.com/glfw/glfw/archive/refs/tags/3.4.tar.gz
         URL_HASH SHA256=c038d34200234d071fae9345bc455e4a8f2f544ab60150765d7704e08f3dac01
-        PATCH_COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/external/glfw_patch/argb_visual.cmake # an alpha channel for vulkan windows on x11
+        PATCH_COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/external/glfw_patch/patch.cmake # an alpha channel for vulkan windows on x11, and what window managers ask
     )
     # headers and volk are only downloaded, their own cmake projects aren't needed (SOURCE_SUBDIR has no CMakeLists.txt)
     FetchContent_Declare(vulkan_headers
@@ -245,6 +245,7 @@ elseif(CELOSUI_PLATFORM STREQUAL "glfw")
 
     list(APPEND celosui_sources
         ui/glfw/blur_x11.cpp
+        ui/glfw/drag_x11.cpp
         ui/glfw/effects_vulkan.cpp
         ui/glfw/offscreen_vulkan.cpp
         ui/glfw/platform_glfw.cpp
@@ -369,7 +370,7 @@ else()
     target_compile_definitions(celosui PRIVATE IMGUI_IMPL_VULKAN_NO_PROTOTYPES)
     target_link_libraries(celosui PRIVATE glfw ${CMAKE_DL_LIBS})
     if(NOT WIN32)
-        find_package(X11 REQUIRED) # for blur_x11.cpp and preview_x11.cpp
+        find_package(X11 REQUIRED) # for blur_x11.cpp, drag_x11.cpp and preview_x11.cpp
         target_link_libraries(celosui PRIVATE X11::X11 X11::Xext)
     endif()
 endif()

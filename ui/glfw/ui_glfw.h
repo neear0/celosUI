@@ -76,6 +76,17 @@ namespace celosia_glfw {
 		void keep_above(GLFWwindow* window, GLFWwindow* other); // the window stays above the other one and goes along with it, before it's shown
 		void set_blur(GLFWwindow* window, bool enabled, float rounding); // rounding: the window's corners, the blur stays inside them
 		void show_preview(const celosia::platform::t_preview& preview, const ImRect& over); // over: the app's window. see preview_x11.cpp
+		bool drag(GLFWwindow* window, int edges, ImVec2 from); // see platform::drag() and drag_x11.cpp
+		void took(GLFWwindow* window); // the mouse left the window or it moved, which is the window manager when it was asked
+		void mouse_moved();
+		void mouse_button(GLFWwindow* window, bool down); // the left one
+		// while an edge is pulled it can wait for a frame of the window's new size before it shows either
+		void offer_to_wait(GLFWwindow* window); // before the window is shown
+		void stop_waiting();
+		inline int waited_for = 0; // how many windows' frames are
+		void draws();  // the window's next frame begins
+		bool drawn();  // that was built, and it's waited for
+		void answer(); // it's on the screen
 	}
 
 	namespace effect_renderer { // vulkan side of celosia::effects, see effects_vulkan.cpp
