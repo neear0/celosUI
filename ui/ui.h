@@ -24,6 +24,7 @@
 #include "basics.h"
 #include "render/draw_list.h"
 #include "resources/typeface.h"
+#include "resources/pictures.h"
 
 #include "state.h"
 #include "style/style.h"

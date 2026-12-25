@@ -55,6 +55,7 @@ namespace {
         FIELD(diff.added), FIELD(diff.removed), FIELD(diff.added_words), FIELD(diff.removed_words), FIELD(diff.plus), FIELD(diff.minus), FIELD(diff.number), FIELD(diff.name), FIELD(diff.fold), FIELD(diff.fold_text),
         FIELD(files.row), FIELD(files.row_picked), FIELD(files.text), FIELD(files.about), FIELD(files.folder), FIELD(files.file),
         FIELD(drop.fill), FIELD(drop.border), FIELD(drop.fill_over), FIELD(drop.border_over), FIELD(drop.text), FIELD(drop.border_size), FIELD(drop.speed),
+        FIELD(picture.fill), FIELD(picture.text), FIELD(picture.border), FIELD(picture.over), FIELD(picture.border_size), FIELD(picture.speed),
         FIELD(scrollbar.track), FIELD(scrollbar.grab),
         FIELD(focus.color), FIELD(focus.gap), FIELD(focus.thickness), FIELD(focus.speed),
         FIELD(groupbox.fill), FIELD(groupbox.title_start), FIELD(groupbox.title_end), FIELD(groupbox.title_minimal), FIELD(groupbox.text), FIELD(groupbox.border), FIELD(groupbox.border_size), FIELD(groupbox.slide),

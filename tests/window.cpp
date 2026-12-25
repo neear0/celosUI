@@ -1,4 +1,5 @@
 #include "../ui/ui.h"
+#include "../ui/system/paths.h"
 
 #include <algorithm>
 #include <atomic>
@@ -672,6 +673,51 @@ static void links(const t_rect& rect) { // in a text, they open in the browser
     for (int i = 0; i < ui::cursor_count; i++)
         platform::set_cursor((ui::e_cursor)i);
     accessibility::listen(false);
+}
+
+static std::string photo;
+
+static void pictures_from_files(const t_rect& rect) { // other threads read them, for a large one it takes longer than for the window to rest
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "celosui_window_pictures";
+    std::filesystem::create_directories(folder);
+    const auto make = [&folder](const char* name, unsigned char red, unsigned char green) {
+        constexpr int side = 5000;
+        std::vector<unsigned char> rgba((size_t)side * side * 4, 255);
+        for (size_t i = 0; i < rgba.size(); i += 4)
+            rgba[i] = red, rgba[i + 1] = green, rgba[i + 2] = 0;
+        resources::images::save(utf8_of(folder / name), rgba, side, side);
+        return utf8_of(folder / name);
+    };
+    const std::string red = make("red.png", 255, 0), green = make("green.png", 0, 255);
+    photo.clear();
+    shown = [] {
+        window::begin("window checks", t_vec2(0.f, 0.f), ui::size);
+        core::set_cursor(first_square.min);
+        widgets::picture(photo, first_square.size() / style::scale, { .how = widgets::picture_fills, .rounding = 0.f });
+        window::end();
+    };
+    platform::set_window_rect(rect);
+    settle();
+
+    const float interval = std::exchange(ui::idle_interval, 5.f); // for as long it doesn't look by itself
+    bool rested = false;
+    const auto comes = [&](t_rgba color) {
+        rested = false;
+        ui::wake();
+        return run([&] {
+            rested |= ui::idle();
+            return on_screen(platform::window_rect().min + first_square.center()) == color;
+        }, 10.f);
+    };
+    photo = red;
+    report(comes(rgba(255, 0, 0, 0)) && rested, "a window that rests shows a picture once it was read");
+    photo = green;
+    report(comes(rgba(0, 255, 0, 0)) && rested, "and another one");
+    platform::lose_device("a check");
+    ui::wake();
+    report(run([] { return on_screen(platform::window_rect().min + first_square.center()) != rgba(0, 255, 0, 0); }, 10.f) && comes(rgba(0, 255, 0, 0)), "it's read again after the graphics device was lost");
+    ui::idle_interval = interval;
+    std::filesystem::remove_all(folder);
 }
 
 static std::vector<widgets::t_file> came;
@@ -1526,6 +1572,7 @@ int main() {
 #endif
 
     links(rect);
+    pictures_from_files(rect);
 #ifdef _WIN32
     typing(rect);
     files_to_pick(rect);

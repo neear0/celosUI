@@ -386,6 +386,8 @@
     <ClCompile Include="ui\resources\images.cpp" />
     <ClCompile Include="ui\resources\loading.cpp" />
     <ClCompile Include="ui\resources\emoji.cpp" />
+    <ClCompile Include="ui\resources\pictures.cpp" />
+    <ClCompile Include="ui\resources\read_picture.cpp" />
     <ClCompile Include="ui\resources\system_fonts.cpp" />
     <ClCompile Include="ui\resources\shaping.cpp" />
     <ClCompile Include="ui\resources\typeface.cpp" />
@@ -404,6 +406,7 @@
     <ClCompile Include="ui\style\tokens.cpp" />
     <ClCompile Include="ui\ui.cpp" />
     <ClCompile Include="ui\widgets\button.cpp" />
+    <ClCompile Include="ui\widgets\picture.cpp" />
     <ClCompile Include="ui\effects\effects.cpp" />
     <ClCompile Include="ui\effects\parameters.cpp" />
     <ClCompile Include="ui\effects\reload.cpp" />
@@ -464,6 +467,8 @@
     <ClInclude Include="ui\resources\breaks.h" />
     <ClInclude Include="ui\resources\emoji.h" />
     <ClInclude Include="ui\resources\loading.h" />
+    <ClInclude Include="ui\resources\pictures.h" />
+    <ClInclude Include="ui\resources\read_picture.h" />
     <ClInclude Include="ui\resources\system_fonts.h" />
     <ClInclude Include="ui\resources\shaping.h" />
     <ClInclude Include="ui\resources\typeface.h" />

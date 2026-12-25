@@ -30,7 +30,7 @@ set_tests_properties(checks checks_from_the_right PROPERTIES FAIL_REGULAR_EXPRES
 add_test(NAME shader_mistakes COMMAND ${CMAKE_COMMAND} -DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/shader_parameters.cmake -DFOLDER=${CMAKE_CURRENT_BINARY_DIR}/mistakes
     -P ${CMAKE_CURRENT_SOURCE_DIR}/shader_mistakes.cmake)
 
-foreach(name markdown code chat tools system)
+foreach(name markdown code chat tools system pictures)
     add_executable(celosui_${name}_checks ${name}.cpp)
     target_link_libraries(celosui_${name}_checks PRIVATE celosui::celosui)
     if(WIN32)
@@ -40,6 +40,7 @@ foreach(name markdown code chat tools system)
     add_test(NAME ${name}_from_the_right COMMAND celosui_${name}_checks --from-the-right)
     set_tests_properties(${name} ${name}_from_the_right PROPERTIES FAIL_REGULAR_EXPRESSION ${misused})
 endforeach()
+target_compile_definitions(celosui_pictures_checks PRIVATE PICTURES="${CMAKE_CURRENT_SOURCE_DIR}/pictures")
 foreach(shader tried ticking ${CMAKE_CURRENT_BINARY_DIR}/changed)
     cmake_path(ABSOLUTE_PATH shader BASE_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/shaders)
     celosui_add_shader(celosui_tools_checks ${shader}.hlsl)
