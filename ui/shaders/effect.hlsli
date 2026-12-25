@@ -12,7 +12,7 @@
 #define effect_texture(name, slot, set) Texture2D name : register(t##slot)
 #endif
 
-struct ps_input { // what ImGui's vertex shader hands over, has to match it on both backends
+struct ps_input { // what place.hlsl hands over
     float4 pos : SV_POSITION; // pixel center in framebuffer pixels
     vk_location(0) float4 col : COLOR0; // white, every effect multiplies its alpha by col.a so a draw list's vertices can fade it
     vk_location(1) float2 uv : TEXCOORD0;
@@ -57,7 +57,7 @@ effect_buffer { effect_constants effect; };
 #define effect_rect effect.rect
 #endif
 
-// whatever ImGui binds for the draw: the font atlas for most effects, the backdrop copy for blur
+// whatever the draw has: the font atlas for most effects, the backdrop copy for blur
 effect_texture(source_texture, 0, 0);
 SamplerState source_sampler : register(s0);
 

@@ -1,7 +1,7 @@
 #include "../ui.h"
 
 // the backend independent half of the effects: fills in the shader constants and puts each effect into the draw list as
-// callback (switch to the effect's shader) -> geometry covering the effect -> callback (back to ImGui's shader).
+// callback (switch to the effect's shader) -> geometry covering the effect -> callback (back to the one for everything else).
 // the renderer half is platform::draw_effect() in win32/effects_d3d11.cpp and glfw/effects_vulkan.cpp
 
 namespace celosia::effects::shaders { // from shaders/*.hlsl, see celosui_add_shader()

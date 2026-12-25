@@ -30,7 +30,7 @@ float4 main(ps_input input) : SV_Target
     float4 under = source_texture.Load(int3(input.pos.xy, 0)); // what's there now, unblurred
     float4 blurred = lerp(under, smooth_sample(input.pos.xy, effect.params.z), saturate(effect.params.y / 3.0)); // the smallest level blurs a little by itself
 
-    // the frame holds colors already multiplied by their alpha (ImGui's blending onto a cleared frame does that), the tint goes over them the same way
+    // the frame holds colors already multiplied by their alpha (blending onto a cleared frame does that), the tint goes over them the same way
     float4 glass = float4(lerp(blurred.rgb, effect.color_a.rgb, effect.color_a.a) + dither(input.pos.xy), lerp(blurred.a, 1.0, effect.color_a.a));
     return lerp(under, glass, coverage(rounded_rect_distance(input.pos.xy, effect.rect, effect.params.x)) * input.col.a);
 }

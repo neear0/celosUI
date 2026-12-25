@@ -6,8 +6,6 @@
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 
-#include "../../external/imgui/vulkan/imgui_impl_vulkan.h"
-
 namespace celosia_glfw {
 	namespace vulkan {
 		inline VkInstance instance = VK_NULL_HANDLE;
@@ -16,7 +14,13 @@ namespace celosia_glfw {
 		inline uint32_t queue_family = (uint32_t)-1;
 		inline VkQueue queue = VK_NULL_HANDLE;
 		inline VkFormat frame_format = VK_FORMAT_UNDEFINED; // the same for all windows, so they can share the pipelines
-		inline VkRenderPass resume_pass = VK_NULL_HANDLE; // like the windows' own, but it goes on with a frame instead of clearing it. the pipelines are made for it and fit both
+
+		struct t_has { // what not every driver has
+			bool wait = false;    // for a frame to show, VK_KHR_present_wait
+			bool regions = false; // telling the system which parts of a frame are new, VK_KHR_incremental_present
+			bool release = false; // telling when the system is done with a frame, VK_KHR_swapchain_maintenance1
+		};
+		inline t_has has;
 
 		struct t_image { // in the gpu's memory, with a view of all its levels
 			VkImage image = VK_NULL_HANDLE;
@@ -26,26 +30,42 @@ namespace celosia_glfw {
 			void destroy(); // whatever create() got through
 		};
 
+		struct t_mapped { // a buffer the cpu writes into or reads from
+			VkBuffer buffer = VK_NULL_HANDLE;
+			VkDeviceMemory memory = VK_NULL_HANDLE;
+			unsigned char* mapped = nullptr; // all the time, mapping it for every frame costs page faults with some drivers. there's nothing to flush
+			VkDeviceSize size = 0;
+			bool create(VkDeviceSize size, VkBufferUsageFlags usage); // nothing is left of it when it fails
+			bool replace(VkDeviceSize size, VkBufferUsageFlags usage); // the gpu has to be done with the one it was
+			void destroy();
+		};
+
 		// the window's that is being worked with
-		inline ImGui_ImplVulkanH_Window window_data;
+		struct t_target { // what's drawn for
+			VkSurfaceKHR surface = VK_NULL_HANDLE; // null off-screen
+			uint32_t width = 0, height = 0; // of its frames
+		};
+		inline t_target target;
 		inline bool swapchain_rebuild = false;
 		inline t_image canvas; // every frame is drawn into it. it always has the last one, so only what changed is drawn, and the window's images, which take turns, get what they missed copied from it
+		inline bool blank = true; // nothing was drawn into it yet
 
 		void check_result(VkResult err);
 		VkRect2D to_vulkan(const t_rect& rect); // of whole pixels
 		VkImageCopy to_copy(const t_rect& rect); // to the same place in the other image
 		VkImageMemoryBarrier barrier(VkImage image, VkImageLayout from, VkImageLayout to, VkAccessFlags src_access, VkAccessFlags dst_access, uint32_t level = 0, uint32_t level_count = VK_REMAINING_MIP_LEVELS);
 		uint32_t memory_type(uint32_t type_bits, VkMemoryPropertyFlags properties); // index of a memory type with those properties, -1 if there's none
+		bool create_surface(GLFWwindow* window); // target's
 		bool create_device(GLFWwindow* window); // instance and device, one that can draw to the window. null when there's none
 		void destroy_device();
 		bool create_frames(GLFWwindow* window, t_vec2 size); // the window's swapchain and canvas, or only that one with that size off-screen
-		bool create_canvas(); // as big as window_data says
 		void destroy_frames();
 		void resize_swapchain(GLFWwindow* window);
 		bool ready(float seconds); // see platform::ready()
 		void render(t_draw_data* draw_data);
 		void resume(VkCommandBuffer commands); // goes on drawing the frame after its render pass was ended, or begins with one that's only drawn in parts
 		void present();
+		inline constexpr uint32_t frame_count = 2; // on their way at the same time, for each window
 
 		// what goes to the gpu, for all windows. see queue_vulkan.cpp
 		VkCommandBuffer before_frame();          // to record what the next frame needs to be there, whichever window's it is. null when there's no memory for it
@@ -57,10 +77,26 @@ namespace celosia_glfw {
 		void destroy_queue();                    // the device has to be idle
 	}
 
-	namespace offscreen { // frames without a window, see offscreen_vulkan.cpp
-		bool create(int width, int height); // vulkan::create_frames() calls it
-		void next_frame();
+	namespace renderer { // draws the draw lists, for all windows. see renderer_vulkan.cpp
+		inline VkPipelineLayout layout = VK_NULL_HANDLE; // of all pipelines
+		inline VkDescriptorSetLayout texture_layout = VK_NULL_HANDLE, constants_layout = VK_NULL_HANDLE; // of the sets in it
+		inline VkSampler sampler = VK_NULL_HANDLE; // all textures are read with it
+		// a pipeline fits all of these, they only differ in what happens to what's there
+		inline VkRenderPass clear_pass = VK_NULL_HANDLE;
+		inline VkRenderPass resume_pass = VK_NULL_HANDLE; // it stays
+		inline VkRenderPass cover_pass = VK_NULL_HANDLE;  // it's drawn over anyway
+
+		struct t_geometry { // a frame's
+			vulkan::t_mapped vertices, indices;
+		};
+
+		bool create_passes(); // once vulkan::frame_format is known
+		bool create();        // false when it only got halfway
 		void destroy();
+		VkResult create_pipeline(VkPipeline* out, const void* pixel_code, size_t size, bool blend = true, bool covers = false); // covers: it draws a triangle over everything instead of the draw lists' vertices
+		VkDescriptorSet create_texture_set(VkDescriptorPool pool, VkImageView view); // null when the pool is full
+		void set_viewport(VkCommandBuffer commands, uint32_t width, uint32_t height);
+		bool draw(const t_draw_data& data, VkCommandBuffer commands, t_geometry& geometry, VkPipeline pipeline, VkDescriptorSet constants); // what core::drawing::plan() made of it. false when there's no memory for it
 	}
 
 	namespace textures { // images' textures, see textures_vulkan.cpp
@@ -101,12 +137,11 @@ namespace celosia_glfw {
 	namespace effect_renderer { // vulkan side of celosia::effects, see effects_vulkan.cpp
 		inline VkCommandBuffer command_buffer = VK_NULL_HANDLE; // the frame being recorded, set by vulkan::render()
 
-		bool create();           // what all windows share, after ImGui_ImplVulkan_Init()
+		bool create();           // what all windows share, after renderer::create()
 		void destroy();
 		VkPipeline drawing_pipeline(); // for all that isn't an effect. null when the device is lost
-		bool upload_constants(uint32_t slot, uint32_t slots); // effects::constants for the frame about to be recorded, once the slot's last one is finished
-		void create_backdrop();  // sized like the window's swapchain, call again after it's rebuilt. without it the blur draws plain panels
-		void destroy_backdrop();
-		void destroy_window();   // all the window has
+		VkDescriptorSet upload_constants(uint32_t slot); // effects::constants for the frame about to be recorded, once the slot's last one is finished. null when there's no memory for them
+		void create_backdrop();  // as big as vulkan::target, in place of the one it had. without it the blur draws plain panels
+		void destroy_window();   // all the window has, the device has to be idle
 	}
 }

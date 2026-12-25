@@ -2,8 +2,8 @@
 #include <algorithm>
 
 // vulkan side of platform::create_texture(): the pixels are written into a buffer the gpu can see, and it copies them into a device
-// local image before the next frame. nothing waits for that. what a t_texture points at is the descriptor set ImGui's vulkan
-// backend binds for the image. they come from pools of our own, another one is made when they're all full, so there can be as
+// local image before the next frame. nothing waits for that. what a t_texture points at is the descriptor set the renderer
+// binds for the image. they come from pools of our own, another one is made when they're all full, so there can be as
 // many images as fit in memory
 
 struct t_pool {
@@ -19,14 +19,9 @@ struct t_shown { // an image that can be drawn
 };
 static std::unordered_map<VkDescriptorSet, t_shown> list;
 static std::vector<t_pool> pools;
-static VkDescriptorSetLayout set_layout = VK_NULL_HANDLE; // the same as the backend's own, which makes its sets fit the pipelines
-static VkSampler sampler = VK_NULL_HANDLE;
 
-struct t_staging { // where the pixels are written to
-    VkBuffer buffer = VK_NULL_HANDLE;
-    VkDeviceMemory memory = VK_NULL_HANDLE;
-    unsigned char* mapped = nullptr;
-    VkDeviceSize size = 0, used = 0;
+struct t_staging : celosia_glfw::vulkan::t_mapped { // where the pixels are written to
+    VkDeviceSize used = 0;
     int unused = 0; // how many frames ago it was
 };
 static constexpr VkDeviceSize staging_size = 256 << 10; // room for the new characters of a few frames. a larger image gets its own
@@ -41,37 +36,6 @@ static void release(t_shown& t) {
         pools[t.pool].used--;
     }
     t.image.destroy();
-}
-
-static bool create_shared() { // the sampler and set layout every texture uses, made with the first one
-    if (set_layout) // the last one made
-        return true;
-    celosia_glfw::textures::destroy(); // what an attempt that failed partway left
-
-    VkSamplerCreateInfo info = {};
-    info.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-    info.magFilter = VK_FILTER_LINEAR;
-    info.minFilter = VK_FILTER_LINEAR;
-    info.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
-    info.addressModeU = info.addressModeV = info.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    info.maxAnisotropy = 1.0f;
-    info.maxLod = VK_LOD_CLAMP_NONE;
-    if (vkCreateSampler(celosia_glfw::vulkan::device, &info, nullptr, &sampler) != VK_SUCCESS)
-        return false;
-
-    VkDescriptorSetLayoutBinding binding = {};
-    binding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    binding.descriptorCount = 1;
-    binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
-    VkDescriptorSetLayoutCreateInfo layout = {};
-    layout.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    layout.bindingCount = 1;
-    layout.pBindings = &binding;
-    if (vkCreateDescriptorSetLayout(celosia_glfw::vulkan::device, &layout, nullptr, &set_layout) != VK_SUCCESS) {
-        set_layout = VK_NULL_HANDLE;
-        return false;
-    }
-    return true;
 }
 
 static bool create_set(t_shown& t) { // from a pool with room, or a new one
@@ -92,62 +56,11 @@ static bool create_set(t_shown& t) { // from a pool with room, or a new one
         pools.push_back(pool);
     }
 
-    VkDescriptorSetAllocateInfo allocation = {};
-    allocation.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-    allocation.descriptorPool = pools[index].pool;
-    allocation.descriptorSetCount = 1;
-    allocation.pSetLayouts = &set_layout;
-    if (vkAllocateDescriptorSets(celosia_glfw::vulkan::device, &allocation, &t.set) != VK_SUCCESS) {
-        t.set = VK_NULL_HANDLE;
+    t.set = celosia_glfw::renderer::create_texture_set(pools[index].pool, t.image.view);
+    if (!t.set)
         return false;
-    }
     t.pool = index;
     pools[index].used++;
-
-    const VkDescriptorImageInfo image = { sampler, t.image.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
-    VkWriteDescriptorSet write = {};
-    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    write.dstSet = t.set;
-    write.descriptorCount = 1;
-    write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    write.pImageInfo = &image;
-    vkUpdateDescriptorSets(celosia_glfw::vulkan::device, 1, &write, 0, nullptr);
-    return true;
-}
-
-static bool allocate(VkMemoryRequirements requirements, VkMemoryPropertyFlags properties, VkDeviceMemory* memory) {
-    VkMemoryAllocateInfo allocation = {};
-    allocation.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-    allocation.allocationSize = requirements.size;
-    allocation.memoryTypeIndex = celosia_glfw::vulkan::memory_type(requirements.memoryTypeBits, properties);
-    return allocation.memoryTypeIndex != (uint32_t)-1 && vkAllocateMemory(celosia_glfw::vulkan::device, &allocation, nullptr, memory) == VK_SUCCESS;
-}
-
-static void release(t_staging& s) {
-    if (s.buffer) vkDestroyBuffer(celosia_glfw::vulkan::device, s.buffer, nullptr);
-    if (s.memory) vkFreeMemory(celosia_glfw::vulkan::device, s.memory, nullptr); // unmaps it too
-    s = {};
-}
-
-static bool make_staging(t_staging& s, VkDeviceSize size) {
-    VkBufferCreateInfo buffer = {};
-    buffer.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    buffer.size = size;
-    buffer.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
-    buffer.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    if (vkCreateBuffer(celosia_glfw::vulkan::device, &buffer, nullptr, &s.buffer) != VK_SUCCESS) {
-        s = {};
-        return false;
-    }
-    VkMemoryRequirements requirements;
-    vkGetBufferMemoryRequirements(celosia_glfw::vulkan::device, s.buffer, &requirements);
-    if (!allocate(requirements, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &s.memory) ||
-        vkBindBufferMemory(celosia_glfw::vulkan::device, s.buffer, s.memory, 0) != VK_SUCCESS ||
-        vkMapMemory(celosia_glfw::vulkan::device, s.memory, 0, VK_WHOLE_SIZE, 0, (void**)&s.mapped) != VK_SUCCESS) {
-        release(s);
-        return false;
-    }
-    s.size = size;
     return true;
 }
 
@@ -160,7 +73,7 @@ void celosia_glfw::textures::release_spare(int frames) {
         if (++s.unused < frames)
             return false;
         staged -= s.size;
-        release(s);
+        s.destroy();
         return true;
     });
 }
@@ -184,7 +97,7 @@ static bool take_staging(t_staging& s, VkDeviceSize size) {
             return true;
         celosia_glfw::textures::release_spare(0);
     }
-    if (!make_staging(s, size))
+    if (!s.create(size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT))
         return false;
     staged += size;
     return true;
@@ -252,14 +165,13 @@ void celosia_glfw::textures::destroy() {
     for (auto& [set, t] : list)
         release(t);
     list.clear();
-    release(staging);
+    staging.destroy();
+    staging = {};
     release_spare(0);
     staged = 0;
     for (const t_pool& pool : pools)
         vkDestroyDescriptorPool(celosia_glfw::vulkan::device, pool.pool, nullptr);
     pools.clear();
-    if (set_layout) { vkDestroyDescriptorSetLayout(celosia_glfw::vulkan::device, set_layout, nullptr); set_layout = VK_NULL_HANDLE; }
-    if (sampler) { vkDestroySampler(celosia_glfw::vulkan::device, sampler, nullptr); sampler = VK_NULL_HANDLE; }
 }
 
 static void look_for_loss() { // something failed, was it because the device is gone
@@ -268,9 +180,6 @@ static void look_for_loss() { // something failed, was it because the device is 
 }
 
 static VkDescriptorSet make(const unsigned char* rgba, int width, int height) {
-    if (!create_shared())
-        return nullptr;
-
     t_shown t;
     if (!t.image.create(width, height, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT) ||
         !create_set(t) ||
