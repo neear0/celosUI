@@ -102,13 +102,6 @@ static std::string text_of(const t_cause& cause) {
 
 static std::string how_often(const t_cause& cause) { return std::to_string(cause.often()) + " a second"; }
 
-static const char* kind_of(accessibility::e_role role) {
-    static const char* const kinds[] = { "the window", "a group", "a text", "an image", "a button", "a checkbox", "a toggle", "a slider", "a number", "a text box", "a progress bar",
-        "a combo", "a color", "a list", "an option", "a row", "choices", "a choice", "tabs", "a tab", "a menu", "a menu item", "a dialog", "a message", "a heading", "a link" };
-    static_assert(count(kinds) == (int)accessibility::e_role::link + 1);
-    return kinds[(int)role];
-}
-
 const t_frame* t_costs::chosen() const {
     if (under_mouse >= 0 && under_mouse < (int)frames.size())
         return &frames[under_mouse];
@@ -166,7 +159,7 @@ void t_costs::look() { // at what the app's window did
         different = core::costs::different;
         const auto name = [&](t_id item) {
             if (const accessibility::t_node* const node = item ? tree.find(item) : nullptr)
-                names[item] = { node->name, kind_of(node->role) };
+                names[item] = { node->name, tools::kind_of(node->role) };
         };
         for (const t_id item : different)
             name(item);

@@ -5,7 +5,7 @@
 
 using namespace celosia;
 
-static const struct { const char* name; std::unique_ptr<tools::t_page> (*make)(); } all_pages[] = { { "Costs", tools::costs_page }, { "Look", tools::look_page }, { "Shaders", tools::shaders_page } };
+static const struct { const char* name; std::unique_ptr<tools::t_page> (*make)(); } all_pages[] = { { "Widgets", tools::widgets_page }, { "Look", tools::look_page }, { "Shaders", tools::shaders_page }, { "Costs", tools::costs_page } };
 
 namespace {
     struct t_session { // for as long as it's open
@@ -14,6 +14,8 @@ namespace {
 
         ~t_session() { leave(); }
         void leave();
+        void show(int which);
+        void point();
         void draw();
     };
 }
@@ -29,6 +31,20 @@ void t_session::leave() {
     const style::scoped about_it(about_window, &about);
     if (pages[page] && (about.empty() || windows::state(about)))
         pages[page]->leave();
+}
+
+void t_session::show(int which) {
+    if (which != page)
+        leave();
+    page = which;
+    if (!pages[page])
+        pages[page] = all_pages[page].make();
+}
+
+void t_session::point() {
+    const style::scoped about_it(about_window, &about);
+    show(0);
+    pages[page]->point();
 }
 
 void t_session::draw() {
@@ -58,12 +74,7 @@ void t_session::draw() {
         names[i] = all_pages[i].name;
     int next = page;
     widgets::underline_tabs("##pages", &next, names, count(names));
-    if (next != page) {
-        leave();
-        page = next;
-    }
-    if (!pages[page])
-        pages[page] = all_pages[page].make();
+    show(next);
     pages[page]->top();
     scroll_area::begin(names[page], core::available() + t_vec2(side, 0.f)); // the scrollbar goes to the window's edge
     const core::t_cell_before all = core::begin_cell(t_rect(core::cursor(), core::cursor() + core::room() - t_vec2(side, 0.f)), true); // everything is as wide as the window
@@ -92,8 +103,18 @@ void celosia::tools::open() {
 void celosia::tools::close() { windows::close(title); }
 bool celosia::tools::is_open() { return windows::is_open(title); }
 
+void celosia::tools::point() {
+    open();
+    if (const std::shared_ptr<t_session> session = current.lock())
+        session->point();
+}
+
 void celosia::tools::follow_key() {
-    if (key && input::key_pressed(key, false))
+    if (!key || !input::key_pressed(key, false))
+        return;
+    if (input::key_down(keys::shift))
+        point();
+    else
         is_open() ? close() : open();
 }
 
@@ -115,14 +136,15 @@ void celosia::tools::explain(const char* text, const style::t_tone& color) {
     const t_vec2 size = whole(core::font()->measure(text, nullptr, 0.f, width) + t_vec2(0.99f, 0.99f));
     core::layout(size, 0.f);
     const bool visible = core::add(t_rect(pos, pos + size), 0);
-    accessibility::item(accessibility::e_role::text, text);
+    accessibility::item(accessibility::e_role::text, nullptr);
+    accessibility::name(text); // it can have a ## in it
     if (visible)
         core::drawlist()->text(pos, color, text, nullptr, { .wrap_width = width });
 }
 
-void celosia::tools::heading(const char* text) {
-    if (core::cursor().y > core::surface()->cursor_start.y) // it's not the first
-        space(6.f);
+void celosia::tools::heading(const char* text, float above) {
+    if (above > 0.f && core::cursor().y > core::surface()->cursor_start.y)
+        space(above);
     const t_vec2 pos = core::cursor();
     t_typeface* const font = style::themes::active.fonts.bold.get();
     const t_vec2 size = render::text::size(text, nullptr, font);
@@ -131,6 +153,13 @@ void celosia::tools::heading(const char* text) {
     accessibility::item(accessibility::e_role::heading, text, { .position = 2 });
     if (visible)
         render::text::draw(core::drawlist(), pos, style::t_tone(style::tones::text), text, nullptr, font);
+}
+
+const char* celosia::tools::kind_of(accessibility::e_role role) {
+    static const char* const kinds[] = { "the window", "a group", "a text", "an image", "a button", "a checkbox", "a toggle", "a slider", "a number", "a text box", "a progress bar",
+        "a combo", "a color", "a list", "an option", "a row", "choices", "a choice", "tabs", "a tab", "a menu", "a menu item", "a dialog", "a message", "a heading", "a link" };
+    static_assert(count(kinds) == (int)accessibility::e_role::link + 1);
+    return kinds[(int)role];
 }
 
 std::string celosia::tools::number(double value, int digits) {
