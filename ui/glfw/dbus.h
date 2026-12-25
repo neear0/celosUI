@@ -60,18 +60,24 @@ namespace celosia_glfw::dbus {
 	};
 	size_t unpack(std::string_view bytes, t_message& message); // the first one in there. how long it is, 0 when it isn't all there yet and npos when it's none
 	std::string pack(const t_message& message);
+	t_message call_to(const std::string& destination, const std::string& path, const std::string& interface, const std::string& member, const std::string& signature = "", const t_writer& values = {});
+	t_message answer_to(const t_message& call, const char* wrong = nullptr); // to fill in. wrong: what's wrong with it, one of d-bus' own errors
 
 	class t_connection {
 	public:
 		~t_connection() { close(); }
-		// false when nobody's there. take gets what comes in, on a thread of the connection's own
-		bool open(const std::string& addresses, std::function<void(t_message&)> take);
+		// false when nobody's there. take gets what comes in, on a thread of the connection's own. that also calls rest before it
+		// waits for more, and once somebody pokes it. rest says how many milliseconds it may wait then, -1 until something comes
+		bool open(const std::string& addresses, std::function<void(t_message&)> take, std::function<int()> rest = {});
 		uint32_t send(t_message message); // from any thread, its serial. waits for nothing, it's sent once the other side said hello
+		void watch(const std::string& signals);   // from now on they come in, a match rule of d-bus
+		void watch_name(const std::string& name); // it comes to the bus, or goes
+		void poke();  // from any thread
 		void close(); // not from that thread
 		std::string name; // on the bus, for take
 
 	private:
-		void run(const std::function<void(t_message&)>& take);
+		void run(const std::function<void(t_message&)>& take, const std::function<int()>& rest);
 		bool greet();
 		bool wait(short events, int milliseconds); // for the socket, false when that takes longer or it's closed
 		void write_out(); // what goes without waiting, with the mutex
@@ -86,5 +92,7 @@ namespace celosia_glfw::dbus {
 	};
 
 	bool runs(const std::string& addresses); // somebody's there. there may be several, the first one that answers counts
+	int bytes_of(std::string_view text, int letters); // the first ones in there. places in a text are counted in letters
+	int letters_of(std::string_view text, int bytes);
 	std::string session_address(); // of the bus that all programs of the user are on
 }

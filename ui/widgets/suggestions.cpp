@@ -5,7 +5,6 @@
 
 static ImGuiID open = 0;     // the one that shows
 static int selected = 0, last_frame = -1;
-static bool showing = false;
 static bool hidden = false;  // by escape or a pick, until something is typed
 static ImVec2 mouse;         // the row under a mouse that isn't moved doesn't take over from the keys
 
@@ -25,10 +24,8 @@ int celosia::widgets::suggestions(const char* label, const char* const items[], 
             hidden = false;
             selected = 0;
         }
-    if (hidden || count <= 0) {
-        showing = false;
+    if (hidden || count <= 0)
         return -1;
-    }
 
     int picked = -1;
     bool moved = false;
@@ -85,12 +82,9 @@ int celosia::widgets::suggestions(const char* label, const char* const items[], 
         surface->scroll_target = ImClamp(surface->scroll_target, row * (selected + 1) - view, row * selected);
     }
     core::end_surface();
-    if (accessibility::active && (moved || !showing)) // the keyboard stays in the text box
-        accessibility::announce(items[selected], true);
-    showing = true;
     if (picked >= 0)
         hidden = true;
     return picked;
 }
 
-static const celosia::ui::t_kept kept(open, selected, last_frame, showing, hidden, mouse);
+static const celosia::ui::t_kept kept(open, selected, last_frame, hidden, mouse);

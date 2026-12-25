@@ -148,7 +148,7 @@ namespace {
         while (span.end < (int)text.size() && same(span.end))
             span.end = right_of(text, span.end);
         if (kind == unspaced) {
-            static std::vector<unsigned char> starts;
+            static thread_local std::vector<unsigned char> starts; // screen readers ask on another one
             const std::string_view words = std::string_view(text).substr(span.begin, span.end - span.begin);
             starts.assign(words.size() + 1, 0);
             resources::breaks::find_words(words, starts);
@@ -443,7 +443,7 @@ namespace {
         return n;
     }
 
-    int count(const std::string& text) { // characters
+    int count(std::string_view text) { // characters
         int n = 0;
         for (const char c : text)
             n += ((unsigned char)c & 0xC0) != 0x80;
@@ -566,6 +566,23 @@ namespace {
     }
 }
 
+std::pair<int, int> celosia::accessibility::word_at(const std::string& text, int at, bool letter) {
+    at = ImClamp(at, 0, (int)text.size());
+    if (letter)
+        return { at, right_of(text, at) };
+    const bool between = at == (int)text.size() || kind_of(character_at(text, at)) == space; // the spaces after a word go with it
+    return { between ? word_left(text, at) : ::word_at(text, at).begin, word_right(text, at) };
+}
+
+static constexpr std::string_view dot = "\xE2\x80\xA2";
+static const std::string& dots_of(const std::string& password) { // what's said of it, as much as shows: how long it is
+    static std::string dots;
+    dots.clear();
+    for (int i = count(password); i > 0; i--)
+        dots += dot;
+    return dots;
+}
+
 enum e_holds { holds_text, holds_number, holds_new_number }; // new: it was stepped to
 static widgets::t_text_result edit_text(const char* label, std::string* text, int rows, const widgets::t_text_options& options, e_holds holds) {
     const bool area = rows > 0;
@@ -582,7 +599,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
     const bool visible = core::add(total, id, core::item_text);
     if (core::measuring())
         return {};
-    accessibility::item(accessibility::e_role::text_box, label, { .value = options.password ? nullptr : text->c_str(), .help = options.hint,
+    accessibility::item(accessibility::e_role::text_box, label, { .value = !accessibility::active ? nullptr : options.password ? dots_of(*text).c_str() : text->c_str(), .help = options.hint,
         .state = (options.password ? accessibility::state_password : 0u) | (options.read_only ? accessibility::state_read_only : 0u) | (area ? accessibility::state_lines : 0u) });
     const auto found = states.find(id);
     if (!visible && core::reached != id && !core::editing(id) && (found == states.end() || !found->second.editing))
@@ -777,8 +794,18 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         editor.replace(0, (int)text->size(), std::move(kept));
     }
     if (int first, last; editing && accessibility::given_selection(id, &first, &last)) {
-        editor.move(first, false);
-        editor.move(last, true);
+        const auto place = [&](int i) { // the text may be another one by now, and of a password only the dots are known
+            const int size = (int)text->size();
+            const auto inside = [&](int at) { return at > 0 && at < size && ((unsigned char)(*text)[at] & 0xC0) == 0x80; }; // a character
+            int at = options.password ? 0 : ImClamp(i, 0, size);
+            for (int dots = options.password ? i / (int)dot.size() : 0; dots > 0 && at < size; dots--)
+                for (at++; inside(at); at++);
+            while (inside(at))
+                at--;
+            return at;
+        };
+        editor.move(place(first), false);
+        editor.move(place(last), true);
     }
     if (clicked && !state.composition.empty()) { // it stays where it was put together
         editor.insert(state.composition);
@@ -952,8 +979,10 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
     result.changed = editor.changed;
     const bool left_now = state.editing && !editing;
     state.editing = editing;
-    if (accessibility::active && editing && !options.password)
-        accessibility::text_state(*text, state.cursor, state.anchor);
+    if (accessibility::active && editing) {
+        const auto place = [&](int i) { return options.password ? count(std::string_view(*text).substr(0, (size_t)i)) * (int)dot.size() : i; };
+        accessibility::text_state(options.password ? dots_of(*text) : *text, place(state.cursor), place(state.anchor));
+    }
 
     // the text as it shows, with what's being put together in it
     static std::string composed;

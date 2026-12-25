@@ -1,4 +1,5 @@
-#include "../glfw/ui_glfw.h"
+#include "atspi.h"
+#include "desktop.h"
 #include <atomic>
 #include <optional>
 #include <utility>
@@ -143,6 +144,7 @@ bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
     if (!glfwInit())
         return false;
     waits_for_events = true;
+    celosia_glfw::desktop::ask();
 
     if (!create_window(title, pos, size, 1.f, nullptr) || !celosia_glfw::vulkan::create_device(glfw_window) ||
         !celosia_glfw::vulkan::create_frames(glfw_window, {}) || !create_renderer()) {
@@ -203,6 +205,7 @@ void celosia::platform::close_window() {
     show_preview({}); // it may be held somewhere
     celosia_glfw::x11::stop_waiting();
     celosia_glfw::x11::forget_input_method(glfw_window);
+    celosia_glfw::atspi::close_window(glfw_window);
     std::erase(opened, glfw_window);
     glfwDestroyWindow(glfw_window);
     glfw_window = nullptr;
@@ -242,6 +245,8 @@ void celosia::platform::handle_events(float seconds) {
     else
         glfwPollEvents();
     celosia_glfw::x11::settle_keys(3); // most answer within one or two, what was typed shows in the next frame already
+    if (visible)
+        celosia_glfw::atspi::follow((int)opened.size());
 }
 
 void celosia::platform::wake() {
@@ -327,6 +332,8 @@ void celosia::platform::destroy() { // also cleans up after a create() that fail
     device_lost = false;
     close_window();
     celosia_glfw::x11::forget_input_method(nullptr);
+    celosia_glfw::atspi::close();
+    celosia_glfw::desktop::close();
     waits_for_events = false;
     glfwTerminate();
     cursors = {}; // it freed them
@@ -656,17 +663,19 @@ void celosia::platform::set_cursor(ui::e_cursor cursor) {
 }
 
 void celosia::platform::set_text_input(const ImRect* cursor) {
-    if (glfw_window)
-        celosia_glfw::x11::set_text_input(glfw_window, cursor);
+    if (!glfw_window)
+        return;
+    celosia_glfw::x11::set_text_input(glfw_window, cursor);
+    celosia_glfw::atspi::typed_at(glfw_window, cursor);
 }
 void celosia::platform::end_composition() { celosia_glfw::x11::end_composition(); }
 
-const celosia::platform::t_preferences& celosia::platform::preferences() {
-    static const t_preferences none;
-    return none;
+const celosia::platform::t_preferences& celosia::platform::preferences() { return celosia_glfw::desktop::preferences(); }
+void celosia::platform::describe(const accessibility::t_tree&, const accessibility::t_tree&) {
+    if (glfw_window)
+        celosia_glfw::atspi::describe(glfw_window);
 }
-void celosia::platform::describe(const accessibility::t_tree&, const accessibility::t_tree&) {}
-void celosia::platform::announce(const char*, bool) {}
+void celosia::platform::announce(const char* text, bool now) { celosia_glfw::atspi::announce(glfw_window, text, now); }
 
 bool celosia::platform::blur_supported() { return can_blur; } // only known after create(), the compositor is asked once
 void celosia::platform::set_blur(bool enabled) { blur = enabled; } // each window follows with its next frame

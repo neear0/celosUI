@@ -1,5 +1,6 @@
 #include "../ui.h"
 #include "breaks.h"
+#include <mutex>
 
 // the words of thai, lao, khmer and burmese, which are written without spaces between them. a list of them says what's one, and of
 // all ways to cut a text into words the one with the fewest is taken, what isn't in the list costs as much as a short word or more.
@@ -103,6 +104,8 @@ bool breaks::has_words(unsigned int c) { return c >= thai && c < khmer + 128 && 
 void breaks::find_words(std::string_view text, std::vector<unsigned char>& starts) {
     if (lists.empty())
         return;
+    static std::mutex one_at_a_time; // screen readers ask on another thread
+    const std::lock_guard lock(one_at_a_time);
     for (size_t at = 0; at < text.size(); ) {
         const unsigned char first = (unsigned char)text[at];
         if (first != 0xE0 && first != 0xE1) { // neither of these scripts

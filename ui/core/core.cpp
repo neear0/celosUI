@@ -426,12 +426,13 @@ void celosia::core::end_frame() {
 	if (edit_id && edit_id != focus_id) // the keyboard went elsewhere, or it's gone
 		edit(0);
 	const std::array<size_t, 3> place = { focus_id, edit_id, popups.size() };
-	input::settle(place == last_place && !activate_id && (!pressed_id || pressed_id == edit_id)); // what a press does may only show in the next one
+	const bool stayed = place == last_place;
+	input::settle(stayed && !activate_id && (!pressed_id || pressed_id == edit_id)); // what a press does may only show in the next one
 	last_place = place;
 	if (input::settled()) // the keys that waited for it go on
 		platform::set_text_input(edit_cursor_set && input::focused() ? &edit_cursor : nullptr);
 	draw_ring();
-	accessibility::end_frame();
+	accessibility::end_frame(stayed);
 
 	data.Clear();
 	data.Valid = true;

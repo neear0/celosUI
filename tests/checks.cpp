@@ -2790,6 +2790,18 @@ static void suggesting() {
     const bool still = core::typing();
     press_key(keys::enter, items);
     report("", still && picked == -1 && submitted == 2, "escape only hides them");
+    accessibility::listen(true);
+    const auto suggested = [] {
+        const accessibility::t_node* const row = accessibility::suggested(accessibility::tree());
+        return row ? row->name : "";
+    };
+    type('t');
+    const std::string first = suggested();
+    press_key(keys::down, items);
+    const std::string second = suggested();
+    press_key(keys::escape, items);
+    report("", first == "one" && second == "two" && suggested().empty(), "a reader is told which one is picked, although the keyboard isn't there");
+    accessibility::listen(false);
     type('t');
     click(t_vec2(box.Min.x + 30.f, box.Max.y + 4.f + style::frame::size_padding.y * 0.5f + (core::font_size() + style::general::spacing.y) * 1.5f), items);
     report("", picked == 1 && core::typing(), "one can be clicked, the keyboard stays in the text box");
@@ -3033,7 +3045,7 @@ static void accessible() {
     node = described(e_role::text_box, "Name");
     report("", node && node->value == "Ada", "a text box without a label is named after the text before it");
     node = described(e_role::text_box, "Password");
-    report("", node && node->value.empty() && node->state & state_password, "a password isn't said");
+    report("", node && node->value == "\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2" && node->state & state_password, "a password isn't said, only how long it is");
     node = described(e_role::button, "Never");
     report("", node && node->state & state_disabled, "a disabled button says so");
     node = described(e_role::tab, "Plum");
@@ -3053,6 +3065,13 @@ static void accessible() {
     act(described(e_role::text_box, "Name"), { .what = e_action::select, .from = 1, .to = 3 });
     node = described(e_role::text_box, "Name");
     report("", name == "Grace" && node && node->anchor == 1 && node->cursor == 3 && node->state & state_focused && node == tree().focused(), "and write text and select in it, which the keyboard goes to");
+    act(described(e_role::text_box, "Name"), { .what = e_action::select, .from = 2, .to = 1000 });
+    node = described(e_role::text_box, "Name");
+    const bool ends = node && node->anchor == 2 && node->cursor == 5;
+    act(described(e_role::text_box, "Password"), { .what = e_action::select, .from = 3, .to = 9 }); // the second and third dot
+    input::add_char('x');
+    frames(3);
+    report("", ends && secret == "hxter2", "not past its end, and in a password by its dots");
     core::edit(0);
 
     act(described(e_role::combo, "Fruit"), { .what = e_action::open });

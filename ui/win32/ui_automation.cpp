@@ -1,6 +1,5 @@
 #include "ui_win32.h"
 #include <UIAutomation.h>
-#include <climits>
 #include <cwctype>
 
 // windows' ui automation, what narrator, nvda and the like read the ui with. it asks for objects ("providers") that stand
@@ -41,13 +40,13 @@ static BSTR text_of(std::string_view text) {
     return SysAllocStringLen(out.data(), (UINT)out.size());
 }
 
-static bool is_picked_from(e_role role) { return role == e_role::list || role == e_role::choices || role == e_role::tabs; }
-static bool can_be_picked(e_role role) { return role == e_role::option || role == e_role::choice || role == e_role::tab; }
-static bool has_range(const t_node& node) { return (node.role == e_role::slider || node.role == e_role::number || node.role == e_role::progress) && node.max > node.min; }
+using accessibility::is_picked_from;
+using accessibility::can_be_picked;
+using accessibility::can_press;
+using accessibility::can_toggle;
+using accessibility::has_range;
 static bool has_value(const t_node& node) { return node.role == e_role::text_box || node.role == e_role::number || node.role == e_role::combo || node.role == e_role::color || node.role == e_role::slider || node.role == e_role::progress; }
-static bool has_text(const t_node& node) { return (node.role == e_role::text_box || node.role == e_role::number) && !(node.state & accessibility::state_password); }
-static bool can_toggle(const t_node& node) { return node.role == e_role::checkbox || node.role == e_role::toggle || (node.role == e_role::menu_item && node.state & accessibility::state_checkable); }
-static bool can_press(const t_node& node) { return node.role == e_role::button || node.role == e_role::message || (node.role == e_role::menu_item && !(node.state & accessibility::state_opens)); }
+static bool tells_text(const t_node& node) { return accessibility::has_text(node) && !(node.state & accessibility::state_password); }
 
 static long control_type(const t_node& node) {
     switch (node.role) {
@@ -342,7 +341,7 @@ struct t_element : t_object<IRawElementProviderSimple, IRawElementProviderFragme
             case UIA_SelectionItemPatternId: has = can_be_picked(node.role); break;
             case UIA_SelectionPatternId: has = is_picked_from(node.role); break;
             case UIA_ScrollItemPatternId: has = node.level > 0 || (node.surface != 0 && node.parent > 0); break;
-            case UIA_TextPatternId: has = has_text(node); break;
+            case UIA_TextPatternId: has = tells_text(node); break;
             }
         });
         if (!has)
@@ -381,20 +380,10 @@ struct t_element : t_object<IRawElementProviderSimple, IRawElementProviderFragme
             case UIA_IsControlElementPropertyId: case UIA_IsContentElementPropertyId: yes(!(node.state & accessibility::state_repeats)); break;
             case UIA_IsDialogPropertyId: yes(node.role == e_role::dialog); break;
             case UIA_LiveSettingPropertyId: if (node.role == e_role::message) number(Polite); break;
-            case UIA_PositionInSetPropertyId: case UIA_SizeOfSetPropertyId: {
-                int position = node.position, count = node.count;
-                if (can_be_picked(node.role) || node.role == e_role::menu_item) {
-                    position = count = 0;
-                    for (int i = tree.nodes[node.parent].first; i >= 0; i = tree.nodes[i].next) {
-                        count += tree.nodes[i].role == node.role;
-                        if (tree.nodes[i].id == id)
-                            position = count;
-                    }
-                }
-                if (count > 0)
+            case UIA_PositionInSetPropertyId: case UIA_SizeOfSetPropertyId:
+                if (const auto [position, count] = tree.position(node); position > 0)
                     number(property == UIA_PositionInSetPropertyId ? position : count);
                 break;
-            }
             }
         });
     }
@@ -446,15 +435,8 @@ struct t_element : t_object<IRawElementProviderSimple, IRawElementProviderFragme
         const ImVec2 pos((float)(x - corner.x), (float)(y - corner.y));
         ImGuiID at = 0;
         look_up([&](const t_tree& tree, const t_node&) {
-            int level = -1;
-            for (int i = 1; i < tree.count; i++) { // the innermost one, popups are over the rest
-                const t_node& node = tree.nodes[i];
-                const int over = node.floating ? INT_MAX : node.level;
-                if (over >= level && node.rect.Contains(pos) && !(node.state & (accessibility::state_hidden | accessibility::state_repeats))) {
-                    at = node.id;
-                    level = over;
-                }
-            }
+            if (const t_node* node = tree.at(pos))
+                at = node->id;
         });
         if (at)
             *out = new t_element(window, at);
@@ -555,7 +537,7 @@ struct t_element : t_object<IRawElementProviderSimple, IRawElementProviderFragme
         ImGuiID picked = 0;
         int from = -1, to = -1;
         const HRESULT found = look_up([&](const t_tree& tree, const t_node& node) {
-            if (has_text(node) && node.cursor >= 0) {
+            if (tells_text(node) && node.cursor >= 0) {
                 from = wide_length(node.value, ImMin(node.cursor, node.anchor));
                 to = wide_length(node.value, ImMax(node.cursor, node.anchor));
             }
@@ -612,7 +594,7 @@ LRESULT celosia_win32::ui_automation::asked(HWND hwnd, WPARAM w_param, LPARAM l_
     if (!asked_for.hwnd) {
         asked_for = { hwnd, accessibility::description() };
         if (asked_count++ == 0)
-            accessibility::listen(true); // from the next frame on
+            accessibility::system_asks(true); // from the next frame on
     }
     IRawElementProviderSimple* root = element_of(asked_for, t_element::root);
     const LRESULT result = UiaReturnRawElementProvider(hwnd, w_param, l_param, root);
@@ -634,7 +616,7 @@ void celosia_win32::ui_automation::destroy(HWND hwnd) {
     asked_for = {};
     focus_before = 0;
     if (--asked_count == 0)
-        accessibility::listen(false);
+        accessibility::system_asks(false);
 }
 
 void celosia_win32::ui_automation::refresh_preferences() {
@@ -710,10 +692,10 @@ void celosia::platform::describe(const t_tree& before, const t_tree& now) { // o
                 amount.dblVal = node.amount;
                 changed(node.id, UIA_RangeValueValuePropertyId, amount);
             }
-            if (has_text(node))
+            if (tells_text(node))
                 happened(node.id, UIA_Text_TextChangedEventId);
         }
-        if (has_text(node) && node.cursor >= 0 && (node.cursor != old->cursor || node.anchor != old->anchor))
+        if (tells_text(node) && node.cursor >= 0 && (node.cursor != old->cursor || node.anchor != old->anchor))
             happened(node.id, UIA_Text_TextSelectionChangedEventId);
         if (flipped & accessibility::state_on && can_toggle(node))
             changed(node.id, UIA_ToggleToggleStatePropertyId, number(VT_I4, node.state & accessibility::state_on ? ToggleState_On : ToggleState_Off));
@@ -736,6 +718,9 @@ void celosia::platform::describe(const t_tree& before, const t_tree& now) { // o
     if (focus && focus != focus_before)
         happened(focus, UIA_AutomationFocusChangedEventId);
     focus_before = focus;
+    const t_node* const row = accessibility::suggested(now), * const old_row = accessibility::suggested(before);
+    if (row && (!old_row || old_row->id != row->id || old_row->name != row->name))
+        platform::announce(row->name.c_str(), true);
 }
 
 void celosia::platform::announce(const char* text, bool now) {

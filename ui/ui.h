@@ -393,10 +393,10 @@ namespace celosia {
 		bool blur_supported(); // the os can blur what's behind the window (windows, kwin on x11), known once create() ran, see style::window::background
 		void set_blur(bool enabled); // of all the app's windows
 
-		struct t_preferences { // what the user set up in the system, see accessibility::follow_system. windows only, the rest has none
+		struct t_preferences { // what the user set up in the system, see accessibility::follow_system
 			bool reduced_motion = false;
 			bool high_contrast = false;
-			t_color background, text, accent; // for high contrast, when text isn't see-through
+			t_color background, text, accent; // for high contrast, when text isn't see-through. windows has them
 		};
 		const t_preferences& preferences();
 		void describe(const accessibility::t_tree& before, const accessibility::t_tree& now); // tells screen readers what changed, after each frame that was described

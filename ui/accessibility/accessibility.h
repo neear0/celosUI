@@ -3,7 +3,8 @@
 #include <mutex>
 
 // for people who can't look at the ui or use it the way it's meant to: less movement, more contrast, and a description of
-// what's on screen that screen readers get from the system (windows' ui automation, see win32/ui_automation.cpp).
+// what's on screen that screen readers get from the system (windows' ui automation, see win32/ui_automation.cpp, and linux'
+// at-spi, see glfw/atspi.cpp).
 // the widgets describe themselves, one of your own does it like this, with its name read out loud in mind:
 //   const bool visible = core::add(rect, id);
 //   if (accessibility::active) accessibility::item(accessibility::e_role::button, "Play");
@@ -18,6 +19,7 @@ namespace celosia::accessibility {
 	// the description. it's only made once something asks for it, active is false until then and none of it costs anything
 	inline bool active = false;
 	void listen(bool always); // makes it whether it's asked for or not, for tests and other readers
+	void system_asks(bool on); // a reader of the system does, for the platform
 
 	enum class e_role {
 		window, group, text, image, button, checkbox, toggle, slider, number, text_box, progress,
@@ -43,7 +45,7 @@ namespace celosia::accessibility {
 		const char* help = nullptr;   // more about it, tooltip() sets it too
 		unsigned int state = 0;       // on, picked, opens and open, read_only, password, lines, checkable. the rest is known
 		float amount = 0.f, min = 0.f, max = 0.f, step = 0.f; // when max is over min
-		int position = 0, count = 0;  // in a list that isn't all there, position from 1
+		int position = 0, count = 0;  // in a list that isn't all there, position from 1. the list itself only has the count
 	};
 	void item(e_role role, const char* label, const t_about& about = {}); // the last one core::add() got. without a label it's named after the text before it
 	void name(const char* text); // of the last item, when what's on it doesn't say it
@@ -89,8 +91,20 @@ namespace celosia::accessibility {
 		std::vector<std::pair<t_id, int>> ids; // sorted
 		const t_node* find(t_id id) const;
 		const t_node* focused() const;
+		const t_node* at(t_vec2 pos) const; // the innermost one there, popups are over the rest
+		std::pair<int, int> position(const t_node& node) const; // which one of how many it is in what it's in, 0 of 0 when that says nothing
 	};
-	const t_tree& tree(); // of the last frame
+	const t_node* suggested(const t_tree& tree); // the picked row of a list under a text box that keeps the keyboard, null when there's none. it's read out loud when it's another one
+	const t_tree& tree(); // of the last frame, or the one before the keyboard went elsewhere until there's one after that
+
+	// what can be done with one, the same for every reader
+	bool is_picked_from(e_role role); // one of what's in it is the picked one
+	bool can_be_picked(e_role role);
+	bool can_press(const t_node& node);
+	bool can_toggle(const t_node& node);
+	bool has_range(const t_node& node); // a number that goes from min to max
+	bool has_text(const t_node& node);  // with a cursor in it
+	std::pair<int, int> word_at(const std::string& text, int at, bool letter = false); // from the start of the word or letter there up to the next one, in bytes. the ones a text box's cursor steps over
 
 	enum class e_action { none, press, open, close, focus, show, set_number, set_text, select };
 	struct t_action {
@@ -119,5 +133,5 @@ namespace celosia::accessibility {
 	bool given_selection(t_id id, int* from, int* to);
 
 	void new_frame(); // for ui::begin()
-	void end_frame(); // for core::end_frame()
+	void end_frame(bool stayed); // for core::end_frame(), whether the keyboard is where it was after the frame before
 }
