@@ -3719,6 +3719,48 @@ static void cells() {
     });
     const int columns = (int)((ui::size.x + gap) / (180.f + gap));
     report("", close_to(tiles[columns - 1].max.x, ui::size.x) && close_to(tiles[columns].min.x, 0.f) && tiles[columns].min.y > tiles[0].max.y && tiles[0].width() >= 180.f, "a grid has as many columns as fit");
+
+    static const char* const tags[] = { "One", "Quite a long one", "Three", "The fourth of them", "5", "And the last, which is the longest" };
+    t_rect in[count(tags)], under, fitting;
+    int again = 0;
+    const auto flow = [&](float width) {
+        frame([&] {
+            core::set_cursor(t_vec2(0, 0));
+            layout::row({ fixed(width), grow() }, [&] {
+                layout::flow(count(tags), [&](int i) {
+                    widgets::button(tags[i]);
+                    in[i] = last();
+                    if (i == 2) { // a taller one, with a flow in it
+                        layout::flow(2, [&](int k) { widgets::button(k ? "b" : "a"); again += !core::measuring(); });
+                        in[i].add(last());
+                    }
+                });
+                widgets::button("Under it");
+                under = last();
+            }, [] {});
+        });
+    };
+    flow(300.f);
+    bool lines = in[0].min.x == 0.f && in[0].min.y > in[1].min.y, narrow_enough = true;
+    int count_of_lines = 1;
+    for (int i = 0; i < count(tags); i++) {
+        narrow_enough &= in[i].max.x <= 300.f && close_to(in[i].width(), larger(render::text::size(tags[i]).x + style::frame::size_padding.x * 2.f, i == 2 ? in[i].width() : 0.f));
+        if (i > 0 && in[i].min.x == 0.f)
+            lines &= in[i].min.y >= in[i - 1].max.y && in[i - 1].max.x + gap + in[i].width() > 300.f, count_of_lines++;
+        else if (i > 0)
+            lines &= close_to(in[i].min.x, in[i - 1].max.x + gap);
+    }
+    report("", narrow_enough && count_of_lines == 3 && under.min.y >= in[count(tags) - 1].max.y && again == 2, "a flow goes on in the next line when there's no more room, " + std::to_string(count_of_lines) + " of them");
+    report("", close_to(in[1].center().y, in[2].center().y) || in[2].min.x == 0.f, "what's lower is in the middle of its line");
+    flow(3000.f);
+    report("", in[count(tags) - 1].min.x > in[0].max.x && close_to(in[0].center().y, in[5].center().y), "with room for all of them it's one line");
+    frame([&] {
+        core::set_cursor(t_vec2(0, 0));
+        layout::row({ grow(), fit() }, [] {}, [&] {
+            layout::flow(2, [&](int i) { widgets::button(tags[i]); fitting = i ? t_rect(smaller(fitting.min, last().min), last().max) : last(); });
+        });
+    });
+    report("", close_to(fitting.max.x, ui::size.x), "it's as wide as what's in it");
 }
 
 static void lists_in_columns() { // widgets::list() with a min_width
