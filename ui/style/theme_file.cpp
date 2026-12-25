@@ -43,6 +43,12 @@ namespace {
         FIELD(spinner.track), FIELD(spinner.arc), FIELD(spinner.text), FIELD(spinner.thickness), FIELD(spinner.speed),
         FIELD(underline_tabs.text), FIELD(underline_tabs.text_active), FIELD(underline_tabs.line), FIELD(underline_tabs.track), FIELD(underline_tabs.thickness), FIELD(underline_tabs.gap), FIELD(underline_tabs.speed),
         FIELD(icon_button.fill), FIELD(icon_button.icon),
+        FIELD(markdown.text), FIELD(markdown.heading), FIELD(markdown.link), FIELD(markdown.link_line), FIELD(markdown.code), FIELD(markdown.code_fill), FIELD(markdown.block), FIELD(markdown.block_fill),
+        FIELD(markdown.block_border), FIELD(markdown.language), FIELD(markdown.quote), FIELD(markdown.quote_bar), FIELD(markdown.marker), FIELD(markdown.line), FIELD(markdown.selection),
+        FIELD_AS(markdown.headings[0], "markdown.heading_1"), FIELD_AS(markdown.headings[1], "markdown.heading_2"), FIELD_AS(markdown.headings[2], "markdown.heading_3"),
+        FIELD_AS(markdown.headings[3], "markdown.heading_4"), FIELD_AS(markdown.headings[4], "markdown.heading_5"), FIELD_AS(markdown.headings[5], "markdown.heading_6"),
+        FIELD(markdown.code_size), FIELD(markdown.line_gap), FIELD(markdown.code_line_gap), FIELD(markdown.gap), FIELD(markdown.gap_items), FIELD(markdown.gap_heading), FIELD(markdown.indent), FIELD(markdown.quote_indent),
+        FIELD(markdown.quote_width), FIELD(markdown.code_gap), FIELD(markdown.block_padding), FIELD(markdown.cell_padding), FIELD(markdown.cell_gap),
         FIELD(scrollbar.track), FIELD(scrollbar.grab),
         FIELD(focus.color), FIELD(focus.gap), FIELD(focus.thickness), FIELD(focus.speed),
         FIELD(groupbox.fill), FIELD(groupbox.title_start), FIELD(groupbox.title_end), FIELD(groupbox.title_minimal), FIELD(groupbox.text), FIELD(groupbox.border), FIELD(groupbox.border_size), FIELD(groupbox.slide),
@@ -78,7 +84,8 @@ namespace {
         { "size.gap", &t_sizes::gap, nullptr }, { "size.titlebar", &t_sizes::titlebar, nullptr }, { "size.sidebar", &t_sizes::sidebar, nullptr }, { "size.groupbox_title", &t_sizes::groupbox_title, nullptr },
     };
     struct t_font_at { const char* name; themes::t_font themes::t_fonts::* at; };
-    const t_font_at fonts[] = { { "font.text", &themes::t_fonts::text }, { "font.small", &themes::t_fonts::small_text }, { "font.title", &themes::t_fonts::title }, { "font.icons", &themes::t_fonts::icons } };
+    const t_font_at fonts[] = { { "font.text", &themes::t_fonts::text }, { "font.small", &themes::t_fonts::small_text }, { "font.title", &themes::t_fonts::title }, { "font.icons", &themes::t_fonts::icons },
+        { "font.bold", &themes::t_fonts::bold }, { "font.italic", &themes::t_fonts::italic }, { "font.bold_italic", &themes::t_fonts::bold_italic }, { "font.code", &themes::t_fonts::code } };
     struct t_icon_at { const char* name; std::string themes::t_icons::* at; };
     const t_icon_at icons[] = {
         { "icon.check", &themes::t_icons::check }, { "icon.down", &themes::t_icons::down }, { "icon.right", &themes::t_icons::right }, { "icon.minimize", &themes::t_icons::minimize },

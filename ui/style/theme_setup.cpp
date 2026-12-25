@@ -29,6 +29,10 @@ static void raise_contrast(celosia::style::themes::t_theme& theme) {
 	theme.text_box.hint = t_tone(tones::text).alpha(0.75f);
 	theme.scrollbar.grab = theme.text_box.scrollbar = { text, accent, accent };
 	theme.groupbox.title_start = theme.combo.row_picked = accent;
+	theme.markdown.link_line = accent;
+	theme.markdown.language = theme.markdown.quote = theme.markdown.marker = theme.markdown.block_border = text;
+	theme.markdown.quote_bar = theme.markdown.line = faint;
+	theme.markdown.code_fill = t_tone(tones::text).alpha(0.2f);
 	theme.popup.tint = tones::panel;
 	theme.dialog.behind = ImColor(0, 0, 0, 200);
 	theme.snap.border = accent;

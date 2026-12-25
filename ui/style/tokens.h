@@ -204,6 +204,37 @@ namespace celosia::style {
 			t_states fill = { t(tones::hovered).alpha(0.f), tones::hovered, tones::held };
 			t_states icon = { t(tones::text).alpha(0.7f), tones::text, tones::text };
 		} icon_button;
+		struct t_markdown {
+			t_tone text = tones::text;
+			t_tone heading = tones::text;
+			t_states link = { tones::accent, tones::accent, t(tones::accent).alpha(0.7f) };
+			t_tone link_line = t(tones::accent).alpha(0.4f); // under it, in its own color while the mouse is on it
+			t_tone code = tones::text;                       // in a line of text
+			t_tone code_fill = t(tones::text).alpha(0.1f);
+			t_tone block = tones::text;                      // code on its own
+			t_tone block_fill = tones::idle;
+			t_tone block_border = t(tones::text).alpha(0.1f);
+			t_tone language = t(tones::text).alpha(0.5f);    // over it
+			t_tone quote = t(tones::text).alpha(0.7f);
+			t_tone quote_bar = t(tones::text).alpha(0.25f);
+			t_tone marker = t(tones::text).alpha(0.6f);      // the bullets and numbers of a list
+			t_tone line = t(tones::text).alpha(0.15f);       // across, and between the rows of a table
+			t_tone selection = t(tones::accent).alpha(0.4f);
+			float headings[6] = { 1.5f, 1.3f, 1.15f, 1.f, 1.f, 0.875f }; // how large the six kinds are, in heights of the text
+			float code_size = 0.875f;  // the same for code
+			float line_gap = 3.f;      // between two lines of a text
+			float code_line_gap = 2.f; // and of code on its own
+			float gap = 10.f;          // between two blocks
+			float gap_items = 5.f;     // between the items of a list that's written without empty lines
+			float gap_heading = 18.f;  // over a heading
+			float indent = 24.f;       // of a list's items
+			float quote_indent = 14.f;
+			float quote_width = 3.f;
+			float code_gap = 4.f;      // left and right of code in a line, in its fill
+			float block_padding = 12.f;
+			float cell_padding = 10.f; // left and right of what's in a table
+			float cell_gap = 6.f;      // over and under it
+		} markdown;
 		struct t_scrollbar {
 			t_tone track = tones::panel;
 			t_states grab = { tones::idle, t_vec4(0.41f, 0.41f, 0.41f, 1.f), t_vec4(0.51f, 0.51f, 0.51f, 1.f) };

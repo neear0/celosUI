@@ -164,6 +164,7 @@ set(celosui_sources
     ui/style/theme_setup.cpp
     ui/style/tokens.cpp
     ui/layout/layout.cpp
+    ui/markdown/document_layout.cpp
     ui/markdown/read.cpp
     ui/markdown/read_text.cpp
     ui/widgets/add_rect_filled_half_rounded.cpp
@@ -187,6 +188,7 @@ set(celosui_sources
     ui/widgets/underline_tabs.cpp
     ui/widgets/tab_button.cpp
     ui/widgets/list.cpp
+    ui/widgets/markdown.cpp
     ui/widgets/text_box.cpp
     ui/widgets/text_item.cpp
     ui/widgets/toggle.cpp

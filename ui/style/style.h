@@ -121,6 +121,11 @@ namespace celosia::style {
 			t_font small_text = { "default_smaller" }; // a groupbox's description
 			t_font title = { "title" };                // the titlebar's and a dialog's
 			t_font icons = { "default" };
+			// in a text, see widgets::markdown(). size 0 is as large as what's around it, or t_look::t_markdown::code_size of that
+			t_font bold = { "bold" };
+			t_font italic = { "italic" };
+			t_font bold_italic = { "bold_italic" };
+			t_font code = { "mono" };
 		};
 		struct t_icons { // characters of fonts.icons, or the fallback fonts. empty ones are drawn as shapes
 			std::string check;       // in a checkbox and a menu
