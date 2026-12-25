@@ -174,6 +174,11 @@ namespace {
             core::pop_id();
         }
 
+        void described(int b) {
+            if (const t_id node = accessibility::last_described())
+                view.nodes.push_back({ b, node });
+        }
+
         void table(int b) { // for a screen reader, with the links in it
             const t_block& block = document.blocks[b];
             const t_box& box = all.boxes[b];
@@ -181,6 +186,7 @@ namespace {
             int next = box.stops;
             core::push_id(-1 - b);
             accessibility::begin(core::id("##table"), accessibility::e_role::list, accessibility::words.table, { .count = block.rows });
+            described(b);
             for (int row = 0; row < block.rows; row++) {
                 const t_row& at = all.rows[box.rows + row];
                 accessibility::begin(core::id(row), accessibility::e_role::row, nullptr, { .position = row + 1, .count = block.rows });
@@ -210,6 +216,7 @@ namespace {
             if (accessibility::active && block.kind == e_block::fold && box.stops == box.stops_end) { // it can't be opened
                 core::add(on_screen(t_rect(box.x, box.y, box.x + box.width, box.y + box.height)), 0);
                 accessibility::item(e_role::text, fold_text(block));
+                described(b);
             }
             else if (accessibility::active && block.kind != e_block::rule && block.kind != e_block::fold) {
                 said.clear();
@@ -227,12 +234,14 @@ namespace {
                 core::add(on_screen(t_rect(box.x, box.y, box.x + box.width, box.y + box.height)), 0);
                 accessibility::item(block.kind == e_block::heading ? e_role::heading : task ? e_role::checkbox : e_role::text, "", { .state = state, .position = block.kind == e_block::heading ? block.level : 0 });
                 accessibility::name(said.c_str());
+                described(b);
             }
             for (int n = box.stops; n < box.stops_end; n++)
                 stop(n);
         }
 
         void stops() { // the ones that show, and a few that don't, for the keyboard to go to
+            view.nodes.clear();
             const int count_all = (int)all.stops.size();
             // the ones before and after what shows, a screen reader reads on there and the keyboard goes there
             const int from = visible ? larger(first - 1, 0) : blocks, to = visible ? smaller(last + 1, blocks) : blocks;

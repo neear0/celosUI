@@ -20,6 +20,7 @@ namespace celosia::accessibility {
 	inline bool active = false;
 	void listen(bool always); // makes it whether it's asked for or not, for tests and other readers
 	void system_asks(bool on); // a reader of the system does, for the platform
+	inline bool watched = false; // tools::open() does, every window has its own
 
 	enum class e_role {
 		window, group, text, image, button, checkbox, toggle, slider, number, text_box, progress,
@@ -58,6 +59,10 @@ namespace celosia::accessibility {
 	enum e_place { place_here, place_in_last, place_on_top }; // in what's being filled, in the last item (a combo's list), or in the window whatever it's drawn in
 	void begin(t_id id, e_role role, const char* label, const t_about& about = {}, e_place place = place_here);
 	void end();
+	void extent(const t_rect& rect); // of what was begun last, otherwise it's around what's in it
+	// what's drawn from here on is of the one with that id, which isn't the last one. or of what all that's in, with 0. only for tools::open()
+	void drawing(t_id id = 0);
+	t_id last_described(); // the id of the last one that item() or begin() told about, for drawing(). 0 when that's not needed
 
 	void announce(const char* text, bool now = false); // read out loud once, now: over what's being read
 	inline std::string announced; // the last one
@@ -90,7 +95,9 @@ namespace celosia::accessibility {
 		int level = 0;        // the popup level it's in
 		bool floating = false;
 		int unnamed = 0;      // how many of its children have no id of their own
+		bool repeated = false; // one that came before it has the same id, so it can't be used
 	};
+	inline void (*watcher)(int index, const t_node& node) = nullptr; // for tools::open(): is told whose is what's drawn from there on, up to the next call. every window has its own
 	struct t_tree {
 		std::vector<t_node> nodes; // the first count of them are in use, the first is the window. what something is in comes before it
 		int count = 0;
@@ -100,6 +107,7 @@ namespace celosia::accessibility {
 		const t_node* at(t_vec2 pos) const; // the innermost one there, popups are over the rest
 		std::pair<int, int> position(const t_node& node) const; // which one of how many it is in what it's in, 0 of 0 when that says nothing
 	};
+	inline t_id repeated_id(t_id id, int n) { return hash_of(n, hash("##again", id)); } // of the one that comes with the same id for the nth time, from 1 on
 	const t_node* suggested(const t_tree& tree); // the picked row of a list under a text box that keeps the keyboard, null when there's none. it's read out loud when it's another one
 	const t_tree& tree(); // of the last frame, or the one before the keyboard went elsewhere until there's one after that
 

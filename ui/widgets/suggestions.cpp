@@ -53,6 +53,7 @@ int celosia::widgets::suggestions(const char* label, const char* const items[], 
     anchor.expand(t_vec2(0.f, whole(4.f * style::scale)));
     core::t_surface* surface = popup::begin_floating(id, popup::place(anchor, size), size, t_vec2(padding.x, whole(padding.y * 0.5f)), true);
     accessibility::begin(id, accessibility::e_role::list, label, { .count = count }, accessibility::place_on_top);
+    accessibility::extent(surface->rect());
     core::set_cursor(surface->padding);
     const float top = core::cursor().y, left = surface->pos.x + padding.x * 0.5f, right = surface->inner.max.x - padding.x * 0.5f, gap = padding.x * 1.5f;
     const auto width_of = [&](int i) { return render::text::size(items[i], render::text::label_end(items[i])).x; };

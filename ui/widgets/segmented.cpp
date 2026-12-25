@@ -26,6 +26,7 @@ bool celosia::widgets::segmented(const char* label, int* current, const char* co
     const bool visible = core::add(total, id, core::item_no_focus); // the segments take the keyboard
     const core::t_last whole = core::last; // a tooltip after it is about all of it
     accessibility::begin(id, accessibility::e_role::choices, label);
+    accessibility::extent(total); // with its label
     if (!visible && core::reached == 0) { // the keyboard can still go there
         for (int i = 0; i < count; i++)
             add(i);
@@ -77,6 +78,7 @@ bool celosia::widgets::segmented(const char* label, int* current, const char* co
     const float pill_alpha = celosia::animations::set(alpha_key, *current >= 0 ? 1.f : 0.f, celosia::style::themes::active.color_speed);
     const float inset = look.pill_gap * scale;
     if (pill_alpha > 0.01f) {
+        accessibility::drawing(id_of(*current));
         const t_vec2 pill_min(frame.min.x + pill_x + inset, frame.min.y + inset), pill_max(frame.min.x + pill_x + segment - inset, frame.max.y - inset);
         t_vec4 glow = look.glow.get(), pill = look.pill.get();
         glow.w *= pill_alpha;
@@ -94,10 +96,12 @@ bool celosia::widgets::segmented(const char* label, int* current, const char* co
         const float covered = saturate(1.f - fabsf(pill_x - segment * i) / segment) * pill_alpha;
         const t_vec2 size = celosia::render::text::size(items[i]);
         const t_vec2 at(x + (segment - size.x) * 0.5f, frame.center().y - size.y * 0.5f);
+        accessibility::drawing(id_of(i));
         drawlist->push_clip(t_vec2(x, frame.min.y), t_vec2(x + segment, frame.max.y), true);
         celosia::render::text::draw(drawlist, at, t_color(lerp(text, on_accent, covered)), items[i]);
         drawlist->pop_clip();
     }
+    accessibility::drawing(id);
     if (label_size.x > 0.f)
         celosia::render::text::draw(core::drawlist(), t_vec2(frame.max.x + inner.x, frame.center().y - label_size.y * 0.5f), look.text, label, celosia::render::text::label_end(label));
 

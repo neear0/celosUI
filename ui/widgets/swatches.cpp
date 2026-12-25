@@ -32,6 +32,7 @@ bool celosia::widgets::swatches(const char* label, float col[4], const t_color* 
         return false;
     const core::t_last whole = core::last; // a tooltip after it is about all of it
     accessibility::begin(id, accessibility::e_role::choices, label);
+    accessibility::extent(total); // with its label
 
     t_drawlist* drawlist = core::drawlist();
     const style::t_look::t_swatch& look = style::themes::active.swatch;
@@ -69,6 +70,7 @@ bool celosia::widgets::swatches(const char* label, float col[4], const t_color* 
         }
     }
     accessibility::end();
+    accessibility::drawing(id);
     if (label_size.x > 0.f)
         celosia::render::text::draw(core::drawlist(), t_vec2(pos.x + row + gap, pos.y + (size - label_size.y) * 0.5f), look.text, label, celosia::render::text::label_end(label));
 

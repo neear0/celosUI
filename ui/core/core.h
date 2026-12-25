@@ -150,6 +150,7 @@ namespace celosia::core {
 		t_vec2 pos, size, padding;
 		t_rect inner;        // pos to pos + size without the scrollbar
 		t_rect clip;         // what items are clipped to
+		t_rect rect() const { return t_rect(pos, pos + size); }
 		t_rect hover_rect;   // where it can be hovered, cut off where what it's in ends. of the ui, not in a from_left
 		t_rect work;         // where its content goes
 		float item_width = 0.f;

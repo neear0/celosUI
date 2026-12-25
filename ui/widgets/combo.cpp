@@ -104,6 +104,7 @@ bool celosia::widgets::combo(const char* label, int* current, const char* const 
         return false;
 
     accessibility::begin(popup_id, accessibility::e_role::list, label, {}, accessibility::place_in_last);
+    accessibility::extent(core::surface()->rect());
     bool changed = false;
     for (int i = 0; i < count; i++) {
         core::push_id(i);

@@ -356,8 +356,13 @@ namespace {
 
 void celosia::markdown::draw(t_view& view, int first, int last, const t_drawing& drawing) {
     t_drawer drawer(view, drawing);
-    for (int b = first; b < last; b++)
+    for (int b = first; b < last; b++) {
+        for (const auto& [block, node] : view.nodes)
+            if (block == b)
+                accessibility::drawing(node);
         drawer.block(b);
+    }
+    accessibility::drawing();
 }
 
 void celosia::markdown::draw_copy(t_drawlist* drawlist, const t_rect& rect, bool hovered, bool held, bool copied, float shows) {

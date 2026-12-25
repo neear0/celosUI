@@ -207,6 +207,7 @@ static int add(t_id id, e_role role, const char* label, const t_about& about, in
     node.level = core::popup_level();
     node.floating = core::surface() && core::surface()->floating;
     node.unnamed = 0;
+    node.repeated = false;
     if (in) {
         if (in->last >= 0) {
             t_node& before = tree.nodes[in->last];
@@ -222,6 +223,16 @@ static int add(t_id id, e_role role, const char* label, const t_about& about, in
     return index;
 }
 
+static void place(t_node* node, const t_rect& rect, const celosia::core::t_surface* surface, const t_rect& clip) {
+    node->rect = celosia::core::in_window(rect);
+    if (!surface->shown || !node->rect.overlaps(clip))
+        node->state |= state_hidden;
+    else {
+        node->shown = node->rect;
+        node->shown.clip_inside(clip);
+    }
+}
+
 void celosia::accessibility::item(e_role role, const char* label, const t_about& about) {
     if (!active || core::measuring() || parents.empty() || !core::last.surface)
         return;
@@ -230,17 +241,12 @@ void celosia::accessibility::item(e_role role, const char* label, const t_about&
     t_node& node = building().nodes[last_node];
     if (core::costs::describing > 0)
         core::costs::item(node.id);
-    const t_rect clip = core::clip_in_window(last.surface);
-    node.rect = core::in_window(last.rect);
     node.is_item = last.id != 0;
     if (last.takes_focus)
         node.state |= state_focusable;
-    if (!last.surface->shown || !node.rect.overlaps(clip))
-        node.state |= state_hidden;
-    else {
-        node.shown = node.rect;
-        node.shown.clip_inside(clip);
-    }
+    place(&node, last.rect, last.surface, core::clip_in_window(last.surface));
+    if (watcher)
+        watcher(last_node, node);
 }
 
 static t_node* node_of_last() { // the node of the last item, others may have come after it
@@ -289,12 +295,38 @@ void celosia::accessibility::begin(t_id id, e_role role, const char* label, cons
         return;
     const int parent = place == place_on_top ? 0 : place == place_in_last && last_node >= 0 ? last_node : parents.back();
     parents.push_back(add(id, role, label, about, parent));
+    if (watcher)
+        watcher(parents.back(), building().nodes[parents.back()]);
 }
 
 void celosia::accessibility::end() {
-    if (active && !core::measuring() && parents.size() > 1)
-        parents.pop_back();
+    if (!active || core::measuring() || parents.size() < 2)
+        return;
+    parents.pop_back();
+    drawing();
 }
+
+void celosia::accessibility::extent(const t_rect& rect) {
+    if (!active || core::measuring() || parents.size() < 2 || !core::surface())
+        return;
+    t_node& node = building().nodes[parents.back()];
+    const core::t_surface* const surface = core::surface();
+    place(&node, rect, surface, surface->kind == core::t_surface::scroll_area ? core::clip_in_window(surface) : t_rect(t_vec2(0.f, 0.f), ui::display_size)); // a popup's own clip is only for what's in it
+    if (watcher)
+        watcher(parents.back(), node);
+}
+
+void celosia::accessibility::drawing(t_id id) {
+    if (!watcher || !active || core::measuring() || parents.empty())
+        return;
+    const t_tree& tree = building();
+    int index = id ? tree.count - 1 : parents.back();
+    while (id && index > 0 && tree.nodes[index].id != id)
+        index--;
+    watcher(index, tree.nodes[index]);
+}
+
+t_id celosia::accessibility::last_described() { return watcher && active && building().count > 0 ? building().nodes[building().count - 1].id : 0; }
 
 void celosia::accessibility::announce(const char* text, bool now) {
     if (!active)
@@ -309,7 +341,7 @@ void celosia::accessibility::new_frame() {
     more_contrast = high_contrast == on || (high_contrast == follow_system && system.high_contrast);
 
     act();
-    active = wanted != 0 || core::costs::describing > 0;
+    active = wanted != 0 || core::costs::describing > 0 || watched;
     if (!active && own && own->tree().count > 0 && !core::costs::counting) { // it says nothing anymore, rather than what was there
         const std::lock_guard lock(tree_mutex);
         for (t_tree& tree : own->trees) {
@@ -357,12 +389,14 @@ void celosia::accessibility::end_frame(bool stayed) {
                 hidden &= (tree.nodes[k].state & state_hidden) != 0;
                 only_text &= tree.nodes[k].role == e_role::text;
             }
-            if (!node.is_item && node.rect.width() <= 0.f)
-                node.rect = all;
-            if (hidden)
-                node.state |= state_hidden;
-            else if (!node.is_item)
-                node.shown = shown;
+            if (node.is_item || node.rect.width() <= 0.f) { // extent() didn't say where it is
+                if (hidden)
+                    node.state |= state_hidden;
+                else if (!node.is_item)
+                    node.shown = shown;
+                if (!node.is_item)
+                    node.rect = all;
+            }
             if (node.role == e_role::row && node.name.empty()) // it says what's in it
                 for (int k = node.first; k >= 0; k = tree.nodes[k].next) {
                     if (!node.name.empty() && !tree.nodes[k].name.empty())
@@ -383,15 +417,18 @@ void celosia::accessibility::end_frame(bool stayed) {
         std::sort(tree.ids.begin(), tree.ids.end());
     };
     sort();
-    bool repeated = false;
-    for (size_t i = 1; i < tree.ids.size(); i++)
-        if (tree.ids[i].first == tree.ids[i - 1].first) { // two widgets with one id, only the first can be used
-            t_node& node = tree.nodes[tree.ids[i].second];
-            node.id = hash_of(i, node.id);
-            node.is_item = false;
-            repeated = true;
-        }
-    if (repeated)
+    int repeated = 0, in_all = 0;
+    for (size_t i = 1; i < tree.ids.size(); i++) {
+        repeated = tree.ids[i].first == tree.ids[i - 1].first ? repeated + 1 : 0;
+        if (repeated == 0)
+            continue;
+        t_node& node = tree.nodes[tree.ids[i].second]; // two widgets with one id, only the first can be used
+        node.id = repeated_id(node.id, repeated);
+        node.is_item = false;
+        node.repeated = true;
+        in_all++;
+    }
+    if (in_all > 0)
         sort();
 
     {
@@ -401,4 +438,4 @@ void celosia::accessibility::end_frame(bool stayed) {
     platform::describe(building(), own->tree());
 }
 
-static const celosia::ui::t_kept kept(own, parents, last_node, action, waited, passed_over, announced);
+static const celosia::ui::t_kept kept(own, parents, last_node, action, waited, passed_over, announced, watched, watcher);

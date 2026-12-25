@@ -2,7 +2,7 @@
 
 // cards around whatever is in them. it's measured first, what's behind it has to be drawn before it
 
-static void draw_card(const celosia::layout::t_cell& content, const celosia::style::t_tone& border) {
+static void draw_card(const celosia::layout::t_cell& content, const celosia::style::t_tone& border, bool described) {
     using namespace celosia;
     const style::t_look::t_card& look = style::themes::active.card;
     const float padding = whole(look.padding * style::scale), line = larger(rounded(look.border_size * style::scale), 0.f);
@@ -10,7 +10,10 @@ static void draw_card(const celosia::layout::t_cell& content, const celosia::sty
     const bool fills = core::fill_width(-1.f) >= 0.f;
     const float width = whole(larger(room.x, core::font_size() * 2.f + padding * 2.f)), inside = width - padding * 2.f;
     const float height = core::measuring() ? 0.f : layout::measure_cell(content, inside).y + padding * 2.f;
-    if (const t_rect rect(pos, pos + t_vec2(width, height)); !core::measuring() && rect.overlaps(core::drawlist()->clip())) {
+    const t_rect rect(pos, pos + t_vec2(width, height));
+    if (described)
+        accessibility::extent(rect);
+    if (!core::measuring() && rect.overlaps(core::drawlist()->clip())) {
         core::drawlist()->fill_rect(rect.min, rect.max, look.fill, (float)style::general::rounding);
         if (line > 0.f)
             core::drawlist()->rect(rect.min, rect.max, border, (float)style::general::rounding, line);
@@ -21,7 +24,14 @@ static void draw_card(const celosia::layout::t_cell& content, const celosia::sty
     core::layout(core::measuring() ? size : t_vec2(width, height), padding);
 }
 
-void celosia::widgets::card(const layout::t_cell& content) { draw_card(content, style::themes::active.card.border); }
+void celosia::widgets::card(const layout::t_cell& content) {
+    const bool described = accessibility::watched; // it has no name, so it's of no use to a screen reader
+    if (described)
+        accessibility::begin(0, accessibility::e_role::group, nullptr);
+    draw_card(content, style::themes::active.card.border, described);
+    if (described)
+        accessibility::end();
+}
 
 int celosia::widgets::ask(const char* label, const char* const answers[], int count, const layout::t_cell* content) {
     const style::t_look::t_ask& look = style::themes::active.ask;
@@ -88,7 +98,7 @@ int celosia::widgets::ask(const char* label, const char* const answers[], int co
     core::push_id(label);
     if (!core::measuring())
         accessibility::begin(id, accessibility::e_role::group, label);
-    draw_card(layout::cell(all), look.border);
+    draw_card(layout::cell(all), look.border, true);
     if (!core::measuring())
         accessibility::end();
     core::pop_id();
