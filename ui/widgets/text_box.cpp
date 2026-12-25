@@ -1,4 +1,5 @@
 #include "../ui.h"
+#include "../resources/breaks.h"
 #include "../resources/shaping.h"
 #include <charconv>
 
@@ -124,22 +125,44 @@ namespace {
         return one_by_one(c) || ((c == 0x200C || c == 0x200D) && one_by_one(character_at(text, previous_character(text, last)))) ? last : left_of(text, i);
     }
 
-    enum e_kind { space, word, sign };
+    enum e_kind { space, word, sign, unspaced }; // unspaced: a letter of a script without spaces between words
     e_kind kind_of(unsigned int c) {
         if (c <= 32 || c == 0xA0 || c == 0x3000)
             return space;
         if (c < 0x80)
             return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' ? word : sign;
+        if (resources::breaks::has_words(c))
+            return unspaced;
         const auto in = [c](unsigned int first, unsigned int last) { return c >= first && c <= last; };
         return (in(0xA1, 0xBF) && c != 0xAA && c != 0xB5 && c != 0xBA) || in(0x2010, 0x206F) || in(0x3001, 0x3020) || c == 0x5BE || c == 0x5C0 || c == 0x5C3 || in(0x60C, 0x60D) || c == 0x61B
             || in(0x61E, 0x61F) || in(0x66A, 0x66D) || c == 0x6D4 || in(0x964, 0x965) || in(0x104A, 0x104F) || in(0x17D4, 0x17DA) ? sign : word;
     }
 
+    struct t_span { int begin, end; };
+    t_span word_at(const std::string& text, int i) { // the one the character at i is in, or the spaces or signs it's one of. never past a newline
+        const e_kind kind = kind_of(character_at(text, i));
+        const auto same = [&](int n) { return text[n] != '\n' && kind_of(character_at(text, n)) == kind; };
+        t_span span = { i, i };
+        while (span.begin > 0 && same(left_of(text, span.begin)))
+            span.begin = left_of(text, span.begin);
+        while (span.end < (int)text.size() && same(span.end))
+            span.end = right_of(text, span.end);
+        if (kind == unspaced) {
+            static std::vector<unsigned char> starts;
+            const std::string_view words = std::string_view(text).substr(span.begin, span.end - span.begin);
+            starts.assign(words.size() + 1, 0);
+            resources::breaks::find_words(words, starts);
+            for (int n = span.begin, from = n; n < span.end; n++)
+                if (starts[n - from])
+                    (n <= i ? span.begin : span.end) = n;
+        }
+        return span;
+    }
+
     int word_right(const std::string& text, int i) { // to the start of the next word
         const int size = (int)text.size();
-        const e_kind kind = kind_of(character_at(text, i));
-        while (i < size && kind != space && kind_of(character_at(text, i)) == kind)
-            i = right_of(text, i);
+        if (i < size && kind_of(character_at(text, i)) != space)
+            i = word_at(text, i).end;
         while (i < size && kind_of(character_at(text, i)) == space)
             i = right_of(text, i);
         return i;
@@ -148,12 +171,7 @@ namespace {
     int word_left(const std::string& text, int i) {
         while (i > 0 && kind_of(character_at(text, left_of(text, i))) == space)
             i = left_of(text, i);
-        if (i == 0)
-            return 0;
-        const e_kind kind = kind_of(character_at(text, left_of(text, i)));
-        while (i > 0 && kind_of(character_at(text, left_of(text, i))) == kind)
-            i = left_of(text, i);
-        return i;
+        return i > 0 ? word_at(text, left_of(text, i)).begin : 0;
     }
 
     struct t_edit { // one step that can be undone: at from, removed was replaced with added
@@ -258,8 +276,6 @@ namespace {
         }
     };
 
-    bool breaks_anywhere(unsigned int c) { return c >= 0x2E80 && c <= 0xFFDC && !(c >= 0xD800 && c <= 0xF8FF) && !(c >= 0xFB00 && c <= 0xFE6F); } // chinese, japanese and korean
-
     const resources::shaping::t_layout& layout_of(ImFont* font, const std::string& text, const t_line& line) {
         namespace shaping = resources::shaping;
         return shaping::layout(font, std::string_view(text).substr(line.begin, line.end - line.begin), 0.f, line.back ? shaping::to_left : shaping::to_right);
@@ -272,6 +288,7 @@ namespace {
         namespace shaping = resources::shaping;
         static std::vector<t_line> made;
         static std::vector<float> widths; // of the characters of a paragraph that's shaped
+        static std::vector<unsigned char> starts; // where its lines can start
         made.clear();
         const char* const start = text.data();
         const int size = (int)text.size(), size_before = lines.empty() ? 0 : lines.back().end, moved = size - size_before;
@@ -282,7 +299,7 @@ namespace {
             return newline == std::string::npos ? size : (int)newline;
         };
 
-        int line = 0, broken_at = -1, word_end = 0; // where the line can break: the next one starts at broken_at, this one ends at word_end
+        int line = 0;
         float x = 0.f;
         int paragraph = 0, end = 0;
         bool shaped = false, to_left = false;
@@ -290,7 +307,7 @@ namespace {
         int first = 0, last = (int)lines.size(); // the ones that take the place of these
         const auto starts_paragraph = [&](int n) { return n == 0 || start[lines[n].begin - 1] == '\n'; };
         if (front > 0) {
-            first = (int)(std::upper_bound(lines.begin(), lines.end(), ImMax(front - 4, 0), [](int at, const t_line& line) { return at < line.begin; }) - lines.begin()) - 1;
+            first = (int)(std::upper_bound(lines.begin(), lines.end(), ImMax(front - 16, 0), [](int at, const t_line& line) { return at < line.begin; }) - lines.begin()) - 1;
             for (int n = 0; (n < 3 || lines[first].shaped) && !starts_paragraph(first); n++)
                 first--;
         }
@@ -324,11 +341,11 @@ namespace {
             widths.assign(end - at, 0.f);
             for (const shaping::t_part& part : all.parts)
                 widths[part.begin] = part.right - part.left;
+            resources::breaks::find(std::string_view(text).substr(at, end - at), starts);
         };
         const auto next_line = [&](int ends, int next) { // false when the rest is known
             made.push_back({ line, ends, shaped, to_left });
             line = next;
-            broken_at = -1;
             x = 0.f;
             return !as_before(next);
         };
@@ -342,17 +359,8 @@ namespace {
         }
         bool more = true;
         for (int i = line; more; ) {
-            if (!shaped) {
-                const int from = i;
+            if (!shaped)
                 i = (int)(font.plain_end(start + i, x, width) - start);
-                for (int space = i - 1; space >= from; space--)
-                    if (start[space] == ' ') { // the last one
-                        broken_at = space + 1;
-                        for (word_end = space; word_end > line && (start[word_end - 1] == ' ' || start[word_end - 1] == '\t'); )
-                            word_end--;
-                        break;
-                    }
-            }
             if (i == size) {
                 made.push_back({ line, size, shaped, to_left });
                 break;
@@ -367,19 +375,23 @@ namespace {
             }
             const int length = c < 0x80 && (unsigned char)start[i + 1] < 0x80 ? 1 : resources::fonts::next(start + i, start + end, &c); // half a character doesn't take the newline after it with it
             const float w = (shaped ? widths[i - paragraph] : advance(font.font, c)) * font.scale;
-            if (c == ' ' || c == '\t') { // spaces hang over the end
-                if (broken_at != i)
-                    word_end = i;
-                x += w;
-                broken_at = i += length;
-                continue;
-            }
-            if (breaks_anywhere(c) && i > line && broken_at != i)
-                word_end = broken_at = i;
-            if (x + w > width && i > line && (broken_at > line || !inside(text, i))) {
-                more = broken_at > line ? next_line(word_end, broken_at) : next_line(i, i); // or a word longer than a line
-                i = line;
-                continue;
+            if (x + w > width && i > line && c != ' ' && c != '\t') { // spaces hang over the end
+                int next = i;
+                if (shaped)
+                    while (next > line && !starts[next - paragraph])
+                        next--;
+                else
+                    next = resources::breaks::last(text, line, i);
+                if (next == line && !inside(text, i)) // a word longer than a line
+                    next = i;
+                if (next > line) {
+                    int ends = next;
+                    while (ends > line && (start[ends - 1] == ' ' || start[ends - 1] == '\t'))
+                        ends--;
+                    more = next_line(ends, next);
+                    i = line;
+                    continue;
+                }
             }
             x += w;
             i += length;
@@ -780,12 +792,9 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
                 const int size = (int)text->size();
                 if (i == size || (*text)[i] == '\n')
                     i = i > 0 && (*text)[left_of(*text, i)] != '\n' ? left_of(*text, i) : i;
-                *first = *last = i;
-                const e_kind kind = kind_of(character_at(*text, i));
-                while (*first > 0 && (*text)[left_of(*text, *first)] != '\n' && kind_of(character_at(*text, left_of(*text, *first))) == kind)
-                    *first = left_of(*text, *first);
-                while (*last < size && (*text)[*last] != '\n' && kind_of(character_at(*text, *last)) == kind)
-                    *last = right_of(*text, *last);
+                const t_span word = word_at(*text, i);
+                *first = word.begin;
+                *last = word.end;
             }
             else {
                 const size_t before = i > 0 && !options.password ? text->rfind('\n', (size_t)i - 1) : std::string::npos;

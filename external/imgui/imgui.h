@@ -762,6 +762,7 @@ struct ImFontAtlas
     ImVec4                      TexUvLines[IM_DRAWLIST_TEX_LINES_WIDTH_MAX + 1];  // UVs for baked anti-aliased lines
     void                        (*LoadGlyph)(ImFont* font, unsigned int c) = NULL; // Has to call font->AddGlyph() for c
     int                         (*JoinChars)(const char* text, const char* text_end, unsigned int* out_char) = NULL; // The length of several characters that are drawn as one, 0 when the text doesn't start with any. Null when there are none
+    const char*                 (*LastLineBreak)(const char* line, const char* at, const char* text_end) = NULL; // The last place up to at where the next line can start, line when there's none
     bool                        (*ShapedSize)(ImFont* font, float wrap_width, const char* text, const char* text_end, ImVec2* out_size) = NULL; // Text that isn't drawn a character at a time (right to left, joined letters) is measured and drawn by these two, at the font's size times scale. False for all other text. Null when there's none
     bool                        (*DrawShaped)(ImDrawList* draw_list, ImFont* font, float scale, const ImVec2& pos, ImU32 col, const ImVec4& clip_rect, const char* text_begin, const char* text_end, float wrap_width, bool cpu_fine_clip) = NULL;
 };
