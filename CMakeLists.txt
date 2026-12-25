@@ -184,6 +184,7 @@ set(celosui_sources
     ui/widgets/swatches.cpp
     ui/widgets/custom.cpp
     ui/widgets/dialog.cpp
+    ui/widgets/diff.cpp
     ui/widgets/icon_button.cpp
     ui/widgets/menu.cpp
     ui/widgets/progress.cpp
