@@ -3893,41 +3893,77 @@ static std::vector<unsigned char> drawn() { // the whole frame, as it goes to th
     return bytes;
 }
 
+static t_ui unseen;
+static void unseen_window() {
+    window::begin("checks", t_vec2(0, 0), ui::size);
+    unseen();
+    window::end();
+}
+
 static void states() { // one ui doesn't notice another being built between its frames
-    static bool on = false;
-    static float amount = 0.3f;
-    static std::string name = "a name", notes = "some\nlines\nof\ntext\nto\nscroll";
-    static int picked = 0;
+    struct t_values { // what the widgets change
+        bool on = false;
+        float amount = 0.3f;
+        std::string name = "a name", notes = "some\nlines\nof\ntext\nto\nscroll";
+        int picked = 0, side = 0;
+    };
+    static t_values app;
     static const char* const picks[] = { "one", "two", "three" };
     const t_ui items = [] {
-        widgets::checkbox("State", &on);
-        widgets::slider_float("Amount", &amount, 0.f, 1.f);
-        widgets::text_box("Name", &name);
-        widgets::text_area("Notes", &notes, 3);
-        widgets::combo("Pick", &picked, picks, 3);
+        widgets::checkbox("State", &app.on);
+        widgets::tooltip("What it's for");
+        widgets::slider_float("Amount", &app.amount, 0.f, 1.f);
+        widgets::text_box("Name", &app.name);
+        const std::vector<const char*> names = { "a name", "another", "and one more" };
+        widgets::suggestions("Names", names.data(), (int)names.size());
+        widgets::text_area("Notes", &app.notes, 3);
+        widgets::combo("Pick", &app.picked, picks, 3);
+        widgets::segmented("Side", &app.side, picks, 3);
         widgets::checkbox_map("By name");
+        widgets::fold("More", [] { widgets::text("what's in it"); });
+        widgets::spinner("Busy");
+        widgets::ask("Do it?", picks, 2);
+        if (menu::context("menu")) {
+            menu::item("One");
+            if (menu::sub("More")) {
+                menu::item("Two");
+                menu::end();
+            }
+            menu::end();
+        }
         widgets::list("Rows", 500, [](int i) { widgets::text(("row " + std::to_string(i)).c_str()); });
     };
-    const auto step = [&items](int i) { // clicks, keys, the wheel and a popup
+    bool trying = false;
+    const auto step = [&items, &trying](int i) { // clicks, keys, the wheel and a popup
         mouse_to(t_vec2(40.f + (i * 37) % 300, 20.f + (i * 53) % 420));
         if (i % 7 == 2) input::add_mouse_button(input::left, true);
         if (i % 7 == 4) input::add_mouse_button(input::left, false);
         if (i % 11 == 5) input::add_wheel(-1.f);
         if (i % 13 == 6) input::add_key(keys::tab, true);
         if (i % 13 == 7) input::add_key(keys::tab, false);
+        if (i % 13 == 8) input::add_char('a' + i % 26);
+        if (i % 13 == 9) input::add_key(keys::down, true);
+        if (i % 13 == 10) input::add_key(keys::down, false);
+        if (i % 37 == 12) input::add_mouse_button(input::right, true);
+        if (i % 37 == 13) input::add_mouse_button(input::right, false);
         if (i == 30) style::themes::set(style::themes::light);
         if (i == 60) style::set_scale(1.5f);
         if (i == 80) widgets::toast("saved", widgets::toast_success, 0.4f);
+        if (trying)
+            style::themes::try_out([i] {
+                style::themes::t_theme other = i % 2 ? style::themes::light : style::themes::graphite;
+                other.sizes.spacing_y = 40.f; // everything is somewhere else
+                other.sizes.frame_padding_y = 0.f;
+                style::themes::set(other, true);
+                core::try_out(unseen_window);
+            });
         frame(items);
-    };
-    const auto start = [] {
-        on = false, amount = 0.3f, name = "a name", notes = "some\nlines\nof\ntext\nto\nscroll", picked = 0;
     };
     constexpr int frames = 150;
     const auto run = [&](const std::function<void(int)>& between) {
         ui::t_state state;
         std::vector<std::vector<unsigned char>> all;
-        start();
+        app = {};
         for (int i = 0; i < frames; i++) {
             {
                 ui::within in(state);
@@ -3946,13 +3982,10 @@ static void states() { // one ui doesn't notice another being built between its 
     const auto alone = run([](int) {});
     ui::t_state other;
     const auto among = run([&](int i) {
-        const bool on_before = on;
-        const float amount_before = amount;
-        const std::string name_before = name, notes_before = notes;
-        const int picked_before = picked;
+        const t_values before = app;
         ui::within in(other);
         step((i * 5 + 3) % frames);
-        on = on_before, amount = amount_before, name = name_before, notes = notes_before, picked = picked_before;
+        app = before;
     });
     int differs = -1;
     for (int i = 0; i < frames && differs < 0; i++)
@@ -3960,6 +3993,15 @@ static void states() { // one ui doesn't notice another being built between its 
             differs = i;
     report("", differs < 0 && alone[0] != alone[frames - 1], "a ui draws the same with another built between its frames" + (differs < 0 ? std::string() : ", not in frame " + std::to_string(differs)));
     report("", style::scale == scale && input::mouse_pos().x == mouse.x && input::mouse_pos().y == mouse.y && style::themes::active.name == theme, "and the one outside keeps its scale, mouse and theme");
+    unseen = items;
+    trying = true;
+    const auto tried = run([](int) {});
+    trying = false;
+    differs = -1;
+    for (int i = 0; i < frames && differs < 0; i++)
+        if (alone[i] != tried[i])
+            differs = i;
+    report("", differs < 0, "and with a frame nobody sees before each one, in another theme" + (differs < 0 ? std::string() : ", not in frame " + std::to_string(differs)));
 
     ui::t_state one;
     {

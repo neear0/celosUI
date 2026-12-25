@@ -168,6 +168,7 @@ namespace celosia::style {
 		inline float lerp_speed = 8.f; // how fast set() eases into a new theme
 		void set(const t_theme& theme, bool instant = false); // eases active into theme, or switches at once
 		const t_theme& chosen(); // what set() was given last, active may still be on its way there
+		void try_out(const std::function<void()>& f); // what f sets is only for as long as it takes. for tools::open()
 		inline int version = 0;  // counts up with every set()
 		void update(); // eases active a step towards the theme given to set() and applies it, ui::begin() calls it every frame
 

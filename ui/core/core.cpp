@@ -1,4 +1,6 @@
 #include "../ui.h"
+#include <algorithm>
+#include <tuple>
 #include <unordered_set>
 #include <utility>
 
@@ -10,6 +12,12 @@ using celosia::core::t_surface;
 static t_draw_frame& shared = t_drawlist::frame; // what every draw list needs to know
 static t_draw_data data;
 static std::unordered_map<t_id, std::unique_ptr<t_surface>> surfaces;
+struct t_seen { // a surface while a frame is built that nobody sees
+	t_surface* surface;
+	celosia::core::t_surface_place place;
+	t_drawlist drawlist; // the one that shows. in between it's the last one that didn't, for its memory
+};
+static std::vector<t_seen> seen;
 static std::vector<t_surface*> stack;              // surfaces being filled, the current one last
 static std::vector<t_surface*> roots, roots_last;  // windows and popups in the order they were begun, this frame and last
 static int frame_count = 0;
@@ -175,6 +183,8 @@ static t_surface* surface_under(t_vec2 mouse) { // the deepest surface under the
 
 void celosia::core::new_frame() {
 	frame_count++;
+	if (!trials && !trial && !seen.empty())
+		std::vector<t_seen>().swap(seen);
 	default_font = style::themes::active.fonts.text.get();
 	shared.font = default_font;
 	shared.font_size = font_size();
@@ -472,7 +482,7 @@ static void add_to_draw_data(t_surface* s) {
 
 void celosia::core::end_frame() {
 	widgets::draw_over();
-	if (over) {
+	if (over && !trial) {
 		begin_surface(hash("##over"), t_surface::popup, t_vec2(), ui::display_size, t_vec2())->shown = true;
 		over();
 		end_surface();
@@ -508,11 +518,13 @@ void celosia::core::end_frame() {
 		edit(0);
 	const std::array<size_t, 3> place = { focus_id, edit_id, popups.size() };
 	const bool stayed = place == last_place;
-	input::settle(stayed && !activate_id && (!pressed_id || pressed_id == edit_id)); // what a press does may only show in the next one
 	last_place = place;
-	if (input::settled()) // the keys that waited for it go on
-		platform::set_text_input(edit_cursor_set && input::focused() ? &edit_cursor : nullptr);
-	draw_ring();
+	if (!trial) {
+		input::settle(stayed && !activate_id && (!pressed_id || pressed_id == edit_id)); // what a press does may only show in the next one
+		if (input::settled()) // the keys that waited for it go on
+			platform::set_text_input(edit_cursor_set && input::focused() ? &edit_cursor : nullptr);
+		draw_ring();
+	}
 	accessibility::end_frame(stayed);
 
 	data.clear();
@@ -532,6 +544,41 @@ void celosia::core::end_frame() {
 	}
 	if (costs::counting)
 		costs::built();
+}
+
+// a frame that nobody sees leaves everything as it was: where things are and are scrolled to, what's open, where the keyboard is,
+// how far what eases got and what's drawn. it has the number of the one that comes next
+static auto all_but_surfaces() {
+	return std::tie(frame_count, data, roots, roots_last, values, active_id, active_alive, active_frame, hovered_id, hovered, wheel_target, popups, focusables, focus_id, focus_from, focus_level, focus_visible, focus_default,
+		focus_default_level, focus_next, activate_id, pressed_id, pressed_by_key, edit_id, edit_cursor, edit_cursor_set, last_place, take_next, taken, keys_taken, paging, paged_to, celosia::animations::values);
+}
+template<class... T> static std::tuple<T...> copy(const std::tuple<T&...>& of) { return of; }
+static decltype(copy(all_but_surfaces())) before_trial;
+
+namespace celosia::core { void begin_trial(); void end_trial(); }
+
+void celosia::core::begin_trial() {
+	trial = true;
+	seen.resize(surfaces.size());
+	auto it = seen.begin();
+	for (const auto& [id, s] : surfaces) {
+		it->surface = s.get();
+		it->place = *s;
+		std::swap(it->drawlist, s->drawlist);
+		++it;
+	}
+	before_trial = copy(all_but_surfaces());
+}
+
+void celosia::core::end_trial() {
+	trial = false;
+	if (surfaces.size() != seen.size()) // the ones that weren't there before
+		std::erase_if(surfaces, [](const auto& entry) { return std::none_of(seen.begin(), seen.end(), [&entry](const t_seen& before) { return before.surface == entry.second.get(); }); });
+	for (t_seen& before : seen) {
+		static_cast<t_surface_place&>(*before.surface) = before.place;
+		std::swap(before.drawlist, before.surface->drawlist);
+	}
+	all_but_surfaces() = std::move(before_trial);
 }
 
 t_draw_data* celosia::core::draw_data() { return &data; }
@@ -740,6 +787,10 @@ bool celosia::core::add(const t_rect& bb, t_id id, int flags) {
 		active_alive = true;
 	if (takes_focus) // clipped ones too, the keyboard scrolls to them
 		focusables.push_back({ id, in_ui(bb), stack.back(), popup_depth, (flags & item_text) != 0 });
+	if (trial) { // it may be out of view only because of what's being tried
+		accessibility::drawing();
+		return true;
+	}
 	// clipped away it's left out, unless it's held: a slider dragged out of view keeps following the mouse. or pressed with enter
 	return shows_in(bb, stack.back()) || (id != 0 && (id == active_id || id == activate_id || id == reached));
 }
@@ -976,11 +1027,13 @@ t_surface* celosia::core::begin_surface(t_id id, t_surface::e_kind kind, t_vec2 
 
 	t_drawlist& dl = s->drawlist;
 	dl.begin(resources::fonts::atlas.texture);
-	dl.push_clip(host.min, host.max, false);
+	const float further = trial ? 2000.f : 0.f; // what's out of view may only be that because of what's being tried, it's drawn too
+	dl.push_clip(host.min - t_vec2(further, further), host.max + t_vec2(further, further), false);
+	stack.push_back(s);
+	if (trial)
+		accessibility::drawing();
 	if (kind == t_surface::window)
 		dl.fill_rect(s->pos, s->pos + size, style::window::background_color(), style::window::rounding());
-
-	stack.push_back(s);
 	s->clip = host; // the scrollbar is outside of where the content goes
 	if (wheel_target == id)
 		scroll_by(s, input::wheel());
@@ -1000,7 +1053,7 @@ t_surface* celosia::core::begin_surface(t_id id, t_surface::e_kind kind, t_vec2 
 	const float inset = whole(padding.x * 0.5f);
 	s->clip = t_rect(whole(t_vec2(0.5f + s->inner.min.x + inset, 0.5f + s->inner.min.y)), whole(t_vec2(0.5f + s->inner.max.x - inset, 0.5f + s->inner.max.y)));
 	s->clip.clip_inside(host);
-	dl.push_clip(s->clip.min, s->clip.max, true);
+	dl.push_clip(s->clip.min - t_vec2(further, further), s->clip.max + t_vec2(further, further), true);
 
 	s->work.min = whole(s->inner.min - t_vec2(0.f, s->scroll) + padding);
 	s->work.max = s->work.min + t_vec2(larger(0.f, size.x - padding.x * 2.f - (s->scrollbar ? style::scrollbar::width : 0.f)), larger(s->content.y, size.y - padding.y * 2.f));
@@ -1027,6 +1080,8 @@ void celosia::core::end_surface() {
 	if (content != s->content || (s->scrollbar && s->scroll_target != s->scroll_eased)) // neither shows before the next frame
 		ui::animate();
 	s->content = content;
+	if (trial)
+		accessibility::drawing();
 	s->drawlist.pop_clip();
 	if (s->kind == t_surface::popup)
 		popup::border(s);
@@ -1074,5 +1129,5 @@ void celosia::core::begin_popup() {
 
 void celosia::core::end_popup() { popup_depth--; }
 
-static const celosia::ui::t_kept surfaces_kept(data, surfaces, stack, roots, roots_last, frame_count, default_font, values, from_right, width, active_id, active_alive, active_frame, hovered_id, hovered, wheel_target, popups, popup_depth, scratch, scratch_used, measures, last_before, celosia::core::over);
+static const celosia::ui::t_kept surfaces_kept(data, surfaces, stack, roots, roots_last, frame_count, default_font, values, from_right, width, active_id, active_alive, active_frame, hovered_id, hovered, wheel_target, popups, popup_depth, scratch, scratch_used, measures, last_before, celosia::core::over, celosia::core::trials);
 static const celosia::ui::t_kept keyboard_kept(focusables, focus_id, focus_from, focus_level, focus_visible, focus_default, focus_default_level, focus_next, activate_id, pressed_id, pressed_by_key, edit_id, edit_cursor, edit_cursor_set, last_place, take_next, taken, keys_taken, paging, paged_to, ring, ring_alpha);

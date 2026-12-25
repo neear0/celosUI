@@ -18,7 +18,9 @@ void celosia::ui::begin() {
         core::costs::begin();
     static const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     const double now = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-    if (fixed_step > 0.f) { // the other windows go along with the first one
+    if (core::trial) // it stands still
+        delta_time = 0.f;
+    else if (fixed_step > 0.f) { // the other windows go along with the first one
         delta_time = fixed_step;
         time += fixed_step;
         shared_step = windows::is_first() ? 1.f : 0.f;
