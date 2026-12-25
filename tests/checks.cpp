@@ -3089,6 +3089,23 @@ static void tips_and_toasts() {
     click(ui::size - t_vec2(60.f, 25.f), under);
     for (int i = 0; i < 90; i++) frame(under);
     report("", both == 2 && one == 1 && count() == 0 && clicks == 0, "toasts come from any thread, go by themselves or by a click, which what's under them doesn't get");
+
+    mouse_to(t_vec2(20.f, 20.f)); // they wait for it
+    std::thread([] { widgets::toast("Saving", widgets::toast_info, FLT_MAX, "file"); }).join();
+    widgets::toast("Something else", widgets::toast_info, FLT_MAX, "else");
+    widgets::toast("Nothing", widgets::toast_info, FLT_MAX);
+    for (int i = 0; i < 90; i++) frame(under);
+    const int three = count();
+    widgets::toast("Saved", widgets::toast_success, 0.5f, "file");
+    frame(under);
+    const int still = count();
+    for (int i = 0; i < 120; i++) frame(under);
+    report("", three == 3 && still == 3 && count() == 2, "one about the same thing takes the other's place");
+    for (int i = 0; i < 2; i++) {
+        click(ui::size - t_vec2(60.f, 25.f), under);
+        for (int i = 0; i < 90; i++) frame(under);
+    }
+    report("", count() == 0, "the ones that stay go with a click");
 }
 
 static void suggesting() {
