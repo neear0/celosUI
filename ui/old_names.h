@@ -5,6 +5,10 @@
 
 // Dear ImGui's names for what's in types.h, basics.h, draw_list.h and typeface.h, for code that was written with them. nothing in celosia uses them
 
+using ImVec2 = celosia::t_vec2;
+using ImVec4 = celosia::t_vec4;
+using ImColor = celosia::t_color;
+using ImRect = celosia::t_rect;
 using ImGuiID = celosia::t_id;
 using ImU32 = celosia::t_rgba;
 using ImTextureID = celosia::t_texture;

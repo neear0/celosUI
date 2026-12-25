@@ -4,7 +4,7 @@
 // in the text color, hovered ones glow in their own color like color_edit()'s swatch
 
 static bool same_color(const float col[4], t_color color) { // to an 8 bit step
-    const t_vec4 c = color.Value;
+    const t_vec4 c = color.value;
     return fabsf(col[0] - c.x) < 0.5f / 255.f && fabsf(col[1] - c.y) < 0.5f / 255.f && fabsf(col[2] - c.z) < 0.5f / 255.f;
 }
 
@@ -47,15 +47,15 @@ bool celosia::widgets::swatches(const char* label, float col[4], const t_color* 
             continue;
         bool hovered, held;
         if (core::button(rect, item, &hovered, &held) && !same_color(col, colors[i])) {
-            col[0] = colors[i].Value.x;
-            col[1] = colors[i].Value.y;
-            col[2] = colors[i].Value.z;
+            col[0] = colors[i].value.x;
+            col[1] = colors[i].value.y;
+            col[2] = colors[i].value.z;
             col[3] = 1.f;
             changed = true;
         }
 
-        const t_vec4 color = colors[i].Value;
-        const t_vec2 center = rect.GetCenter();
+        const t_vec4 color = colors[i].value;
+        const t_vec2 center = rect.center();
         const float picked = celosia::animations::set(celosia::animations::key("swatch_picked", item), same_color(col, colors[i]) ? 1.f : 0.f, celosia::style::themes::active.color_speed);
         const float glow = celosia::animations::set(celosia::animations::key("swatch_glow", item), hovered ? 1.f : 0.f);
         const float radius = size * 0.5f - look.ring_gap * scale * picked; // shrinks inside the ring once it's picked

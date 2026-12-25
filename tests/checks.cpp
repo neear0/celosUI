@@ -54,7 +54,7 @@ static void frame(const t_ui& items) {
 
 static void mouse_to(t_vec2 pos) { input::add_mouse_pos(core::in_window(pos)); } // where something is in the ui, that can be from the right
 
-static t_vec2 in_text(const t_rect& frame, t_vec2 pos) { return ui::right_to_left ? t_vec2(frame.Min.x + frame.Max.x - pos.x, pos.y) : pos; } // the same for something in a text box, whose text stays from the left
+static t_vec2 in_text(const t_rect& frame, t_vec2 pos) { return ui::right_to_left ? t_vec2(frame.min.x + frame.max.x - pos.x, pos.y) : pos; } // the same for something in a text box, whose text stays from the left
 
 static void press_mouse(const t_ui& items) {
     input::add_mouse_button(input::left, true);
@@ -187,7 +187,7 @@ static void scrolled_at_another_scale() { // a window that's moved to another mo
     const t_ui items = [&] {
         scroll_area::begin("rows", t_vec2(400.f * style::scale, 300.f * style::scale));
         const auto row = [&](int i) {
-            if (core::cursor().y <= core::surface()->clip.Min.y + 1.f)
+            if (core::cursor().y <= core::surface()->clip.min.y + 1.f)
                 top = i;
             core::layout(t_vec2(50.f * style::scale, (20.f + i % 5) * style::scale));
         };
@@ -309,7 +309,7 @@ static void paging() { // page up, page down, home and end. long_lists() has the
     settle(page);
     press_key(keys::page_down, page);
     settle(page);
-    const float height = outer->inner.GetHeight(), once = outer->scroll;
+    const float height = outer->inner.height(), once = outer->scroll;
     press_key(keys::page_down, page);
     press_key(keys::page_down, page);
     settle(page);
@@ -334,7 +334,7 @@ static void paging() { // page up, page down, home and end. long_lists() has the
     press_key(keys::tab, page);
     settle(page);
     press_key(keys::enter, page);
-    report("", pressed == 1 && inside.Min.y >= outer->inner.Min.y && inside.Max.y <= outer->inner.Max.y, "tab goes on to one in an area of its own, and that scrolls into view");
+    report("", pressed == 1 && inside.min.y >= outer->inner.min.y && inside.max.y <= outer->inner.max.y, "tab goes on to one in an area of its own, and that scrolls into view");
 
     float value = 50.f, own = 50.f, number = 50.f;
     const t_ui values = [&] {
@@ -385,9 +385,9 @@ static void long_lists() {
     const auto settle = [&] { for (int i = 0; i < 90; i++) frame(items); };
     const auto gapless = [&] { // what shows fills the area, one after the other
         const core::t_surface* s = core::find(area);
-        bool ok = !drawn.empty() && shown[drawn.front()].Min.y <= s->clip.Min.y + style::general::spacing.y && (shown[drawn.back()].Max.y >= s->clip.Max.y - style::general::spacing.y || drawn.back() == count - 1);
+        bool ok = !drawn.empty() && shown[drawn.front()].min.y <= s->clip.min.y + style::general::spacing.y && (shown[drawn.back()].max.y >= s->clip.max.y - style::general::spacing.y || drawn.back() == count - 1);
         for (size_t k = 1; k < drawn.size(); k++)
-            ok &= drawn[k] == drawn[k - 1] + 1 && shown[drawn[k]].Min.y == shown[drawn[k - 1]].Max.y + style::general::spacing.y;
+            ok &= drawn[k] == drawn[k - 1] + 1 && shown[drawn[k]].min.y == shown[drawn[k - 1]].max.y + style::general::spacing.y;
         return ok;
     };
     settle();
@@ -401,13 +401,13 @@ static void long_lists() {
             settle();
         }
         const std::vector<int> before = drawn;
-        const std::vector<float> tops = [&] { std::vector<float> y; for (int r : before) y.push_back(shown[r].Min.y); return y; }();
+        const std::vector<float> tops = [&] { std::vector<float> y; for (int r : before) y.push_back(shown[r].min.y); return y; }();
         s->scroll_target = s->scroll_eased = s->scroll - 7.f;
         frame(items);
         ok &= gapless() && built < 40;
         for (size_t k = 0; k < before.size(); k++)
             if (std::find(drawn.begin(), drawn.end(), before[k]) != drawn.end())
-                still &= shown[before[k]].Min.y == tops[k] + 7.f;
+                still &= shown[before[k]].min.y == tops[k] + 7.f;
     }
     report("", ok, "it does that anywhere in the list, without gaps");
     report("", still, "rows don't jump when the ones above them turn out taller");
@@ -416,8 +416,8 @@ static void long_lists() {
     settle();
     settle();
     report("", gapless() && drawn.back() == count - 1 && s->scroll == s->scroll_max, "it scrolls to its last row");
-    const float end = shown[count - 1].Max.y;
-    report("", end <= s->clip.Max.y && end > s->clip.Max.y - 2.f, "which ends where the area does");
+    const float end = shown[count - 1].max.y;
+    report("", end <= s->clip.max.y && end > s->clip.max.y - 2.f, "which ends where the area does");
 
     s->scroll_target = 0.f;
     settle();
@@ -455,7 +455,7 @@ static void long_lists() {
         press_key(keys::enter, items);
         const int there = pressed;
         settle();
-        return core::find(area)->clip.Overlaps(shown[there]) && !drawn.empty() && there >= drawn.front() && there <= drawn.back() ? there : -1;
+        return core::find(area)->clip.overlaps(shown[there]) && !drawn.empty() && there >= drawn.front() && there <= drawn.back() ? there : -1;
     };
     const int first = go(keys::home), page = go(keys::page_down), pages = go(keys::page_down), back = go(keys::page_up), last = go(keys::end), still_last = go(keys::page_down), before_last = go(keys::page_up);
     report("", first == 0 && page > 3 && pages > page + 3 && abs(back - page) <= 1 && last == count - 1 && still_last == last && before_last < last - 3 && before_last > last - 12,
@@ -470,7 +470,7 @@ static void long_lists() {
     count += 3;
     settle();
     report("", gapless() && drawn.back() == count - 1, "one that follows stays at the end when rows are added");
-    mouse_to(shown[drawn.front()].GetCenter() + t_vec2(0.f, 50.f));
+    mouse_to(shown[drawn.front()].center() + t_vec2(0.f, 50.f));
     frame(items);
     input::add_wheel(3.f);
     settle();
@@ -570,7 +570,7 @@ static void shader_parameters() {
     });
     report("", is(first, 150, 105, t_vec4(0.25f, 0.5f, 0.75f, 1.f)) && is(first, 150, 115, t_vec4(1.f, 0.3f, 0.1f, 1.f)) && is(first, 150, 125, t_vec4(0.1f, 0.2f, 0.3f, 1.f)),
         "a shader's parameters have the defaults its file gives them");
-    report("", is(first, 150, 135, style::general::accent.Value), "a color can default to one of the theme's");
+    report("", is(first, 150, 135, style::general::accent.value), "a color can default to one of the theme's");
     report("", is(first, 150, 160, t_vec4(0.5f, 0.4f, 0.6f, 1.f)), "it knows where on the shape it is, and how far it's hovered and held");
     report("", is(first, 350, 105, t_vec4(0.9f, 0.8f, 0.7f, 1.f)) && is(first, 350, 115, t_vec4(0.f, 0.5f, 0.1f, 1.f)) && is(first, 350, 135, t_vec4(0.f, 1.f, 0.f, 1.f)),
         "and the ones the app sets");
@@ -748,7 +748,7 @@ static void customizing() {
     namespace tones = style::tones;
     namespace drawing = style::drawing;
     const auto near = [](const t_vec4& a, const t_vec4& b) { return fabsf(a.x - b.x) + fabsf(a.y - b.y) + fabsf(a.z - b.z) + fabsf(a.w - b.w) < 0.002f; };
-    const t_vec4 text = themes::active.text.Value, idle = themes::active.idle.Value;
+    const t_vec4 text = themes::active.text.value, idle = themes::active.idle.value;
     t_vec4 mixed = lerp(idle, text, 0.25f);
     mixed.w = 0.5f;
     report("", near(t_tone(tones::idle).mix(tones::text, 0.25f).alpha(0.5f).get(), mixed) && near(t_tone(t_color(255, 0, 0)).brightness(0.5f).get(), t_vec4(0.5f, 0.f, 0.f, 1.f)), "a tone mixes the theme's colors");
@@ -765,7 +765,7 @@ static void customizing() {
     for (int i = 0; i < 300; i++)
         frame([] {});
     report("", part > 8.f && part < 20.f && themes::active.button.glow_size == 20.f && near(themes::active.button.fill.idle.get(), t_vec4(1.f, 0.f, 0.f, 1.f)), "a theme eases over with its sizes and tones");
-    report("", near(themes::active.slider.text.get(), themes::light.text.Value), "what it leaves alone follows its palette");
+    report("", near(themes::active.slider.text.get(), themes::light.text.value), "what it leaves alone follows its palette");
     themes::set(before, true);
     frame([] {});
 
@@ -789,7 +789,7 @@ static void customizing() {
         scoped custom(drawing::toggle, [](const widgets::t_item& item) {
             drawn++;
             amount = item.amount;
-            item.drawlist->fill_rect(item.frame.Min, item.frame.Max, t_tone(tones::accent));
+            item.drawlist->fill_rect(item.frame.min, item.frame.max, t_tone(tones::accent));
         });
         toggled += widgets::toggle("Mine", &on);
     };
@@ -1017,7 +1017,7 @@ static void theme_files() {
     const float gap = style::layout::gap;
     const t_color accent = style::general::main_color;
     t_vec2 plain, bigger;
-    const t_ui items = [&] { core::set_cursor(t_vec2(10, 10)); widgets::button("Size"); bigger = core::last.rect.GetSize(); };
+    const t_ui items = [&] { core::set_cursor(t_vec2(10, 10)); widgets::button("Size"); bigger = core::last.rect.size(); };
     frame(items);
     plain = bigger;
     style::layout::gap = 21.f; // the app's own, no theme says anything about it
@@ -1033,7 +1033,7 @@ static void theme_files() {
         frame(items);
     frame(items);
     report("", part > 10.f && part < 20.f && style::frame::size_padding.y == 20.f && style::general::rounding == 12 && bigger.y > plain.y + 15.f, "a theme's sizes and font ease in and make a button bigger: " + std::to_string((int)plain.y) + " to " + std::to_string((int)bigger.y));
-    report("", style::layout::gap == 21.f && style::general::main_color.Value.x == 1.f && core::font() == resources::fonts::get("mono", 20.f), "sizes the app set stay, the accent and the font are the theme's");
+    report("", style::layout::gap == 21.f && style::general::main_color.value.x == 1.f && core::font() == resources::fonts::get("mono", 20.f), "sizes the app set stay, the accent and the font are the theme's");
     style::set_scale(1.5f);
     themes::set(themes::dark, true);
     const bool scaled = style::frame::size_padding.y == 15.f && style::general::rounding == 6;
@@ -1500,7 +1500,7 @@ static void typing() {
     const t_ui items = [] {
         core::set_cursor(t_vec2(10, 10));
         const widgets::t_text_result result = widgets::text_box("Text", &text, options);
-        box = t_rect(core::last.rect.Min, t_vec2(core::last.rect.Min.x + core::item_width(render::text::size("Text").x), core::last.rect.Max.y));
+        box = t_rect(core::last.rect.min, t_vec2(core::last.rect.min.x + core::item_width(render::text::size("Text").x), core::last.rect.max.y));
         changes += result;
         submitted += result.submitted;
         widgets::text_box("Other", &other);
@@ -1723,7 +1723,7 @@ static void typing() {
         core::set_cursor(t_vec2(10, 37));
         const float bottom = core::cursor().y + core::available().y;
         widgets::text_area("##all of it", &area, 0);
-        height = core::last.rect.GetHeight(), left = bottom - core::last.rect.Max.y;
+        height = core::last.rect.height(), left = bottom - core::last.rect.max.y;
     });
     report("", height > 400.f && left >= 0.f && left < core::font_size(), "a text area without a number of lines has all the room there is");
 }
@@ -1736,7 +1736,7 @@ static t_rect both_inner; // of the first one, without the ring around it
 static void both_areas() {
     core::set_cursor(t_vec2(10, 10));
     widgets::text_area("##changing", &changing, 50, { .width = both_width });
-    both_inner = core::in_window(t_rect(core::last.rect.Min + style::frame::size_padding * 0.5f, core::last.rect.Max - style::frame::size_padding * 0.5f));
+    both_inner = core::in_window(t_rect(core::last.rect.min + style::frame::size_padding * 0.5f, core::last.rect.max - style::frame::size_padding * 0.5f));
     unchanged = changing;
     const accessibility::t_node* const typed_in = accessibility::tree().focused();
     if (typed_in && typed_in->cursor >= 0 && typed_in->cursor <= (int)unchanged.size()) // what's put together there shows too
@@ -1761,7 +1761,7 @@ static bool draw_the_same() {
         for (const t_vertex& v : data->lists[list]->vertices) {
             const bool second = (v.pos.x >= 400.f) != ui::right_to_left;
             const t_vec2 pos(!second ? v.pos.x : ui::right_to_left ? v.pos.x + 400.f : v.pos.x - 400.f, v.pos.y);
-            if ((v.uv.x != fill.x || v.uv.y != fill.y) && both_inner.Contains(pos))
+            if ((v.uv.x != fill.x || v.uv.y != fill.y) && both_inner.contains(pos))
                 letters[second].push_back(t_vec4(pos.x, pos.y, v.uv.x, v.uv.y));
         }
     if (letters[0].size() != letters[1].size())
@@ -2174,9 +2174,9 @@ static void words() {
     frame([&] {
         const float across = core::item_width(render::text::size("Words").x);
         box();
-        rect = t_rect(core::last.rect.Min, t_vec2(core::last.rect.Min.x + across, core::last.rect.Max.y));
+        rect = t_rect(core::last.rect.min, t_vec2(core::last.rect.min.x + across, core::last.rect.max.y));
     });
-    mouse_to(in_text(rect, t_vec2(rect.Min.x + pad.x + render::text::size(word(0).c_str()).x + render::text::size(word(1).c_str()).x * 0.4f, rect.GetCenter().y)));
+    mouse_to(in_text(rect, t_vec2(rect.min.x + pad.x + render::text::size(word(0).c_str()).x + render::text::size(word(1).c_str()).x * 0.4f, rect.center().y)));
     for (int i = 0; i < 30; i++)
         frame(box);
     press_mouse(box);
@@ -2390,20 +2390,20 @@ static void scripts() {
     const t_vec2 pad = style::frame::size_padding;
     t_rect rect;
     float across = 0.f;
-    frame([&] { across = core::item_width(render::text::size("Shaped").x); box(); rect = t_rect(core::last.rect.Min, t_vec2(core::last.rect.Min.x + across, core::last.rect.Max.y)); });
-    click(in_text(rect, t_vec2(rect.Min.x + pad.x + 2.f, rect.GetCenter().y)), box);
+    frame([&] { across = core::item_width(render::text::size("Shaped").x); box(); rect = t_rect(core::last.rect.min, t_vec2(core::last.rect.min.x + across, core::last.rect.max.y)); });
+    click(in_text(rect, t_vec2(rect.min.x + pad.x + 2.f, rect.center().y)), box);
     type("y", box);
     const bool at_end = text == ALEF BET GIMEL "y";
     text = ALEF BET GIMEL;
     frame(box);
-    const float box_right = rect.Min.x + across - pad.x;
-    click(in_text(rect, t_vec2(box_right - width(ALEF) - 2.f, rect.GetCenter().y)), box);
+    const float box_right = rect.min.x + across - pad.x;
+    click(in_text(rect, t_vec2(box_right - width(ALEF) - 2.f, rect.center().y)), box);
     type("y", box);
     const bool after_alef = text == ALEF "y" BET GIMEL;
     text = ALEF BET GIMEL;
     for (int i = 0; i < 30; i++) // or it's a double click
         frame(box);
-    click(in_text(rect, t_vec2(box_right - width(ALEF) - width(BET) * 0.65f, rect.GetCenter().y)), box);
+    click(in_text(rect, t_vec2(box_right - width(ALEF) - width(BET) * 0.65f, rect.center().y)), box);
     type("y", box);
     report("", at_end && after_alef && text == ALEF BET "y" GIMEL, "it's at the right side, and the mouse finds the closest side of its letters");
     const auto cursor_right = [&](int key) { // where the text cursor ends then, from the text's side of the box
@@ -2417,13 +2417,13 @@ static void scripts() {
             for (const t_vertex& v : list->vertices)
                 if (v.color == rgba(1, 2, 3, 255))
                     right = larger(right, v.pos.x);
-        return right - (core::in_window(t_rect(rect.Min, t_vec2(rect.Min.x + across, rect.Max.y))).Max.x - pad.x);
+        return right - (core::in_window(t_rect(rect.min, t_vec2(rect.min.x + across, rect.max.y))).max.x - pad.x);
     };
     start(ALEF BET GIMEL);
     const float at_start = cursor_right(keys::home), behind = cursor_right(keys::end) + width(ALEF BET GIMEL);
     report("", at_start <= 0.f && at_start >= -1.f && behind <= 0.f && behind >= -2.f, "the text cursor is on the side the text goes on at, and doesn't cover its last letter: " + std::to_string(at_start) + " " + std::to_string(behind));
     start(ALEF BET " " GIMEL);
-    mouse_to(in_text(rect, t_vec2(box_right - width(ALEF BET) + 2.f, rect.GetCenter().y)));
+    mouse_to(in_text(rect, t_vec2(box_right - width(ALEF BET) + 2.f, rect.center().y)));
     for (int i = 0; i < 30; i++)
         frame(box);
     press_mouse(box);
@@ -2443,8 +2443,8 @@ static void scripts() {
     const t_ui area = [] { widgets::text_area("Shaped", &lines, 3, { .width = 200.f }); };
     lines = "abc\n" ALEF BET "\n\n" GIMEL;
     core::edit(0);
-    frame([&] { area(); rect = t_rect(core::last.rect.Min, t_vec2(core::last.rect.Min.x + 200.f, core::last.rect.Max.y)); });
-    click(in_text(rect, t_vec2(rect.Max.x - pad.x - 2.f, rect.Min.y + pad.y + core::font_size() * 1.5f)), area);
+    frame([&] { area(); rect = t_rect(core::last.rect.min, t_vec2(core::last.rect.min.x + 200.f, core::last.rect.max.y)); });
+    click(in_text(rect, t_vec2(rect.max.x - pad.x - 2.f, rect.min.y + pad.y + core::font_size() * 1.5f)), area);
     type("x", area);
     press_key(keys::end, area);
     type("y", area);
@@ -2657,12 +2657,12 @@ static void from_the_right() { // see core::mirrored(). the other tests run in s
         platform::resizable = true;
     });
     app.settle();
-    const auto x = [&](const char* name) { return app.find(name)->rect.GetCenter().x; };
+    const auto x = [&](const char* name) { return app.find(name)->rect.center().x; };
     const float width = ui::size.x;
     report("", x("First") > x("Second") && x("Second") > width * 0.5f && x("Close") < x("Maximize") && x("Close") < 30.f, "it begins at the right, the window's buttons are at the left");
-    report("", x("Third") < x("Fourth") && app.find("Third")->rect.Min.x < 100.f, "a part of it can begin at the left");
+    report("", x("Third") < x("Fourth") && app.find("Third")->rect.min.x < 100.f, "a part of it can begin at the left");
     float maximize = 0.f;
-    app.use([&] { maximize = platform::maximize_button.GetCenter().x; });
+    app.use([&] { maximize = platform::maximize_button.center().x; });
     report("", fabsf(maximize - x("Maximize")) < 0.01f, "the system is told where they are in the window");
 
     half_way = 0.5f;
@@ -2671,9 +2671,9 @@ static void from_the_right() { // see core::mirrored(). the other tests run in s
     app.press(keys::tab);
     app.press(keys::left);
     report("", fabsf(half_way - 0.51f) < 0.0001f, "a slider goes up to the left");
-    app.click({ app.find("Slider")->rect.Max.x - 20.f, app.find("Slider")->rect.GetCenter().y });
+    app.click({ app.find("Slider")->rect.max.x - 20.f, app.find("Slider")->rect.center().y });
     const float near_start = half_way;
-    app.click({ app.find("Other")->rect.Min.x + 20.f, app.find("Other")->rect.GetCenter().y });
+    app.click({ app.find("Other")->rect.min.x + 20.f, app.find("Other")->rect.center().y });
     const float in_part = half_way;
     app.press(keys::tab);
     app.press(keys::right);
@@ -2681,7 +2681,7 @@ static void from_the_right() { // see core::mirrored(). the other tests run in s
     app.click("Color");
     const t_rect opened = app.find({ "Green", accessibility::e_role::option })->rect;
     app.click("Green");
-    report("", app.value("Color") == "Green" && opened.Min.x < 40.f, "what opens in there is from the left, too");
+    report("", app.value("Color") == "Green" && opened.min.x < 40.f, "what opens in there is from the left, too");
 
     const std::vector<unsigned char> as_before = app.picture();
     app.use([] { ui::right_to_left = false; });
@@ -2727,25 +2727,25 @@ static void menus() {
         }
     };
     frame(items);
-    click(file.GetCenter(), items);
+    click(file.center(), items);
     frame(items);
     const bool opens = menu_open;
-    click(save.GetCenter(), items);
+    click(save.center(), items);
     frame(items);
     report("", opens && saved == 1 && !menu_open, "a menu opens under its button, picking from it closes it");
 
-    click(file.GetCenter(), items);
-    mouse_to(recent.GetCenter());
+    click(file.center(), items);
+    mouse_to(recent.center());
     for (int i = 0; i < 30; i++) frame(items);
-    const bool by_mouse = sub_open && old.Min.x >= recent.Max.x - 1.f;
-    click(old.GetCenter(), items);
+    const bool by_mouse = sub_open && old.min.x >= recent.max.x - 1.f;
+    click(old.center(), items);
     frame(items);
     report("", by_mouse && opened == 1 && !menu_open, "a sub menu opens next to the row the mouse is on, picking from it closes both");
 
-    click(file.GetCenter(), items);
-    mouse_to(recent.GetCenter());
+    click(file.center(), items);
+    mouse_to(recent.center());
     for (int i = 0; i < 30; i++) frame(items);
-    mouse_to(save.GetCenter());
+    mouse_to(save.center());
     for (int i = 0; i < 30; i++) frame(items);
     report("", menu_open && !sub_open, "it closes when the mouse goes on to another row");
     press_key(keys::escape, items);
@@ -2767,7 +2767,7 @@ static void menus() {
     frame(items);
     report("", right && left && opened == 2 && !menu_open, "the arrows, enter and escape do the same");
 
-    mouse_to(label.GetCenter());
+    mouse_to(label.center());
     frame(items);
     frame(items);
     input::add_mouse_button(input::right, true);
@@ -2775,8 +2775,8 @@ static void menus() {
     input::add_mouse_button(input::right, false);
     frame(items);
     frame(items);
-    const bool there = fabsf(save.Min.x - label.GetCenter().x) < 12.f;
-    click(save.GetCenter(), items);
+    const bool there = fabsf(save.min.x - label.center().x) < 12.f;
+    click(save.center(), items);
     frame(items);
     report("", there && saved == 2 && off == 0, "a right click opens a menu where the mouse is, on a line of text too");
 
@@ -2842,7 +2842,7 @@ static void tips_and_toasts() {
     };
     mouse_to(t_vec2(400, 400));
     frame(items);
-    mouse_to(button.GetCenter());
+    mouse_to(button.center());
     for (int i = 0; i < 10; i++) frame(items);
     const bool early = floating("##tooltip");
     for (int i = 0; i < 40; i++) frame(items);
@@ -2891,7 +2891,7 @@ static void suggesting() {
     const auto type = [&](char c) { input::add_char(c); frame(items); frame(items); };
     text.clear();
     frame(items);
-    click(box.GetCenter(), items);
+    click(box.center(), items);
     type('t');
     press_key(keys::down, items);
     press_key(keys::down, items);
@@ -2919,7 +2919,7 @@ static void suggesting() {
     report("", first == "one" && second == "two" && suggested().empty(), "a reader is told which one is picked, although the keyboard isn't there");
     accessibility::listen(false);
     type('t');
-    click(t_vec2(box.Min.x + 30.f, box.Max.y + 4.f + style::frame::size_padding.y * 0.5f + (core::font_size() + style::general::spacing.y) * 1.5f), items);
+    click(t_vec2(box.min.x + 30.f, box.max.y + 4.f + style::frame::size_padding.y * 0.5f + (core::font_size() + style::general::spacing.y) * 1.5f), items);
     report("", picked == 1 && core::typing(), "one can be clicked, the keyboard stays in the text box");
     core::edit(0);
     frame(items);
@@ -2941,11 +2941,11 @@ static void small_ones() {
         widgets::progress("Unknown", -1.f);
         widgets::spinner("Busy");
         widgets::paragraph("Words that go on until they don't fit on one line anymore, which takes a while in a window that's this wide, and then a little more of them to be sure.");
-        height = core::last.rect.GetHeight();
+        height = core::last.rect.height();
     };
     frame(items);
-    click(t_vec2(tabs.Min.x + render::text::size("First").x + style::themes::active.underline_tabs.gap * style::scale + 5.f, tabs.GetCenter().y), items);
-    click(icon.GetCenter(), items);
+    click(t_vec2(tabs.min.x + render::text::size("First").x + style::themes::active.underline_tabs.gap * style::scale + 5.f, tabs.center().y), items);
+    click(icon.center(), items);
     report("", tab == 1 && icon_pressed && height >= core::font_size() * 2.f, "underlined tabs and icon buttons are clicked, a paragraph wraps");
 }
 
@@ -2969,7 +2969,7 @@ static void snap_preview() { // the picture the platforms draw it from, see plat
     right = right && at(0, 0) == 0 && at(corner, 0) == 0xCC0050A0 && at(corner, 1) == 0xCC0050A0 && at(corner, 2) == 0x33281400 && at(corner, corner) == 0x33281400;
     report("snap preview", right, "round corners, a border and what's inside, with their alphas");
     for (const t_vec2 small : { t_vec2(1.f, 1.f), t_vec2(2.f, 300.f), t_vec2(9.f, 5.f), t_vec2(16.f, 17.f) }) {
-        preview.rect.Max = preview.rect.Min + small;
+        preview.rect.max = preview.rect.min + small;
         const size_t count = platform::preview_corners(preview, &corner).size();
         right &= corner >= 0 && corner * 2 + 1 <= smaller(small.x, small.y) && count == (size_t)(corner * 2 + 1) * (corner * 2 + 1);
     }
@@ -2992,9 +2992,9 @@ static void cells() {
             [&] { widgets::button("Three"); c = last(); });
         widgets::button("After");
         after = last();
-        report("", close_to(a.Min.x, 100.f) && close_to(a.GetWidth(), 90.f) && close_to(b.Min.x, a.Max.x + gap) && close_to(c.Max.x, 100.f + room.x) && close_to(c.Min.x, b.Max.x + gap)
-            && close_to(c.GetWidth(), render::text::size("Three").x + style::frame::size_padding.x * 2.f), "a row has fixed, growing and fitting cells, together as wide as there's room");
-        report("", after.Min.x < 100.f && after.Min.y >= a.Max.y, "what comes after a row is under it");
+        report("", close_to(a.min.x, 100.f) && close_to(a.width(), 90.f) && close_to(b.min.x, a.max.x + gap) && close_to(c.max.x, 100.f + room.x) && close_to(c.min.x, b.max.x + gap)
+            && close_to(c.width(), render::text::size("Three").x + style::frame::size_padding.x * 2.f), "a row has fixed, growing and fitting cells, together as wide as there's room");
+        report("", after.min.x < 100.f && after.min.y >= a.max.y, "what comes after a row is under it");
     });
 
     t_rect narrow[3];
@@ -3002,10 +3002,10 @@ static void cells() {
         core::set_cursor(t_vec2(0, 100));
         layout::row({ grow(1.f), grow(3.f), grow(1.f, 300.f) },
             [&] { widgets::button("1"); narrow[0] = last(); }, [&] { widgets::button("2"); narrow[1] = last(); }, [&] { widgets::button("3"); narrow[2] = last(); });
-        report("", close_to(narrow[2].GetWidth(), 300.f) && fabsf(narrow[1].GetWidth() - narrow[0].GetWidth() * 3.f) <= 3.f && close_to(narrow[2].Max.x, core::available().x), "cells grow by their share, one at its least leaves the rest to the others");
+        report("", close_to(narrow[2].width(), 300.f) && fabsf(narrow[1].width() - narrow[0].width() * 3.f) <= 3.f && close_to(narrow[2].max.x, core::available().x), "cells grow by their share, one at its least leaves the rest to the others");
         core::set_cursor(t_vec2(0, 200));
         layout::row({ grow(1.f, 0.f, 100.f), grow() }, [&] { widgets::button("1"); narrow[0] = last(); }, [&] { widgets::button("2"); narrow[1] = last(); });
-        report("", close_to(narrow[0].GetWidth(), 100.f) && close_to(narrow[1].Max.x, core::available().x), "and one at its most");
+        report("", close_to(narrow[0].width(), 100.f) && close_to(narrow[1].max.x, core::available().x), "and one at its most");
     });
 
     t_rect slider, label, tall;
@@ -3014,10 +3014,10 @@ static void cells() {
         layout::row({ grow(), fit(), fixed(100.f) },
             [&] { widgets::slider_float("Volume", &value, 0.f, 1.f); slider = last(); },
             [&] { widgets::text("Middle"); label = last(); },
-            [&] { widgets::button("A"); tall = last(); widgets::button("B"); tall.Add(last()); });
+            [&] { widgets::button("A"); tall = last(); widgets::button("B"); tall.add(last()); });
     });
-    report("", close_to(slider.Max.x + gap, label.Min.x), "a widget fills its cell together with its label");
-    report("", close_to(label.GetCenter().y, tall.GetCenter().y) && close_to(slider.GetCenter().y, tall.GetCenter().y), "lower cells are in the middle of the row");
+    report("", close_to(slider.max.x + gap, label.min.x), "a widget fills its cell together with its label");
+    report("", close_to(label.center().y, tall.center().y) && close_to(slider.center().y, tall.center().y), "lower cells are in the middle of the row");
 
     t_rect header, middle, footer, inner;
     frame([&] {
@@ -3030,8 +3030,8 @@ static void cells() {
                 layout::row({ fixed(50.f), grow() }, [] {}, [&] { inner = t_rect(core::cursor(), core::cursor() + core::available()); });
             },
             [&] { footer = t_rect(core::cursor(), core::cursor() + core::available()); });
-        report("", close_to(middle.Min.y, header.Max.y + gap) && close_to(footer.Min.y, middle.Max.y + gap) && close_to(footer.GetHeight(), 40.f) && close_to(footer.Max.y, bottom), "a column shares the height the same way");
-        report("", close_to(inner.Min.x, 50.f + gap) && close_to(inner.Max.x, middle.Max.x) && close_to(inner.Max.y, middle.Max.y), "a row goes in a column");
+        report("", close_to(middle.min.y, header.max.y + gap) && close_to(footer.min.y, middle.max.y + gap) && close_to(footer.height(), 40.f) && close_to(footer.max.y, bottom), "a column shares the height the same way");
+        report("", close_to(inner.min.x, 50.f + gap) && close_to(inner.max.x, middle.max.x) && close_to(inner.max.y, middle.max.y), "a row goes in a column");
     });
 
     t_rect tiles[7];
@@ -3040,7 +3040,7 @@ static void cells() {
         layout::grid(180.f, 7, [&](int i) { widgets::button("Tile"); tiles[i] = last(); });
     });
     const int columns = (int)((ui::size.x + gap) / (180.f + gap));
-    report("", close_to(tiles[columns - 1].Max.x, ui::size.x) && close_to(tiles[columns].Min.x, 0.f) && tiles[columns].Min.y > tiles[0].Max.y && tiles[0].GetWidth() >= 180.f, "a grid has as many columns as fit");
+    report("", close_to(tiles[columns - 1].max.x, ui::size.x) && close_to(tiles[columns].min.x, 0.f) && tiles[columns].min.y > tiles[0].max.y && tiles[0].width() >= 180.f, "a grid has as many columns as fit");
 }
 
 static void measuring() {
@@ -3074,7 +3074,7 @@ static void measuring() {
     const int logged = core::repeated_ids();
     frame(items);
     report("", measured.x > 0.f && close_to(measured.x, real.x) && close_to(measured.y, real.y), "measuring says how big something is going to be");
-    click(button.GetCenter(), items);
+    click(button.center(), items);
     report("", pressed == 1 && repeated == 0 && core::repeated_ids() == logged, "what's measured can't be used, what's drawn can once");
 
     mouse_to(t_vec2(-10, -10));
@@ -3085,7 +3085,7 @@ static void measuring() {
     };
     text.clear();
     frame(typing);
-    click(box.GetCenter(), typing);
+    click(box.center(), typing);
     for (const char c : { 'h', 'i' }) {
         input::add_char(c);
         frame(typing);
@@ -3151,7 +3151,7 @@ static void accessible() {
     frames(2);
 
     const t_node* node = described(e_role::group, "Settings");
-    report("", node && node->help == "All of them" && node->rect.GetWidth() > 100.f, "a groupbox is a group with its title and description");
+    report("", node && node->help == "All of them" && node->rect.width() > 100.f, "a groupbox is a group with its title and description");
     node = described(e_role::button, "Save");
     report("", node && node->help == "Writes it down" && node->state & state_focusable && tree().nodes[node->parent].name == "Settings", "a button is in it, with its tooltip");
     const t_node* wifi = described(e_role::toggle, "Wifi"), * loud = described(e_role::checkbox, "Loud");
@@ -3237,7 +3237,7 @@ static void preferences() {
             worst = smaller(worst, smaller(style::themes::contrast(style::themes::active.text, style::themes::active.background), style::themes::contrast(style::general::accent, style::themes::active.background)));
             worst = smaller(worst, style::themes::contrast(style::tones::colors[style::tones::on_accent], style::general::accent));
         }
-    report("", worst >= 6.9f && style::window::background_color().Value.w == 1.f, "high contrast has at least 7 with every accent in every theme: " + std::to_string(worst).substr(0, 4));
+    report("", worst >= 6.9f && style::window::background_color().value.w == 1.f, "high contrast has at least 7 with every accent in every theme: " + std::to_string(worst).substr(0, 4));
     high_contrast = follow_system;
     frame(items);
     for (int i = 0; i < 200; i++)
@@ -3383,8 +3383,8 @@ static t_shape random_shape() {
     t_shape shape;
     shape.kind = below(dice, 9);
     const bool large = shape.kind < 3;
-    shape.rect.Min = t_vec2((float)below(dice, 820) - 10.f, (float)below(dice, 620) - 10.f);
-    shape.rect.Max = shape.rect.Min + t_vec2(10.f + (float)below(dice, large ? 400 : 160), 10.f + (float)below(dice, large ? 300 : 120));
+    shape.rect.min = t_vec2((float)below(dice, 820) - 10.f, (float)below(dice, 620) - 10.f);
+    shape.rect.max = shape.rect.min + t_vec2(10.f + (float)below(dice, large ? 400 : 160), 10.f + (float)below(dice, large ? 300 : 120));
     shape.color = rgba(below(dice, 256), below(dice, 256), below(dice, 256), 60 + below(dice, 196));
     shape.size = 1.f + (float)below(dice, 40);
     return shape;
@@ -3404,7 +3404,7 @@ static void change_shapes() { // some of them, now and then
         case 3: std::swap(shape, shapes[below(dice, (int)shapes.size())]); break;
         case 4: shape.color = random_shape().color; break;
         case 5: shape.size = random_shape().size; break;
-        default: shape.rect = t_rect(shape.rect.Min + by, shape.rect.Max + by); break;
+        default: shape.rect = t_rect(shape.rect.min + by, shape.rect.max + by); break;
         }
     }
     if (shapes.size() > 20)
@@ -3414,10 +3414,10 @@ static void change_shapes() { // some of them, now and then
 static void draw_shapes() {
     t_drawlist* const list = core::drawlist();
     for (const t_shape& shape : shapes) {
-        const t_vec2 min = shape.rect.Min, max = shape.rect.Max;
+        const t_vec2 min = shape.rect.min, max = shape.rect.max;
         const t_color color(shape.color);
         if (shape.kind < 3)
-            effects::blur(list, min, max, t_color(color.Value.x, color.Value.y, color.Value.z, 0.2f), shape.size * 0.5f, shape.size);
+            effects::blur(list, min, max, t_color(color.value.x, color.value.y, color.value.z, 0.2f), shape.size * 0.5f, shape.size);
         else if (shape.kind < 6)
             list->fill_rect(min, max, shape.color, shape.size * 0.5f);
         else if (shape.kind == 6)
@@ -3457,8 +3457,8 @@ static void in_parts() {
             const int narrow = round % 2 ? 1 : 6; // a few small ones, that aren't all put together into one
             const t_rect rect((float)x * 50.f, (float)y * 50.f, (float)(x + larger(w / narrow, 1)) * 50.f, (float)(y + larger(h / narrow, 1)) * 50.f);
             region.add(rect);
-            for (int i = y; i < (int)(rect.Max.y / 50.f); i++)
-                for (int k = x; k < (int)(rect.Max.x / 50.f); k++)
+            for (int i = y; i < (int)(rect.max.y / 50.f); i++)
+                for (int k = x; k < (int)(rect.max.x / 50.f); k++)
                     added[i][k] = true;
         }
         few &= region.count <= core::changes::t_region::most;
@@ -3467,7 +3467,7 @@ static void in_parts() {
                 const t_rect cell((float)k * 50.f, (float)i * 50.f, (float)(k + 1) * 50.f, (float)(i + 1) * 50.f);
                 int in = 0;
                 for (int r = 0; r < region.count; r++)
-                    in += region.rects[r].Contains(cell);
+                    in += region.rects[r].contains(cell);
                 covered &= in > 0 || !added[i][k];
                 once &= in <= 1;
                 knows &= region.contains(cell) == (in > 0) && region.overlaps(cell) == (in > 0);
@@ -3841,24 +3841,63 @@ static void made_by_an_app() { // widgets::custom(), beside what examples/own_wi
     };
     style::set_scale(2.f);
     frame(items);
-    const bool scaled = frame_of.GetWidth() == 100.f && frame_of.GetHeight() == 80.f && rect_of.GetWidth() > 100.f;
+    const bool scaled = frame_of.width() == 100.f && frame_of.height() == 80.f && rect_of.width() > 100.f;
     style::set_scale(1.f);
     frame(items);
-    report("", scaled && frame_of.GetWidth() == 50.f && !seen, "a widget of an app's own is scaled, has its label and isn't drawn out of view");
-    click(frame_of.GetCenter(), items);
+    report("", scaled && frame_of.width() == 50.f && !seen, "a widget of an app's own is scaled, has its label and isn't drawn out of view");
+    click(frame_of.center(), items);
     const bool left_alone = turned == 150.f;
     input::add_mouse_button(input::left, true);
     frame(items);
-    mouse_to(frame_of.GetCenter() + t_vec2(0.f, 75.f));
+    mouse_to(frame_of.center() + t_vec2(0.f, 75.f));
     frame(items);
     input::add_mouse_button(input::left, false);
     frame(items);
     report("", left_alone && fabsf(turned - 50.f) < 0.01f, "a knob outside of its range stays there until it's turned, 75 pixels are half of it");
-    const float top = rect_of.Max.y + style::general::spacing.y;
-    click(t_vec2(rect_of.Min.x + 10.f, top + 25.f), items);
+    const float top = rect_of.max.y + style::general::spacing.y;
+    click(t_vec2(rect_of.min.x + 10.f, top + 25.f), items);
     report("", fabsf(up - 0.75f) < 0.011f && pressed == 1, "an upright one goes to where the mouse is");
-    click(t_vec2(rect_of.Min.x + 10.f, top + 100.f + style::general::spacing.y + 10.f), items);
+    click(t_vec2(rect_of.min.x + 10.f, top + 100.f + style::general::spacing.y + 10.f), items);
     report("", shown_pressed == 0, "one that only shows something can't be clicked");
+}
+
+static void old_names() { // code written with Dear ImGui's draws the same, see old_names.h
+    printf("old names\n");
+    const std::vector<unsigned char> now = picture([] {
+        t_drawlist* const list = core::drawlist();
+        t_rect r(t_vec2(40, 40), t_vec2(200, 120));
+        list->fill_rect(r.min, r.max, t_color(255, 80, 40), 12.f, corners::top);
+        r.expand(-10.f);
+        r.move(t_vec2(20, 0));
+        r.add(t_vec2(260, 60));
+        r.clip(t_rect(0, 0, 250, 300));
+        list->rect(r.min, r.max, rgba(0, 200, 255, 255), 8.f, 2.f);
+        list->line(r.bottom_left(), r.top_right(), white, 3.f);
+        list->circle(r.center(), r.height() * 0.5f, t_color::hsv(0.3f, 1.f, 1.f), 1.5f);
+        const t_vec2 points[] = { { 300, 40 }, { 360, 60 }, { 340, 120 } };
+        list->polyline(points, 3, white, 2.f, true);
+        list->text(r.min, t_color(1.f, 1.f, 1.f, r.contains(t_vec2(100, 100)) ? 0.5f : 1.f), "Text");
+    });
+    const std::vector<unsigned char> before = picture([] {
+        ImDrawList* const list = core::drawlist();
+        ImRect r(ImVec2(40, 40), ImVec2(200, 120));
+        list->AddRectFilled(r.Min, r.Max, ImColor(255, 80, 40), 12.f, ImDrawFlags_RoundCornersTop);
+        r.Expand(-10.f);
+        r.Translate(ImVec2(20, 0));
+        r.Add(ImVec2(260, 60));
+        r.ClipWith(ImRect(0, 0, 250, 300));
+        list->AddRect(r.Min, r.Max, IM_COL32(0, 200, 255, 255), 8.f, 0, 2.f);
+        list->AddLine(r.GetBL(), r.GetTR(), IM_COL32_WHITE, 3.f);
+        list->AddCircle(r.GetCenter(), r.GetHeight() * 0.5f, ImColor::HSV(0.3f, 1.f, 1.f), 0, 1.5f);
+        list->PathLineTo({ 300, 40 });
+        list->PathLineTo({ 360, 60 });
+        list->PathLineTo({ 340, 120 });
+        list->PathStroke(IM_COL32_WHITE, ImDrawFlags_Closed, 2.f);
+        ImColor color(1.f, 1.f, 1.f);
+        color.Value.w = r.Contains(ImVec2(100, 100)) ? 0.5f : 1.f;
+        list->AddText(r.Min, color, "Text");
+    });
+    report("", !now.empty() && now == before, "it's the same picture as with the new ones");
 }
 
 int main(int argc, char** argv) {
@@ -3929,6 +3968,7 @@ int main(int argc, char** argv) {
         ::from_the_right();
     several_windows();
     made_by_an_app();
+    old_names();
     lost_device();
     on_their_way();
     if (!from_the_right) {

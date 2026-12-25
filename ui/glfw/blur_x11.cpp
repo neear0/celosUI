@@ -27,7 +27,7 @@ void* celosia_glfw::x11::handle(GLFWwindow* window) {
 bool celosia_glfw::x11::place(GLFWwindow* window, t_rect rect) { // glfw can only do one after the other, the window would jump when its left or top edge is pulled
     if (glfwGetPlatform() != GLFW_PLATFORM_X11)
         return false;
-    XMoveResizeWindow(glfwGetX11Display(), glfwGetX11Window(window), (int)rect.Min.x, (int)rect.Min.y, (unsigned int)rect.GetWidth(), (unsigned int)rect.GetHeight());
+    XMoveResizeWindow(glfwGetX11Display(), glfwGetX11Window(window), (int)rect.min.x, (int)rect.min.y, (unsigned int)rect.width(), (unsigned int)rect.height());
     XFlush(glfwGetX11Display());
     return true;
 }

@@ -367,11 +367,11 @@ void t_drawlist::text(const t_vec2& pos, t_rgba color, const char* text, const c
 		push_texture(texture);
 	t_rect cut = clip();
 	if (style.clip)
-		cut.ClipWith(*style.clip);
+		cut.clip(*style.clip);
 	if (frame.mirrored) { // about the middle of the whole pixels it takes, like render::text::size()
 		const float left = whole(pos.x), about = left * 2.f + whole(font->measure(text, end, size, style.wrap_width).x + 0.99999f);
 		const int first = vertices.size();
-		font->draw(this, t_vec2(left, pos.y), color, text, end, size, style.wrap_width, t_rect(about - cut.Max.x, cut.Min.y, about - cut.Min.x, cut.Max.y), style.clip != nullptr);
+		font->draw(this, t_vec2(left, pos.y), color, text, end, size, style.wrap_width, t_rect(about - cut.max.x, cut.min.y, about - cut.min.x, cut.max.y), style.clip != nullptr);
 		for (int i = first; i < vertices.size(); i++)
 			vertices[i].pos.x = about - vertices[i].pos.x;
 	}
@@ -411,8 +411,8 @@ void t_drawlist::look_changed() { // of what comes next. there's always a draw f
 void t_drawlist::push_clip(const t_vec2& min, const t_vec2& max, bool inside) {
 	t_rect rect = turn(t_rect(min, max));
 	if (inside)
-		rect.ClipWith(now.clip);
-	rect.Max = larger(rect.Min, rect.Max);
+		rect.clip(now.clip);
+	rect.max = larger(rect.min, rect.max);
 	clips.push_back(rect);
 	now.clip = rect;
 	look_changed();

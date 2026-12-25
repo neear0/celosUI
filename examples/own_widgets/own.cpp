@@ -14,7 +14,7 @@ bool lamp(const char* label, bool* on) {
 	if (w.pressed) // clicked, or enter or space
 		*on = !*on;
 	if (w.visible)
-		w.drawlist->fill_circle(w.frame.GetCenter(), 10.f * style::scale, w.ease("light", *on ? style::tones::accent : style::tones::idle));
+		w.drawlist->fill_circle(w.frame.center(), 10.f * style::scale, w.ease("light", *on ? style::tones::accent : style::tones::idle));
 	return w.pressed;
 }
 
@@ -31,7 +31,7 @@ void sparkline(const char* label, const float* values, int count) {
 		lowest = smaller(lowest, values[i]);
 	}
 	const float range = larger(highest - lowest, 0.001f);
-	const auto at = [&](int i) { return t_vec2(box.Min.x + box.GetWidth() * i / (count - 1), box.Max.y - box.GetHeight() * (values[i] - lowest) / range); };
+	const auto at = [&](int i) { return t_vec2(box.min.x + box.width() * i / (count - 1), box.max.y - box.height() * (values[i] - lowest) / range); };
 	for (int i = 1; i < count; i++)
 		w.drawlist->line(at(i - 1), at(i), style::t_tone(style::tones::accent), 1.5f * style::scale);
 }
@@ -51,15 +51,15 @@ bool rating(const char* label, int* stars) {
 		*stars = clamp((int)given, 0, most);
 	*stars = clamp(*stars + core::focus_key(w.id, keys::right) - core::focus_key(w.id, keys::left), 0, most);
 
-	const float each = w.frame.GetWidth() / most;
+	const float each = w.frame.width() / most;
 	for (int i = 0; i < most; i++) {
 		const bool lit = i < *stars;
 		const std::string name = "star" + std::to_string(i); // each eases on its own
 		t_color color = w.ease(name.c_str(), lit ? style::t_tone(style::tones::accent) : style::t_tone(style::tones::text).alpha(0.2f));
 		if (!lit && i < under)
-			color.Value.w += 0.3f * w.hovered;
-		const float left = w.frame.Min.x + each * i;
-		render::text::draw_aligned(w.drawlist, { left, w.frame.Min.y }, { left + each, w.frame.Max.y }, { 0.5f, 0.5f }, color, "\xE2\x98\x85"); // a star
+			color.value.w += 0.3f * w.hovered;
+		const float left = w.frame.min.x + each * i;
+		render::text::draw_aligned(w.drawlist, { left, w.frame.min.y }, { left + each, w.frame.max.y }, { 0.5f, 0.5f }, color, "\xE2\x98\x85"); // a star
 	}
 	return *stars != before;
 }
@@ -75,18 +75,18 @@ bool knob(const char* label, float* v, float min, float max, const char* format)
 		return changed;
 	snprintf(text, sizeof(text), format, *v);
 
-	const float thickness = knob_look.thickness * style::scale, radius = w.frame.GetWidth() * 0.5f - thickness;
+	const float thickness = knob_look.thickness * style::scale, radius = w.frame.width() * 0.5f - thickness;
 	const float from = 2.356f, to = 7.069f; // open at the bottom
 	const float at = from + (to - from) * w.ease("turn", (*v - min) / (max - min), 20.f);
-	const t_vec2 center = w.frame.GetCenter();
+	const t_vec2 center = w.frame.center();
 	const auto arc = [&](float end, const t_color& color, float thick) {
 		w.drawlist->path_arc(center, radius, from, end, 32);
 		w.drawlist->stroke(color, thick);
 	};
-	const core::from_left clockwise(w.frame.Min.x, w.frame.Max.x); // in a ui from the right too
+	const core::from_left clockwise(w.frame.min.x, w.frame.max.x); // in a ui from the right too
 	arc(to, knob_look.track, thickness);
 	arc(at, knob_look.fill, thickness + w.hovered * style::scale);
-	render::text::draw_aligned(w.drawlist, w.frame.Min, w.frame.Max, { 0.5f, 0.5f }, style::t_tone(style::tones::text), text);
+	render::text::draw_aligned(w.drawlist, w.frame.min, w.frame.max, { 0.5f, 0.5f }, style::t_tone(style::tones::text), text);
 	return changed;
 }
 

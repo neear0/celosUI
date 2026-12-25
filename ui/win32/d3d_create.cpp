@@ -279,7 +279,7 @@ celosia::core::changes::t_region celosia_win32::d3d::copy_frame() {
     }
     for (int i = 0; i < changed.count; i++) {
         const t_rect& part = changed.rects[i];
-        const D3D11_BOX box = { (UINT)part.Min.x, (UINT)part.Min.y, 0, (UINT)part.Max.x, (UINT)part.Max.y, 1 };
+        const D3D11_BOX box = { (UINT)part.min.x, (UINT)part.min.y, 0, (UINT)part.max.x, (UINT)part.max.y, 1 };
         device_context->CopySubresourceRegion(window_image, 0, box.left, box.top, 0, canvas, 0, &box);
     }
     return changed;
@@ -288,7 +288,7 @@ celosia::core::changes::t_region celosia_win32::d3d::copy_frame() {
 void celosia_win32::d3d::present(const celosia::core::changes::t_region& changed) { // with vsync
     RECT rects[celosia::core::changes::t_region::most];
     for (int i = 0; i < changed.count; i++)
-        rects[i] = { (LONG)changed.rects[i].Min.x, (LONG)changed.rects[i].Min.y, (LONG)changed.rects[i].Max.x, (LONG)changed.rects[i].Max.y };
+        rects[i] = { (LONG)changed.rects[i].min.x, (LONG)changed.rects[i].min.y, (LONG)changed.rects[i].max.x, (LONG)changed.rects[i].max.y };
     DXGI_PRESENT_PARAMETERS parts = { (UINT)changed.count, changed.count > 0 ? rects : nullptr }; // without any it's all new
     const HRESULT res = takes_parts ? takes_parts->Present1(1, 0, &parts) : swapchain->Present(1, 0);
     if (res == DXGI_ERROR_DEVICE_REMOVED || res == DXGI_ERROR_DEVICE_RESET)

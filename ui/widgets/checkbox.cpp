@@ -12,11 +12,11 @@ static void render_check_mark_animated(t_id id, bool active, bool hovered, bool 
     const t_color border_animated = celosia::animations::set(celosia::animations::key("checkbox_border", id), border, celosia::style::themes::active.color_speed);
     const t_color mark_animated = celosia::animations::set(celosia::animations::key("checkbox", id), mark, celosia::style::themes::active.color_speed);
 
-    if (!celosia::render::icon(drawlist, celosia::style::themes::active.icons.check, check_bb.GetCenter(), square_sz - pad, mark_animated)) {
-        const celosia::core::from_left as_it_is(check_bb.Min.x, check_bb.Max.x);
-        celosia::render::check_mark(drawlist, check_bb.Min + t_vec2(pad, pad), square_sz - pad * 2.0f, mark_animated);
+    if (!celosia::render::icon(drawlist, celosia::style::themes::active.icons.check, check_bb.center(), square_sz - pad, mark_animated)) {
+        const celosia::core::from_left as_it_is(check_bb.min.x, check_bb.max.x);
+        celosia::render::check_mark(drawlist, check_bb.min + t_vec2(pad, pad), square_sz - pad * 2.0f, mark_animated);
     }
-    celosia::widgets::render_frame_border_color(check_bb.Min, check_bb.Max, border_animated, (float)celosia::style::general::rounding);
+    celosia::widgets::render_frame_border_color(check_bb.min, check_bb.max, border_animated, (float)celosia::style::general::rounding);
 }
 
 bool celosia::widgets::checkbox(const char* label, bool* v) {
@@ -52,7 +52,7 @@ bool celosia::widgets::checkbox(const char* label, bool* v) {
     const float pad = larger(1.0f, whole(square_sz / 6.0f));
     render_check_mark_animated(id, *v, hovered, held, core::drawlist(), check_bb, pad, square_sz);
 
-    t_vec2 label_pos = t_vec2(check_bb.Max.x + inner.x, pos.y + whole((row_height - label_size.y) * 0.5f));
+    t_vec2 label_pos = t_vec2(check_bb.max.x + inner.x, pos.y + whole((row_height - label_size.y) * 0.5f));
     if (label_size.x > 0.0f)
         celosia::render::text::draw(core::drawlist(), label_pos, celosia::style::themes::active.checkbox.text, label, celosia::render::text::label_end(label));
 

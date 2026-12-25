@@ -133,17 +133,17 @@ static void greet() { // the window gets a context, once
     context.asked = call("/org/freedesktop/IBus", service, "CreateInputContext", "s", name, true);
 }
 
-static bool same(const t_rect& a, const t_rect& b) { return a.Min.x == b.Min.x && a.Min.y == b.Min.y && a.Max.x == b.Max.x && a.Max.y == b.Max.y; }
+static bool same(const t_rect& a, const t_rect& b) { return a.min.x == b.min.x && a.min.y == b.min.y && a.max.x == b.max.x && a.max.y == b.max.y; }
 
 static void tell() { // whether text is typed and where, their list to pick from opens there
     if (context.path.empty())
         return;
     if (context.typing) {
-        const t_vec2 window = platform::window_rect().Min;
-        const t_rect at(context.at.Min + window, context.at.Max + window);
+        const t_vec2 window = platform::window_rect().min;
+        const t_rect at(context.at.min + window, context.at.max + window);
         if (!same(at, context.told)) {
             t_writer values;
-            for (const float value : { at.Min.x, at.Min.y, at.Max.x - at.Min.x, at.Max.y - at.Min.y })
+            for (const float value : { at.min.x, at.min.y, at.max.x - at.min.x, at.max.y - at.min.y })
                 values.number((int32_t)value);
             say("SetCursorLocation", "iiii", values);
             context.told = at;

@@ -51,7 +51,7 @@ void celosia::render::text::draw_aligned(t_drawlist* drawlist, t_vec2 min, t_vec
 	if (text == text_end || !*text)
 		return;
 	const t_vec2 text_size = known_size ? *known_size : size(text, text_end);
-	const t_vec2 clip_min = clip ? clip->Min : min, clip_max = clip ? clip->Max : max;
+	const t_vec2 clip_min = clip ? clip->min : min, clip_max = clip ? clip->max : max;
 	t_vec2 pos = min;
 	// clipped on the cpu only when it doesn't fit, a draw without a clip rect is cheaper
 	bool clipped = pos.x + text_size.x >= clip_max.x || pos.y + text_size.y >= clip_max.y;

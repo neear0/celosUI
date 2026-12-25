@@ -147,21 +147,21 @@ t_vec2 t_typeface::measure(const char* text, const char* end, float height, floa
 }
 
 static bool cut_off(t_vec2* min, t_vec2* max, t_vec2* uv_min, t_vec2* uv_max, const t_rect& clip) { // false when nothing is left
-	if (min->x < clip.Min.x) {
-		uv_min->x += (1.f - (max->x - clip.Min.x) / (max->x - min->x)) * (uv_max->x - uv_min->x);
-		min->x = clip.Min.x;
+	if (min->x < clip.min.x) {
+		uv_min->x += (1.f - (max->x - clip.min.x) / (max->x - min->x)) * (uv_max->x - uv_min->x);
+		min->x = clip.min.x;
 	}
-	if (min->y < clip.Min.y) {
-		uv_min->y += (1.f - (max->y - clip.Min.y) / (max->y - min->y)) * (uv_max->y - uv_min->y);
-		min->y = clip.Min.y;
+	if (min->y < clip.min.y) {
+		uv_min->y += (1.f - (max->y - clip.min.y) / (max->y - min->y)) * (uv_max->y - uv_min->y);
+		min->y = clip.min.y;
 	}
-	if (max->x > clip.Max.x) {
-		uv_max->x = uv_min->x + (clip.Max.x - min->x) / (max->x - min->x) * (uv_max->x - uv_min->x);
-		max->x = clip.Max.x;
+	if (max->x > clip.max.x) {
+		uv_max->x = uv_min->x + (clip.max.x - min->x) / (max->x - min->x) * (uv_max->x - uv_min->x);
+		max->x = clip.max.x;
 	}
-	if (max->y > clip.Max.y) {
-		uv_max->y = uv_min->y + (clip.Max.y - min->y) / (max->y - min->y) * (uv_max->y - uv_min->y);
-		max->y = clip.Max.y;
+	if (max->y > clip.max.y) {
+		uv_max->y = uv_min->y + (clip.max.y - min->y) / (max->y - min->y) * (uv_max->y - uv_min->y);
+		max->y = clip.max.y;
 	}
 	return min->y < max->y;
 }
@@ -169,7 +169,7 @@ static bool cut_off(t_vec2* min, t_vec2* max, t_vec2* uv_min, t_vec2* uv_max, co
 void t_typeface::draw(t_drawlist* drawlist, const t_vec2& pos, t_rgba color, const char* text, const char* end, float height, float wrap_width, const t_rect& clip, bool cut) const {
 	const float left = whole(pos.x), scale = height / size;
 	float x = left, y = whole(pos.y);
-	if (y > clip.Max.y)
+	if (y > clip.max.y)
 		return;
 	if (shaping::needed(text, end)) {
 		t_typeface* const font = const_cast<t_typeface*>(this);
@@ -181,7 +181,7 @@ void t_typeface::draw(t_drawlist* drawlist, const t_vec2& pos, t_rgba color, con
 	height = size * scale;
 
 	const char* at = text;
-	for (; at < end && y + height < clip.Min.y; y += height) { // the lines above the clip rect
+	for (; at < end && y + height < clip.min.y; y += height) { // the lines above the clip rect
 		const char* const newline = (const char*)memchr(at, '\n', end - at);
 		at = wraps ? next_line(wrap(at, newline ? newline : end, width), end) : newline ? newline + 1 : end;
 	}
@@ -189,7 +189,7 @@ void t_typeface::draw(t_drawlist* drawlist, const t_vec2& pos, t_rgba color, con
 	constexpr int most = 10000; // characters at once, an index doesn't reach further than 16384 of them
 	const t_rgba untinted = color | 0x00FFFFFFu;
 	const char* line_end = nullptr;
-	while (at < end && y <= clip.Max.y) {
+	while (at < end && y <= clip.max.y) {
 		const int count = smaller((int)(end - at), most); // of bytes, it's at most as many characters
 		const char* const stop = at + count;
 		const t_drawlist::t_room room = drawlist->reserve(count * 6, count * 4);
@@ -205,7 +205,7 @@ void t_typeface::draw(t_drawlist* drawlist, const t_vec2& pos, t_rgba color, con
 					y += height;
 					line_end = nullptr;
 					at = next_line(at, end);
-					if (y > clip.Max.y)
+					if (y > clip.max.y)
 						break;
 					continue;
 				}
@@ -215,7 +215,7 @@ void t_typeface::draw(t_drawlist* drawlist, const t_vec2& pos, t_rgba color, con
 			if (c == '\n') {
 				x = left;
 				y += height;
-				if (y > clip.Max.y)
+				if (y > clip.max.y)
 					break;
 				continue;
 			}
@@ -226,7 +226,7 @@ void t_typeface::draw(t_drawlist* drawlist, const t_vec2& pos, t_rgba color, con
 			if (what.visible) {
 				t_vec2 low(x + what.min.x * scale, y + what.min.y * scale), high(x + what.max.x * scale, y + what.max.y * scale);
 				t_vec2 uv_min = what.uv_min, uv_max = what.uv_max;
-				if (low.x <= clip.Max.x && high.x >= clip.Min.x && (!cut || cut_off(&low, &high, &uv_min, &uv_max, clip))) {
+				if (low.x <= clip.max.x && high.x >= clip.min.x && (!cut || cut_off(&low, &high, &uv_min, &uv_max, clip))) {
 					const t_rgba tint = what.colored ? untinted : color;
 					v[0] = { low, uv_min, tint };
 					v[1] = { t_vec2(high.x, low.y), t_vec2(uv_max.x, uv_min.y), tint };

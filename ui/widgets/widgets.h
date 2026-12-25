@@ -114,7 +114,7 @@ namespace celosia::widgets {
 	//   bool lamp(const char* label, bool* on) {
 	//       widgets::t_custom w = widgets::custom(label, { .size = { 24.f, 24.f }, .role = accessibility::e_role::toggle, .about = { .state = *on ? accessibility::state_on : 0u } });
 	//       if (w.pressed) *on = !*on;
-	//       if (w.visible) w.drawlist->fill_circle(w.frame.GetCenter(), 10.f * style::scale, w.ease("light", *on ? style::tones::accent : style::tones::idle));
+	//       if (w.visible) w.drawlist->fill_circle(w.frame.center(), 10.f * style::scale, w.ease("light", *on ? style::tones::accent : style::tones::idle));
 	//       return w.pressed;
 	//   }
 	struct t_custom_options {

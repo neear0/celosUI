@@ -254,11 +254,11 @@ static int child_at(const t_question& q, int index) { // -1: there's none
 static t_vec2 corner_of(const t_question& q, uint32_t kind) { // where the places they ask for are counted from: the screen, the window or what it's in
     if (kind == 0)
         return t_vec2(0.f, 0.f) - q.window->pos;
-    return kind == 2 && q.node->parent >= 0 ? q.tree->nodes[q.node->parent].rect.Min : t_vec2(0.f, 0.f);
+    return kind == 2 && q.node->parent >= 0 ? q.tree->nodes[q.node->parent].rect.min : t_vec2(0.f, 0.f);
 }
 static void answer_rect(t_question& q, const t_rect& rect, uint32_t kind) {
     const t_vec2 from = corner_of(q, kind);
-    for (const float value : { rect.Min.x - from.x, rect.Min.y - from.y, rect.GetWidth(), rect.GetHeight() })
+    for (const float value : { rect.min.x - from.x, rect.min.y - from.y, rect.width(), rect.height() })
         q.answer((int)value);
 }
 static t_vec2 place_asked(t_question& q) { // x, y and what they're counted from
@@ -311,7 +311,7 @@ static void answer_no_looks(t_question& q, bool range) { // a{ss} and what it's 
     }
 }
 static void answer_letter_rect(t_question& q, int at, uint32_t kind) { // it's only known where the cursor is
-    const bool there = is(*q.node, accessibility::state_focused) && q.node->cursor >= 0 && at == cursor_of(*q.node) && q.window->cursor.GetHeight() > 0.f;
+    const bool there = is(*q.node, accessibility::state_focused) && q.node->cursor >= 0 && at == cursor_of(*q.node) && q.window->cursor.height() > 0.f;
     answer_rect(q, there ? q.window->cursor : q.node->rect, kind);
 }
 
@@ -421,24 +421,24 @@ static const t_known_question questions[] = { // the app has no node
     { "Application", "Id", nullptr, "i", [](t_question& q) { q.answer(app_id); } },
     { "Application", "GetLocale", "u", "s", [](t_question& q) { q.answer(language); } },
 
-    { "Component", "Contains", "iiu", "b", [](t_question& q) { q.answer(q.node->rect.Contains(place_asked(q))); } },
+    { "Component", "Contains", "iiu", "b", [](t_question& q) { q.answer(q.node->rect.contains(place_asked(q))); } },
     { "Component", "GetAccessibleAtPoint", "iiu", "(so)", [](t_question& q) {
         const t_vec2 pos = place_asked(q);
         const t_node* const found = q.tree->at(pos);
-        q.answer_node(found ? (int)(found - q.tree->nodes.data()) : q.node->rect.Contains(pos) ? (int)(q.node - q.tree->nodes.data()) : -1);
+        q.answer_node(found ? (int)(found - q.tree->nodes.data()) : q.node->rect.contains(pos) ? (int)(q.node - q.tree->nodes.data()) : -1);
     } },
     { "Component", "GetExtents", "u", "(iiii)", [](t_question& q) {
         q.out.align(8);
         answer_rect(q, q.node->rect, q.in.number<uint32_t>());
     } },
     { "Component", "GetPosition", "u", "ii", [](t_question& q) {
-        const t_vec2 pos = q.node->rect.Min - corner_of(q, q.in.number<uint32_t>());
+        const t_vec2 pos = q.node->rect.min - corner_of(q, q.in.number<uint32_t>());
         q.answer((int)pos.x);
         q.answer((int)pos.y);
     } },
     { "Component", "GetSize", "", "ii", [](t_question& q) {
-        q.answer((int)q.node->rect.GetWidth());
-        q.answer((int)q.node->rect.GetHeight());
+        q.answer((int)q.node->rect.width());
+        q.answer((int)q.node->rect.height());
     } },
     { "Component", "GetLayer", "", "u", [](t_question& q) { q.answer(q.node->role == e_role::window ? 7u : q.node->floating || q.node->level > 0 ? 5u : 3u); } }, // a window, a popup, a widget
     { "Component", "GetMDIZOrder", "", "n", [](t_question& q) { q.out.number((int16_t)-1); } },
@@ -1041,7 +1041,7 @@ void celosia_glfw::atspi::describe(GLFWwindow* handle) {
             window = &open_windows.emplace_back(t_window{ handle, ++opened, accessibility::description() });
         accessibility::t_description& all = *window->description;
         all.trees[all.current].nodes[0].name = glfwGetWindowTitle(handle); // as it's called everywhere else
-        window->pos = platform::window_rect().Min;
+        window->pos = platform::window_rect().min;
         window->active = input::focused();
         window->frame++;
     }

@@ -415,13 +415,13 @@ static void input_callbacks(GLFWwindow* window) {
     glfwSetWindowPosCallback(window, [](GLFWwindow* w, int x, int y) {
         const t_event event(w);
         window_pos = t_vec2((float)x, (float)y);
-        if (window_pos.x != told.Min.x || window_pos.y != told.Min.y)
+        if (window_pos.x != told.min.x || window_pos.y != told.min.y)
             celosia_glfw::x11::took(w);
     });
     glfwSetWindowSizeCallback(window, [](GLFWwindow* window, int w, int h) {
         const t_event event(window);
         window_size = t_vec2((float)w, (float)h);
-        if (window_size.x != told.GetWidth() || window_size.y != told.GetHeight())
+        if (window_size.x != told.width() || window_size.y != told.height())
             celosia_glfw::x11::took(window);
     });
     glfwSetFramebufferSizeCallback(window, [](GLFWwindow* window, int w, int h) {
@@ -535,8 +535,8 @@ void celosia::platform::set_window_rect(t_rect rect) {
     told = rect;
     if (!glfw_window || celosia_glfw::x11::place(glfw_window, rect))
         return;
-    glfwSetWindowPos(glfw_window, (int)rect.Min.x, (int)rect.Min.y);
-    glfwSetWindowSize(glfw_window, (int)rect.GetWidth(), (int)rect.GetHeight());
+    glfwSetWindowPos(glfw_window, (int)rect.min.x, (int)rect.min.y);
+    glfwSetWindowSize(glfw_window, (int)rect.width(), (int)rect.height());
 }
 
 bool celosia::platform::drag(int edges, t_vec2 from) { return glfw_window && celosia_glfw::x11::drag(glfw_window, edges, from); }
@@ -553,7 +553,7 @@ void celosia::platform::maximize() { // the window manager does it, and only to 
 void celosia::platform::fullscreen() {
     if (!glfw_window || full)
         return;
-    GLFWmonitor* monitor = monitor_at(window_rect().GetCenter());
+    GLFWmonitor* monitor = monitor_at(window_rect().center());
     const GLFWvidmode* mode = monitor ? glfwGetVideoMode(monitor) : nullptr;
     if (!mode)
         return;
@@ -575,7 +575,7 @@ void celosia::platform::restore() {
         return;
     if (full) {
         full = false;
-        glfwSetWindowMonitor(glfw_window, nullptr, (int)normal_rect.Min.x, (int)normal_rect.Min.y, (int)normal_rect.GetWidth(), (int)normal_rect.GetHeight(), GLFW_DONT_CARE);
+        glfwSetWindowMonitor(glfw_window, nullptr, (int)normal_rect.min.x, (int)normal_rect.min.y, (int)normal_rect.width(), (int)normal_rect.height(), GLFW_DONT_CARE);
     }
     else
         glfwRestoreWindow(glfw_window);

@@ -26,23 +26,23 @@ static celosia::t_rgba over(int grey, celosia::t_rgba color) { // color on an op
 
 void celosia::render::checkered(t_drawlist* drawlist, const t_rect& rect, t_rgba color, float cell, float rounding) {
 	if (color >> 24 == 0xFF) {
-		drawlist->fill_rect(rect.Min, rect.Max, color, rounding);
+		drawlist->fill_rect(rect.min, rect.max, color, rounding);
 		return;
 	}
-	drawlist->fill_rect(rect.Min, rect.Max, over(204, color), rounding);
+	drawlist->fill_rect(rect.min, rect.max, over(204, color), rounding);
 	const t_rgba dark = over(128, color);
 	bool odd = false;
-	for (float y = rect.Min.y; y < rect.Max.y; y += cell, odd = !odd) {
-		const float bottom = smaller(y + cell, rect.Max.y);
-		for (float x = rect.Min.x + (odd ? cell : 0.f); x < rect.Max.x; x += cell * 2.f) {
-			const float right = smaller(x + cell, rect.Max.x);
+	for (float y = rect.min.y; y < rect.max.y; y += cell, odd = !odd) {
+		const float bottom = smaller(y + cell, rect.max.y);
+		for (float x = rect.min.x + (odd ? cell : 0.f); x < rect.max.x; x += cell * 2.f) {
+			const float right = smaller(x + cell, rect.max.x);
 			if (bottom <= y || right <= x)
 				continue;
 			int corners = 0; // the ones that are the whole's too
-			if (y <= rect.Min.y)
-				corners |= (x <= rect.Min.x ? corners::top_left : 0) | (right >= rect.Max.x ? corners::top_right : 0);
-			if (bottom >= rect.Max.y)
-				corners |= (x <= rect.Min.x ? corners::bottom_left : 0) | (right >= rect.Max.x ? corners::bottom_right : 0);
+			if (y <= rect.min.y)
+				corners |= (x <= rect.min.x ? corners::top_left : 0) | (right >= rect.max.x ? corners::top_right : 0);
+			if (bottom >= rect.max.y)
+				corners |= (x <= rect.min.x ? corners::bottom_left : 0) | (right >= rect.max.x ? corners::bottom_right : 0);
 			drawlist->fill_rect(t_vec2(x, y), t_vec2(right, bottom), dark, rounding, corners ? corners : corners::none);
 		}
 	}

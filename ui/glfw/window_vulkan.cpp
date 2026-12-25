@@ -299,13 +299,13 @@ static void rebuild_later() { // before the next frame, this one may not have be
 }
 
 VkRect2D celosia_glfw::vulkan::to_vulkan(const t_rect& rect) {
-    return { { (int32_t)rect.Min.x, (int32_t)rect.Min.y }, { (uint32_t)rect.GetWidth(), (uint32_t)rect.GetHeight() } };
+    return { { (int32_t)rect.min.x, (int32_t)rect.min.y }, { (uint32_t)rect.width(), (uint32_t)rect.height() } };
 }
 
 VkImageCopy celosia_glfw::vulkan::to_copy(const t_rect& rect) {
     const VkImageSubresourceLayers level = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
-    const VkOffset3D at = { (int32_t)rect.Min.x, (int32_t)rect.Min.y, 0 };
-    return { level, at, level, at, { (uint32_t)rect.GetWidth(), (uint32_t)rect.GetHeight(), 1 } };
+    const VkOffset3D at = { (int32_t)rect.min.x, (int32_t)rect.min.y, 0 };
+    return { level, at, level, at, { (uint32_t)rect.width(), (uint32_t)rect.height(), 1 } };
 }
 
 static VkQueryPool timestamps = VK_NULL_HANDLE; // where a frame starts and ends on the gpu, two per t_frame. only made once platform::measure_gpu is on

@@ -46,7 +46,7 @@ static void draw_settings() {
 	begin_window("Settings", "For all of the windows");
 	if (widgets::toggle("Light theme", &light))
 		style::themes::set(light ? style::themes::light : style::themes::dark);
-	widgets::color_edit("Accent", &style::general::main_color.Value.x);
+	widgets::color_edit("Accent", &style::general::main_color.value.x);
 	if (widgets::button("Close"))
 		platform::close(); // this one, not the app
 	end_window();

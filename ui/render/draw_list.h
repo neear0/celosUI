@@ -200,8 +200,8 @@ namespace celosia {
 		void PathFillConvex(t_rgba color) { fill_path(color); }
 		void PushClipRect(const t_vec2& min, const t_vec2& max, bool inside = false) { push_clip(min, max, inside); }
 		void PopClipRect() { pop_clip(); }
-		t_vec2 GetClipRectMin() const { return clip().Min; }
-		t_vec2 GetClipRectMax() const { return clip().Max; }
+		t_vec2 GetClipRectMin() const { return clip().min; }
+		t_vec2 GetClipRectMax() const { return clip().max; }
 		void PushTextureID(t_texture texture) { push_texture(texture); }
 		void PopTextureID() { pop_texture(); }
 		void AddCallback(t_draw_callback callback, void* data) { this->callback(callback, data); }
@@ -215,7 +215,7 @@ namespace celosia {
 		void new_draw();
 		void look_changed();
 		void arc(const t_vec2& center, float radius, int from, int to);
-		t_rect turn(const t_rect& r) const { return frame.turned ? t_rect(frame.turned_about - r.Max.x, r.Min.y, frame.turned_about - r.Min.x, r.Max.y) : r; } // there and back
+		t_rect turn(const t_rect& r) const { return frame.turned ? t_rect(frame.turned_about - r.max.x, r.min.y, frame.turned_about - r.min.x, r.max.y) : r; } // there and back
 	};
 
 	struct t_draw_data { // a finished frame

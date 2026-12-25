@@ -13,8 +13,8 @@ bool celosia::widgets::icon_button(const char* icon, const char* tip, float size
     if (visible) {
         bool hovered, held;
         pressed = core::button(rect, id, &hovered, &held);
-        render_frame_animated(id, rect.Min, rect.Max, look.fill.get(hovered, held && hovered), (float)style::general::rounding);
-        render::text::draw_aligned(core::drawlist(), rect.Min, rect.Max, t_vec2(0.5f, 0.5f), look.icon.get(hovered, held), icon, render::text::label_end(icon));
+        render_frame_animated(id, rect.min, rect.max, look.fill.get(hovered, held && hovered), (float)style::general::rounding);
+        render::text::draw_aligned(core::drawlist(), rect.min, rect.max, t_vec2(0.5f, 0.5f), look.icon.get(hovered, held), icon, render::text::label_end(icon));
     }
     if (tip)
         tooltip(tip);

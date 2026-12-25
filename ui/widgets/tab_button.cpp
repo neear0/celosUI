@@ -10,16 +10,16 @@ static void tab_style(t_id id, const t_rect bb, const char* label, t_vec2 label_
     if (edge && glow > 0.01f) { // the active tab glows in the accent, fading in and out
         t_vec4 color = look.glow.get();
         color.w *= glow;
-        celosia::effects::glow(celosia::core::drawlist(), bb.Min, bb.Max, t_color(color), rounding, look.glow_size * celosia::style::scale);
+        celosia::effects::glow(celosia::core::drawlist(), bb.min, bb.max, t_color(color), rounding, look.glow_size * celosia::style::scale);
     }
 
     if (celosia::style::fills::tab) {
         const float hover = celosia::animations::set(celosia::animations::key("tab_hover", id), hovered ? 1.f : 0.f, celosia::style::themes::active.color_speed);
-        celosia::effects::draw(celosia::core::drawlist(), bb.Min, bb.Max, celosia::style::fills::tab, { rounding, hover, glow });
+        celosia::effects::draw(celosia::core::drawlist(), bb.min, bb.max, celosia::style::fills::tab, { rounding, hover, glow });
     }
     if (edge)
-        celosia::widgets::render_frame_border_animated(id, bb.Min, bb.Max, active ? look.border_active : look.border.get(hovered, held && hovered), rounding);
-    celosia::render::text::draw_aligned(celosia::core::drawlist(), bb.Min + padding, bb.Max - padding, t_vec2(0.5f, 0.5f), look.text, label, celosia::render::text::label_end(label), &label_size, &bb);
+        celosia::widgets::render_frame_border_animated(id, bb.min, bb.max, active ? look.border_active : look.border.get(hovered, held && hovered), rounding);
+    celosia::render::text::draw_aligned(celosia::core::drawlist(), bb.min + padding, bb.max - padding, t_vec2(0.5f, 0.5f), look.text, label, celosia::render::text::label_end(label), &label_size, &bb);
 }
 
 bool celosia::widgets::tab_button(const char* label, const t_vec2& size_arg) {

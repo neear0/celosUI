@@ -47,11 +47,11 @@ namespace celosia::effects {
 	struct t_tint { // a color, or one of the theme's that's looked up when it's drawn
 		t_vec4 value;
 		t_color (*from)() = nullptr;
-		t_tint(const t_color& color) : value(color.Value) {}
+		t_tint(const t_color& color) : value(color.value) {}
 		t_tint(const t_vec4& color) : value(color) {}
-		t_tint(t_rgba color) : value(t_color(color).Value) {}
+		t_tint(t_rgba color) : value(t_color(color).value) {}
 		t_tint(t_color (*from)()) : from(from) {}
-		t_vec4 get() const { return from ? from().Value : value; }
+		t_vec4 get() const { return from ? from().value : value; }
 	};
 
 	// for the structs celosui_add_shader() makes, they put their parameters into the shader's constants with these

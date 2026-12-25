@@ -34,7 +34,7 @@ const t_node* t_tree::at(t_vec2 pos) const {
     for (int i = 1; i < count; i++) {
         const t_node& node = nodes[i];
         const int over = node.floating ? INT_MAX : node.level;
-        if (over >= level && node.rect.Contains(pos) && !(node.state & (state_hidden | state_repeats))) {
+        if (over >= level && node.rect.contains(pos) && !(node.state & (state_hidden | state_repeats))) {
             found = &node;
             level = over;
         }
@@ -231,11 +231,11 @@ void celosia::accessibility::item(e_role role, const char* label, const t_about&
     node.is_item = last.id != 0;
     if (last.takes_focus)
         node.state |= state_focusable;
-    if (!last.surface->shown || !node.rect.Overlaps(clip))
+    if (!last.surface->shown || !node.rect.overlaps(clip))
         node.state |= state_hidden;
     else {
         node.shown = node.rect;
-        node.shown.ClipWithFull(clip);
+        node.shown.clip_inside(clip);
     }
 }
 
@@ -344,13 +344,13 @@ void celosia::accessibility::end_frame(bool stayed) {
             bool hidden = !node.is_item, only_text = true; // it is when all in it are
             t_rect all(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX), shown = all;
             for (int k = node.first; k >= 0; k = tree.nodes[k].next) {
-                all.Add(tree.nodes[k].rect);
+                all.add(tree.nodes[k].rect);
                 if (!(tree.nodes[k].state & state_hidden))
-                    shown.Add(tree.nodes[k].shown);
+                    shown.add(tree.nodes[k].shown);
                 hidden &= (tree.nodes[k].state & state_hidden) != 0;
                 only_text &= tree.nodes[k].role == e_role::text;
             }
-            if (!node.is_item && node.rect.GetWidth() <= 0.f)
+            if (!node.is_item && node.rect.width() <= 0.f)
                 node.rect = all;
             if (hidden)
                 node.state |= state_hidden;

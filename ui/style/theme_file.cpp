@@ -299,7 +299,7 @@ namespace {
         }
         for (const t_named_color& color : colors)
             if (key == color.name) {
-                *right = read_hex(value, &(theme.*color.at).Value);
+                *right = read_hex(value, &(theme.*color.at).value);
                 return true;
             }
         for (const t_size& size : sizes)
@@ -385,8 +385,8 @@ std::string celosia::style::themes::write(const t_theme& theme, const t_theme& b
     if (built_in(base.name))
         line("base", base.name);
     for (const t_named_color& color : colors) {
-        const t_vec4& now = (theme.*color.at).Value;
-        if (memcmp(&now, &(base.*color.at).Value, sizeof(now)) != 0)
+        const t_vec4& now = (theme.*color.at).value;
+        if (memcmp(&now, &(base.*color.at).value, sizeof(now)) != 0)
             line(color.name, hex(now, true));
     }
     if (theme.glass_floor != base.glass_floor)

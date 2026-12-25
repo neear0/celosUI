@@ -158,7 +158,7 @@ namespace {
         float pixels(float size) const { return larger(1.f, rounded(size * scale)); }
 
         void lines(int first, int last, bool quoted, e_block kind) {
-            const float top = clip.Min.y - pos.y, bottom = clip.Max.y - pos.y;
+            const float top = clip.min.y - pos.y, bottom = clip.max.y - pos.y;
             const auto begin = all.lines.begin();
             first = (int)(std::partition_point(begin + first, begin + last, [top](const t_line& line) { return line.y + line.height <= top; }) - begin);
             for (int n = first; n < last && all.lines[n].y < bottom; n++)
@@ -186,7 +186,7 @@ namespace {
                 if (to > line.end && line.shaped < 0) // on to the next one
                     mark(end, end + whole(line.height * 0.25f));
             }
-            const t_vec4 cut(clip.Min.x, clip.Min.y, clip.Max.x, clip.Max.y);
+            const t_vec4 cut(clip.min.x, clip.min.y, clip.max.x, clip.max.y);
             const char* const text = document.text.data();
             const resources::shaping::t_layout* const shaped = line.shaped >= 0 ? &all.shape(document, all.shaped[line.shaped]) : nullptr;
             const auto draw = [&](const t_face& face, float x, t_rgba color, int begin, int end, int part, int part_end) {
@@ -238,9 +238,9 @@ namespace {
             if (!found || !found->texture)
                 return false;
             const t_rect rect(left, base - whole(found->size.y * (right - left) / found->size.x), right, base);
-            drawlist->image(found->texture, rect.Min, rect.Max, t_vec2(0.f, 0.f), t_vec2(1.f, 1.f), t_color(1.f, 1.f, 1.f, style::opacity), (float)style::general::rounding);
+            drawlist->image(found->texture, rect.min, rect.max, t_vec2(0.f, 0.f), t_vec2(1.f, 1.f), t_color(1.f, 1.f, 1.f, style::opacity), (float)style::general::rounding);
             if (selected)
-                drawlist->fill_rect(rect.Min, rect.Max, colors.selection, (float)style::general::rounding);
+                drawlist->fill_rect(rect.min, rect.max, colors.selection, (float)style::general::rounding);
             return true;
         }
 
@@ -261,9 +261,9 @@ namespace {
                 const t_rect rect(left, top, left + size, top + size);
                 const style::t_look::t_checkbox& box_look = style::themes::active.checkbox;
                 const bool done = place.task == t_place::done;
-                drawlist->rect(rect.Min, rect.Max, done ? box_look.border_on : box_look.border.idle, (float)smaller(style::general::rounding, 3), pixels(1.f));
+                drawlist->rect(rect.min, rect.max, done ? box_look.border_on : box_look.border.idle, (float)smaller(style::general::rounding, 3), pixels(1.f));
                 if (done) {
-                    const t_vec2 points[] = { rect.Min + t_vec2(size * 0.24f, size * 0.52f), rect.Min + t_vec2(size * 0.43f, size * 0.71f), rect.Min + t_vec2(size * 0.77f, size * 0.31f) };
+                    const t_vec2 points[] = { rect.min + t_vec2(size * 0.24f, size * 0.52f), rect.min + t_vec2(size * 0.43f, size * 0.71f), rect.min + t_vec2(size * 0.77f, size * 0.31f) };
                     drawlist->polyline(points, 3, box_look.mark, larger(1.f, 1.6f * scale));
                 }
                 return;
@@ -308,16 +308,16 @@ namespace {
             const t_rect rect(pos.x + box.x, pos.y + box.y, pos.x + box.x + box.width, pos.y + box.y + box.height);
             switch (block.kind) {
             case e_block::rule:
-                drawlist->fill_rect(rect.Min, rect.Max, colors.line);
+                drawlist->fill_rect(rect.min, rect.max, colors.line);
                 break;
             case e_block::code: {
                 const float rounding = (float)style::general::rounding;
-                drawlist->fill_rect(rect.Min, rect.Max, look.block_fill, rounding);
-                drawlist->rect(rect.Min, rect.Max, look.block_border, rounding, pixels(1.f));
+                drawlist->fill_rect(rect.min, rect.max, look.block_fill, rounding);
+                drawlist->rect(rect.min, rect.max, look.block_border, rounding, pixels(1.f));
                 if (const std::string_view language = document.language(block); box.header > 0.f) {
                     t_typeface* const font = style::themes::active.fonts.small_text.get();
                     const float edge = rounded(look.block_padding * scale), height = resources::fonts::line_height(font);
-                    drawlist->text(rect.Min + t_vec2(edge, whole((edge + box.header - height) * 0.5f)), look.language, language.data(), language.data() + language.size(), { font, height });
+                    drawlist->text(rect.min + t_vec2(edge, whole((edge + box.header - height) * 0.5f)), look.language, language.data(), language.data() + language.size(), { font, height });
                 }
                 lines(box.lines, box.lines_end, quoted, block.kind);
                 break;
@@ -326,7 +326,7 @@ namespace {
                 const int columns = block.columns_end - block.columns;
                 for (int row = 0; row < block.rows; row++) {
                     const t_row& at = all.rows[box.rows + row];
-                    if (pos.y + at.y >= clip.Max.y || pos.y + at.y + at.height <= clip.Min.y)
+                    if (pos.y + at.y >= clip.max.y || pos.y + at.y + at.height <= clip.min.y)
                         continue;
                     for (int column = 0; column < columns; column++) {
                         const t_column& in = all.columns[box.columns + row * columns + column];
@@ -334,7 +334,7 @@ namespace {
                     }
                     const float y = pos.y + at.y + at.height, thickness = pixels(row == 0 ? 2.f : 1.f);
                     if (row + 1 < block.rows || block.rows == 1)
-                        drawlist->fill_rect(t_vec2(rect.Min.x, y - thickness), t_vec2(rect.Max.x, y), colors.line);
+                        drawlist->fill_rect(t_vec2(rect.min.x, y - thickness), t_vec2(rect.max.x, y), colors.line);
                 }
                 break;
             }
@@ -346,10 +346,10 @@ namespace {
     void draw_copy(t_drawlist* drawlist, const t_rect& rect, bool hovered, bool held, bool copied, float shows) {
         const style::t_look::t_icon_button& look = style::themes::active.icon_button;
         const style::scoped faded(style::opacity, style::opacity * shows);
-        const float scale = style::scale, size = rounded(rect.GetWidth() * 0.5f), thickness = larger(1.f, 1.2f * scale), rounding = 2.f * scale;
-        const t_vec2 at = whole(rect.GetCenter() - t_vec2(size, size) * 0.5f);
-        drawlist->fill_rect(rect.Min, rect.Max, style::themes::active.markdown.block_fill, (float)style::general::rounding); // it can be over the code
-        drawlist->fill_rect(rect.Min, rect.Max, look.fill.get(hovered, held), (float)style::general::rounding);
+        const float scale = style::scale, size = rounded(rect.width() * 0.5f), thickness = larger(1.f, 1.2f * scale), rounding = 2.f * scale;
+        const t_vec2 at = whole(rect.center() - t_vec2(size, size) * 0.5f);
+        drawlist->fill_rect(rect.min, rect.max, style::themes::active.markdown.block_fill, (float)style::general::rounding); // it can be over the code
+        drawlist->fill_rect(rect.min, rect.max, look.fill.get(hovered, held), (float)style::general::rounding);
         const t_rgba color = copied ? style::t_tone(style::tones::accent) : look.icon.get(hovered, held);
         if (copied) {
             const t_vec2 points[] = { at + t_vec2(size * 0.05f, size * 0.55f), at + t_vec2(size * 0.36f, size * 0.86f), at + t_vec2(size * 0.95f, size * 0.18f) };
@@ -359,9 +359,9 @@ namespace {
         const float side = rounded(size * 0.7f);
         drawlist->rect(at + t_vec2(size - side, 0.f), at + t_vec2(size, side), color, rounding, thickness);
         const t_rect front(at + t_vec2(0.f, size - side), at + t_vec2(side, size));
-        drawlist->fill_rect(front.Min, front.Max, style::themes::active.markdown.block_fill, rounding);
-        drawlist->fill_rect(front.Min, front.Max, look.fill.get(hovered, held), rounding);
-        drawlist->rect(front.Min, front.Max, color, rounding, thickness);
+        drawlist->fill_rect(front.min, front.max, style::themes::active.markdown.block_fill, rounding);
+        drawlist->fill_rect(front.min, front.max, look.fill.get(hovered, held), rounding);
+        drawlist->rect(front.min, front.max, color, rounding, thickness);
     }
 }
 
@@ -393,10 +393,10 @@ std::string_view celosia::widgets::markdown(const char* label, std::string_view 
     const core::from_left as_it_reads(pos.x, pos.x + width); // what's in it is on the right where it begins there
     t_drawlist* const drawlist = core::drawlist();
     const t_rect rect(pos, pos + size), clip = drawlist->clip();
-    const bool visible = rect.Overlaps(clip);
-    const int first = visible ? all.block_at(clip.Min.y - pos.y) : blocks, last = visible ? smaller(all.block_at(clip.Max.y - pos.y) + 1, blocks) : blocks;
+    const bool visible = rect.overlaps(clip);
+    const int first = visible ? all.block_at(clip.min.y - pos.y) : blocks, last = visible ? smaller(all.block_at(clip.max.y - pos.y) + 1, blocks) : blocks;
     const auto on_screen = [&](t_rect at) {
-        at.Translate(pos);
+        at.move(pos);
         return at;
     };
 
@@ -469,7 +469,7 @@ std::string_view celosia::widgets::markdown(const char* label, std::string_view 
                     accessibility::name(said.c_str());
                 }
                 accessibility::end();
-                for (; stop < box.stops_end && all.rects[all.stops[stop].rects].Min.y < at.y + at.height; stop++)
+                for (; stop < box.stops_end && all.rects[all.stops[stop].rects].min.y < at.y + at.height; stop++)
                     use(stop);
             }
             accessibility::end();
@@ -533,7 +533,7 @@ std::string_view celosia::widgets::markdown(const char* label, std::string_view 
     int code_under_mouse = -1;
     if (core::hoverable(rect, 0))
         for (int b = first; b < last; b++)
-            if (const t_box& box = all.boxes[b]; document.blocks[b].kind == e_block::code && on_screen(t_rect(box.x, box.y, box.x + box.width, box.y + box.height)).Contains(input::mouse_pos()))
+            if (const t_box& box = all.boxes[b]; document.blocks[b].kind == e_block::code && on_screen(t_rect(box.x, box.y, box.x + box.width, box.y + box.height)).contains(input::mouse_pos()))
                 code_under_mouse = b;
     bool hovered = false, held = false;
     if (core::add(rect, text_id, core::item_no_focus))
@@ -601,7 +601,7 @@ std::string_view celosia::widgets::markdown(const char* label, std::string_view 
         }
         selection.says = selection.hash(document);
         core::t_surface* const s = core::surface();
-        const float mouse = input::mouse_pos().y, over = mouse < clip.Min.y ? mouse - clip.Min.y : mouse > clip.Max.y ? mouse - clip.Max.y : 0.f;
+        const float mouse = input::mouse_pos().y, over = mouse < clip.min.y ? mouse - clip.min.y : mouse > clip.max.y ? mouse - clip.max.y : 0.f;
         if (over != 0.f && s->scroll_max > 0.f) { // it goes on there, the faster the further away
             s->scroll_target = clamp(s->scroll_target + over * 10.f * smaller(ui::delta_time, 0.1f), 0.f, s->scroll_max);
             ui::animate();

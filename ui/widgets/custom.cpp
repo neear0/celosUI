@@ -14,7 +14,7 @@ t_custom celosia::widgets::custom(const char* label, const t_custom_options& opt
     const t_vec2 padding = style::frame::size_padding;
     const t_vec2 size = core::item_size(t_vec2(rounded(options.size.x * style::scale), rounded(options.size.y * style::scale)), core::item_width(label_size.x), core::frame_height());
     const t_rect frame(core::cursor(), core::cursor() + size);
-    const t_rect rect(frame.Min, frame.Max + t_vec2(label_size.x > 0.f ? style::general::inner_spacing.x + label_size.x : 0.f, 0.f));
+    const t_rect rect(frame.min, frame.max + t_vec2(label_size.x > 0.f ? style::general::inner_spacing.x + label_size.x : 0.f, 0.f));
     core::layout(rect, label_size.x > 0.f ? whole(larger((size.y - label_size.y) * 0.5f, 0.f)) : padding.y);
 
     t_custom out;
@@ -34,7 +34,7 @@ t_custom celosia::widgets::custom(const char* label, const t_custom_options& opt
         out.pressed = core::button(rect, id, &hovered, &held, options.flags);
     static_cast<t_item&>(out) = item(id, label, rect, frame, hovered, held);
     if (label_size.x > 0.f)
-        render::text::draw(out.drawlist, t_vec2(frame.Max.x + style::general::inner_spacing.x, frame.GetCenter().y - label_size.y * 0.5f), style::t_tone(style::tones::text), label, render::text::label_end(label));
+        render::text::draw(out.drawlist, t_vec2(frame.max.x + style::general::inner_spacing.x, frame.center().y - label_size.y * 0.5f), style::t_tone(style::tones::text), label, render::text::label_end(label));
     return out;
 }
 
@@ -43,7 +43,7 @@ float t_custom::ease(const char* name, float goal, float speed) const { return a
 t_color t_custom::ease(const char* name, const style::t_tone& goal) const { return animations::set(animations::key(name, id), goal.get(), style::themes::active.color_speed); }
 
 t_vec2 t_custom::mouse() const {
-    const t_vec2 size = frame.GetSize(), at = input::mouse_pos() - frame.Min;
+    const t_vec2 size = frame.size(), at = input::mouse_pos() - frame.min;
     return t_vec2(size.x > 0.f ? saturate(at.x / size.x) : 0.f, size.y > 0.f ? saturate(at.y / size.y) : 0.f);
 }
 

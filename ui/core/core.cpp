@@ -73,10 +73,10 @@ static std::unordered_map<t_id, std::string> id_labels;   // what ids were made 
 static std::unordered_set<t_id> ids_logged;
 #endif
 
-static t_rect flipped(const t_rect& rect, float about) { return t_rect(about - rect.Max.x, rect.Min.y, about - rect.Min.x, rect.Max.y); }
+static t_rect flipped(const t_rect& rect, float about) { return t_rect(about - rect.max.x, rect.min.y, about - rect.min.x, rect.max.y); }
 static t_rect in_ui(const t_rect& rect) { return shared.turned ? flipped(rect, shared.turned_about) : rect; } // from where something is being added to where it is in the ui, it's the same back
 static t_rect clip_in_ui(const t_surface* s) { return s->from_left ? flipped(s->clip, s->about) : s->clip; }
-static bool shows_in(const t_rect& rect, const t_surface* s) { return shared.turned == s->from_left ? rect.Overlaps(s->clip) : in_ui(rect).Overlaps(clip_in_ui(s)); } // both are turned about the same place, or neither is
+static bool shows_in(const t_rect& rect, const t_surface* s) { return shared.turned == s->from_left ? rect.overlaps(s->clip) : in_ui(rect).overlaps(clip_in_ui(s)); } // both are turned about the same place, or neither is
 
 static t_vec2 window_to_ui(t_vec2 pos) { // the pixel right of there is the one left of it then, so it can't be right on the edge
 	return from_right && pos.x != -FLT_MAX ? t_vec2(std::nextafter(width - pos.x, -FLT_MAX), pos.y) : pos;
@@ -138,7 +138,7 @@ static void mirror() { // the finished frame
 	for (t_drawlist* list : data.lists) {
 		flip(list, 0, width);
 		for (t_draw& command : list->draws) // cut off at the same pixels as from the left, which one that's in the middle of a pixel leaves out
-			command.clip = t_rect(width - floorf(command.clip.Max.x * scale) / scale, command.clip.Min.y, width - floorf(command.clip.Min.x * scale) / scale, command.clip.Max.y);
+			command.clip = t_rect(width - floorf(command.clip.max.x * scale) / scale, command.clip.min.y, width - floorf(command.clip.min.x * scale) / scale, command.clip.max.y);
 	}
 	celosia::effects::mirror(0, 0, width);
 }
@@ -146,25 +146,25 @@ static void mirror() { // the finished frame
 static t_surface* surface_under(t_vec2 mouse) { // the deepest surface under the mouse, popups blocking the window
 	t_surface* root = nullptr;
 	for (int i = (int)roots_last.size() - 1; i >= 0 && !root; i--)
-		if (roots_last[i]->floating && roots_last[i]->hover_rect.Contains(mouse))
+		if (roots_last[i]->floating && roots_last[i]->hover_rect.contains(mouse))
 			root = roots_last[i];
 	if (root) {}
 	else if (!popups.empty()) { // only a popup can be hovered then, clicking anywhere else closes them
 		for (int i = (int)popups.size() - 1; i >= 0 && !root; i--) {
 			t_surface* popup = celosia::core::find(popups[i].id);
-			if (popup && popup->shown && popup->frame == frame_count - 1 && popup->hover_rect.Contains(mouse))
+			if (popup && popup->shown && popup->frame == frame_count - 1 && popup->hover_rect.contains(mouse))
 				root = popup;
 		}
 	}
 	else {
 		for (int i = (int)roots_last.size() - 1; i >= 0 && !root; i--)
-			if (roots_last[i]->kind == t_surface::window && roots_last[i]->hover_rect.Contains(mouse))
+			if (roots_last[i]->kind == t_surface::window && roots_last[i]->hover_rect.contains(mouse))
 				root = roots_last[i];
 	}
 	for (t_surface* s = root; s; ) { // into the scroll areas, the last one begun is on top
 		t_surface* child = nullptr;
 		for (int i = (int)s->children.size() - 1; i >= 0 && !child; i--)
-			if (s->children[i]->hover_rect.Contains(mouse))
+			if (s->children[i]->hover_rect.contains(mouse))
 				child = s->children[i];
 		if (!child)
 			return s;
@@ -239,19 +239,19 @@ static float box_gap(float min_a, float max_a, float min_b, float max_b) { // fr
 
 static int nearest(int from, int arrow) { // the closest item that way, by the gap between them and then between their centers
 	const t_focusable& current = focusables[from];
-	const t_vec2 center = current.rect.GetCenter();
+	const t_vec2 center = current.rect.center();
 	int best = -1;
 	float best_gap = FLT_MAX, best_centers = FLT_MAX;
 	for (int i = 0; i < (int)focusables.size(); i++) {
 		const t_focusable& f = focusables[i];
 		if (i == from || f.level != current.level)
 			continue;
-		if (f.surface != current.surface && !f.rect.Overlaps(clip_in_ui(f.surface))) // in another surface only what shows, in its own it scrolls into view
+		if (f.surface != current.surface && !f.rect.overlaps(clip_in_ui(f.surface))) // in another surface only what shows, in its own it scrolls into view
 			continue;
 		// which way it is: along the gap between the boxes, or between the centers when they overlap
-		t_vec2 d(box_gap(current.rect.Min.x, current.rect.Max.x, f.rect.Min.x, f.rect.Max.x), box_gap(current.rect.Min.y, current.rect.Max.y, f.rect.Min.y, f.rect.Max.y));
+		t_vec2 d(box_gap(current.rect.min.x, current.rect.max.x, f.rect.min.x, f.rect.max.x), box_gap(current.rect.min.y, current.rect.max.y, f.rect.min.y, f.rect.max.y));
 		const float gap = fabsf(d.x) + fabsf(d.y);
-		const t_vec2 c = f.rect.GetCenter() - center;
+		const t_vec2 c = f.rect.center() - center;
 		const float centers = fabsf(c.x) + fabsf(c.y);
 		if (d.x == 0.f && d.y == 0.f)
 			d = c;
@@ -272,12 +272,12 @@ static void scroll_into_view(t_surface* s, t_rect rect) { // with a little room 
 	for (; s && s->kind != t_surface::window; s = s->parent) {
 		const t_rect& view = s->parent ? s->inner : s->clip;
 		const float before = s->scroll_target;
-		rect.TranslateY(s->scroll - before); // it may still be on its way there
-		if (rect.Min.y - room < view.Min.y)
-			s->scroll_target = larger(before + rect.Min.y - room - view.Min.y, 0.f);
-		else if (rect.Max.y + room > view.Max.y)
-			s->scroll_target = smaller(before + rect.Max.y + room - view.Max.y, larger(s->scroll_max, before)); // a list may have sent it further already, it grew
-		rect.TranslateY(before - s->scroll_target);
+		rect.move(t_vec2(0.f, s->scroll - before)); // it may still be on its way there
+		if (rect.min.y - room < view.min.y)
+			s->scroll_target = larger(before + rect.min.y - room - view.min.y, 0.f);
+		else if (rect.max.y + room > view.max.y)
+			s->scroll_target = smaller(before + rect.max.y + room - view.max.y, larger(s->scroll_max, before)); // a list may have sent it further already, it grew
+		rect.move(t_vec2(0.f, before - s->scroll_target));
 	}
 }
 
@@ -298,14 +298,14 @@ static t_surface* to_page(const t_focusable* current) { // what page down and th
 				return s;
 	t_surface* largest = nullptr;
 	for (const auto& entry : surfaces)
-		if (scrolls(entry.second.get()) && (!largest || entry.second->clip.GetArea() > largest->clip.GetArea()))
+		if (scrolls(entry.second.get()) && (!largest || entry.second->clip.area() > largest->clip.area()))
 			largest = entry.second.get();
 	return largest ? largest : popup; // in a menu they still go to the first and the last
 }
 
 static void page(t_surface* s, const t_focusable* current, int key) { // current: the one the keyboard is on, it goes along when that's in there
 	using namespace celosia;
-	const float height = s->inner.GetHeight(), before = s->scroll_target;
+	const float height = s->inner.height(), before = s->scroll_target;
 	const bool all = key == keys::home || key == keys::end, down = key == keys::page_down || key == keys::end;
 	const float by = all ? s->scroll_max : larger(height - core::font_size() * 2.f, height * 0.5f); // a little of what was there stays
 	s->scroll_target = clamp(before + (down ? by : -by), 0.f, s->scroll_max);
@@ -314,11 +314,11 @@ static void page(t_surface* s, const t_focusable* current, int key) { // current
 	if (!current || !is_in(current->surface, s))
 		return;
 	if (paging != s->id) // otherwise it's still on its way from the last time
-		paged_to = current->rect.GetCenter() + t_vec2(0.f, s->scroll - before);
+		paged_to = current->rect.center() + t_vec2(0.f, s->scroll - before);
 	paging = s->id;
 	if (all || s->scroll_target == before) // it goes to the last one, or the first
-		paged_to.y = down ? s->clip.Max.y : s->clip.Min.y;
-	paged_to.y = clamp(paged_to.y, s->clip.Min.y, s->clip.Max.y);
+		paged_to.y = down ? s->clip.max.y : s->clip.min.y;
+	paged_to.y = clamp(paged_to.y, s->clip.min.y, s->clip.max.y);
 }
 
 static int paged() { // the item that's at paged_to once the surface is there, -1 when that isn't known yet or there's none
@@ -331,17 +331,17 @@ static int paged() { // the item that's at paged_to once the surface is there, -
 	float best_gap = FLT_MAX;
 	for (int i = 0; i < (int)focusables.size(); i++) {
 		t_rect rect = focusables[i].rect;
-		rect.TranslateY(s->scroll - s->scroll_target);
-		if (!is_in(focusables[i].surface, s) || rect.Max.y <= s->clip.Min.y || rect.Min.y >= s->clip.Max.y)
+		rect.move(t_vec2(0.f, s->scroll - s->scroll_target));
+		if (!is_in(focusables[i].surface, s) || rect.max.y <= s->clip.min.y || rect.min.y >= s->clip.max.y)
 			continue;
-		const float gap = fabsf(box_gap(rect.Min.x, rect.Max.x, paged_to.x, paged_to.x)) + fabsf(box_gap(rect.Min.y, rect.Max.y, paged_to.y, paged_to.y));
+		const float gap = fabsf(box_gap(rect.min.x, rect.max.x, paged_to.x, paged_to.x)) + fabsf(box_gap(rect.min.y, rect.max.y, paged_to.y, paged_to.y));
 		if (gap < best_gap) {
 			best_gap = gap;
 			best = i;
 		}
 	}
 	// a long list only has the rows that show, others may turn up on the way
-	if (fabsf(s->scroll - s->scroll_target) >= 1.f && (best < 0 || best_gap > focusables[best].rect.GetHeight()))
+	if (fabsf(s->scroll - s->scroll_target) >= 1.f && (best < 0 || best_gap > focusables[best].rect.height()))
 		return -1;
 	paging = 0;
 	return best;
@@ -443,20 +443,20 @@ static void draw_ring() { // around the item the keyboard is on, sliding from th
 	const style::t_look::t_ring& look = style::themes::active.focus;
 	const float margin = look.gap * style::scale, thickness = look.thickness * style::scale;
 	t_rect goal = f.rect;
-	goal.Expand(margin);
+	goal.expand(margin);
 	if (ring_alpha < 0.05f) // coming in, it starts where it goes
 		ring = goal;
 	const float speed = look.speed;
-	ring = t_rect(animations::functions::calc_smooth(ring.Min.x, goal.Min.x, speed), animations::functions::calc_smooth(ring.Min.y, goal.Min.y, speed),
-		animations::functions::calc_smooth(ring.Max.x, goal.Max.x, speed), animations::functions::calc_smooth(ring.Max.y, goal.Max.y, speed));
+	ring = t_rect(animations::functions::calc_smooth(ring.min.x, goal.min.x, speed), animations::functions::calc_smooth(ring.min.y, goal.min.y, speed),
+		animations::functions::calc_smooth(ring.max.x, goal.max.x, speed), animations::functions::calc_smooth(ring.max.y, goal.max.y, speed));
 
 	t_drawlist* drawlist = &f.surface->drawlist; // over everything in its surface, a little past its edges
 	t_rect clip = clip_in_ui(f.surface);
-	clip.Expand(margin + thickness);
+	clip.expand(margin + thickness);
 	t_vec4 color = look.color.get();
 	color.w *= ring_alpha;
-	drawlist->push_clip(clip.Min, clip.Max);
-	drawlist->rect(ring.Min, ring.Max, t_color(color), (float)style::general::rounding + margin, thickness);
+	drawlist->push_clip(clip.min, clip.max);
+	drawlist->rect(ring.min, ring.max, t_color(color), (float)style::general::rounding + margin, thickness);
 	drawlist->pop_clip();
 }
 
@@ -586,7 +586,7 @@ void celosia::core::same_line(float spacing) {
 
 static t_vec2 region_max(const t_surface* s) { // the bottom right of where content goes, scrolled along with it
 	if (s->in_cell)
-		return s->cell.Max;
+		return s->cell.max;
 	return t_vec2(s->pos.x + s->size.x - s->padding.x - (s->scrollbar ? celosia::style::scrollbar::width : 0.f), s->pos.y - s->scroll + s->size.y - s->padding.y);
 }
 
@@ -600,14 +600,14 @@ float celosia::core::item_width() { return item_width(0.f); }
 float celosia::core::item_width(float label) {
 	const t_surface* s = stack.back();
 	if (s->in_cell && s->cell_fills)
-		return whole(larger(s->cell.GetWidth() - (label > 0.f ? style::general::inner_spacing.x + label : 0.f), 4.f));
+		return whole(larger(s->cell.width() - (label > 0.f ? style::general::inner_spacing.x + label : 0.f), 4.f));
 	return whole(s->item_width);
 }
 float celosia::core::fill_width(float width) {
 	const t_surface* s = stack.back();
-	return s->in_cell && s->cell_fills ? larger(s->cell.GetWidth(), 4.f) : width;
+	return s->in_cell && s->cell_fills ? larger(s->cell.width(), 4.f) : width;
 }
-float celosia::core::line_end() { return stack.back()->work.Max.x; }
+float celosia::core::line_end() { return stack.back()->work.max.x; }
 float celosia::core::text_offset() { return stack.back()->line_text_offset; }
 
 t_vec2 celosia::core::item_size(t_vec2 size, float default_w, float default_h) {
@@ -627,7 +627,7 @@ void celosia::core::layout(const t_vec2& size, float text_baseline) {
 	const float line_height = larger(s->line_height, s->cursor.y - line_top + size.y + baseline_offset);
 
 	s->cursor_line_end = t_vec2(s->cursor.x + size.x, line_top);
-	s->cursor = t_vec2(whole(s->in_cell ? s->cell.Min.x : s->pos.x + s->padding.x), whole(line_top + line_height + spacing)); // the next line, on whole pixels
+	s->cursor = t_vec2(whole(s->in_cell ? s->cell.min.x : s->pos.x + s->padding.x), whole(line_top + line_height + spacing)); // the next line, on whole pixels
 	s->cursor_max = t_vec2(larger(s->cursor_max.x, s->cursor_line_end.x), larger(s->cursor_max.y, s->cursor.y - spacing));
 	s->line_height_last = line_height;
 	s->line_height = 0.f;
@@ -636,7 +636,7 @@ void celosia::core::layout(const t_vec2& size, float text_baseline) {
 	s->same_line = false;
 }
 
-void celosia::core::layout(const t_rect& bb, float text_baseline) { layout(bb.GetSize(), text_baseline); }
+void celosia::core::layout(const t_rect& bb, float text_baseline) { layout(bb.size(), text_baseline); }
 
 // one surface for each measure() inside another, and for the scroll areas begun in one
 static std::vector<std::unique_ptr<t_surface>> scratch;
@@ -697,9 +697,9 @@ celosia::core::t_cell_before celosia::core::begin_cell(const t_rect& cell, bool 
 	s->in_cell = true;
 	s->cell_fills = fills;
 	s->cell = cell;
-	s->work.Min.x = cell.Min.x;
-	s->work.Max.x = cell.Max.x;
-	s->cursor = s->cursor_max = s->cursor_line_end = cell.Min;
+	s->work.min.x = cell.min.x;
+	s->work.max.x = cell.max.x;
+	s->cursor = s->cursor_max = s->cursor_line_end = cell.min;
 	s->line_height = s->line_height_last = s->line_text_offset = s->line_text_offset_last = 0.f;
 	s->same_line = false;
 	return before;
@@ -707,7 +707,7 @@ celosia::core::t_cell_before celosia::core::begin_cell(const t_rect& cell, bool 
 
 t_vec2 celosia::core::end_cell(const t_cell_before& before) {
 	t_surface* s = stack.back();
-	const t_vec2 size = s->cursor_max - s->cell.Min;
+	const t_vec2 size = s->cursor_max - s->cell.min;
 	s->cursor = before.cursor, s->cursor_max = before.cursor_max, s->cursor_line_end = before.cursor_line_end;
 	s->line_height = before.line_height, s->line_height_last = before.line_height_last;
 	s->line_text_offset = before.line_text_offset, s->line_text_offset_last = before.line_text_offset_last;
@@ -740,8 +740,8 @@ bool celosia::core::hoverable(const t_rect& bb, t_id id) {
 	if (s != hovered)
 		return false;
 	t_rect visible = in_ui(bb);
-	visible.ClipWith(clip_in_ui(s));
-	if (!visible.Contains(mouse_in_ui()))
+	visible.clip(clip_in_ui(s));
+	if (!visible.contains(mouse_in_ui()))
 		return false;
 	if ((hovered_id != 0 && hovered_id != id) || (active_id != 0 && active_id != id))
 		return false;
@@ -754,8 +754,8 @@ bool celosia::core::over_last() {
 	if (measuring() || !last.surface || last.surface != hovered)
 		return false;
 	t_rect visible = in_ui(last.rect);
-	visible.ClipWith(clip_in_ui(last.surface));
-	return visible.Contains(mouse_in_ui()) && (active_id == 0 || (last.id != 0 && active_id == last.id));
+	visible.clip(clip_in_ui(last.surface));
+	return visible.contains(mouse_in_ui()) && (active_id == 0 || (last.id != 0 && active_id == last.id));
 }
 
 bool celosia::core::button(const t_rect& bb, t_id id, bool* out_hovered, bool* out_held, int flags) {
@@ -909,7 +909,7 @@ t_surface* celosia::core::begin_surface(t_id id, t_surface::e_kind kind, t_vec2 
 		s->item_width = whole(size.x * 0.65f);
 		s->in_cell = false;
 		s->margin = 0.f;
-		s->cursor = s->cursor_start = s->cursor_max = s->cursor_line_end = s->work.Min;
+		s->cursor = s->cursor_start = s->cursor_max = s->cursor_line_end = s->work.min;
 		s->line_height = s->line_height_last = s->line_text_offset = s->line_text_offset_last = 0.f;
 		s->same_line = false;
 		return s;
@@ -949,18 +949,18 @@ t_surface* celosia::core::begin_surface(t_id id, t_surface::e_kind kind, t_vec2 
 	// a scrollbar when last frame's content didn't fit
 	s->scrollbar = kind != t_surface::window && !created && s->content.y + padding.y * 2.f > size.y;
 	s->inner = t_rect(s->pos, s->pos + size - t_vec2(s->scrollbar ? style::scrollbar::width : 0.f, 0.f));
-	s->scroll_max = larger(0.f, s->content.y + padding.y * 2.f - s->inner.GetHeight());
+	s->scroll_max = larger(0.f, s->content.y + padding.y * 2.f - s->inner.height());
 	s->scroll = smaller(s->scroll, s->scroll_max);
 
 	// what's around it clips it: the viewport, a scroll area also what it's in. the hover rect is the part that shows
 	const t_rect host = s->parent ? in_ui(clip_in_ui(s->parent)) : window_rect();
 	s->hover_rect = t_rect(s->pos, s->pos + size);
-	s->hover_rect.ClipWith(host);
+	s->hover_rect.clip(host);
 	s->hover_rect = in_ui(s->hover_rect);
 
 	t_drawlist& dl = s->drawlist;
 	dl.begin(resources::fonts::atlas.texture);
-	dl.push_clip(host.Min, host.Max, false);
+	dl.push_clip(host.min, host.max, false);
 	if (kind == t_surface::window)
 		dl.fill_rect(s->pos, s->pos + size, style::window::background_color(), style::window::rounding());
 
@@ -979,12 +979,12 @@ t_surface* celosia::core::begin_surface(t_id id, t_surface::e_kind kind, t_vec2 
 
 	// items are clipped half the padding in from the sides
 	const float inset = whole(padding.x * 0.5f);
-	s->clip = t_rect(whole(t_vec2(0.5f + s->inner.Min.x + inset, 0.5f + s->inner.Min.y)), whole(t_vec2(0.5f + s->inner.Max.x - inset, 0.5f + s->inner.Max.y)));
-	s->clip.ClipWithFull(host);
-	dl.push_clip(s->clip.Min, s->clip.Max, true);
+	s->clip = t_rect(whole(t_vec2(0.5f + s->inner.min.x + inset, 0.5f + s->inner.min.y)), whole(t_vec2(0.5f + s->inner.max.x - inset, 0.5f + s->inner.max.y)));
+	s->clip.clip_inside(host);
+	dl.push_clip(s->clip.min, s->clip.max, true);
 
-	s->work.Min = whole(s->inner.Min - t_vec2(0.f, s->scroll) + padding);
-	s->work.Max = s->work.Min + t_vec2(larger(0.f, size.x - padding.x * 2.f - (s->scrollbar ? style::scrollbar::width : 0.f)), larger(s->content.y, size.y - padding.y * 2.f));
+	s->work.min = whole(s->inner.min - t_vec2(0.f, s->scroll) + padding);
+	s->work.max = s->work.min + t_vec2(larger(0.f, size.x - padding.x * 2.f - (s->scrollbar ? style::scrollbar::width : 0.f)), larger(s->content.y, size.y - padding.y * 2.f));
 	s->cursor_start = s->pos + padding - t_vec2(0.f, s->scroll);
 	s->cursor = s->cursor_line_end = s->cursor_max = s->cursor_start;
 	s->line_height = s->line_height_last = s->line_text_offset = s->line_text_offset_last = 0.f;

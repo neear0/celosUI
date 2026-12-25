@@ -595,7 +595,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
     const t_vec2 label_size = render::text::size(label, render::text::label_end(label));
     const float width = core::item_size(t_vec2(options.width, 0.f), core::item_width(label_size.x), 0.f).x;
     const t_rect frame(core::cursor(), core::cursor() + t_vec2(width, line_height * larger(rows, 1) + padding.y * 2.f));
-    const t_rect total(frame.Min, frame.Max + t_vec2(label_size.x > 0.f ? inner.x + label_size.x : 0.f, 0.f));
+    const t_rect total(frame.min, frame.max + t_vec2(label_size.x > 0.f ? inner.x + label_size.x : 0.f, 0.f));
     core::layout(total, padding.y);
     const bool visible = core::add(total, id, core::item_text);
     if (core::measuring())
@@ -609,8 +609,8 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
     const style::t_look::t_text_box& look = style::themes::active.text_box;
     if (visible) { // under the scrollbar, so before what's hovered is known
         const effects::t_shape shape = style::fills::frame ? effects::t_shape{ rounding, animations::get(animations::key("text_box_hover", id)), animations::get(animations::key("text_box_held", id)) } : effects::t_shape{};
-        if (!effects::draw(core::drawlist(), frame.Min, frame.Max, style::fills::frame, shape))
-            core::drawlist()->fill_rect(frame.Min, frame.Max, look.fill, rounding);
+        if (!effects::draw(core::drawlist(), frame.min, frame.max, style::fills::frame, shape))
+            core::drawlist()->fill_rect(frame.min, frame.max, look.fill, rounding);
     }
 
     // the part that scrolls is a surface of its own, on the frame
@@ -618,7 +618,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
     if (area) {
         const style::scoped track(style::themes::active.scrollbar.track, look.fill); // it's on the frame, not on a panel
         const style::scoped grab(style::themes::active.scrollbar.grab, look.scrollbar);
-        surface = core::begin_surface(hash("##text", id), core::t_surface::scroll_area, frame.Min, whole(frame.GetSize()), padding);
+        surface = core::begin_surface(hash("##text", id), core::t_surface::scroll_area, frame.min, whole(frame.size()), padding);
     }
     bool hovered, held;
     core::button(frame, id, &hovered, &held, core::item_text);
@@ -640,8 +640,8 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
     t_editor editor{ state, *text, options, area };
     widgets::t_text_result result;
     const t_font font{ core::font(), core::font_size() / core::font()->size, options.password ? whole(line_height * 0.5f) : 0.f };
-    const t_vec2 text_min = area ? surface->cursor_start : frame.Min + padding;
-    const float text_width = area ? surface->work.GetWidth() : frame.GetWidth() - padding.x * 2.f;
+    const t_vec2 text_min = area ? surface->cursor_start : frame.min + padding;
+    const float text_width = area ? surface->work.width() : frame.width() - padding.x * 2.f;
     const auto other_size = [&] { return state.width != text_width || state.font_size != line_height || state.font != font.font || state.fonts_version != resources::fonts::version || state.from_right != from_right; }; // than the lines were worked out for
     const auto line_at = [&](float y) { return clamp((int)floorf((y - text_min.y) / line_height), 0, (int)state.lines.size() - 1); };
 
@@ -673,7 +673,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         else if (same_start) {
             const int from = state.looked_at < before ? state.looked_at : 0, to = smaller(from + piece, before);
             const t_drawlist* const view = core::drawlist();
-            same_start = same(from, to) && same(state.lines[line_at(view->clip().Min.y)].begin, state.lines[line_at(view->clip().Max.y)].end) && (size == before || same(before - piece, before));
+            same_start = same(from, to) && same(state.lines[line_at(view->clip().min.y)].begin, state.lines[line_at(view->clip().max.y)].end) && (size == before || same(before - piece, before));
             state.looked_at = to;
         }
         if (!same_start) {
@@ -1029,19 +1029,19 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         t_drawlist* under = area ? &surface->parent->drawlist : drawlist;
         const t_color border = animations::set(animations::key("text_box_border", id), (editing ? look.border_editing : look.border.get(hovered, held)).get(), style::themes::active.color_speed);
         if (!style::fills::frame.has_edge())
-            under->rect(frame.Min, frame.Max, border, rounding, style::frame::border_size);
+            under->rect(frame.min, frame.max, border, rounding, style::frame::border_size);
         if (label_size.x > 0.f)
-            render::text::draw(under, t_vec2(frame.Max.x + inner.x, frame.Min.y + padding.y), look.text, label, render::text::label_end(label));
+            render::text::draw(under, t_vec2(frame.max.x + inner.x, frame.min.y + padding.y), look.text, label, render::text::label_end(label));
 
         const core::from_left as_it_reads(text_min.x, text_min.x + text_width);
         const float edge = style::frame::border_size;
-        const t_rect clip(t_vec2(text_min.x - cursor_width, frame.Min.y + edge), t_vec2(text_min.x + text_width + cursor_width, frame.Max.y - edge));
+        const t_rect clip(t_vec2(text_min.x - cursor_width, frame.min.y + edge), t_vec2(text_min.x + text_width + cursor_width, frame.max.y - edge));
         const bool overflows = area || state.scroll > 0.f || (state.lines[0].shaped ? line_width(*shown, state.lines[0]) : font.width(*shown, 0, smaller((int)shown->size(), 4096))) > text_width;
         if (overflows)
-            drawlist->push_clip(clip.Min, clip.Max, true);
+            drawlist->push_clip(clip.min, clip.max, true);
         const t_rect view = drawlist->clip();
-        const int first = clamp((int)floorf((view.Min.y - text_min.y) / line_height), 0, (int)state.lines.size());
-        const int last = clamp((int)ceilf((view.Max.y - text_min.y) / line_height), first, (int)state.lines.size());
+        const int first = clamp((int)floorf((view.min.y - text_min.y) / line_height), 0, (int)state.lines.size());
+        const int last = clamp((int)ceilf((view.max.y - text_min.y) / line_height), first, (int)state.lines.size());
         const t_rgba color = look.text, dimmed = look.selection;
         const int selection_from = editor.from(), selection_to = editor.to();
         const bool shows_selection = editing && state.composition.empty() && selection_from != selection_to;
@@ -1051,16 +1051,16 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
             int begin = line.begin, end = line.end;
             float x = text_min.x - state.scroll + line_left(*shown, line);
             if (!area && !line.shaped) { // only the characters that show, it can be much longer than the box
-                while (begin < line.end && x < clip.Min.x) {
+                while (begin < line.end && x < clip.min.x) {
                     const int next = options.password ? next_character(*shown, begin) : right_of(*shown, begin);
                     const float w = font.width(*shown, begin, next);
-                    if (x + w >= clip.Min.x)
+                    if (x + w >= clip.min.x)
                         break;
                     x += w;
                     begin = next;
                 }
                 end = begin;
-                for (float right = x; end < line.end && right < clip.Max.x; ) {
+                for (float right = x; end < line.end && right < clip.max.x; ) {
                     const int next = options.password ? next_character(*shown, end) : right_of(*shown, end);
                     right += font.width(*shown, end, next);
                     end = next;
@@ -1085,7 +1085,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
                     drawlist->fill_circle(t_vec2(x + font.dot * 0.5f, y + line_height * 0.5f), line_height * 0.15f, color);
             }
             else if (line.shaped)
-                resources::shaping::draw(drawlist, font.font, font.scale, t_vec2(x, y), color, t_vec4(view.Min.x, view.Min.y, view.Max.x, view.Max.y), layout_of(font.font, *shown, line), false);
+                resources::shaping::draw(drawlist, font.font, font.scale, t_vec2(x, y), color, t_vec4(view.min.x, view.min.y, view.max.x, view.max.y), layout_of(font.font, *shown, line), false);
             else if (end > begin)
                 drawlist->text(t_vec2(x, y), color, shown->data() + begin, shown->data() + end);
             if (!state.composition.empty()) { // underlined
@@ -1117,7 +1117,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
             const double since = ui::time - state.moved;
             const bool blinks = look.blink > 0.f && since < 10.0;
             if (!blinks || (long long)(since / look.blink) % 2 == 0)
-                drawlist->fill_rect(cursor_rect.Min, cursor_rect.Max, look.cursor);
+                drawlist->fill_rect(cursor_rect.min, cursor_rect.max, look.cursor);
             if (blinks)
                 ui::animate_in(look.blink - (float)fmod(since, look.blink));
         }

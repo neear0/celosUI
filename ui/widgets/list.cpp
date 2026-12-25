@@ -119,14 +119,14 @@ void celosia::widgets::list(const char* label, int count, void (*row)(void* data
 
     const t_vec2 start(s->cursor.x, whole(s->cursor.y));
     const bool at_end = s->scroll_target >= s->scroll_max - 1.f || s->scroll_target == l.end; // or nobody scrolled since it was sent there
-    const int first = heights.at(larger(s->clip.Min.y - start.y, 0.f)); // the first row that shows, it stays where it is
+    const int first = heights.at(larger(s->clip.min.y - start.y, 0.f)); // the first row that shows, it stays where it is
     const float content_max = s->cursor_max.y;
     const float first_y = start.y + heights.top(first);
-    const int goal = heights.at(larger(s->clip.Min.y - start.y + s->scroll_target - s->scroll, 0.f)); // and where it's scrolling to
+    const int goal = heights.at(larger(s->clip.min.y - start.y + s->scroll_target - s->scroll, 0.f)); // and where it's scrolling to
     const float goal_top = heights.top(goal);
-    if (l.width != s->work.GetWidth() || l.scale != style::scale || l.font_size != core::font_size()) { // text wraps elsewhere, or everything has another size
+    if (l.width != s->work.width() || l.scale != style::scale || l.font_size != core::font_size()) { // text wraps elsewhere, or everything has another size
         heights.forget();
-        l.width = s->work.GetWidth();
+        l.width = s->work.width();
         l.scale = style::scale;
         l.font_size = core::font_size();
         l.averaged = 0;
@@ -173,7 +173,7 @@ void celosia::widgets::list(const char* label, int count, void (*row)(void* data
 
     build_hidden(0, first, first - 1);
     int end = first;
-    for (float y = first_y; end < count && y < s->clip.Max.y; end++)
+    for (float y = first_y; end < count && y < s->clip.max.y; end++)
         y = build(end, y);
     build_hidden(end, count, end);
     accessibility::end();
@@ -195,8 +195,8 @@ void celosia::widgets::list(const char* label, int count, void (*row)(void* data
 
     // at the end it stays there while the rows' heights turn out, and when some are added if it's to follow
     if (at_end && (options.follow || (rows_before == count && s->scroll_max > 0.f))) {
-        s->scroll_target = larger(0.f, s->content.y + total - l.total + s->padding.y * 2.f - s->inner.GetHeight()); // content is last frame's
-        if (s->scroll_target - s->scroll_eased > s->inner.GetHeight()) // far away, it doesn't scroll through all of it
+        s->scroll_target = larger(0.f, s->content.y + total - l.total + s->padding.y * 2.f - s->inner.height()); // content is last frame's
+        if (s->scroll_target - s->scroll_eased > s->inner.height()) // far away, it doesn't scroll through all of it
             s->scroll_eased = s->scroll_target;
         l.end = s->scroll_target;
     }

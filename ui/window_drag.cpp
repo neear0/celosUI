@@ -30,27 +30,27 @@ bool celosia::window::over_edge(bool enabled) {
     const t_vec2 mouse = input::mouse_in_window();
     const float edge = style::window::resize_edge * style::scale;
     const t_rect window(t_vec2(0.f, 0.f), ui::size);
-    if (!window.Contains(mouse) || t_rect(window.Min + t_vec2(edge, edge), window.Max - t_vec2(edge, edge)).Contains(mouse))
+    if (!window.contains(mouse) || t_rect(window.min + t_vec2(edge, edge), window.max - t_vec2(edge, edge)).contains(mouse))
         return false;
     const float corner = edge * 3.f; // easier to hit than the edge is thick
-    over = (mouse.x < corner ? edge_left : mouse.x >= window.Max.x - corner ? edge_right : 0) | (mouse.y < corner ? edge_top : mouse.y >= window.Max.y - corner ? edge_bottom : 0);
+    over = (mouse.x < corner ? edge_left : mouse.x >= window.max.x - corner ? edge_right : 0) | (mouse.y < corner ? edge_top : mouse.y >= window.max.y - corner ? edge_bottom : 0);
     if ((over & (edge_left | edge_right)) && (over & (edge_top | edge_bottom))) // a corner
         return true;
-    over = mouse.x < edge ? edge_left : mouse.x >= window.Max.x - edge ? edge_right : mouse.y < edge ? edge_top : edge_bottom;
+    over = mouse.x < edge ? edge_left : mouse.x >= window.max.x - edge ? edge_right : mouse.y < edge ? edge_top : edge_bottom;
     return true;
 }
 
 static void resize(t_vec2 mouse) {
     using namespace celosia;
     const t_vec2 moved = mouse - start_mouse;
-    const t_vec2 smallest(smaller(rounded(platform::min_size.x * style::scale), start.GetWidth()), smaller(rounded(platform::min_size.y * style::scale), start.GetHeight()));
+    const t_vec2 smallest(smaller(rounded(platform::min_size.x * style::scale), start.width()), smaller(rounded(platform::min_size.y * style::scale), start.height()));
     t_rect rect = start;
-    if (resizing & edge_left) rect.Min.x = smaller(start.Min.x + moved.x, start.Max.x - smallest.x);
-    if (resizing & edge_right) rect.Max.x = larger(start.Max.x + moved.x, start.Min.x + smallest.x);
-    if (resizing & edge_top) rect.Min.y = smaller(start.Min.y + moved.y, start.Max.y - smallest.y);
-    if (resizing & edge_bottom) rect.Max.y = larger(start.Max.y + moved.y, start.Min.y + smallest.y);
+    if (resizing & edge_left) rect.min.x = smaller(start.min.x + moved.x, start.max.x - smallest.x);
+    if (resizing & edge_right) rect.max.x = larger(start.max.x + moved.x, start.min.x + smallest.x);
+    if (resizing & edge_top) rect.min.y = smaller(start.min.y + moved.y, start.max.y - smallest.y);
+    if (resizing & edge_bottom) rect.max.y = larger(start.max.y + moved.y, start.min.y + smallest.y);
     own_size = t_vec2(0.f, 0.f);
-    if (!same(rect.Min, resized_to.Min) || !same(rect.Max, resized_to.Max))
+    if (!same(rect.min, resized_to.min) || !same(rect.max, resized_to.max))
         platform::set_window_rect(rect);
     resized_to = rect;
 }
@@ -73,22 +73,22 @@ static bool find_place(t_vec2 mouse) {
     using namespace celosia;
     if (!platform::resizable || !platform::snapping || platform::window_state() != platform::window_normal)
         return false;
-    if (!screen.all.Contains(mouse))
+    if (!screen.all.contains(mouse))
         screen = platform::screen_at(mouse);
-    const bool left = mouse.x <= screen.all.Min.x, right = mouse.x >= screen.all.Max.x - 1.f, top = mouse.y <= screen.all.Min.y;
-    if (!screen.snaps || screen.all.GetWidth() <= 0.f || !left && !right && !top)
+    const bool left = mouse.x <= screen.all.min.x, right = mouse.x >= screen.all.max.x - 1.f, top = mouse.y <= screen.all.min.y;
+    if (!screen.snaps || screen.all.width() <= 0.f || !left && !right && !top)
         return false;
     place = screen.work;
     maximizes = !left && !right;
     if (maximizes)
         return true;
-    const float corner = screen.all.GetHeight() * 0.1f;
-    const t_vec2 center(whole(place.GetCenter().x), whole(place.GetCenter().y));
-    (left ? place.Max.x : place.Min.x) = center.x;
-    if (mouse.y < screen.all.Min.y + corner)
-        place.Max.y = center.y;
-    else if (mouse.y >= screen.all.Max.y - corner)
-        place.Min.y = center.y;
+    const float corner = screen.all.height() * 0.1f;
+    const t_vec2 center(whole(place.center().x), whole(place.center().y));
+    (left ? place.max.x : place.min.x) = center.x;
+    if (mouse.y < screen.all.min.y + corner)
+        place.max.y = center.y;
+    else if (mouse.y >= screen.all.max.y - corner)
+        place.min.y = center.y;
     return true;
 }
 
@@ -99,7 +99,7 @@ static void snap() { // it was let go
     if (maximizes)
         platform::maximize();
     else {
-        own_size = platform::window_rect().GetSize() / style::scale;
+        own_size = platform::window_rect().size() / style::scale;
         platform::set_window_rect(place);
     }
     preview_shown = 0.f; // the window takes its place
@@ -118,7 +118,7 @@ static void preview() {
     preview_shown = animations::functions::calc_smooth(preview_shown, at_place ? 1.f : 0.f, look.speed);
     const float gap = rounded(look.gap * style::scale);
     platform::t_preview preview;
-    preview.rect = t_rect(place.Min + t_vec2(gap, gap), place.Max - t_vec2(gap, gap));
+    preview.rect = t_rect(place.min + t_vec2(gap, gap), place.max - t_vec2(gap, gap));
     preview.fill = look.fill;
     preview.border = look.border;
     preview.border_size = rounded(look.border_size * style::scale);
@@ -129,7 +129,7 @@ static void preview() {
 
 // the corners' pixels by how far they are from the curve, inside is below 0
 std::vector<uint32_t> celosia::platform::preview_corners(const t_preview& preview, int* corner) {
-    const t_vec2 half = preview.rect.GetSize() * 0.5f;
+    const t_vec2 half = preview.rect.size() * 0.5f;
     const float rounding = clamp(preview.rounding, 0.f, smaller(half.x, half.y));
     *corner = larger(0, (int)smaller(ceilf(larger(rounding, preview.border_size)), smaller(half.x, half.y) - 0.5f));
     const int size = *corner * 2 + 1;
@@ -160,7 +160,7 @@ static void move(t_vec2 mouse) {
     }
     if (pulled) {
         pulled = false;
-        grabbed.x = rounded(grabbed.x * platform::window_rect().GetWidth());
+        grabbed.x = rounded(grabbed.x * platform::window_rect().width());
         moved_to = t_vec2(-FLT_MAX, -FLT_MAX);
     }
     if (const t_vec2 size = size_before_snap(); size.x > 0.f) { // the same for one that's snapped
@@ -221,19 +221,19 @@ void celosia::window::drag() { // once it's drawn
             resizing = over;
             start = resized_to = platform::window_rect();
         }
-        else if (platform::window_state() != platform::window_fullscreen && t_rect(0.f, 0.f, ui::size.x, style::titlebar::height).Contains(input::mouse_in_window())) {
+        else if (platform::window_state() != platform::window_fullscreen && t_rect(0.f, 0.f, ui::size.x, style::titlebar::height).contains(input::mouse_in_window())) {
             if (platform::resizable && input::mouse_clicks(input::left) == 2)
                 platform::window_state() == platform::window_maximized ? platform::restore() : platform::maximize();
             else {
                 dragging = true;
                 grabbed = input::mouse_in_window();
                 moved_scale = style::scale;
-                moved_to = platform::window_rect().Min;
+                moved_to = platform::window_rect().min;
                 pulled = moved = false;
                 screen = {}; // the taskbar may have moved
             }
         }
-        start_mouse = platform::window_rect().Min + input::mouse_in_window(); // the mouse may be further by now
+        start_mouse = platform::window_rect().min + input::mouse_in_window(); // the mouse may be further by now
         asked = ours = false;
     }
     preview();
