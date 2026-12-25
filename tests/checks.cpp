@@ -4449,6 +4449,7 @@ static void made_by_an_app() { // widgets::custom(), beside what examples/own_wi
     static int pressed, shown_pressed;
     static t_rect frame_of, rect_of;
     static bool seen;
+    static float room;
     turned = 150.f, up = 0.5f, pressed = shown_pressed = 0;
     const t_ui items = [] {
         widgets::t_custom w = widgets::custom("Knob", { .size = { 50.f, 40.f }, .about = { .max = 100.f } });
@@ -4458,15 +4459,19 @@ static void made_by_an_app() { // widgets::custom(), beside what examples/own_wi
         w.slide(&up, widgets::slide_up);
         pressed += w.pressed;
         shown_pressed += widgets::custom("Shows", { .size = { 20.f, 20.f }, .shows_only = true }).pressed;
+        const float left = core::available().x;
+        room = left - widgets::custom("##to the right", { .size = { -1.f, 20.f } }).frame.width();
         core::set_cursor(t_vec2(0.f, 5000.f));
         seen = widgets::custom("Out of view").visible;
     };
     style::set_scale(2.f);
     frame(items);
     const bool scaled = frame_of.width() == 100.f && frame_of.height() == 80.f && rect_of.width() > 100.f;
+    const float room_scaled = room;
     style::set_scale(1.f);
     frame(items);
     report("", scaled && frame_of.width() == 50.f && !seen, "a widget of an app's own is scaled, has its label and isn't drawn out of view");
+    report("", room == 1.f && room_scaled == 2.f, "its size can be what it leaves free, also when that's one pixel");
     click(frame_of.center(), items);
     const bool left_alone = turned == 150.f;
     input::add_mouse_button(input::left, true);
