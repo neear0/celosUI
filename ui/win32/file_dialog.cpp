@@ -96,6 +96,7 @@ static bool show(HWND owner, dialog::t_pick& pick) { // false when windows has n
 }
 
 void celosia::platform::pick_files(const std::shared_ptr<dialog::t_pick>& pick) {
+    pick->shows = true; // or it says at once that it can't
     std::thread([pick, owner = (HWND)native_window()] {
         const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE));
         if (!show(owner, *pick))

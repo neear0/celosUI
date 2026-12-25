@@ -1,25 +1,27 @@
 #include "../ui.h"
+#include "paths.h"
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
-#include <filesystem>
 #include <system_error>
+#include <utility>
 
 // dialog::open_file() and the others. a window that was asked for is known by its name, until picked() was told what's the answer
 
 using namespace celosia;
 
 namespace {
-    struct t_asked { std::string name; std::shared_ptr<dialog::t_pick> pick; };
+    struct t_asked {
+        std::string name;
+        std::shared_ptr<dialog::t_pick> pick;
+        std::chrono::steady_clock::time_point since = std::chrono::steady_clock::now();
+        bool own = false; // celosui's window shows
+    };
 }
+static constexpr std::chrono::seconds patience(5); // with a system that doesn't say anything
 static std::vector<t_asked> all;
 static t_by_name<std::string> folders; // where something was picked the last time
-
-static std::filesystem::path path_of(std::string_view utf8) { return std::filesystem::path(std::u8string(utf8.begin(), utf8.end())); }
-static std::string text_of(const std::filesystem::path& path) {
-    const std::u8string text = path.u8string();
-    return std::string(text.begin(), text.end());
-}
 
 static t_asked* find(std::string_view name) {
     const auto it = std::find_if(all.begin(), all.end(), [name](const t_asked& one) { return one.name == name; });
@@ -28,11 +30,11 @@ static t_asked* find(std::string_view name) {
 
 static void ask(dialog::t_pick::e_what what, std::string_view name, const dialog::t_file_options& options) {
     t_asked* one = find(name);
-    if (one && one->pick->state == dialog::t_pick::waits) // it's open already
+    if (one && one->pick->state != dialog::t_pick::answered) // it's open already
         return;
     if (!one)
-        one = &all.emplace_back(std::string(name));
-    one->pick = std::make_shared<dialog::t_pick>();
+        one = &all.emplace_back();
+    *one = { .name = std::string(name), .pick = std::make_shared<dialog::t_pick>() };
     one->pick->what = what;
     one->pick->name = name;
     one->pick->options = options;
@@ -41,9 +43,28 @@ static void ask(dialog::t_pick::e_what what, std::string_view name, const dialog
         folder = last->second;
     std::error_code error;
     if (std::filesystem::path all_of_it = std::filesystem::absolute(path_of(folder), error); !folder.empty() && !error) // it goes to another program
-        folder = text_of(all_of_it.lexically_normal().make_preferred());
-    if (platform::on_screen())
+        folder = tidy(all_of_it);
+    one->pick->shows = !platform::on_screen(); // a test is the user then
+    if (dialog::own_file_window)
+        one->pick->state = dialog::t_pick::missing;
+    else if (platform::on_screen()) {
         platform::pick_files(one->pick);
+        ui::animate_in(std::chrono::duration<float>(patience).count() + 0.1f);
+    }
+}
+
+namespace celosia::dialog { void show_own(const std::shared_ptr<t_pick>& pick); } // see file_window.cpp
+
+static t_asked* look_for(std::string_view name) { // the app asks for it
+    t_asked* const one = all.empty() ? nullptr : find(name);
+    if (!one)
+        return nullptr;
+    int state = dialog::t_pick::waits;
+    if (one->pick->state == state && !one->pick->shows && std::chrono::steady_clock::now() - one->since > patience)
+        one->pick->state.compare_exchange_strong(state, dialog::t_pick::missing);
+    if (one->pick->state == dialog::t_pick::missing && !std::exchange(one->own, true))
+        dialog::show_own(one->pick);
+    return one;
 }
 
 void celosia::dialog::open_file(std::string_view name, const t_file_options& options) { ask(t_pick::files, name, options); }
@@ -51,37 +72,44 @@ void celosia::dialog::open_folder(std::string_view name, const t_file_options& o
 void celosia::dialog::save_file(std::string_view name, const t_file_options& options) { ask(t_pick::save, name, options); }
 
 std::vector<std::string> celosia::dialog::picked(std::string_view name) {
-    const t_asked* const one = all.empty() ? nullptr : find(name);
-    if (!one || one->pick->state == t_pick::waits)
+    const t_asked* const one = look_for(name);
+    if (!one || one->pick->state != t_pick::answered)
         return {};
     std::vector<std::string> out = std::move(one->pick->paths);
     if (!out.empty())
-        folders[name] = one->pick->what == t_pick::folder ? out.front() : text_of(path_of(out.front()).parent_path());
+        folders[name] = one->pick->what == t_pick::folder ? out.front() : utf8_of(path_of(out.front()).parent_path());
     all.erase(all.begin() + (one - all.data()));
     return out;
 }
 
-bool celosia::dialog::picking(std::string_view name) { return pick_of(name) != nullptr; }
+bool celosia::dialog::picking(std::string_view name) {
+    const t_asked* const one = look_for(name);
+    return one && one->pick->state != t_pick::answered;
+}
 
 std::shared_ptr<dialog::t_pick> celosia::dialog::pick_of(std::string_view name) {
     const t_asked* const one = find(name);
-    return one && one->pick->state == t_pick::waits ? one->pick : nullptr;
+    return one && one->pick->state != t_pick::answered ? one->pick : nullptr;
 }
 
-static std::string with_ending(const std::string& path, const std::string& endings) { // it can be left out
-    const std::filesystem::path as_it_is = path_of(path);
-    const std::string ending = text_of(as_it_is.extension()), first = endings.substr(0, endings.find(' '));
-    if (first.empty() || std::any_of(ending.begin(), ending.end(), [](char c) { return (c | 0x20) >= 'a' && (c | 0x20) <= 'z'; })) // "drawing 1.2" has none
-        return path;
-    const std::string out = path + "." + first;
-    std::error_code error;
-    return std::filesystem::exists(path_of(out), error) ? path : out; // the user wasn't asked about that one
+std::string celosia::dialog::title_of(const t_pick& pick) {
+    const char* const own = pick.what == t_pick::save ? words.save_file : pick.what == t_pick::folder ? words.open_folder : pick.options.several ? words.open_files : words.open_file;
+    return pick.options.title.empty() ? own : pick.options.title;
+}
+
+std::string celosia::dialog::with_ending(const std::string& path, const std::string& endings) {
+    const std::string ending = utf8_of(path_of(path).extension()), first = endings.substr(0, endings.find(' '));
+    const bool has_one = std::any_of(ending.begin(), ending.end(), [](char c) { return (c | 0x20) >= 'a' && (c | 0x20) <= 'z'; }); // "drawing 1.2" doesn't
+    return first.empty() || has_one ? path : path + "." + first;
 }
 
 void celosia::dialog::answer(t_pick& pick, std::vector<std::string> paths, int kind) {
     const std::vector<t_file_kind>& kinds = pick.options.kinds;
-    if (pick.what == t_pick::save && !paths.empty() && !kinds.empty())
-        paths.front() = with_ending(paths.front(), kinds[kind >= 0 && kind < (int)kinds.size() ? kind : 0].endings);
+    if (pick.what == t_pick::save && !paths.empty() && !kinds.empty()) {
+        std::error_code error;
+        if (std::string path = with_ending(paths.front(), kinds[kind >= 0 && kind < (int)kinds.size() ? kind : 0].endings); !std::filesystem::exists(path_of(path), error)) // otherwise nobody asked about that one
+            paths.front() = std::move(path);
+    }
     pick.paths = std::move(paths);
     pick.state = t_pick::answered;
     ui::wake();

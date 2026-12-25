@@ -289,6 +289,14 @@ namespace celosia::style {
 			t_states fold = { t(tones::text).alpha(0.05f), t(tones::text).alpha(0.1f), t(tones::text).alpha(0.07f) }; // lines that didn't change
 			t_tone fold_text = t(tones::text).alpha(0.6f);
 		} diff;
+		struct t_files { // the window to pick files in, where the system has none
+			t_states row = { t(tones::text).alpha(0.f), t(tones::text).alpha(0.06f), t(tones::text).alpha(0.1f) };
+			t_tone row_picked = t(tones::accent).alpha(0.35f);
+			t_tone text = tones::text;
+			t_tone about = t(tones::text).alpha(0.55f); // sizes and dates
+			t_tone folder = tones::accent;              // the icons
+			t_tone file = t(tones::text).alpha(0.55f);
+		} files;
 		struct t_scrollbar {
 			t_tone track = tones::panel;
 			t_states grab = { tones::idle, t_vec4(0.41f, 0.41f, 0.41f, 1.f), t_vec4(0.51f, 0.51f, 0.51f, 1.f) };

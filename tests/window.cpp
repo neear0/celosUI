@@ -862,9 +862,26 @@ static void files_to_pick(const t_rect& rect) { // in the desktop's own window, 
     reader->pick({});
     report(picked("project").empty(), "closed without picking any");
     dialog::save_file("drawing", { .kinds = { { "Drawings", "draw" }, { "Pictures", "png" } }, .folder = "/tmp", .name = "flower" });
-    report(asks("SaveFile(" + ours + " \"Save\" [current_name=\"flower\", current_folder=\"/tmp\", filters=[(\"Drawings\" [(0 \"*.[dD][rR][aA][wW]\")]), (\"Pictures\" [(0 \"*.[pP][nN][gG]\")])]])"), "where to save");
+    report(asks("SaveFile(" + ours + " \"Save a file\" [current_name=\"flower\", current_folder=\"/tmp\", filters=[(\"Drawings\" [(0 \"*.[dD][rR][aA][wW]\")]), (\"Pictures\" [(0 \"*.[pP][nN][gG]\")])]])"), "where to save");
     reader->pick({ "file:///tmp/celosui%20flower" }, "Pictures");
     report(picked("drawing") == t_paths { "/tmp/celosui flower.png" }, "with the ending of the kind that was picked");
+
+    static const char* const own = "Another one##pictures";
+    reader->has_portal = false;
+    dialog::open_file("pictures", { .title = "Another one" });
+    report(run([] { return dialog::picking("pictures") && windows::is_open(own); }), "without a portal there's a window of celosui's own");
+    settle();
+    windows::close(own);
+    report(picked("pictures").empty() && !windows::is_open(own), "nothing arrives when that's closed");
+    reader->has_portal = reader->silent = true;
+    dialog::open_file("pictures", { .title = "Another one" });
+    const bool waits = !run([] { return !dialog::picking("pictures") || windows::is_open(own); }, 2.f);
+    report(waits && run([] { return dialog::picking("pictures") && windows::is_open(own); }, 5.f), "with one that doesn't answer it comes after 5 seconds");
+    reader->end_silence();
+    report(run([] { return reader->closed.starts_with("/org/freedesktop/portal/desktop/request/1_1/celosui"); }) && windows::is_open(own), "when the desktop's comes after all it's closed again");
+    settle();
+    windows::close(own);
+    picked("pictures");
 }
 static void screen_readers(const t_rect& rect) { // like orca, see screen_reader.h
     shown = draw_form;

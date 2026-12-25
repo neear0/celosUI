@@ -47,7 +47,27 @@ static void take_answer(t_reader in, dialog::t_pick& pick) {
     dialog::answer(pick, std::move(paths), (int)(std::find_if(kinds.begin(), kinds.end(), [kind](const dialog::t_file_kind& one) { return one.name == kind; }) - kinds.begin()));
 }
 
+static void opened(const t_message& message) { // the portal took the call, and says what its window is called
+    std::string late;
+    {
+        const std::lock_guard lock(guard);
+        const auto one = std::find_if(requests.begin(), requests.end(), [&message](const t_request& one) { return one.serial == message.answers; });
+        if (one == requests.end())
+            return;
+        int state = dialog::t_pick::waits;
+        one->pick->shows = true;
+        if (one->pick->state == state)
+            return;
+        late = t_reader{ .bytes = message.body }.text(); // celosui's own is there instead
+        requests.erase(one);
+    }
+    if (t_connection* const desktop = celosia_glfw::desktop::connection())
+        desktop->send(call_to(portal, late, "org.freedesktop.portal.Request", "Close"));
+}
+
 static void take(t_message& message) {
+    if (message.type == t_message::answer)
+        opened(message);
     std::vector<t_request> over; // that are answered
     {
         const std::lock_guard lock(guard);
@@ -85,7 +105,7 @@ static t_writer as_values(const dialog::t_pick& pick, const std::string& token) 
 
     t_writer out;
     out.text(window);
-    out.text(!options.title.empty() ? options.title : save ? "Save" : folder ? "Open a folder" : options.several ? "Open files" : "Open a file");
+    out.text(dialog::title_of(pick));
     const t_writer::t_array all = out.begin_array(8);
     const auto entry = [&out](const char* name, const char* type) {
         out.align(8);

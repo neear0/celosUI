@@ -408,7 +408,9 @@
     <ClCompile Include="ui\effects\parameters.cpp" />
     <ClCompile Include="ui\effects\reload.cpp" />
     <ClCompile Include="ui\effects\source.cpp" />
+    <ClCompile Include="ui\system\file_window.cpp" />
     <ClCompile Include="ui\system\files.cpp" />
+    <ClCompile Include="ui\system\folders.cpp" />
     <ClCompile Include="ui\tools\code_places.cpp" />
     <ClCompile Include="ui\tools\costs_page.cpp" />
     <ClCompile Include="ui\tools\inspect.cpp" />
@@ -478,6 +480,8 @@
     </ClCompile>
     <ClInclude Include="external\freetype_config\freetype\config\ftmodule.h" />
     <ClInclude Include="ui\system\files.h" />
+    <ClInclude Include="ui\system\folders.h" />
+    <ClInclude Include="ui\system\paths.h" />
     <ClInclude Include="ui\tools\inspect.h" />
     <ClInclude Include="ui\tools\pages.h" />
     <ClInclude Include="ui\tools\theme_values.h" />
