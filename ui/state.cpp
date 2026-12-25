@@ -15,7 +15,7 @@ void ui::t_state::change_places() {
     slots.resize(parts().size());
     for (size_t i = 0; i < slots.size(); i++) {
         const t_part& part = *parts()[i];
-        if (part.whose == (has_window ? of_app : of_window))
+        if (has_window ? part.whose == of_app || (part.whose == of_look && !own_look) : part.whose == of_window)
             continue;
         if (!slots[i])
             slots[i] = part.make();
@@ -31,7 +31,7 @@ void ui::t_state::enter() {
     outer = innermost;
     innermost = this;
     change_places();
-    if (has_window) { // the app's windows can be on monitors that aren't scaled the same
+    if (has_window && !own_look) { // the app's windows can be on monitors that aren't scaled the same
         if (is_new)
             style::scale = scale;
         style::follow_scale(scale);
@@ -42,7 +42,7 @@ void ui::t_state::leave() {
     const float scale = style::scale;
     change_places();
     innermost = outer;
-    if (has_window)
+    if (has_window && !own_look)
         style::follow_scale(scale);
 }
 
@@ -54,7 +54,7 @@ ui::within::within(t_state& state) : state(state) {
     const float scale = style::scale;
     const auto background = style::window::background;
     state.enter();
-    if (is_new && !state.has_window) { // the screen and the system decide on these, not the app
+    if (is_new && (!state.has_window || state.own_look)) { // the screen and the system decide on these, not the app
         style::window::background = background;
         style::set_scale(scale);
         style::themes::set(style::themes::dark, true);
@@ -104,12 +104,12 @@ static const ui::t_kept window(variables::title, ui::size, ui::active, ui::time,
 static const ui::t_kept items(core::last, core::disabled, core::reached, render::tab_content, render::groupbox::room, render::groupbox::index, style::scale, style::opacity);
 static const ui::t_kept values(ui::of_app, variables::config::ints, variables::config::floats, variables::config::bools, variables::config::vec2, variables::config::strings,
     variables::temporary::ints, variables::temporary::floats, variables::temporary::bools, variables::temporary::vec2, variables::temporary::strings, ui::idle_interval, ui::right_to_left, core::keyboard_nav);
-static const ui::t_kept sizes(ui::of_app, style::general::rounding, style::general::rounding_window, style::general::rounding_popup, style::general::scroll_speed, style::general::scroll_multiplier,
+static const ui::t_kept sizes(ui::of_look, style::general::rounding, style::general::rounding_window, style::general::rounding_popup, style::general::scroll_speed, style::general::scroll_multiplier,
     style::general::padding, style::general::spacing, style::general::inner_spacing, style::general::popup_margin, style::scrollbar::width, style::scrollbar::rounding, style::scrollbar::grab_min,
     style::layout::gap, style::layout::align, style::titlebar::height, style::titlebar::button_size, style::titlebar::buttons, style::titlebar::padding, style::sidebar::width,
     style::frame::size_padding, style::frame::border_size, style::frame::tab_switch_animation_max, style::frame::tab_switch_out, style::frame::tab_switch_in,
     style::groupbox::height, style::groupbox::padding, style::groupbox::title_style);
-static const ui::t_kept look(ui::of_app, style::general::main_color, style::general::accent, style::window::background, style::window::noise, style::window::glass_blur, style::window::glass_opacity, style::window::resize_edge,
+static const ui::t_kept look(ui::of_look, style::general::main_color, style::general::accent, style::window::background, style::window::noise, style::window::glass_blur, style::window::glass_opacity, style::window::resize_edge,
     style::themes::active, style::themes::lerp_speed, style::tones::colors,
     style::fills::window, style::fills::panel, style::fills::popup, style::fills::title, style::fills::button, style::fills::tab, style::fills::frame, style::fills::accent,
     style::drawing::button, style::drawing::tab, style::drawing::checkbox, style::drawing::toggle, style::drawing::slider, style::drawing::combo);

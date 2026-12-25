@@ -23,12 +23,12 @@ namespace {
         std::string name, title;   // what it was opened with, and what shows of that
         t_vec2 size;
         std::function<void()> draw, draw_next;
-        windows::t_options options;
+        const windows::t_options options;
         bool made = false;         // it's on the screen
         bool to_front = false, closes = false;
         t_turn turn;
 
-        t_window();
+        explicit t_window(const windows::t_options& options);
         ~t_window();
     };
     struct t_place { t_vec2 pos, size; };
@@ -51,8 +51,9 @@ static std::atomic<bool> woken = false;   // ui::wake()
 
 static double now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
-t_window::t_window() {
+t_window::t_window(const windows::t_options& options) : options(options) {
     has_window = true;
+    own_look = options.own_look;
     turn.window = this;
     everywhere.push_back(this);
 }
@@ -79,12 +80,11 @@ void celosia::windows::open(std::string_view title, t_vec2 size, std::function<v
         window->closes = false;
         return;
     }
-    t_window& window = *list.emplace_back(std::make_unique<t_window>());
+    t_window& window = *list.emplace_back(std::make_unique<t_window>(options));
     window.name = title;
     window.title = title.substr(0, title.find("##"));
     window.size = size;
     window.draw = std::move(draw);
-    window.options = options;
 }
 
 void celosia::windows::close(std::string_view title) {

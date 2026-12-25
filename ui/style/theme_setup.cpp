@@ -326,5 +326,5 @@ void celosia::style::follow_scale(float from) {
 	last_scaled = sizes_now(scale);
 }
 
-static const celosia::ui::t_kept shared(celosia::ui::of_app, target, exact, last_set, last_scaled, exact_set);
+static const celosia::ui::t_kept shared(celosia::ui::of_look, target, exact, last_set, last_scaled, exact_set);
 static const celosia::ui::t_kept kept(exact_window);

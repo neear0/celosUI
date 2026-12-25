@@ -349,7 +349,12 @@ namespace {
         return true;
     }
 
-    struct t_watched { std::string path; std::filesystem::file_time_type saved; bool on = false; } watched;
+    struct t_watched {
+        std::string path;
+        std::filesystem::file_time_type saved; // when it was
+        bool on = false;
+        std::chrono::steady_clock::time_point looked = {};
+    } watched;
     std::filesystem::path path_of(const std::string& utf8) { return std::filesystem::path(std::u8string(utf8.begin(), utf8.end())); }
 }
 
@@ -460,12 +465,11 @@ void celosia::style::themes::reload_changed() {
     if (!watched.on)
         return;
     const float every = 0.5f; // seconds
-    static std::chrono::steady_clock::time_point looked;
     ui::animate_in(every);
     const auto now = std::chrono::steady_clock::now();
-    if (std::chrono::duration<float>(now - looked).count() < every * 0.9f)
+    if (std::chrono::duration<float>(now - watched.looked).count() < every * 0.9f)
         return;
-    looked = now;
+    watched.looked = now;
     std::error_code missing; // an editor may be replacing it right now
     const auto saved = std::filesystem::last_write_time(path_of(watched.path), missing);
     if (missing || saved == watched.saved)
@@ -473,3 +477,5 @@ void celosia::style::themes::reload_changed() {
     watched.saved = saved;
     load_watched(false);
 }
+
+static const celosia::ui::t_kept shared(celosia::ui::of_look, watched);

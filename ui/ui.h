@@ -482,6 +482,7 @@ namespace celosia {
 			bool resizable = false;
 			t_vec2 min_size = { 320.f, 200.f }; // at scale 1
 			bool apart = false;                // has a place of its own in the taskbar, otherwise it stays above the first window and is minimized along with it
+			bool own_look = false;             // its theme and everything else in style is its own and starts out as the default, for a preview of a theme or a tool. set it up in the function that draws it
 		};
 		void open(std::string_view title, t_vec2 size, std::function<void()> draw, const t_options& options = {}); // size at scale 1. one that's open already comes to the front. what follows a ## in the title isn't shown
 		void close(std::string_view title);

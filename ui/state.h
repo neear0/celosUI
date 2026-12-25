@@ -28,6 +28,7 @@ namespace celosia::ui {
 		struct t_slot { virtual ~t_slot() = default; };
 	protected:
 		bool has_window = false; // it's another window of the same app, see windows.cpp
+		bool own_look = false;   // which has a theme and sizes of its own
 	private:
 		friend class within;
 		friend class meanwhile;
@@ -68,6 +69,7 @@ namespace celosia::ui {
 	enum e_whose { // is a value
 		of_ui,     // every t_state has its own
 		of_app,    // the windows of an app share it
+		of_look,   // this too, but for one with a look of its own, see windows::t_options
 		of_window, // only one with a window of its own has it, the rest draw into the one that's there
 	};
 
