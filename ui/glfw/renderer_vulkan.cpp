@@ -225,10 +225,12 @@ void celosia_glfw::renderer::set_viewport(VkCommandBuffer commands, uint32_t wid
 bool celosia_glfw::renderer::draw(const t_draw_data& data, VkCommandBuffer commands, t_geometry& geometry, VkPipeline pipeline, VkDescriptorSet constants) {
     if (!upload(data, geometry))
         return false;
-    const auto begin = [&] {
+    const auto begin = [&](bool all) { // or only what an effect changes, an app's own drawing may have changed any of it
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
         const uint32_t batch = 0; // it's at the front
         vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 1, 1, &constants, 1, &batch);
+        if (!all)
+            return;
         if (data.vertices > 0) {
             const VkDeviceSize start = 0;
             vkCmdBindVertexBuffers(commands, 0, 1, &geometry.vertices.buffer, &start);
@@ -238,14 +240,19 @@ bool celosia_glfw::renderer::draw(const t_draw_data& data, VkCommandBuffer comma
         const t_placing placing = { t_vec2(2.f / data.size.x, 2.f / data.size.y), t_vec2(-1.f, -1.f) };
         vkCmdPushConstants(commands, layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(placing), &placing);
     };
-    begin();
+    begin(true);
+    bool effects_only = true; // since then
     VkDescriptorSet bound = VK_NULL_HANDLE; // most steps have the texture of the one before
     for (const celosia::core::drawing::t_step& step : celosia::core::drawing::steps) {
         if (step.callback) {
-            if (step.callback->callback == reset_drawing)
-                begin();
-            else
+            if (step.callback->callback != reset_drawing) {
                 step.callback->callback(step.list, step.callback);
+                effects_only &= step.callback->callback == celosia::platform::draw_effect;
+            }
+            else {
+                begin(!effects_only);
+                effects_only = true;
+            }
             bound = VK_NULL_HANDLE; // it can have been anything
             continue;
         }

@@ -9,8 +9,6 @@
 #include <dcomp.h>
 #include <dwmapi.h>
 
-#include "../../external/imgui/dx11/imgui_impl_dx11.h"
-
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dcomp.lib")
 #pragma comment(lib, "dwmapi.lib")
@@ -18,6 +16,12 @@
 #pragma comment(lib, "uiautomationcore.lib")
 
 namespace celosia_win32 {
+	template<class T> void release(T*& object) {
+		if (object)
+			object->Release();
+		object = nullptr;
+	}
+
 	namespace d3d {
 		inline ID3D11Device* device;
 		inline ID3D11DeviceContext* device_context;
@@ -46,13 +50,25 @@ namespace celosia_win32 {
 		void report_debug_messages(); // debug builds: prints what the d3d11 debug layer reported since the last call
 	}
 
+	namespace renderer { // draws the draw lists, for all windows. see renderer_d3d11.cpp
+		bool create(); // false when it only got halfway
+		void destroy();
+		bool draw(const t_draw_data& data); // what core::drawing::plan() made of it, into the canvas. false when there's no memory for it
+		void vertices_begin(); // the canvas, its size and the draw lists' vertices are what's drawn with again after a cover
+		void cover_begins();   // cover.hlsl's triangle over other images than the canvas comes next, or over it before draw()
+		void set_viewport(t_vec2 size);
+		void blend(bool on); // or the shader's output replaces what's there
+		ID3D11Buffer* create_constants(size_t size); // null when there's no memory for it
+		void* begin_writing(ID3D11Buffer* buffer); // all of it, then Unmap(). null when the device is lost
+	}
+
 	namespace effect_renderer { // d3d11 side of celosia::effects, see effects_d3d11.cpp
 		bool create(); // what all windows share
 		void destroy();
 		void update_backdrop(); // before each frame, keeps the window's backdrop the size of the canvas
 		void destroy_backdrop();
 		void upload_batch(); // before drawing a frame
-		void clear(const celosia::core::changes::t_region& parts); // of the image that's drawn into. it leaves its own state behind, drawing begins with setting all of it
+		void clear(const celosia::core::changes::t_region& parts); // of the image that's drawn into.
 	}
 
 	// for that long at most, true once the object (null for none) is signaled. messages: one that comes in ends it too.

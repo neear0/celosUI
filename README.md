@@ -1,5 +1,5 @@
 # CelosUI
-A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GLFW + Vulkan). CelosUI has its own core (input, ids, layout, and the window, scroll areas and popups items go on), widgets, themes, animations, shader effects, font and image handling, and the window itself. Its draw lists, fonts and Vulkan renderer are its own too, Dear ImGui's D3D11 renderer is what's left of it.
+A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GLFW + Vulkan). CelosUI has its own core (input, ids, layout, and the window, scroll areas and popups items go on), widgets, themes, animations, shader effects, font and image handling, and the window itself. It started on top of Dear ImGui and has replaced all of it, down to the draw lists, fonts and renderers.
 
 | | |
 |---|---|
@@ -57,7 +57,7 @@ GLFW is patched after it's downloaded (`external/glfw_patch/patch.cmake`) so its
 
 [FreeType](https://freetype.org) rasterizes the fonts. It's downloaded while building (CMake) or before the first build (Visual Studio, into `.deps/`), its hash is checked, and only the modules for TrueType and OpenType fonts are compiled.
 
-Shaders (`ui/shaders/*.hlsl`, and ImGui's D3D11 shaders next to its backend) are compiled at build time and embedded as well, nothing is compiled at runtime. Visual Studio and the Windows CMake build use `fxc` from the Windows SDK, the Linux build uses `glslangValidator` from `glslang-tools` (the GLFW build on Windows takes it from the Vulkan SDK).
+Shaders (`ui/shaders/*.hlsl`) are compiled at build time and embedded as well, nothing is compiled at runtime. Visual Studio and the Windows CMake build use `fxc` from the Windows SDK, the Linux build uses `glslangValidator` from `glslang-tools` (the GLFW build on Windows takes it from the Vulkan SDK).
 
 ## Tests and the benchmark
 Both draw off-screen (`platform::create_offscreen()`), so they need a Vulkan or Direct3D 11 driver but no display. A software one will do, like Mesa's.
@@ -201,7 +201,7 @@ Where things are:
 * `cmake/`: `celosui_add_shader()`
 * `examples/demo/`: the demo, `examples/shaders/`: the shader gallery, `examples/custom/`: a look of its own, `examples/widgets/`: menus, dialogs, toasts and the like, `examples/own_widgets/`: widgets made by an app, `examples/windows/`: more than one window, `examples/markdown/`: a Markdown file, `examples/testing/`: a form and its test
 * `tests/` and `benchmark/`
-* `external/`: ImGui's D3D11 renderer, stb_image, the FreeType config
+* `external/`: stb_image, the FreeType config, what's changed in GLFW
 
 ## Your own look
 A theme is one struct: a palette, and what each widget makes of it (`style::t_look` in `ui/style/tokens.h` lists all of it). Copy one, change it and set it, everything eases over:
@@ -589,4 +589,4 @@ Release builds also turn on Control Flow Guard (`/guard:cf`) and CET shadow stac
 
 ## TODO
 
-To find todos in the code, search all files for "CTODO". This keeps them apart from ImGui's own todos.
+To find todos in the code, search all files for "CTODO". This keeps them apart from the todos of the libraries it uses.
