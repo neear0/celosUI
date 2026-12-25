@@ -361,6 +361,7 @@ static int glfw_key(int key) { // celosia::keys (windows virtual key codes) to g
     case celosia::keys::end: return GLFW_KEY_END;
     case celosia::keys::page_up: return GLFW_KEY_PAGE_UP;
     case celosia::keys::page_down: return GLFW_KEY_PAGE_DOWN;
+    case celosia::keys::menu: return GLFW_KEY_MENU;
     }
     return -1;
 }

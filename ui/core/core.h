@@ -92,9 +92,11 @@ namespace celosia::core {
 	inline bool keyboard_nav = true; // off, the keys do nothing but close popups, the demo's Appearance tab switches it
 	bool focused(t_id id);            // the keyboard is on it, with the ring showing
 	bool focus_key(t_id id, int key); // focused(id) and key was pressed, which then doesn't move the keyboard: a slider takes left and right
+	bool step_value(t_id id, float* v, float from, float to, float step, bool upright = false); // the keys that change a value: left and right, or up and down, with shift ten steps, page up and page down too, home and end go to from and to. true when they did
 	int item_count();                    // how many items the keyboard can go to were added so far this frame
 	bool keyboard_in(int from);          // it's on one of those added since item_count() was from, whether the ring shows or not
 	int keyboard_from();                 // the item_count() the one it's on had in front of it in the last frame, -1 when there was none
+	bool keyboard_goes(t_id surface, float* y); // page down or the like sent that one on, the keyboard goes to what's at y then. it isn't there yet, so that's as things are now
 	void default_focus(t_id id);      // where the keyboard starts in a popup opened with it, the combo's picked item
 
 	// for accessibility::perform()

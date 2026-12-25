@@ -300,6 +300,7 @@ namespace celosia {
 			mouse_left = 0x01, mouse_right = 0x02, mouse_middle = 0x04,
 			backspace = 0x08, tab = 0x09, enter = 0x0D, shift = 0x10, control = 0x11, alt = 0x12, escape = 0x1B, space = 0x20,
 			left = 0x25, up = 0x26, right = 0x27, down = 0x28, insert = 0x2D, del = 0x2E, home = 0x24, end = 0x23, page_up = 0x21, page_down = 0x22,
+			menu = 0x5D, // the one that opens what a right click does
 			// '0'-'9' and 'A'-'Z' are their ascii values
 			f1 = 0x70, // f1 + n for f(n + 1), up to f12
 		};
