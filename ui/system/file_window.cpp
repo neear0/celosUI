@@ -160,13 +160,7 @@ bool t_browser::fits(const t_file_entry& entry) const {
     if (entry.folder || pick->what == t_pick::folder)
         return entry.folder;
     const std::vector<dialog::t_file_kind>& kinds = pick->options.kinds;
-    bool fits = kinds.empty() || kinds[kind].endings.empty();
-    if (!fits)
-        dialog::each_ending(kinds[kind].endings, [&](std::string_view ending) {
-            const std::string_view text = entry.name;
-            fits |= text.size() > ending.size() && text[text.size() - ending.size() - 1] == '.' && contains(text.substr(text.size() - ending.size()), ending);
-        });
-    return fits;
+    return kinds.empty() || kinds[kind].endings.empty() || has_ending(entry.name, kinds[kind].endings);
 }
 
 void t_browser::fit() {
