@@ -72,7 +72,7 @@ static void arrives(const t_place& place, const given::t_offer& offer, const std
     t_arrived& one = arrived.emplace_back(place.id);
     for (size_t i = 0; i < offer.paths.size(); i++)
         if (fits(place, offer.paths[i], folders[i]))
-            one.files.push_back({ .path = offer.paths[i], .name = utf8_of(path_of(offer.paths[i]).filename()) });
+            one.files.push_back({ .path = offer.paths[i], .name = utf8_of(path_of(offer.paths[i]).filename()), .folder = folders[i] != 0 });
     if (!offer.paths.empty())
         return;
     one.contents = contents;

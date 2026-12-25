@@ -2,6 +2,7 @@
 #include <ui/resources/read_picture.h>
 #include <ui/system/paths.h>
 #include <ui/testing/testing.h>
+#include <algorithm>
 #include <cstring>
 #include <fstream>
 #include <random>
@@ -391,15 +392,15 @@ static void passing_by() { // a long list that's scrolled through quickly
         app.use([&] { all.push_back(pictures::get(many[i], { 96.f, 72.f }).texture); });
         app.frames();
     }
-    int gone = 0;
     app.frames(4);
-    for (const t_texture texture : all)
-        gone += platform::texture_version(texture) == 0;
+    std::erase_if(all, [](t_texture texture) { return platform::texture_version(texture) == 0; });
+    std::sort(all.begin(), all.end());
+    const auto there = std::unique(all.begin(), all.end()) - all.begin(); // a new one can be where a freed one was
     const int read = reading::count;
     app.use([&] { pictures::get(many[19], { 96.f, 72.f }); });
     const bool kept = reading::count == read;
     app.use([&] { pictures::get(many[0], { 96.f, 72.f }); });
-    check(gone >= 14 && gone < 20 && kept && reading::count == read + 1, "the ones that weren't shown for the longest time are freed, and read again when they're back");
+    check(there > 0 && there <= 6 && kept && reading::count == read + 1, "the ones that weren't shown for the longest time are freed, and read again when they're back");
     pictures::budget = budget;
 }
 
@@ -473,9 +474,8 @@ static void contents() { // of files that aren't on the computer
     given = { .name = "picture.png", .contents = reading::bytes(file("plain.png")) };
     clicks = 0;
     t_page app([] { in_window([] { clicks += widgets::picture(given, {}, { .button = true }); }); });
-    const t_rect at = app.find("picture.png")->shown;
-    const auto red = [&] { return t_shot(app).at(at.min + t_vec2(24.f, 18.f)); };
-    const unsigned char* const first = red();
+    const t_shot shot(app);
+    const unsigned char* const first = shot.at(app.find("picture.png")->shown.min + t_vec2(24.f, 18.f));
     const bool shows = first[0] > 100 && first[1] < 90;
     app.click("picture.png");
     given.contents = reading::bytes(file("turned.jpg"));
@@ -521,6 +521,104 @@ static void in_a_text() { // of widgets::markdown()
     check(about(0xe03020, 150 * 100), "one that has another size now gets another place");
 }
 
+static std::vector<widgets::t_file> attached;
+static std::string typed;
+static int opened = -1;
+
+static void attachments() {
+    t_folder folder;
+    const std::string cat = folder.make("cat.png", 300, 200, [](int x, int) -> uint32_t { return x < 50 || x > 250 ? 0xff000000 : x < 150 ? 0xff2030e0 : 0xffe06030; }), broken = folder.at("broken.png");
+    std::ofstream(path_of(broken)) << "this isn't one";
+    const auto all = [&] { return std::vector<widgets::t_file> { { .path = cat }, { .path = "/home/x/the notes of the last meeting.txt" }, { .path = "/home/x/project", .folder = true }, { .path = broken }, { .name = "Makefile" } }; };
+    attached = all();
+    typed.clear();
+    t_page app([] {
+        in_window([] {
+            if (const int i = widgets::attachments("Files", &attached); i >= 0)
+                opened = i;
+            widgets::text_box("Message", &typed);
+            widgets::attachments("Sent", attached);
+        });
+    });
+    app.settle();
+    const auto kind = [&](const char* name) { const auto it = app.find(name); return it ? it->help : std::string("nothing"); };
+    check(kind("cat.png") == "PNG" && kind("the notes of the last meeting.txt") == "TXT" && kind("project").empty() && kind("Makefile").empty() && kind("broken.png") == "PNG", "attached files have their name and kind");
+    const float size = style::themes::active.attachment.size;
+    check(is_size(app, "cat.png", size, size) && app.find("broken.png")->rect.width() > size * 1.5f && app.find("the notes of the last meeting.txt")->rect.width() <= style::themes::active.attachment.width, "a picture is a small one of itself, one that's broken only has its name");
+    const t_shot shot(app);
+    const t_rect rect = app.find("cat.png")->rect;
+    check(shot.is(t_vec2(rect.min.x + size * 0.1f, rect.max.y - size * 0.3f), 0x2030e0) && shot.is(rect.max - t_vec2(size * 0.1f, size * 0.3f), 0xe06030), "of the middle of it");
+    const testing::t_what sent = { "Sent", accessibility::e_role::list };
+    check(app.find(sent) && app.find(sent)->count == 5 && !app.has("Remove Makefile 2"), "only the ones that can be changed can be taken away");
+
+    app.click("the notes of the last meeting.txt");
+    const bool second = std::exchange(opened, -1) == 1;
+    app.click("Message");
+    app.click("Remove cat.png");
+    app.type("still here");
+    check(second && opened == -1 && attached.size() == 4 && attached[0].name.empty() && typed == "still here", "a click opens one, its button takes it away and leaves the keyboard where it is");
+    app.click("project");
+    app.press(keys::right); // that shows where the keyboard is
+    app.press(keys::del);
+    const bool gone = attached.size() == 3 && attached[1].path == broken;
+    app.press(keys::enter);
+    const bool next = opened == 1;
+    app.press(keys::del);
+    app.press(keys::del);
+    app.press(keys::backspace);
+    check(gone && next && attached.empty(), "delete takes one away and goes on to the next, and from the last one to the one before it");
+    app.settle();
+    check(!app.has(sent), "without any there's nothing");
+
+    attached = { { .path = cat }, { .name = "photo.png", .contents = reading::bytes(cat) }, { .name = "photo.png", .contents = reading::bytes(cat) } };
+    app.settle();
+    int apart = 0;
+    app.use([&] {
+        const accessibility::t_tree& tree = accessibility::tree();
+        for (int i = 0; i < tree.count; i++)
+            apart += tree.nodes[i].name == "photo.png" && tree.nodes[i].is_item && !tree.nodes[i].repeated;
+    });
+    app.click("photo.png");
+    check(apart == 4 && opened == 1 && is_size(app, "photo.png", size, size), "the same one can be there twice, also when it isn't on the computer");
+}
+
+static float how_much = 0.f;
+
+static void sending() {
+    t_folder folder;
+    wide = folder.make("wide.png", 800, 400, halves);
+    static bool failed;
+    static widgets::e_attachment what;
+    failed = false, what = widgets::attachment_untouched;
+    t_page app([] {
+        in_window([] {
+            const widgets::e_attachment now = widgets::attachment({ .path = wide }, { .about = "1.2 MB", .sent = how_much, .failed = failed });
+            what = now ? now : what;
+            widgets::attachment({ .name = "song.mp3" }, { .removable = true, .about = "3 MB", .sent = how_much, .failed = failed });
+        });
+    });
+    const auto says = [&](const char* text) { return app.find("wide.png")->help == text && app.find("song.mp3")->help == std::string("3 MB") + (text + 6); };
+    how_much = 0.4f;
+    app.settle();
+    check(says("1.2 MB, 40%"), "one that's being sent says how much of it was");
+    const t_bytes begun = app.picture();
+    how_much = 0.8f;
+    app.settle();
+    const bool more = app.picture() != begun;
+    how_much = -1.f;
+    app.frames(5);
+    check(more && says("1.2 MB, Busy"), "or that it isn't known");
+    how_much = 1.f, failed = true;
+    app.settle();
+    const t_bytes red = app.picture();
+    const bool said = says("1.2 MB, Failed");
+    failed = false;
+    app.settle();
+    app.click("wide.png");
+    const bool clicked = what == widgets::attachment_clicked;
+    check(said && red != app.picture() && says("1.2 MB") && clicked, "and once it's over nothing but that, unless it failed");
+}
+
 static void lost() {
     t_folder folder;
     wide = folder.make("wide.png", 800, 400, halves);
@@ -547,6 +645,8 @@ int main(int argc, char** argv) {
     other_files();
     contents();
     in_a_text();
+    attachments();
+    sending();
     lost();
     return testing::finish();
 }

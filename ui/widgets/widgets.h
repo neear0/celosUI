@@ -33,6 +33,7 @@ namespace celosia::widgets {
 		std::string path; // utf-8. empty for one that isn't on the computer: a picture out of a browser, a screenshot, what came with a mail
 		std::string name; // "cat.png"
 		std::vector<unsigned char> contents; // of that one
+		bool folder = false; // it's one, see t_takes_options::folders
 	};
 	struct t_takes_options {
 		const char* endings = "";   // "png jpg jpeg", all files when it's empty
@@ -59,6 +60,23 @@ namespace celosia::widgets {
 	};
 	bool picture(std::string_view path, t_vec2 size = {}, const t_picture_options& options = {}); // utf-8, true when it was clicked
 	bool picture(const t_file& file, t_vec2 size = {}, const t_picture_options& options = {});
+
+	// files that go with something, a message or a mail: pictures as small ones, the others by their name and kind, in as many lines as
+	// it takes. the index of the one that was clicked, otherwise -1. with a pointer each has a button that takes it out of the list, delete
+	// and backspace do that too. label is for screen readers
+	//   for (const widgets::t_file& file : widgets::takes_files()) files.push_back(file);
+	//   widgets::attachments("Files", &files);
+	int attachments(const char* label, const std::vector<t_file>& files);
+	int attachments(const char* label, std::vector<t_file>* files);
+	// one of them, for a list of your own (layout::flow() puts them into lines) that knows more about it: how much was sent so far
+	enum e_attachment { attachment_untouched, attachment_clicked, attachment_removed };
+	struct t_attachment_options {
+		bool removable = false;      // it has that button
+		const char* about = nullptr; // under its name, in place of its kind: "1.2 MB". for a picture it's a tooltip
+		float sent = 1.f;            // how much of it was, there's a line for that until it's all. below 0 it isn't known
+		bool failed = false;
+	};
+	e_attachment attachment(const t_file& file, const t_attachment_options& options = {});
 
 	// what a text box could be completed with, right after it: a list under it, or over it when there's no room, while it's typed into. up
 	// and down go through it, enter, tab or a click pick. the index of the one picked this frame, otherwise -1. escape hides it until

@@ -192,6 +192,7 @@ set(celosui_sources
     ui/markdown/view.cpp
     ui/widgets/add_rect_filled_half_rounded.cpp
     ui/widgets/button.cpp
+    ui/widgets/attachments.cpp
     ui/widgets/card.cpp
     ui/widgets/checkbox.cpp
     ui/widgets/color_edit.cpp

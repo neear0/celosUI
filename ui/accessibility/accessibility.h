@@ -76,6 +76,7 @@ namespace celosia::accessibility {
 		const char* unchanged = "%d unchanged lines", * unchanged_one = "1 unchanged line", * added = "Added", * removed = "Removed"; // in a diff
 		const char* more = "%d more lines", * more_one = "1 more line"; // of code that's cut off
 		const char* mistake = "Mistake"; // in a line of code
+		const char* remove = "Remove %s"; // an attachment
 	} words;
 
 	// the reader's side

@@ -322,6 +322,7 @@
     <ClCompile Include="ui\style\accents.cpp" />
     <ClCompile Include="ui\style\presets.cpp" />
     <ClCompile Include="ui\widgets\add_rect_filled_half_rounded.cpp" />
+    <ClCompile Include="ui\widgets\attachments.cpp" />
     <ClCompile Include="ui\widgets\checkbox.cpp" />
     <ClCompile Include="ui\widgets\combo.cpp" />
     <ClCompile Include="ui\widgets\disabled.cpp" />
