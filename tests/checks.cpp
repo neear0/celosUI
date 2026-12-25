@@ -1655,6 +1655,19 @@ static void typing() {
     press_mouse(items);
     press_with({ keys::control }, 'C', items);
     report("", platform::clipboard() == "two", "also on the far side of its last letter");
+    press_mouse(items);
+    input::add_mouse_button(input::left, true);
+    frame(items);
+    press_with({ keys::control }, 'A', items);
+    type("a", items);
+    for (const float x : { 60.f, 90.f }) { // it goes on over what was typed
+        mouse_to(in_text(box, t_vec2(10.f + style::frame::size_padding.x + x, 25.f)));
+        frame(items);
+    }
+    input::add_mouse_button(input::left, false);
+    frame(items);
+    type("b", items);
+    report("", text == "ab", "the text can be typed over while the mouse still holds the word: " + text);
     press_with({ keys::control }, 'A', items);
 
     options.max_length = 5;
@@ -1828,12 +1841,12 @@ static void both_areas() {
     core::pop_id();
 }
 
-static bool draw_the_same() {
+static bool draw_the_same(const t_ui& items = both_areas) {
     do
-        frame(both_areas);
+        frame(items);
     while (input::pending()); // what comes after enter waits for a frame
     if (!input::composition().empty())
-        frame(both_areas); // where the cursor is comes from the frame before
+        frame(items); // where the cursor is comes from the frame before
     std::vector<t_vec4> letters[2];
     const t_vec2 fill = resources::fonts::atlas.white;
     const t_draw_data* data = core::draw_data();
@@ -1970,6 +1983,101 @@ static void change_at_random(unsigned int& random, bool by_the_app) {
     }
     if (by_the_app && changing.size() > 180)
         changing.erase(below(random, 2) * 100, 80);
+}
+
+static void growing() { // a text area that gets taller with its text
+    const int most = 5;
+    bool measured_first = false, scrolls = false;
+    int rows = 0, needed = 0;
+    float measured = 0.f;
+    t_rect box, room;
+    const auto rows_of = [](float height) { return (int)((height - style::frame::size_padding.y * 2.f) / core::font_size() + 0.5f); };
+    const auto lines_of = [](t_id area) { return core::find(hash("##text", area)); };
+    const auto area = [] { widgets::text_area("##changing", &changing, 1, { .max_lines = most, .width = both_width }); };
+    const t_ui items = [&] {
+        core::set_cursor(t_vec2(10, 10));
+        measured = measured_first ? layout::measure(area).y : -1.f;
+        area();
+        box = core::last.rect;
+        both_inner = core::in_window(t_rect(box.min + style::frame::size_padding * 0.5f, box.max - style::frame::size_padding * 0.5f));
+        scrolls = lines_of(core::last.id)->scrollbar;
+        room = core::in_window(lines_of(core::last.id)->work);
+        rows = rows_of(box.height());
+        unchanged = changing;
+        const accessibility::t_node* const typed_in = accessibility::tree().focused();
+        if (typed_in && typed_in->cursor >= 0 && typed_in->cursor <= (int)unchanged.size())
+            unchanged.insert(typed_in->cursor, input::composition());
+        static int made = 0;
+        core::set_cursor(t_vec2(410, 10));
+        core::push_id(--made);
+        widgets::text_area("##unchanged", &unchanged, rows, { .width = both_width });
+        needed = (int)(lines_of(core::last.id)->content.y / core::font_size() + 0.5f);
+        core::pop_id();
+    };
+    const auto all_fit = [&] { // no line goes on past its end, under a scrollbar for example
+        const t_vec2 fill = resources::fonts::atlas.white;
+        for (const t_drawlist* list : core::draw_data()->lists)
+            for (const t_vertex& v : list->vertices)
+                if (v.uv.x >= 0.f && (v.uv.x != fill.x || v.uv.y != fill.y) && both_inner.contains(v.pos) && v.pos.x > room.max.x + 1.f)
+                    return false;
+        return true;
+    };
+    accessibility::listen(true); // where something's put together
+    changing.clear();
+    both_width = 100.f;
+    frame(items);
+    click(t_vec2(50, 25), items);
+    int wrong = 0, late = 0, long_ones = 0;
+    unsigned int random = 7;
+    for (int i = 0; i < 1500; i++) {
+        change_at_random(random, true);
+        measured_first = i % 2;
+        input::add_composition(below(random, 8) == 0 ? "ka \xE3\x81\x8B" : "", 0);
+        const bool same = draw_the_same(items);
+        const t_rect at_once = box;
+        wrong += rows != clamp(needed, 1, most) || scrolls != (needed > most) || (!scrolls && !same) || !all_fit() || (measured_first && measured != box.height());
+        long_ones += needed > most;
+        frame(items);
+        late += box.min != at_once.min || box.max != at_once.max;
+    }
+    report("", wrong == 0 && late == 0 && long_ones > 100 && long_ones < 1400, "a text area grows with its text in the frame it changes, and then scrolls: " + std::to_string(wrong) + " times it was the wrong size, " + std::to_string(late) + " times late");
+    input::add_composition("", 0);
+    frame(items);
+
+    int submitted = 0, changed = 0;
+    float above = 0.f;
+    const t_ui in_a_column = [&] { // it's measured to know what's left for the other one
+        core::set_cursor(t_vec2(0, 0));
+        layout::column({ layout::grow(), layout::fit() },
+            [&] { above = core::available().y; },
+            [&] {
+                const widgets::t_text_result result = widgets::text_area("##changing", &changing, 1, { .enter_submits = true, .max_lines = most, .width = 300.f });
+                submitted += result.submitted;
+                changed += result.changed;
+                if (!core::measuring())
+                    box = core::last.rect;
+            });
+    };
+    changing.clear();
+    frame(in_a_column);
+    frame(in_a_column);
+    click(box.center(), in_a_column);
+    const float all = above + box.height(), one = box.height();
+    platform::set_clipboard("two\nlines");
+    add_keys({ keys::control, 'V' });
+    frame(in_a_column);
+    report("", changed == 1 && changing == "two\nlines" && box.height() == one + core::font_size() && above + box.height() == all, "what's over it makes room in the same frame, and the text comes in once");
+    press_key(keys::enter, in_a_column);
+    report("", submitted == 1 && changed == 1, "enter submits it once");
+    changing.clear();
+    frame(in_a_column);
+    report("", box.height() == one, "it's small again once the app took the text");
+    accessibility::perform({ accessibility::e_action::set_text, accessibility::tree().focused()->id, "one\ntwo\nthree" });
+    frame(in_a_column);
+    report("", changing == "one\ntwo\nthree" && box.height() == one + 2.f * core::font_size(), "a text from a screen reader makes it as tall right away");
+    accessibility::listen(false);
+    core::edit(0);
+    frame(in_a_column);
 }
 
 static int lines_differ(unsigned int random, int times) { // how often
@@ -3017,6 +3125,137 @@ static void suggesting() {
     report("", picked == 1 && core::typing(), "one can be clicked, the keyboard stays in the text box");
     core::edit(0);
     frame(items);
+}
+
+static void completing() { // a message box, with commands and names to pick from
+    static std::string message;
+    static const char* const all[] = { "/clear", "/help", "/history", "@anna", "@hanna" };
+    static const char* const more[] = { "Forgets everything", "What it can do", nullptr, "Anna", "Hanna" };
+    std::vector<const char*> fitting, about;
+    std::string word;
+    bool by_the_app = false;
+    const t_ui items = [&] {
+        core::set_cursor(t_vec2(100, 100));
+        const widgets::t_text_result typed = widgets::text_area("##message", &message, 1, { .enter_submits = true, .max_lines = 4, .width = 400.f });
+        word = typed.word;
+        fitting.clear(), about.clear();
+        for (int i = 0; i < 5; i++)
+            if (!typed.word.empty() && std::string_view(all[i]).starts_with(typed.word))
+                fitting.push_back(all[i]), about.push_back(more[i]);
+        if (const int i = widgets::suggestions("Commands", fitting.data(), (int)fitting.size(), 8, about.data()); i < 0)
+            return;
+        else if (by_the_app)
+            message = fitting[i];
+        else
+            widgets::complete(fitting[i]);
+    };
+    const auto undo = [&] { press_with({ keys::control }, 'Z', items); frame(items); };
+    message.clear();
+    frame(items);
+    click(t_vec2(200, 110), items);
+    type("/h", items);
+    const std::string first = word;
+    press_key(keys::down, items);
+    press_key(keys::enter, items);
+    type("x", items);
+    report("", first == "/h" && message == "/history x", "what was picked is put in for the word at the cursor, which goes on after it");
+    undo();
+    const std::string without_x = message;
+    undo();
+    report("", without_x == "/history " && message == "/h", "ctrl+z takes it back");
+
+    message = "tell @ha about it";
+    press_key(keys::home, items);
+    for (int i = 0; i < 8; i++)
+        press_key(keys::right, items);
+    const std::string in_the_middle = word;
+    type("n", items);
+    press_key(keys::tab, items);
+    type("x", items);
+    report("", in_the_middle == "@ha" && message == "tell @hanna xabout it", "also in the middle of a text, where a space comes after it already");
+
+    by_the_app = true;
+    message.clear();
+    frame(items);
+    type("/he", items);
+    press_key(keys::enter, items);
+    type("x", items);
+    report("", message == "/helpx", "the cursor goes behind what the app puts in where it is");
+    message = "123";
+    press_key(keys::end, items);
+    message = "(123) ";
+    type("4", items);
+    const std::string number = message;
+    press_key(keys::home, items);
+    message += "56";
+    type("+", items);
+    report("", number == "(123) 4" && message == "+(123) 456", "and stays where it is in the text otherwise");
+
+    message = "one two";
+    press_with({ keys::control }, 'A', items);
+    frame(items);
+    const std::string selected = word;
+    const t_id area = core::edited();
+    widgets::type(area, "a\r\nb");
+    frame(items);
+    report("", selected.empty() && message == "a\nb" && word == "b", "an app can type something in place of what's selected");
+    core::edit(0);
+    frame(items);
+    widgets::type(area, "!");
+    widgets::type(core::id("no such box"), "?");
+    frame(items);
+    frame(items);
+    report("", word.empty() && message == "a\nb!", "and where the cursor was when the keyboard is somewhere else");
+
+    static std::string line, secret;
+    t_id ids[2];
+    const t_ui others = [&] {
+        core::set_cursor(t_vec2(100, 100));
+        word = widgets::text_box("##line", &line).word;
+        ids[0] = core::last.id;
+        core::set_cursor(t_vec2(100, 5000)); // out of view
+        word += widgets::text_box("##secret", &secret, { .password = true, .max_length = 6 }).word;
+        ids[1] = core::last.id;
+    };
+    line = "Hello", secret = "abc";
+    frame(others);
+    for (const t_id id : ids)
+        widgets::type(id, " there");
+    core::edit(ids[0]);
+    frame(others);
+    type("!", others);
+    report("", line == "Hello there!" && word == "there!" && secret == "abc th", "one that was never typed into gets it at its end, one out of view too");
+    core::edit(ids[1]);
+    frame(others);
+    type("x", others);
+    report("", word.empty(), "the app doesn't get the words of a password");
+
+    // a very long list
+    std::vector<std::string> names;
+    std::vector<const char*> files;
+    for (int i = 0; i < 10000; i++)
+        names.push_back("file " + std::to_string(i));
+    for (const std::string& name : names)
+        files.push_back(name.c_str());
+    const t_ui with_files = [&] {
+        core::set_cursor(t_vec2(100, 100));
+        widgets::text_box("##line", &line);
+        widgets::suggestions("Files", files.data(), (int)files.size(), 8, files.data());
+    };
+    accessibility::listen(true);
+    core::edit(ids[0]);
+    frame(with_files);
+    type("x", with_files);
+    frame(with_files);
+    const int described = accessibility::tree().count;
+    for (int i = 0; i < 20; i++) // faster than it scrolls
+        input::add_key(keys::down, true), input::add_key(keys::down, false);
+    frame(with_files);
+    const accessibility::t_node* const row = accessibility::suggested(accessibility::tree());
+    report("", described > 8 && described < 20 && row && row->name == "file 20" && row->help == "file 20" && row->position == 21 && row->count == 10000, "of a long list only the rows that show are there, and the picked one");
+    accessibility::listen(false);
+    core::edit(0);
+    frame(with_files);
 }
 
 static void small_ones() {
@@ -4073,10 +4312,12 @@ int main(int argc, char** argv) {
     dialogs();
     tips_and_toasts();
     suggesting();
+    completing();
     small_ones();
     snap_preview();
     accessible();
     long_text();
+    growing();
 #ifndef _WIN32
     messages();
 #endif

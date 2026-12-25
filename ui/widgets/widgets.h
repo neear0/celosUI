@@ -25,9 +25,13 @@ namespace celosia::widgets {
 	// about the widget before it, shown once the mouse has been on it for a moment or the keyboard is
 	void tooltip(const char* text);
 
-	// what a text box could be completed with, right after it: a list under it while it's typed into. up and down go through it, enter, tab
-	// or a click pick. the index of the one picked this frame, otherwise -1. escape hides it until something else is typed
-	int suggestions(const char* label, const char* const items[], int count, int max_items = 8);
+	// what a text box could be completed with, right after it: a list under it, or over it when there's no room, while it's typed into. up
+	// and down go through it, enter, tab or a click pick. the index of the one picked this frame, otherwise -1. escape hides it until
+	// something else is typed. about: more about each of them, shown faintly
+	//   const widgets::t_text_result typed = widgets::text_area("##message", &message);
+	//   const std::vector<const char*> fitting = commands_like(typed.word);
+	//   if (const int i = widgets::suggestions("Commands", fitting.data(), (int)fitting.size()); i >= 0) widgets::complete(fitting[i]);
+	int suggestions(const char* label, const char* const items[], int count, int max_items = 8, const char* const about[] = nullptr);
 
 	// a message in the corner of the window for a few seconds, a click takes it away. from any thread, another one's show in the
 	// app's first window
@@ -72,17 +76,25 @@ namespace celosia::widgets {
 		int max_length = 0;          // in characters, 0 for as many as fit in memory
 		bool (*allow)(unsigned int character) = nullptr; // false leaves a typed or pasted character out
 		bool enter_submits = false;  // text_area(): enter submits and shift+enter starts a line, otherwise ctrl+enter submits
+		int max_lines = 0;           // text_area(): it gets taller with its text up to that many, and only scrolls then. 0 is always the same
 		float width = 0.f;           // like a button's, 0 is as wide as a combo
 	};
 	struct t_text_result {
 		bool changed = false;
 		bool submitted = false; // enter was pressed
+		std::string_view word;  // while it's typed into: what's before the cursor up to a space, like "/he" or "@file". a part of the text, so only good until that changes. see suggestions()
 		operator bool() const { return changed; }
 	};
 	t_text_result text_box(const char* label, std::string* text, const t_text_options& options = {});              // one line
 	t_text_result text_area(const char* label, std::string* text, int lines = 4, const t_text_options& options = {}); // wraps to its width and scrolls when there's more than its lines. 0 is as many as there's room for
 	bool number(const char* label, float* v, float min = -FLT_MAX, float max = FLT_MAX, float step = 1.f, const char* format = "%g"); // typed, or stepped with the up and down arrows, ten steps with shift. true when it changed: on enter or once the keyboard leaves, escape drops what was typed
 	bool number(const char* label, int* v, int min = INT_MIN, int max = INT_MAX, int step = 1);
+
+	// types into a text box for the user, its next frame has it: an emoji, a quote, what was said. it goes where the cursor is, in place
+	// of what's selected, and ctrl+z takes it back
+	//   if (widgets::icon_button(smile)) { widgets::type(message, smile); core::edit(message); } // message = core::id("##message")
+	void type(t_id text_box, std::string_view text);
+	void complete(std::string_view with, bool space = true); // the word before the cursor (t_text_result::word) in the one that's typed into, with a space after it
 
 	// widgets can't be used and are faded (t_look::disabled) up to the end of the scope:
 	//   widgets::disabled off(!connected);
