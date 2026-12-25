@@ -167,6 +167,8 @@ namespace celosia::style {
 		void initialize();
 		inline float lerp_speed = 8.f; // how fast set() eases into a new theme
 		void set(const t_theme& theme, bool instant = false); // eases active into theme, or switches at once
+		const t_theme& chosen(); // what set() was given last, active may still be on its way there
+		inline int version = 0;  // counts up with every set()
 		void update(); // eases active a step towards the theme given to set() and applies it, ui::begin() calls it every frame
 
 		// as text, a value a line, see "Themes in files" in the README. when something in it is wrong the theme stays as it is and
@@ -176,7 +178,16 @@ namespace celosia::style {
 		bool load(const std::string& path, t_theme& theme, std::string* error = nullptr); // paths are utf-8
 		bool save(const std::string& path, const t_theme& theme, const t_theme& base = dark);
 		bool watch(const std::string& path); // sets the theme in it, and again each time it's saved. "" stops that
+		const std::string& watched();        // that path, "" when there's none
 		void reload_changed(); // for update()
+
+		// the same value by value, for an app that lets its user change them one by one like tools::open() does. they're called what
+		// they are in a file: "accent", "size.padding", "button.fill.hovered"
+		enum e_value { value_color, value_tone, value_number, value_numbers, value_font, value_text }; // numbers: two of them, or one for both
+		struct t_value { std::string name; e_value kind; };
+		const std::vector<t_value>& values(); // all there are
+		std::string value(const t_theme& theme, std::string_view name); // as text, empty when there's none by that name
+		bool set_value(t_theme& theme, std::string_view name, std::string_view value); // false when it can't be that, theme stays as it was
 
 		t_color rgb_accent(t_color clr);
 		t_color rgb_intensity(t_color clr, float percentage);

@@ -95,8 +95,6 @@ namespace {
         { "icon.check", &themes::t_icons::check }, { "icon.down", &themes::t_icons::down }, { "icon.right", &themes::t_icons::right }, { "icon.minimize", &themes::t_icons::minimize },
         { "icon.maximize", &themes::t_icons::maximize }, { "icon.restore", &themes::t_icons::restore }, { "icon.close", &themes::t_icons::close },
     };
-    const char* const roles[] = { "accent", "accent_end", "on_accent", "text", "idle", "hovered", "held", "active", "panel", "frame", "background", "window" };
-    static_assert(count(roles) == tones::role_count);
     const char* const state_names[] = { ".idle", ".hovered", ".held" };
 
     const t_theme* built_in(std::string_view name) { // what a file can start from
@@ -152,7 +150,7 @@ namespace {
 
     int role_of(std::string_view word) {
         for (int i = 0; i < tones::role_count; i++)
-            if (word == roles[i])
+            if (word == tones::names[i])
                 return i;
         return -1;
     }
@@ -237,6 +235,12 @@ namespace {
         out.append(text, std::to_chars(text, text + sizeof(text), value).ptr);
     }
 
+    std::string text_of(float number) {
+        std::string out;
+        put(out, number);
+        return out;
+    }
+
     std::string hex(const t_vec4& color, bool alpha) {
         const t_rgba c = packed(color);
         char text[16];
@@ -261,22 +265,61 @@ namespace {
             if (name)
                 out += amount != 1.f ? std::string(" ") + name : name;
         };
+        // the ways to say what color it is, the first one that comes out as the same is taken
+        std::vector<std::string> ways;
+        int roles = 0;
+        for (const float share : tone.color)
+            roles += share != 0.f;
+        const bool has_own = own.x != 0.f || own.y != 0.f || own.z != 0.f;
+        if (roles + has_own == 2) // one with some of another: "idle mix text 0.12"
+            for (int other = 0; other < tones::role_count; other++) {
+                const float amount = tone.color[other];
+                if (amount <= 0.f || amount >= 1.f)
+                    continue;
+                const std::string mixed = std::string(" mix ") + tones::names[other] + " " + text_of(amount);
+                if (has_own)
+                    ways.push_back(hex(t_vec4(own.x / (1.f - amount), own.y / (1.f - amount), own.z / (1.f - amount), 1.f), false) + mixed);
+                for (int i = 0; i < tones::role_count; i++)
+                    if (i != other && tone.color[i] != 0.f)
+                        ways.push_back(tones::names[i] + mixed);
+            }
         for (int i = 0; i < tones::role_count; i++)
             if (tone.color[i] != 0.f)
-                term(tone.color[i], roles[i]);
-        if (own.x != 0.f || own.y != 0.f || own.z != 0.f || out.empty()) {
+                term(tone.color[i], tones::names[i]);
+        if (has_own || out.empty()) {
             out += out.empty() ? "rgb " : " + rgb ";
             put(out, own.x), out += ' ', put(out, own.y), out += ' ', put(out, own.z);
         }
-        if (reads_back(out))
-            return out;
-        out += " alpha ";
+        ways.push_back(out);
+        for (const std::string& way : ways)
+            if (reads_back(way))
+                return way;
+        out = " alpha ";
         for (int i = 0; i < tones::role_count; i++)
             if (tone.opacity[i] != 0.f)
-                term(tone.opacity[i], roles[i]);
+                term(tone.opacity[i], tones::names[i]);
         if (own.w != 0.f || out.back() == ' ')
             term(own.w, nullptr);
-        return out;
+        for (const std::string& way : ways)
+            if (reads_back(way + out))
+                return way + out;
+        return ways.back() + out;
+    }
+
+    // a value as text
+    std::string text_of(const t_theme& theme, const t_named_color& color) {
+        const t_vec4& value = (theme.*color.at).value;
+        return hex(value, packed(value) >> 24 != 0xFF);
+    }
+    std::string text_of(const t_theme& theme, const t_size& size) { return text_of(theme.sizes.*size.x) + (size.y ? " " + text_of(theme.sizes.*size.y) : ""); }
+    std::string text_of(const t_theme& theme, const t_font_at& at) {
+        const themes::t_font& font = theme.fonts.*at.at;
+        return font.name + (font.size > 0.f ? " " + text_of(font.size) : "");
+    }
+    const char* place_of(const t_theme& theme, const t_field& field) { return (const char*)static_cast<const t_look*>(&theme) + field.offset; }
+    std::string text_of(const t_theme& theme, const t_field& field, int state) {
+        const char* const at = place_of(theme, field);
+        return field.kind == number ? text_of(*(const float*)at) : write_tone(((const t_tone*)at)[state]);
     }
 
     // true when there's a value by that name. right: it could be read
@@ -349,12 +392,12 @@ namespace {
         return true;
     }
 
-    struct t_watched {
+    struct t_file {
         std::string path;
         std::filesystem::file_time_type saved; // when it was
         bool on = false;
         std::chrono::steady_clock::time_point looked = {};
-    } watched;
+    } file_watched;
     std::filesystem::path path_of(const std::string& utf8) { return std::filesystem::path(std::u8string(utf8.begin(), utf8.end())); }
 }
 
@@ -387,45 +430,88 @@ bool celosia::style::themes::read(t_theme& theme, std::string_view text, std::st
 
 std::string celosia::style::themes::write(const t_theme& theme, const t_theme& base) {
     std::string out;
-    const auto line = [&](const std::string& key, const std::string& value) { out += key + " = " + value + "\n"; };
-    const auto number_text = [](float value) { std::string text; put(text, value); return text; };
+    const auto line = [&](std::string_view key, const std::string& value) { out.append(key).append(" = ").append(value) += '\n'; };
     if (!theme.name.empty())
         line("name", theme.name);
     if (built_in(base.name))
         line("base", base.name);
-    for (const t_named_color& color : colors) {
-        const t_vec4& now = (theme.*color.at).value;
-        if (memcmp(&now, &(base.*color.at).value, sizeof(now)) != 0)
-            line(color.name, hex(now, true));
-    }
+    for (const t_named_color& color : colors)
+        if (memcmp(&(theme.*color.at).value, &(base.*color.at).value, sizeof(t_vec4)) != 0)
+            line(color.name, text_of(theme, color));
     if (theme.glass_floor != base.glass_floor)
-        line("glass_floor", number_text(theme.glass_floor));
-    for (const t_size& size : sizes) {
-        const bool same_y = !size.y || theme.sizes.*size.y == base.sizes.*size.y;
-        if (theme.sizes.*size.x != base.sizes.*size.x || !same_y)
-            line(size.name, number_text(theme.sizes.*size.x) + (size.y ? " " + number_text(theme.sizes.*size.y) : ""));
-    }
-    for (const t_font_at& font : fonts) {
-        const t_font& now = theme.fonts.*font.at, & before = base.fonts.*font.at;
-        if (now.name != before.name || now.size != before.size)
-            line(font.name, now.name + (now.size > 0.f ? " " + number_text(now.size) : ""));
-    }
+        line("glass_floor", text_of(theme.glass_floor));
+    for (const t_size& size : sizes)
+        if (theme.sizes.*size.x != base.sizes.*size.x || (size.y && theme.sizes.*size.y != base.sizes.*size.y))
+            line(size.name, text_of(theme, size));
+    for (const t_font_at& font : fonts)
+        if (const t_font& now = theme.fonts.*font.at, & before = base.fonts.*font.at; now.name != before.name || now.size != before.size)
+            line(font.name, text_of(theme, font));
     for (const t_icon_at& icon : icons)
         if (theme.icons.*icon.at != base.icons.*icon.at)
             line(icon.name, theme.icons.*icon.at);
     for (const t_field& field : fields) {
-        const char* const now = (const char*)static_cast<const t_look*>(&theme) + field.offset, * const before = (const char*)static_cast<const t_look*>(&base) + field.offset;
-        if (field.kind == number) {
-            if (*(const float*)now != *(const float*)before)
-                line(field.name, number_text(*(const float*)now));
-            continue;
-        }
+        const char* const now = place_of(theme, field), * const before = place_of(base, field);
         for (int i = 0; i < (field.kind == states ? 3 : 1); i++)
-            if (!same(((const t_tone*)now)[i], ((const t_tone*)before)[i]))
-                line(std::string(field.name) + (field.kind == states ? state_names[i] : ""), write_tone(((const t_tone*)now)[i]));
+            if (field.kind == number ? *(const float*)now != *(const float*)before : !same(((const t_tone*)now)[i], ((const t_tone*)before)[i]))
+                line(std::string(field.name) + (field.kind == states ? state_names[i] : ""), text_of(theme, field, i));
     }
     return out;
 }
+
+const std::vector<themes::t_value>& celosia::style::themes::values() {
+    static const std::vector<t_value> all = [] {
+        std::vector<t_value> out;
+        for (const t_named_color& color : colors)
+            out.push_back({ color.name, value_color });
+        out.push_back({ "glass_floor", value_number });
+        for (const t_size& size : sizes)
+            out.push_back({ size.name, size.y ? value_numbers : value_number });
+        for (const t_font_at& font : fonts)
+            out.push_back({ font.name, value_font });
+        for (const t_icon_at& icon : icons)
+            out.push_back({ icon.name, value_text });
+        for (const t_field& field : fields)
+            for (int i = 0; i < (field.kind == states ? 3 : 1); i++)
+                out.push_back({ std::string(field.name) + (field.kind == states ? state_names[i] : ""), field.kind == number ? value_number : value_tone });
+        return out;
+    }();
+    return all;
+}
+
+std::string celosia::style::themes::value(const t_theme& theme, std::string_view name) {
+    for (const t_named_color& color : colors)
+        if (name == color.name)
+            return text_of(theme, color);
+    if (name == "glass_floor")
+        return text_of(theme.glass_floor);
+    for (const t_size& size : sizes)
+        if (name == size.name)
+            return text_of(theme, size);
+    for (const t_font_at& font : fonts)
+        if (name == font.name)
+            return text_of(theme, font);
+    for (const t_icon_at& icon : icons)
+        if (name == icon.name)
+            return theme.icons.*icon.at;
+    for (const t_field& field : fields)
+        if (name.starts_with(field.name)) {
+            const std::string_view left = name.substr(strlen(field.name));
+            if (left.empty())
+                return text_of(theme, field, 0);
+            for (int i = 0; field.kind == states && i < 3; i++)
+                if (left == state_names[i])
+                    return text_of(theme, field, i);
+        }
+    return "";
+}
+
+bool celosia::style::themes::set_value(t_theme& theme, std::string_view name, std::string_view value) {
+    bool right = true;
+    return read_value(theme, name, trim(value), &right) && right;
+}
+
+bool celosia::style::tones::read(t_tone& tone, std::string_view text) { return read_tone(text, &tone); }
+std::string celosia::style::tones::write(const t_tone& tone) { return write_tone(tone); }
 
 bool celosia::style::themes::load(const std::string& path, t_theme& theme, std::string* error) {
     std::ifstream file(path_of(path), std::ios::binary);
@@ -447,8 +533,8 @@ bool celosia::style::themes::save(const std::string& path, const t_theme& theme,
 static bool load_watched(bool instant) {
     t_theme theme = themes::dark;
     std::string error;
-    if (!themes::load(watched.path, theme, &error)) {
-        std::cerr << "[themes] " << watched.path << ": " << error << std::endl;
+    if (!themes::load(file_watched.path, theme, &error)) {
+        std::cerr << "[themes] " << file_watched.path << ": " << error << std::endl;
         return false;
     }
     themes::set(theme, instant);
@@ -457,26 +543,28 @@ static bool load_watched(bool instant) {
 
 bool celosia::style::themes::watch(const std::string& path) {
     std::error_code missing;
-    watched = { path, std::filesystem::last_write_time(path_of(path), missing), !path.empty() };
-    return watched.on && load_watched(true);
+    file_watched = { path, std::filesystem::last_write_time(path_of(path), missing), !path.empty() };
+    return file_watched.on && load_watched(true);
 }
 
+const std::string& celosia::style::themes::watched() { return file_watched.path; }
+
 void celosia::style::themes::reload_changed() {
-    if (!watched.on)
+    if (!file_watched.on)
         return;
     const float every = 0.5f; // seconds
     const scoped who(core::costs::because, "the theme's file, see themes::watch()");
     ui::animate_in(every);
     const auto now = std::chrono::steady_clock::now();
-    if (std::chrono::duration<float>(now - watched.looked).count() < every * 0.9f)
+    if (std::chrono::duration<float>(now - file_watched.looked).count() < every * 0.9f)
         return;
-    watched.looked = now;
+    file_watched.looked = now;
     std::error_code missing; // an editor may be replacing it right now
-    const auto saved = std::filesystem::last_write_time(path_of(watched.path), missing);
-    if (missing || saved == watched.saved)
+    const auto saved = std::filesystem::last_write_time(path_of(file_watched.path), missing);
+    if (missing || saved == file_watched.saved)
         return;
-    watched.saved = saved;
+    file_watched.saved = saved;
     load_watched(false);
 }
 
-static const celosia::ui::t_kept shared(celosia::ui::of_look, watched);
+static const celosia::ui::t_kept shared(celosia::ui::of_look, file_watched);

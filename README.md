@@ -281,6 +281,8 @@ The names are the ones in C++, with `size.`, `font.` and `icon.` for the shared 
 
 `themes::load()` reads a file into a theme without setting it and `themes::save()` writes one, `read()` and `write()` do that with text. A mistake leaves the theme as it was and says which line it's on, `watch()` prints that. `examples/custom/amber.theme` is one to start from.
 
+An app that lets its user change more than the accent has `themes::values()`, the names of all of them, and `themes::value(theme, "button.fill")` and `themes::set_value(theme, "button.fill", "accent alpha 0.3")` for one.
+
 For a part of the window or one widget, `style::scoped` changes any value up to the end of the scope:
 ```cpp
 {

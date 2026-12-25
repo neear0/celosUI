@@ -79,6 +79,7 @@ namespace celosia {
 			t_typeface* get(std::string_view name); // the first one added when there's none by that name
 			t_typeface* get(std::string_view name, float size); // the same font at another size (at scale 1)
 			bool has(std::string_view name);
+			std::vector<std::string_view> names(); // of all that were added
 			t_typeface* styled(const t_typeface* font, float size, bool bold, bool italic); // thickened or slanted, for one that comes without a bold or an italic
 			inline int version = 0; // another number once text can be wider or narrower than before: a font or a fallback was added
 			float size_of(const t_typeface* font);     // at scale 1, what it was added with or asked for

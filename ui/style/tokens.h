@@ -20,6 +20,7 @@ namespace celosia::style {
 			window,            // the background as the window draws it, see window::background_color()
 			role_count
 		};
+		inline constexpr const char* names[role_count] = { "accent", "accent_end", "on_accent", "text", "idle", "hovered", "held", "active", "panel", "frame", "background", "window" };
 		inline t_vec4 colors[role_count]; // what they are this frame, style::apply() fills it in
 	}
 
@@ -42,6 +43,10 @@ namespace celosia::style {
 		operator t_rgba() const { return packed(get()); }
 	};
 	inline float opacity = 1.f; // of what's drawn with tones, widgets::disabled lowers it
+	namespace tones { // as text, like in a theme's file: "accent alpha 0.3", "0.8 idle + 0.2 text", "#FF8000"
+		bool read(t_tone& tone, std::string_view text); // false when it isn't one, tone stays as it was
+		std::string write(const t_tone& tone);
+	}
 
 	struct t_states {
 		t_tone idle, hovered, held;

@@ -996,6 +996,20 @@ static void theme_files() {
     for (size_t i = 0; i < sizeof(style::t_look) / sizeof(float); i++)
         values[i] = (float)((i * 7919) % 1000) / 777.f - (i % 3 == 0 ? 0.5f : 0.f);
     round &= themes::read(again, themes::write(odd), &error) && same(again, odd);
+    size_t one_by_one = 0;
+    for (const themes::t_theme* theme : { &themes::dark, &themes::light, &themes::graphite, &same_in_code, &odd })
+        for (const themes::t_value& value : themes::values()) {
+            again = themes::dark;
+            const std::string text = themes::value(*theme, value.name);
+            if (themes::set_value(again, value.name, text) && themes::value(again, value.name) == text)
+                one_by_one++;
+            else
+                printf("     %s is \"%s\"\n", value.name.c_str(), text.c_str());
+        }
+    report("", one_by_one == themes::values().size() * 5 && one_by_one > 1000 && !themes::set_value(again, "button.fill.hovered", "blue") && !themes::set_value(again, "button.fil", "accent") && themes::value(again, "button.fil").empty(), "each of its values can be read and written on its own");
+    const auto written = [](const t_tone& tone) { return style::tones::write(tone); };
+    report("", written(t_tone(tones::idle).mix(tones::text, 0.12f)) == "idle mix text 0.12" && written(t_tone(t_color(60, 170, 170)).mix(tones::text, 0.35f)) == "#3CAAAA mix text 0.35"
+        && written(t_tone(tones::accent).mix(tones::text, 0.2f).alpha(0.5f)) == "accent mix text 0.2 alpha 0.5" && written(t_tone(tones::accent).brightness(0.5f)) == "0.5 accent", "colors are written like they are in code");
     report("", round && themes::write(themes::dark) == "name = dark\nbase = dark\n" && themes::write(themes::graphite, themes::graphite) == "name = graphite\nbase = graphite\n", "written and read again it's the same, only what's different is written");
 
     const std::pair<const char*, const char*> mistakes[] = {
