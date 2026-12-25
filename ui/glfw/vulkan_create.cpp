@@ -214,6 +214,7 @@ static bool select_physical_device(VkSurfaceKHR surface) {
             continue;
         celosia_glfw::vulkan::physical_device = gpu;
         celosia_glfw::vulkan::queue_family = family;
+        celosia::platform::gpu_name = properties.deviceName;
         if (!software)
             break;
     }

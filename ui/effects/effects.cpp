@@ -61,10 +61,13 @@ int celosia::effects::backdrop_levels(int width, int height) {
 static bool goes_on = false;  // something in the frame moves with the time
 static double last_time = 0.0; // ui::time of the frame before
 
+static bool goes_by() { return (celosia::input::focused() || celosia::core::costs::counting) && !celosia::accessibility::less_motion; } // also while the tools have the focus, they show what it costs
+
 // the time for something that moves as often a second as fps, or in every frame without one. the window can rest until it goes on
-static double time_at(float fps) {
+static double time_at(float fps, const celosia::effects::t_shader& shader) {
     using namespace celosia;
-    const bool moves = input::focused() && !accessibility::less_motion;
+    const style::scoped who(core::costs::because, shader.name);
+    const bool moves = goes_by();
     goes_on |= moves;
     if (fps <= 0.f) {
         if (moves)
@@ -158,7 +161,7 @@ void celosia::effects::new_frame() {
 #ifdef CELOSUI_SHADER_RELOAD
     reload_changed();
 #endif
-    if (input::focused() && !accessibility::less_motion)
+    if (goes_by())
         time += goes_on ? ui::time - last_time : ui::delta_time; // while something moves the time goes on during a wait too
     last_time = ui::time;
     goes_on = false;
@@ -201,7 +204,7 @@ static bool add_command(const celosia::effects::t_fill& fill, t_vec2 min, t_vec2
     in.size = b - a;
     const bool moves = (fill.shader->uses & uses_time) != 0;
     if (moves) // only when it's used, a frame with nothing new isn't drawn
-        in.time = (float)fmod(time_at(fill.fps), 2.0 * 3.14159265358979 * 2000.0); // a float gets too coarse after a few hours. sin(time * speed) goes on where it was for a speed in steps of 0.0005
+        in.time = (float)fmod(time_at(fill.fps, *fill.shader), 2.0 * 3.14159265358979 * 2000.0); // a float gets too coarse after a few hours. sin(time * speed) goes on where it was for a speed in steps of 0.0005
     if (fill.shader->uses & uses_mouse) {
         const t_vec2 mouse = input::mouse_pos();
         in.mouse = mouse.x == -FLT_MAX ? t_vec2(-10.f, -10.f) : (mouse - min) / larger(max - min, t_vec2(1.f, 1.f));
@@ -283,7 +286,7 @@ void celosia::effects::gradient(t_drawlist* drawlist, t_vec2 min, t_vec2 max, t_
     c.color_b = b;
     c.params.y = core::mirrored() ? pi - angle : angle;
     c.params.z = speed;
-    c.params.w = speed != 0.f ? (float)fmod(time_at(slow_fps), 2.0 / fabs(speed)) : 0.f; // starts over after a round, a float would get too coarse after a few days
+    c.params.w = speed != 0.f ? (float)fmod(time_at(slow_fps, shaders::gradient), 2.0 / fabs(speed)) : 0.f; // starts over after a round, a float would get too coarse after a few days
     add_batched(drawlist, 0, shaders::gradient, c, min, max, speed != 0.f);
 }
 
@@ -335,7 +338,7 @@ void celosia::effects::background(t_drawlist* drawlist, t_vec2 min, t_vec2 max, 
     c.color_a = base;
     c.color_b = one;
     c.color_c = two;
-    c.params.w = (float)fmod(time_at(slow_fps), 2.0 * 3.14159265358979 / 0.015); // when all of the blobs are back where they started, see background.hlsl
+    c.params.w = (float)fmod(time_at(slow_fps, shaders::background), 2.0 * 3.14159265358979 / 0.015); // when all of the blobs are back where they started, see background.hlsl
     add(drawlist, shaders::background, c, min, max, true);
 }
 
@@ -346,7 +349,7 @@ void celosia::effects::noise(t_drawlist* drawlist, t_vec2 min, t_vec2 max, float
     t_constants c = look(min, max, rounding);
     c.params.y = to_pixels(size);
     c.params.z = strength;
-    c.params.w = animated ? (float)fmod(floor(time_at(24.f) * 24.0 + 0.5), 65536.0) : 0.f; // a new pattern 24 times a second, like film
+    c.params.w = animated ? (float)fmod(floor(time_at(24.f, shaders::noise) * 24.0 + 0.5), 65536.0) : 0.f; // a new pattern 24 times a second, like film
     add_batched(drawlist, 2, shaders::noise, c, min, max, animated);
 }
 

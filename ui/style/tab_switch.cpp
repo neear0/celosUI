@@ -40,8 +40,10 @@ void celosia::animations::functions::tab_switch() {
 	else if (progress > 0.f)
 		progress = larger(progress - delta_time / style::frame::tab_switch_in, 0.f);
 
-	if (progress > 0.f || ui::tab_current != ui::tab_active)
+	if (progress > 0.f || ui::tab_current != ui::tab_active) {
+		const style::scoped who(core::costs::because, "switching tabs");
 		ui::animate();
+	}
 
 	// eased so it starts and stops gently instead of at full speed
 	const float amount = progress * progress * (3.f - 2.f * progress);

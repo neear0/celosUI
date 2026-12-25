@@ -150,6 +150,7 @@ std::vector<uint32_t> celosia::platform::preview_corners(const t_preview& previe
 static void move(t_vec2 mouse) {
     using namespace celosia;
     if (platform::window_state() == platform::window_maximized) { // it comes back to its own size once it's pulled away, under the mouse
+        const style::scoped who(core::costs::because, "moving the window");
         ui::animate(); // the system may take a while
         if (pulled || length_squared(mouse - grabbed - moved_to) < 25.f * style::scale * style::scale)
             return;

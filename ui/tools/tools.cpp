@@ -1,0 +1,132 @@
+#include "pages.h"
+
+// the window of tools::open(). it's one of the app's like any other, but its look is its own: what's changed in the app's
+// theme with it doesn't change the tools
+
+using namespace celosia;
+
+namespace {
+    struct t_session { // for as long as it's open
+        std::string about; // which window, see windows::name()
+        std::unique_ptr<tools::t_page> pages[1] = { tools::costs_page() };
+        int page = 0;
+
+        ~t_session() { leave(); }
+        void leave();
+        void draw();
+    };
+}
+static const std::string* about_window = nullptr; // while a page does something
+static std::weak_ptr<t_session> current;
+static const ui::t_kept kept(ui::of_app, current);
+
+static ui::t_state* there() { return !about_window || about_window->empty() ? nullptr : windows::state(*about_window); }
+tools::t_there::t_there() : in(there()) {}
+
+void t_session::leave() {
+    const style::scoped about_it(about_window, &about);
+    if (about.empty() || windows::state(about))
+        pages[page]->leave();
+}
+
+void t_session::draw() {
+    if (!about.empty() && !windows::state(about)) { // it was closed
+        platform::close();
+        return;
+    }
+    const style::scoped about_it(about_window, &about);
+    if (style::themes::active.name != style::themes::graphite.name) { // the first time
+        style::themes::t_theme theme = style::themes::graphite;
+        theme.sizes.titlebar = 34.f;
+        theme.sizes.spacing_y = 6.f;
+        style::themes::set(theme, true);
+        style::titlebar::buttons = true;
+        style::titlebar::button_size = 26.f * style::scale;
+    }
+
+    variables::title.accent = about.empty() ? "" : " " + about.substr(0, about.find("##"));
+    window::begin("tools", t_vec2(0.f, 0.f), ui::size);
+    render::background();
+    render::titlebar();
+    const float side = whole(14.f * style::scale), top = style::titlebar::height + whole(4.f * style::scale);
+    const core::t_cell_before before = core::begin_cell(t_rect(t_vec2(side, top), t_vec2(ui::size.x - side, ui::size.y)), true);
+    static const char* const names[] = { "Costs" };
+    int next = page;
+    widgets::underline_tabs("##pages", &next, names, count(names));
+    if (next != page) {
+        pages[page]->leave();
+        page = next;
+    }
+    scroll_area::begin(names[page], core::available() + t_vec2(side, 0.f)); // the scrollbar goes to the window's edge
+    const core::t_cell_before all = core::begin_cell(t_rect(core::cursor(), core::cursor() + core::room() - t_vec2(side, 0.f)), true); // everything is as wide as the window
+    pages[page]->draw();
+    tools::space(10.f);
+    core::layout(core::end_cell(all), 0.f);
+    scroll_area::end();
+    core::end_cell(before);
+    window::end();
+}
+
+void celosia::tools::open() {
+    std::shared_ptr<t_session> session = current.lock();
+    const std::string about(windows::name());
+    if (about == title)
+        return;
+    if (!session || !is_open())
+        current = session = std::make_shared<t_session>();
+    if (session->about != about) {
+        session->leave();
+        session->about = about;
+    }
+    windows::open(title, { 460.f, 640.f }, [session] { session->draw(); }, { .resizable = true, .min_size = { 360.f, 300.f }, .apart = true, .own_look = true });
+}
+
+void celosia::tools::close() { windows::close(title); }
+bool celosia::tools::is_open() { return windows::is_open(title); }
+
+void celosia::tools::follow_key() {
+    if (key && input::key_pressed(key, false))
+        is_open() ? close() : open();
+}
+
+// drawing
+
+style::t_tone celosia::tools::faint() { return style::t_tone(style::tones::text).alpha(0.6f); }
+
+void celosia::tools::space(float height) { core::layout(t_vec2(0.f, whole(height * style::scale))); }
+
+t_vec2 celosia::tools::text(t_vec2 pos, const std::string& text, const style::t_tone& color, float align) {
+    const t_vec2 size = render::text::size(text.c_str());
+    render::text::draw(core::drawlist(), t_vec2(whole(pos.x - size.x * align), pos.y), color, text.c_str());
+    return size;
+}
+
+void celosia::tools::explain(const char* text) {
+    const t_vec2 pos = core::cursor();
+    const float width = larger(core::room().x, core::font_size() * 4.f);
+    const t_vec2 size = whole(core::font()->measure(text, nullptr, 0.f, width) + t_vec2(0.99f, 0.99f));
+    core::layout(size, 0.f);
+    const bool visible = core::add(t_rect(pos, pos + size), 0);
+    accessibility::item(accessibility::e_role::text, text);
+    if (visible)
+        core::drawlist()->text(pos, faint(), text, nullptr, { .wrap_width = width });
+}
+
+void celosia::tools::heading(const char* text) {
+    if (core::cursor().y > core::surface()->cursor_start.y) // it's not the first
+        space(6.f);
+    const t_vec2 pos = core::cursor();
+    t_typeface* const font = style::themes::active.fonts.bold.get();
+    const t_vec2 size = render::text::size(text, nullptr, font);
+    core::layout(size, 0.f);
+    const bool visible = core::add(t_rect(pos, pos + size), 0);
+    accessibility::item(accessibility::e_role::heading, text, { .position = 2 });
+    if (visible)
+        render::text::draw(core::drawlist(), pos, style::t_tone(style::tones::text), text, nullptr, font);
+}
+
+std::string celosia::tools::number(double value, int digits) {
+    char text[64];
+    snprintf(text, sizeof(text), "%.*f", digits, value);
+    return text;
+}

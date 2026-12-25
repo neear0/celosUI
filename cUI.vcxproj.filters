@@ -284,6 +284,9 @@
     <ClCompile Include="ui\core\core.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\core\costs.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\core\drawing.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -395,6 +398,12 @@
     <ClCompile Include="ui\inputsystem.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\tools\costs_page.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\tools\tools.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="ui\pch.h">
@@ -484,6 +493,9 @@
     <ClInclude Include="ui\core\core.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="ui\core\costs.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="ui\core\drawing.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -491,6 +503,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\layout\layout.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\tools\pages.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\tools\tools.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\widgets\widgets.h">

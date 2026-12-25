@@ -308,6 +308,7 @@
     </ClCompile>
     <ClCompile Include="ui\core\changes.cpp" />
     <ClCompile Include="ui\core\core.cpp" />
+    <ClCompile Include="ui\core\costs.cpp" />
     <ClCompile Include="ui\core\drawing.cpp" />
     <ClCompile Include="ui\core\surfaces.cpp" />
     <ClCompile Include="ui\idle.cpp" />
@@ -405,6 +406,8 @@
     <ClCompile Include="ui\widgets\button.cpp" />
     <ClCompile Include="ui\effects\effects.cpp" />
     <ClCompile Include="ui\effects\reload.cpp" />
+    <ClCompile Include="ui\tools\costs_page.cpp" />
+    <ClCompile Include="ui\tools\tools.cpp" />
     <ClCompile Include="$(IntDir)shaders\register_shaders.cpp" /> <!-- written by the RegisterShaders target below -->
     <ClCompile Include="ui\win32\d3d_create.cpp" />
     <ClCompile Include="ui\win32\effects_d3d11.cpp" />
@@ -419,6 +422,7 @@
   <ItemGroup>
     <ClInclude Include="ui\core\changes.h" />
     <ClInclude Include="ui\core\core.h" />
+    <ClInclude Include="ui\core\costs.h" />
     <ClInclude Include="ui\core\drawing.h" />
     <ClInclude Include="examples\demo\demo.h" />
     <ClInclude Include="ui\accessibility\accessibility.h" />
@@ -461,6 +465,8 @@
       <WarningLevel>TurnOffAllWarnings</WarningLevel>
     </ClCompile>
     <ClInclude Include="external\freetype_config\freetype\config\ftmodule.h" />
+    <ClInclude Include="ui\tools\pages.h" />
+    <ClInclude Include="ui\tools\tools.h" />
   </ItemGroup>
   <!-- what celosui_add_shader() does in the cmake build. a shader made of an effect_main() only has to be in the project: from
        plasma.hlsl the script makes shaders\plasma.h, the struct c++ draws it with, and what's compiled in its place -->

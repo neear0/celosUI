@@ -27,12 +27,14 @@
 #include "style/style.h"
 #include "core/core.h"
 #include "core/drawing.h"
+#include "core/costs.h"
 #include "render/render.h"
 #include "debug/debug.h"
 #include "accessibility/accessibility.h"
 #include "layout/layout.h"
 #include "widgets/widgets.h"
 #include "effects/effects.h"
+#include "tools/tools.h"
 #include "old_names.h"
 
 namespace celosia {
@@ -335,6 +337,7 @@ namespace celosia {
 			float gpu_ms = 0.f;    // how long the gpu took for the last frame it's known of, a few back
 		};
 		inline t_frame_stats frame_stats;
+		inline std::string gpu_name; // the graphics card frames are drawn by, once there's a device
 
 		bool key_held(int key);  // celosia::keys code, works while the window isn't focused where the platform allows it
 		t_vec2 cursor_pos();     // screen coordinates
@@ -489,6 +492,7 @@ namespace celosia {
 		bool is_open(std::string_view title);
 
 		bool is_first();    // the window being drawn is the one platform::create() made
+		std::string_view name(); // what it was opened with, empty for that one
 		bool stays_above(); // it isn't, and not apart from it
 
 		// for tests and the platform

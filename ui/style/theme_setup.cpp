@@ -150,6 +150,7 @@ void celosia::style::themes::update() {
 	};
 	reload_changed();
 	const t_theme& target = goal_theme();
+	const scoped who(core::costs::because, "the theme");
 	const float close = 0.0005f; // it never gets all the way there otherwise, less than a step of an 8 bit color
 	const float t = 1.f - expf(-animations::delta_time * ui::shared_step * lerp_speed); // the same share of the way each second, whatever the frame rate and however many windows there are
 	for (t_color t_theme::* color : colors) {

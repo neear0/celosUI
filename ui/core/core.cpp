@@ -438,6 +438,7 @@ static void draw_ring() { // around the item the keyboard is on, sliding from th
 	using namespace celosia;
 	const int i = focus_id ? find_focusable(focus_id) : -1;
 	const bool show = core::keyboard_nav && focus_visible && i >= 0 && !core::typing(); // a text box shows it by itself
+	const style::scoped who(core::costs::because, "the ring around what the keyboard is on");
 	ring_alpha = animations::functions::calc_smooth(ring_alpha, show ? 1.f : 0.f, style::themes::active.color_speed);
 	if (i < 0 || ring_alpha < 0.01f || !focusables[i].surface->shown)
 		return;
@@ -524,6 +525,8 @@ void celosia::core::end_frame() {
 		if (s->frame < frame_count && s->drawlist.vertices.has_memory() && ui::time - s->last_used > animations::forget_after)
 			s->drawlist.free();
 	}
+	if (costs::counting)
+		costs::built();
 }
 
 t_draw_data* celosia::core::draw_data() { return &data; }
@@ -983,6 +986,7 @@ t_surface* celosia::core::begin_surface(t_id id, t_surface::e_kind kind, t_vec2 
 		}
 		// eased towards where the wheel or the scrollbar sent it, on whole pixels
 		s->scroll_target = clamp(s->scroll_target, 0.f, s->scroll_max);
+		const style::scoped who(costs::because, "scrolling");
 		s->scroll_eased = s->scrollbar ? animations::functions::calc_smooth(smaller(s->scroll_eased, s->scroll_max), s->scroll_target, style::general::scroll_speed) : s->scroll_target;
 		s->scroll = smaller(rounded(larger(s->scroll_eased, 0.f)), s->scroll_max);
 	}

@@ -465,6 +465,7 @@ void celosia::style::themes::reload_changed() {
     if (!watched.on)
         return;
     const float every = 0.5f; // seconds
+    const scoped who(core::costs::because, "the theme's file, see themes::watch()");
     ui::animate_in(every);
     const auto now = std::chrono::steady_clock::now();
     if (std::chrono::duration<float>(now - watched.looked).count() < every * 0.9f)

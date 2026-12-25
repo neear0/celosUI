@@ -17,8 +17,16 @@ static std::string titled;       // variables::title, of the last frame
 static constexpr int settled = 3; // popups and scroll areas are sized by the frame before, so a change can take a few to show
 static std::chrono::steady_clock::time_point built;
 
-void celosia::ui::animate() { easing = true; }
-void celosia::ui::animate_in(float seconds) { change_in_next = smaller(change_in_next, seconds); }
+void celosia::ui::animate() {
+    easing = true;
+    if (core::costs::counting)
+        core::costs::add_cause(0.f);
+}
+void celosia::ui::animate_in(float seconds) {
+    change_in_next = smaller(change_in_next, seconds);
+    if (core::costs::counting)
+        core::costs::add_cause(seconds);
+}
 void celosia::ui::redraw() { must_show = true; same_frames = 0; }
 
 void celosia::ui::follow_title() {
@@ -37,7 +45,8 @@ void celosia::ui::show(bool draw) {
     follow_title();
     if (must_show)
         core::changes::forget();
-    same_frames = core::changes::find() != core::changes::something && !easing && !input::pending() ? same_frames + 1 : 0;
+    const bool changed = core::changes::find() == core::changes::something;
+    same_frames = !changed && !easing && !input::pending() ? same_frames + 1 : 0;
     easing = false;
     must_show = false;
     change_in = change_in_next;
@@ -45,12 +54,16 @@ void celosia::ui::show(bool draw) {
     built = std::chrono::steady_clock::now();
     waits = wait_time() > 0.f;
     presented = draw && !core::changes::undrawn.empty();
+    if (core::costs::counting)
+        core::costs::compared(changed, presented);
     if (presented) {
         platform::present();
         core::changes::undrawn.clear();
     }
     else
         platform::finish_textures(nullptr);
+    if (core::costs::counting)
+        core::costs::drawn();
     platform::free_destroyed_textures();
 }
 
