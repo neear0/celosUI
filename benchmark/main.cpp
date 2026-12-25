@@ -86,6 +86,53 @@ static void typing() { // near the start of a megabyte
 	window::end();
 }
 
+static const std::string_view answer = R"(## What a frame waits for
+
+Your loop calls `vkAcquireNextImageKHR()` **before** it reads the input, so what's typed is always *one frame old*. See [the specification](https://registry.khronos.org/vulkan/specs/latest/man/html/VK_KHR_present_wait.html):
+
+1. The image is acquired, which can block
+2. Input is read **after** that wait, but
+   - the fence of the frame before is waited for again
+   - and `FIFO` queues up to three images
+
+```cpp
+void frame() {
+    vkWaitForPresentKHR(device, swapchain, last_id, 16'000'000);
+    glfwPollEvents();   // this is as new as it gets
+    present(++last_id);
+}
+```
+
+> **Note:** measure it on a real display.
+
+| Present mode | Latency | Tearing |
+|:-------------|:-------:|--------:|
+| `FIFO`       | 49 ms   | no      |
+| `IMMEDIATE`  | 5 ms    | yes     |
+
+- [x] Move the wait
+- [ ] Turn off ~~vsync~~ *variable refresh rate*
+
+)";
+static int came_in = 0; // letters of the last one
+static void chat() { // a thousand answers, the last one is long and still being written
+	static std::string text;
+	while (text.size() < 1 << 17)
+		text += answer;
+	window::begin("chat", t_vec2(0.f, 0.f), ui::size);
+	render::titlebar();
+	render::groupbox::area(t_rect(t_vec2(0.f, style::titlebar::height), ui::size));
+	render::groupbox::begin("An answer that's being written", "", render::groupbox::fullscreen);
+	widgets::list("Messages", 1000, [&](int i) {
+		if (i < 999)
+			widgets::markdown("Answer", answer);
+		else
+			widgets::markdown("Answer", std::string_view(text).substr(0, text.size() - 2000 + came_in), { .growing = true });
+	}, { .follow = true });
+	render::groupbox::end();
+	window::end();
+}
+
 struct t_scene {
 	const char* name;
 	void (*window)();
@@ -139,6 +186,7 @@ static const std::vector<t_scene> scenes = {
 	{ "in parts, glass", demo::window, "Widgets", hover, &still, true },
 	{ "in parts, typing", typing, "", type, &style::themes::graphite, true },
 	{ "from the right", demo::window, "Widgets", hover_and_scroll, &style::themes::dark, false, true }, // "moving", mirrored
+	{ "answer", chat, "", [](int frame) { came_in = frame % 100 * 6; } }, // with six letters a frame
 };
 
 struct t_result {
