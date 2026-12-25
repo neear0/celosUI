@@ -61,6 +61,67 @@ protected:
         out.body = values.bytes;
         tell(socket, out);
     }
+    void signal(int socket, const std::string& path, const std::string& interface, const char* member, const char* signature, const t_writer& values) {
+        t_message out;
+        out.type = t_message::signal;
+        out.sender = ":1.0";
+        out.path = path;
+        out.interface = interface;
+        out.member = member;
+        out.signature = signature;
+        out.body = values.bytes;
+        tell(socket, out);
+    }
+    // a value as text: "text", 1, [several], (some that belong together) and name=value for one that has a name. and its type goes from the signature
+    static std::string written(t_reader& in, std::string_view& signature) {
+        const char type = signature.empty() ? '\0' : signature.front();
+        signature.remove_prefix(signature.empty() ? 0 : 1);
+        std::string out;
+        switch (type) {
+        case 's': case 'o': return '"' + std::string(in.text()) + '"';
+        case 'b': case 'u': return std::to_string(in.number<uint32_t>());
+        case 'i': return std::to_string(in.number<int32_t>());
+        case 'y': return std::to_string(in.number<uint8_t>());
+        case 'd': return std::to_string(in.number<double>());
+        case 'v': {
+            std::string_view own = in.signature();
+            return written(in, own);
+        }
+        case '(':
+            for (in.align(8); !in.broken && !signature.empty() && signature.front() != ')'; )
+                out += (out.empty() ? "" : " ") + written(in, signature);
+            break;
+        case '{': {
+            in.align(8);
+            const std::string name = written(in, signature);
+            out = name.substr(1, name.size() - 2) + "=" + written(in, signature);
+            break;
+        }
+        case 'a': {
+            const std::string_view each = signature;
+            const char first = each.empty() ? 's' : each.front();
+            const size_t end = in.array(first == '(' || first == '{' || first == 'd' ? 8 : first == 'y' ? 1 : 4);
+            std::string bytes;
+            while (in.at < end && !in.broken) {
+                signature = each;
+                if (first == 'y')
+                    bytes += (char)in.number<uint8_t>();
+                else
+                    out += (out.empty() ? "" : ", ") + written(in, signature);
+            }
+            if (signature.data() == each.data()) { // it's empty, or only bytes
+                t_reader none;
+                written(none, signature);
+            }
+            return first == 'y' ? '"' + std::string(bytes.c_str()) + '"' : "[" + out + "]";
+        }
+        default: in.broken = true;
+        }
+        if (type != '(' && type != '{')
+            return "?";
+        signature.remove_prefix(signature.empty() ? 0 : 1);
+        return type == '(' ? "(" + out + ")" : out;
+    }
     static void send(int socket, const std::string& bytes) { (void)!::send(socket, bytes.data(), bytes.size(), MSG_NOSIGNAL); }
 
 private:

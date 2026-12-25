@@ -30,7 +30,7 @@ set_tests_properties(checks checks_from_the_right PROPERTIES FAIL_REGULAR_EXPRES
 add_test(NAME shader_mistakes COMMAND ${CMAKE_COMMAND} -DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/shader_parameters.cmake -DFOLDER=${CMAKE_CURRENT_BINARY_DIR}/mistakes
     -P ${CMAKE_CURRENT_SOURCE_DIR}/shader_mistakes.cmake)
 
-foreach(name markdown code chat tools)
+foreach(name markdown code chat tools system)
     add_executable(celosui_${name}_checks ${name}.cpp)
     target_link_libraries(celosui_${name}_checks PRIVATE celosui::celosui)
     if(WIN32)

@@ -408,6 +408,7 @@
     <ClCompile Include="ui\effects\parameters.cpp" />
     <ClCompile Include="ui\effects\reload.cpp" />
     <ClCompile Include="ui\effects\source.cpp" />
+    <ClCompile Include="ui\system\files.cpp" />
     <ClCompile Include="ui\tools\code_places.cpp" />
     <ClCompile Include="ui\tools\costs_page.cpp" />
     <ClCompile Include="ui\tools\inspect.cpp" />
@@ -420,6 +421,7 @@
     <ClCompile Include="$(IntDir)shaders\register_shaders.cpp" /> <!-- written by the RegisterShaders target below -->
     <ClCompile Include="ui\win32\d3d_create.cpp" />
     <ClCompile Include="ui\win32\effects_d3d11.cpp" />
+    <ClCompile Include="ui\win32\file_dialog.cpp" />
     <ClCompile Include="ui\win32\renderer_d3d11.cpp" />
     <ClCompile Include="ui\win32\window_effects.cpp" />
     <ClCompile Include="ui\win32\window_functions.cpp" />
@@ -475,6 +477,7 @@
       <WarningLevel>TurnOffAllWarnings</WarningLevel>
     </ClCompile>
     <ClInclude Include="external\freetype_config\freetype\config\ftmodule.h" />
+    <ClInclude Include="ui\system\files.h" />
     <ClInclude Include="ui\tools\inspect.h" />
     <ClInclude Include="ui\tools\pages.h" />
     <ClInclude Include="ui\tools\theme_values.h" />

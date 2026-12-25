@@ -36,6 +36,7 @@
 #include "layout/layout.h"
 #include "widgets/widgets.h"
 #include "effects/effects.h"
+#include "system/files.h"
 #include "tools/tools.h"
 #include "old_names.h"
 
@@ -414,6 +415,7 @@ namespace celosia {
 		void set_clipboard(const std::string& text);
 		bool open_link(std::string_view address);   // in the user's browser or mail program. only http, https and mailto, others could start anything: false. off-screen it only says so in opened_link
 		inline std::string opened_link;             // the last one
+		void pick_files(const std::shared_ptr<dialog::t_pick>& pick); // dialog::open_file() and the others, it's answered later on
 		void set_cursor(ui::e_cursor cursor);       // the mouse's over the window, ui::cursor
 		void set_text_input(const t_rect* cursor);  // where text is being typed, in the window, for the input method's window. null when nothing takes text, the input method is off then
 		void end_composition();                     // the input method drops what it's putting together

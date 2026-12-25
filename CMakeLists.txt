@@ -165,6 +165,7 @@ set(celosui_sources
     ui/style/theme_file.cpp
     ui/style/theme_setup.cpp
     ui/style/tokens.cpp
+    ui/system/files.cpp
     ui/layout/layout.cpp
     ui/tools/code_places.cpp
     ui/tools/costs_page.cpp
@@ -225,6 +226,7 @@ if(CELOSUI_PLATFORM STREQUAL "win32")
     list(APPEND celosui_sources
         ui/win32/d3d_create.cpp
         ui/win32/effects_d3d11.cpp
+        ui/win32/file_dialog.cpp
         ui/win32/platform_win32.cpp
         ui/win32/preview.cpp
         ui/win32/renderer_d3d11.cpp
@@ -279,6 +281,7 @@ elseif(CELOSUI_PLATFORM STREQUAL "glfw")
         ui/glfw/input_method_x11.cpp
         ui/glfw/offscreen_vulkan.cpp
         ui/glfw/platform_glfw.cpp
+        ui/glfw/portal.cpp
         ui/glfw/preview_x11.cpp
         ui/glfw/queue_vulkan.cpp
         ui/glfw/renderer_vulkan.cpp

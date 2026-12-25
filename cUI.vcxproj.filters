@@ -164,6 +164,9 @@
     <ClCompile Include="ui\win32\effects_d3d11.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\win32\file_dialog.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\win32\renderer_d3d11.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -404,6 +407,9 @@
     <ClCompile Include="ui\inputsystem.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\system\files.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\tools\code_places.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -533,6 +539,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\layout\layout.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\system\files.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\tools\inspect.h">
