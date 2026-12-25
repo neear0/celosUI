@@ -19,14 +19,15 @@ namespace {
 }
 static t_threads threads;
 
-static void make(t_job& job) {
+static bool make(t_job& job) {
     int state = t_job::waiting;
     if (!job.state.compare_exchange_strong(state, t_job::begun))
-        return;
+        return false;
     job.work();
     job.work = nullptr; // and what it took along
     job.state = t_job::done;
     job.state.notify_all();
+    return true;
 }
 
 static void work() {
@@ -41,14 +42,15 @@ static void work() {
             job = std::move(queue.front());
             queue.pop_front();
         }
-        make(*job);
+        if (make(*job) && job->then)
+            job->then();
     }
 }
 
-void celosia::loading::start(const std::shared_ptr<t_job>& job) {
+void celosia::loading::start(const std::shared_ptr<t_job>& job, bool first) {
     static const int most = std::clamp((int)std::thread::hardware_concurrency() - 1, 1, 4); // the app needs one too
     const std::lock_guard lock(guard);
-    queue.push_back(job);
+    queue.insert(first ? queue.begin() : queue.end(), job);
     if (working == most)
         return;
     std::erase_if(threads.list, [](const std::future<void>& thread) { return thread.wait_for(std::chrono::seconds(0)) == std::future_status::ready; });
