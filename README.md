@@ -18,6 +18,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * Map variables: widgets that keep their value in `variables::config` by label (`widgets::checkbox_map`)
 * Themes: dark, light and graphite, a flat one without any effects, eased between when switched
 * Text boxes with selection, undo, the clipboard and input methods, that stay fast with a megabyte of text in them
+* Markdown with headings, lists, tables, code and links, also while it's still being written, like an assistant's answer
 * Every color, size and speed of the widgets can be changed, in a theme, for a part of the window or for one widget, and an app can draw a widget itself
 * Shader effects: gradients, glow, frosted glass blur, an animated background and film grain
 * Shaders of your own on any widget, from one function in one file, reloaded while the app runs in debug builds
@@ -187,13 +188,14 @@ Where things are:
 * `ui/core/`: what the widgets are built on (`core.h`): ids, the mouse over items, layout, and the window, scroll areas and popups. `changes.cpp` finds what's different from the last frame, `drawing.cpp` works out what the renderers draw and copy for it
 * `ui/accessibility/`: what screen readers are told, reduced motion and high contrast
 * `ui/layout/`: rows, columns, grids and measuring
+* `ui/markdown/`: reading Markdown and where all of it goes, `ui/widgets/markdown.cpp` draws it
 * `ui/widgets/`: our widgets (`celosia::widgets`, `widgets.h`)
 * `ui/style/`: style values, themes, accents and animations
 * `ui/win32/` and `ui/glfw/`: the two platform layers (window, device, textures, effects)
 * `ui/shaders/`: the effect shaders
 * `ui/resources/`: fonts compiled into the binary, drawing their characters, loading images
 * `cmake/`: `celosui_add_shader()`
-* `examples/demo/`: the demo, `examples/shaders/`: the shader gallery, `examples/custom/`: a look of its own, `examples/widgets/`: menus, dialogs, toasts and the like, `examples/own_widgets/`: widgets made by an app, `examples/windows/`: more than one window, `examples/testing/`: a form and its test
+* `examples/demo/`: the demo, `examples/shaders/`: the shader gallery, `examples/custom/`: a look of its own, `examples/widgets/`: menus, dialogs, toasts and the like, `examples/own_widgets/`: widgets made by an app, `examples/windows/`: more than one window, `examples/markdown/`: a Markdown file, `examples/testing/`: a form and its test
 * `tests/` and `benchmark/`
 * `external/`: ImGui and its D3D11 and Vulkan renderers, stb_image, the FreeType config
 
@@ -245,7 +247,7 @@ icon.check = ✓
 ```cpp
 style::themes::watch("amber.theme"); // sets it, and again each time the file is saved while the app runs
 ```
-The names are the ones in C++, with `size.`, `font.` and `icon.` for the shared ones (`font.text`, `font.small`, `font.title`, `font.icons`). A color is `#RRGGBB`, `#RRGGBBAA` or, for the widgets, one of the theme's: `accent`, `accent_end`, `on_accent`, `text`, `idle`, `hovered`, `held`, `active`, `panel`, `frame`, `background` and `window`. They can be put together, `0.8 idle + 0.2 text`, and changed after that with `alpha`, `mix` and `brightness`. Without `.idle`, `.hovered` or `.held` a line sets all three.
+The names are the ones in C++, with `size.`, `font.` and `icon.` for the shared ones (`font.text`, `font.small`, `font.title`, `font.icons`, and `font.bold`, `font.italic`, `font.bold_italic` and `font.code` for Markdown). A color is `#RRGGBB`, `#RRGGBBAA` or, for the widgets, one of the theme's: `accent`, `accent_end`, `on_accent`, `text`, `idle`, `hovered`, `held`, `active`, `panel`, `frame`, `background` and `window`. They can be put together, `0.8 idle + 0.2 text`, and changed after that with `alpha`, `mix` and `brightness`. Without `.idle`, `.hovered` or `.held` a line sets all three.
 
 `themes::load()` reads a file into a theme without setting it and `themes::save()` writes one, `read()` and `write()` do that with text. A mistake leaves the theme as it was and says which line it's on, `watch()` prints that. `examples/custom/amber.theme` is one to start from.
 
@@ -360,6 +362,7 @@ Fonts are compiled into the executable, nothing is loaded from disk. `initialize
 |---|---|---|
 | `default`, `default_smaller` | Poppins | 16, 14 |
 | `title` | Poppins Bold | 24 |
+| `bold`, `bold_italic` | Poppins Bold | 16 |
 | `italic` | Poppins Italic | 16 |
 | `mono` | JetBrains Mono | 14 |
 
@@ -413,6 +416,24 @@ widgets::list("Messages", (int)messages.size(), [&](int i) {
 It scrolls with the groupbox or `scroll_area` it's in. Rows can have different heights and change them. The keyboard goes through all of them. A row out of view isn't built, so nothing an app has to do every frame belongs in one.
 
 Widgets go on surfaces (`ui/core/surfaces.cpp`): `window::begin()` is the window the UI fills, `scroll_area::begin()` a region in it that scrolls smoothly when its content doesn't fit, and `popup::begin()` a frosted popup under an anchor (above it when there's no room below), sized to what's in it. A click away from a popup or escape closes it. Items are clipped half a surface's padding in from its sides, the popup's frosted glass goes all the way to its edges. Underneath is `celosia::core` (`ui/core/core.h`): `core::id()` hashes a label with the ids pushed in the surface, `core::layout()` takes an item's room at the cursor and moves it to the next line (`core::same_line()` keeps it on this one), `core::add()` says whether the item can be seen and `core::button()` whether it's hovered, held or was clicked. The layout follows the rules ImGui's did, so items are on the same pixels they were when ImGui laid them out.
+
+## Markdown
+For an assistant's answers, help texts and change logs. One call shows all of it, as wide as there's room and as tall as it gets:
+```cpp
+widgets::markdown("Answer", answer, { .growing = !done });
+```
+![an answer with a list, code, a table and tasks](assets/preview_markdown.png)
+
+It's read by the rules of [CommonMark](https://spec.commonmark.org), with GitHub's tables, tasks, crossed out text and links without brackets. HTML isn't made into anything, it shows the way it's written.
+
+* **Growing:** the text can be another one in every frame. When there's more of it only that is read and laid out, so an answer of 150 KB that gets six letters longer with every frame takes 13 microseconds of it, like a short one. With `.growing` what isn't finished yet looks the way it's going to, `some **bo` is bold already and a link's address doesn't show, so nothing jumps once the rest is there.
+* **Selecting:** with the mouse, words with a double click, paragraphs with a third one, and all of it with Ctrl+A. The copy has the bullets and numbers. `widgets::selected_text()` is for a menu of your own, `menu::context()` after `markdown()` opens it with a right click. Code has a button that copies it.
+* **Links** into the web and mail addresses open by themselves, `#from-right-to-left` scrolls to the heading. The one that was clicked is returned, for everything else a link can mean to an app, and `.opens_links = false` leaves all of them to it. `platform::open_link()` opens one from somewhere else. It takes nothing but web and mail addresses, a text can come from anybody.
+* **Pictures:** `![a chart](chart)` is what `resources::images::add("chart", ...)` has. Without one its description is a link. Nothing is loaded from the web or from a file unless the app does it, the example does for files.
+* **Its look** is in the theme, `mine.markdown` has the colors and sizes and `mine.fonts` a `bold`, an `italic`, a `bold_italic` and a `code`. An app with a font of its own replaces `"bold"`, `"italic"` and `"bold_italic"` along with `"default"`. If they aren't there, they're made out of the text's font.
+* **Screen readers** are told what's a heading, a link, a task or a table.
+
+It works in a `widgets::list()`, a thousand answers cost what the two that show do. `examples/markdown/` (`build/celos_markdown README.md`) shows a file and follows it while it's edited. `markdown::t_document` (`ui/markdown/markdown.h`) only reads a text, to show it in another way.
 
 ## From right to left
 For Arabic, Hebrew and other languages that are read from the right, one setting lays out the whole UI from there:

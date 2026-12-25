@@ -46,6 +46,7 @@ The rules that follow from it:
 - **Gradients, glows and film grain don't switch shaders**, a frame of the Widgets tab has 35 draws and switches instead of 68.
 - **An app opens right away, however much it has.** Shaders and images are made on other threads while it starts, and a frame only waits for the ones it shows: with twenty 1920x1080 images the first one takes 0.2 s instead of 1.2. The window opens with its first frame in it instead of being empty for 65 ms.
 - **A look without the effects costs a quarter.** The graphite theme is flat: 6 draws a frame instead of 35 draws and shader switches, nothing is copied, and with the software driver it takes 5.5 ms instead of 24. Nothing in it moves by itself, so its window rests while it's in front too.
+- **Markdown that costs the same however long it gets.** A page of it takes 13 microseconds of a frame, also when six letters of a 150 KB answer come in with each one. Showing those 150 KB for the first time takes 1.3 ms.
 - **As many windows as an app needs**, with `windows::open()`. One that rests costs nothing while another moves, six of them at rest take 0.3% of a core.
 
 ## Performance
@@ -201,7 +202,12 @@ Its own core and keyboard navigation, fonts only from memory compiled into the b
 
 ## One idea beyond that
 
-Once the text box and text work are in, Merope's chat pieces could become an optional CelosUI chat kit. That's the Markdown view, the message box, the approval card with its diff, the tool rows and the slash menu. A lot of apps now include an assistant.
+A lot of apps now include an assistant, so what Merope has around its chat becomes a part of CelosUI, a piece at a time. They're widgets like the others, and an app that doesn't use them doesn't have them in its executable.
+
+- **The Markdown view.** *Done (`widgets::markdown()`).* Written new, without a library. All but 42 of the 652 examples in CommonMark's specification come out the same, and those are HTML, which is shown as text, and bare links, which are links like on GitHub. All of a text can be selected and copied, Arabic and Hebrew go from right to left in it, and screen readers know what's a heading, a link or a table. Code has only one color so far.
+- **The message box**, which grows with its text, and the slash menu over it.
+- **The approval card** with its diff.
+- **The tool rows**, which open and close.
 
 ## Where to start
 
