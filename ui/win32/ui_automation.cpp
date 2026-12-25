@@ -10,6 +10,8 @@ using namespace celosia;
 using accessibility::e_role;
 using accessibility::t_node;
 using accessibility::t_tree;
+using celosia_win32::narrow;
+using celosia_win32::wide;
 
 namespace {
     struct t_window { // that was asked for its objects
@@ -22,19 +24,8 @@ static t_id focus_before = 0; // in it
 static int asked_count = 0; // of all of them
 static platform::t_preferences preferences;
 
-static std::wstring wide(std::string_view text) {
-    std::wstring out((size_t)MultiByteToWideChar(CP_UTF8, 0, text.data(), (int)text.size(), nullptr, 0), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, text.data(), (int)text.size(), out.data(), (int)out.size());
-    return out;
-}
 static int narrow_length(const std::wstring& text, int length) { return length <= 0 ? 0 : WideCharToMultiByte(CP_UTF8, 0, text.data(), length, nullptr, 0, nullptr, nullptr); }
 static int wide_length(std::string_view text, int length) { return length <= 0 ? 0 : MultiByteToWideChar(CP_UTF8, 0, text.data(), smaller(length, (int)text.size()), nullptr, 0); }
-static std::string narrow(const wchar_t* text) {
-    const int length = (int)wcslen(text);
-    std::string out((size_t)WideCharToMultiByte(CP_UTF8, 0, text, length, nullptr, 0, nullptr, nullptr), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, text, length, out.data(), (int)out.size(), nullptr, nullptr);
-    return out;
-}
 static BSTR text_of(std::string_view text) {
     const std::wstring out = wide(text);
     return SysAllocStringLen(out.data(), (UINT)out.size());

@@ -106,18 +106,12 @@ void celosia_win32::window::refit() { // the monitor it's on, without the taskba
 
 static bool create_renderer() { return celosia_win32::renderer::create() && celosia_win32::effect_renderer::create(); } // on the device, for all windows
 
-static std::wstring wide(const char* text) {
-    std::wstring out((size_t)MultiByteToWideChar(CP_UTF8, 0, text, -1, nullptr, 0), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, text, -1, out.data(), (int)out.size());
-    return out;
-}
-
 static bool create_window(const char* title, t_vec2 pos, t_vec2 size, float zoom, HWND owner, celosia::ui::t_state* its_state) { // hidden, size is at scale 1
     using namespace celosia;
     if (!celosia_win32::d3d::create_frames(size)) // before the window, which has to be made for them
         return false;
     composed = celosia_win32::d3d::composed();
-    hwnd = celosia_win32::window::create(wide(title).c_str(), pos, size, (platform::topmost ? WS_EX_TOPMOST : 0) | (composed ? WS_EX_NOREDIRECTIONBITMAP : WS_EX_LAYERED), owner, its_state);
+    hwnd = celosia_win32::window::create(celosia_win32::wide(title).c_str(), pos, size, (platform::topmost ? WS_EX_TOPMOST : 0) | (composed ? WS_EX_NOREDIRECTIONBITMAP : WS_EX_LAYERED), owner, its_state);
     if (!hwnd)
         return false;
     opened.push_back(hwnd);
@@ -238,7 +232,7 @@ void celosia::platform::close_window() {
 
 void celosia::platform::set_title(const char* title) {
     if (hwnd)
-        SetWindowTextW(hwnd, wide(title).c_str());
+        SetWindowTextW(hwnd, celosia_win32::wide(title).c_str());
 }
 
 bool celosia::platform::on_screen() { return !opened.empty(); }

@@ -23,9 +23,16 @@ static void mouse_moved(HWND hwnd, POINT pos, DWORD area = 0) { // in the window
     celosia::input::add_mouse_pos(t_vec2((float)pos.x, (float)pos.y));
 }
 
-static std::string to_utf8(const wchar_t* text, int length) {
-    std::string out;
-    out.resize(WideCharToMultiByte(CP_UTF8, 0, text, length, nullptr, 0, nullptr, nullptr));
+std::wstring celosia_win32::wide(std::string_view text) {
+    std::wstring out((size_t)MultiByteToWideChar(CP_UTF8, 0, text.data(), (int)text.size(), nullptr, 0), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, text.data(), (int)text.size(), out.data(), (int)out.size());
+    return out;
+}
+
+std::string celosia_win32::narrow(const wchar_t* text, int length) {
+    if (length < 0)
+        length = (int)wcslen(text);
+    std::string out((size_t)WideCharToMultiByte(CP_UTF8, 0, text, length, nullptr, 0, nullptr, nullptr), '\0');
     WideCharToMultiByte(CP_UTF8, 0, text, length, out.data(), (int)out.size(), nullptr, nullptr);
     return out;
 }
@@ -66,10 +73,10 @@ static void composition(HWND hwnd, LPARAM changed) { // an input method (chinese
     if (changed & GCS_COMPSTR) {
         const std::wstring text = of_composition<std::wstring>(context, GCS_COMPSTR);
         const std::string marks = of_composition<std::string>(context, GCS_COMPATTR); // one for each of its units
-        const auto in_utf8 = [&](size_t units) { return units > 0 ? (int)to_utf8(text.c_str(), (int)smaller(units, text.size())).size() : 0; };
+        const auto in_utf8 = [&](size_t units) { return units > 0 ? (int)celosia_win32::narrow(text.c_str(), (int)smaller(units, text.size())).size() : 0; };
         const char target[] = { ATTR_TARGET_CONVERTED, ATTR_TARGET_NOTCONVERTED };
         const size_t from = smaller(marks.find_first_of(target, 0, 2), marks.size()), to = smaller(marks.find_first_not_of(target, from, 2), marks.size());
-        celosia::input::add_composition(to_utf8(text.c_str(), (int)text.size()), in_utf8(ImmGetCompositionStringW(context, GCS_CURSORPOS, nullptr, 0) & 0xFFFF), in_utf8(from), in_utf8(to));
+        celosia::input::add_composition(celosia_win32::narrow(text.c_str(), (int)text.size()), in_utf8(ImmGetCompositionStringW(context, GCS_CURSORPOS, nullptr, 0) & 0xFFFF), in_utf8(from), in_utf8(to));
     }
     else if (changed == 0) // it was canceled
         celosia::input::add_composition("", 0);
