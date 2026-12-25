@@ -233,6 +233,12 @@
     <ClCompile Include="ui\widgets\list.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\code\languages.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\code\read_code.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\markdown\document_layout.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -419,6 +425,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\style\style.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\code\code.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\markdown\document_layout.h">
