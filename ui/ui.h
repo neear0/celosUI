@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "basics.h"
+#include "render/draw_list.h"
 #include "../external/imgui/imgui.h"
 #include "../external/imgui/imgui_internal.h"
 
@@ -448,13 +449,13 @@ namespace celosia {
 		void free_texture(void* native);
 		uint64_t texture_version(t_texture texture); // another number whenever what it shows changed
 		bool textures_loading(); // some still wait for their pixels, see create_texture()
-		void finish_textures(const ImDrawData* shown); // the ones in it get their pixels, present() calls it. and one more that has them ready, so that the frame that shows it doesn't have to
+		void finish_textures(const t_draw_data* shown); // the ones in it get their pixels, present() calls it. and one more that has them ready, so that the frame that shows it doesn't have to
 		void free_destroyed_textures(); // once the frame that may show them is drawn
 		void destroy_textures(); // all that are left, for destroy()
 
 		// renderer side of effects
 		bool replace_shader(const effects::t_shader& shader, const void* code, size_t size); // draws with this code from now on, false when it's not a shader the renderer can use and the old one stays
-		void draw_effect(const t_drawlist* drawlist, const ImDrawCmd* command); // ImDrawCallback, switches to the shader of effects::commands[command->UserCallbackData]
+		void draw_effect(const t_drawlist* drawlist, const t_draw* command); // a t_draw_callback, switches to the shader of effects::commands[command->data]
 		t_texture backdrop_texture(); // copy of the frame drawn so far, refreshed by every blur. null when the renderer can't copy the frame
 	}
 

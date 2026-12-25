@@ -13,21 +13,21 @@ using celosia::core::drawing::t_copy;
 using celosia::core::drawing::region;
 namespace effects = celosia::effects;
 
-static t_rect drawn_area(const ImDrawData* data, const t_drawlist* list, const ImDrawCmd& command) { // what a draw covers, in framebuffer pixels
+static t_rect drawn_area(const t_draw_data* data, const t_drawlist* list, const t_draw& command) { // what a draw covers, in framebuffer pixels
     t_rect area(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
-    const ImDrawVert* vertices = list->VtxBuffer.Data + command.VtxOffset;
-    const ImDrawIdx* indices = list->IdxBuffer.Data + command.IdxOffset;
-    for (unsigned int i = 0; i < command.ElemCount; i++)
+    const t_vertex* vertices = list->vertices.data() + command.vertex;
+    const t_index* indices = list->indices.data() + command.index;
+    for (unsigned int i = 0; i < command.count; i++)
         area.Add(vertices[indices[i]].pos);
-    area.ClipWithFull(t_rect(command.ClipRect));
-    return t_rect(area.Min * data->FramebufferScale, area.Max * data->FramebufferScale);
+    area.ClipWithFull(command.clip);
+    return t_rect(area.Min * data->scale, area.Max * data->scale);
 }
 
-static bool is_rect(const t_drawlist* list, const ImDrawCmd& command) { // the draw is one, straight up
-    if (command.ElemCount != 6)
+static bool is_rect(const t_drawlist* list, const t_draw& command) { // the draw is one, straight up
+    if (command.count != 6)
         return false;
-    const ImDrawVert* vertices = list->VtxBuffer.Data + command.VtxOffset;
-    const ImDrawIdx* indices = list->IdxBuffer.Data + command.IdxOffset;
+    const t_vertex* vertices = list->vertices.data() + command.vertex;
+    const t_index* indices = list->indices.data() + command.index;
     const t_vec2 a = vertices[indices[0]].pos, b = vertices[indices[1]].pos, c = vertices[indices[2]].pos, d = vertices[indices[5]].pos;
     return indices[3] == indices[0] && indices[4] == indices[2] && b == t_vec2(c.x, a.y) && d == t_vec2(a.x, c.y);
 }
@@ -46,15 +46,15 @@ t_rect t_sight::looks_at(const t_rect& part) const {
 
 t_rect t_sight::seen_from(const t_rect& part) const { return widened(part, reach, area); }
 
-t_sight celosia::core::drawing::sight(const ImDrawData* data, const t_drawlist* list, int callback) {
-    const effects::t_command& effect = effects::commands[(size_t)(intptr_t)list->CmdBuffer[callback].UserCallbackData];
+t_sight celosia::core::drawing::sight(const t_draw_data* data, const t_drawlist* list, int callback) {
+    const effects::t_command& effect = effects::commands[(size_t)(intptr_t)list->draws[callback].data];
     t_rect area(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
     int draws = 0;
     bool straight = true;
-    for (int k = callback + 1; k < list->CmdBuffer.Size && !list->CmdBuffer[k].UserCallback; k++) // up to the next callback, it's what the effect draws
-        if (list->CmdBuffer[k].ElemCount > 0) {
-            area.Add(drawn_area(data, list, list->CmdBuffer[k]));
-            straight = straight && draws++ == 0 && is_rect(list, list->CmdBuffer[k]);
+    for (int k = callback + 1; k < list->draws.size() && !list->draws[k].callback; k++) // up to the next callback, it's what the effect draws
+        if (list->draws[k].count > 0) {
+            area.Add(drawn_area(data, list, list->draws[k]));
+            straight = straight && draws++ == 0 && is_rect(list, list->draws[k]);
         }
     if (area.GetWidth() <= 0.f || area.GetHeight() <= 0.f)
         return {};
@@ -62,7 +62,7 @@ t_sight celosia::core::drawing::sight(const ImDrawData* data, const t_drawlist* 
     t_sight out = { area };
     if (!(effect.shader->uses & effects::uses_backdrop))
         return out;
-    const t_rect frame(t_vec2(0.f, 0.f), floored(data->DisplaySize * data->FramebufferScale + t_vec2(0.5f, 0.5f)));
+    const t_rect frame(t_vec2(0.f, 0.f), floored(data->size * data->scale + t_vec2(0.5f, 0.5f)));
     out.needed = frame;
     if (effect.reach < FLT_MAX) {
         out.needed = area;
@@ -97,7 +97,7 @@ namespace {
         bool drawn;
     };
 }
-static ImVector<t_glass> glass;   // in the order it's drawn
+static t_buffer<t_glass> glass;   // in the order it's drawn
 static std::vector<char> shows;   // for each of effects::commands: some of it is in the region
 static int from[t_region::most];  // for each part of the region: how many of the frame's commands come before the first that shows in it. what's under glass doesn't
 static int before[t_region::most]; // and which of the commands that one has to be before, because something is copied there
@@ -111,22 +111,22 @@ static bool is_drawn(const t_rect& area, int at) {
 
 // a copy interrupts drawing. so glass shares one with the glass before it when nothing was drawn since where it looks, the picture
 // stays exactly the same
-static void find_glass(const ImDrawData* data, const t_rect& frame) {
-    static ImVector<t_rect> drawn; // since the group's first
-    drawn.resize(0);
-    glass.resize(0);
+static void find_glass(const t_draw_data* data, const t_rect& frame) {
+    static t_buffer<t_rect> drawn; // since the group's first
+    drawn.clear();
+    glass.clear();
     int group = -1, blur = -1, at = 0; // blur: the first one in the group
-    for (int n = 0; n < data->CmdListsCount; n++) {
-        const t_drawlist* list = data->CmdLists[n];
-        for (int i = 0; i < list->CmdBuffer.Size; i++, at++) {
-            const ImDrawCmd& command = list->CmdBuffer[i];
-            if (!command.UserCallback) {
-                if (group >= 0 && command.ElemCount > 0)
+    for (int n = 0; n < data->lists.size(); n++) {
+        const t_drawlist* list = data->lists[n];
+        for (int i = 0; i < list->draws.size(); i++, at++) {
+            const t_draw& command = list->draws[i];
+            if (!command.callback) {
+                if (group >= 0 && command.count > 0)
                     drawn.push_back(drawn_area(data, list, command));
                 continue;
             }
-            const int index = (int)(intptr_t)command.UserCallbackData;
-            if (command.UserCallback != celosia::platform::draw_effect || !(effects::commands[index].shader->uses & effects::uses_backdrop))
+            const int index = (int)(intptr_t)command.data;
+            if (command.callback != celosia::platform::draw_effect || !(effects::commands[index].shader->uses & effects::uses_backdrop))
                 continue;
             t_sight sight = celosia::core::drawing::sight(data, list, i);
             sight.needed.ClipWithFull(frame);
@@ -135,12 +135,12 @@ static void find_glass(const ImDrawData* data, const t_rect& frame) {
                 continue;
             const effects::t_command& effect = effects::commands[index];
             bool share = group >= 0 && (effect.level == 0 || blur < 0 || same_blur(effects::commands[blur], effect));
-            for (int k = 0; share && k < drawn.Size; k++)
+            for (int k = 0; share && k < drawn.size(); k++)
                 share = !drawn[k].Overlaps(sight.needed);
             if (!share) {
                 group++;
                 blur = -1;
-                drawn.resize(0);
+                drawn.clear();
             }
             if (effect.level > 0 && blur < 0)
                 blur = index;
@@ -150,21 +150,21 @@ static void find_glass(const ImDrawData* data, const t_rect& frame) {
 }
 
 // what the frame's commands draw in there from that one on, a rectangle around all of it
-static t_rect drawn_since(const ImDrawData* data, int since, const t_rect& there) {
+static t_rect drawn_since(const t_draw_data* data, int since, const t_rect& there) {
     t_rect out(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
-    const t_rect units(there.Min / data->FramebufferScale, there.Max / data->FramebufferScale);
+    const t_rect units(there.Min / data->scale, there.Max / data->scale);
     int at = 0;
-    for (int n = 0; n < data->CmdListsCount; at += data->CmdLists[n++]->CmdBuffer.Size) {
-        const t_drawlist* list = data->CmdLists[n];
-        for (int i = larger(since - at, 0); i < list->CmdBuffer.Size; i++) {
-            const ImDrawCmd& command = list->CmdBuffer[i];
+    for (int n = 0; n < data->lists.size(); at += data->lists[n++]->draws.size()) {
+        const t_drawlist* list = data->lists[n];
+        for (int i = larger(since - at, 0); i < list->draws.size(); i++) {
+            const t_draw& command = list->draws[i];
             t_rect clip = units;
-            clip.ClipWith(t_rect(command.ClipRect));
-            if (command.UserCallback || clip.Min.x >= clip.Max.x || clip.Min.y >= clip.Max.y)
+            clip.ClipWith(command.clip);
+            if (command.callback || clip.Min.x >= clip.Max.x || clip.Min.y >= clip.Max.y)
                 continue;
-            const ImDrawVert* vertices = list->VtxBuffer.Data + command.VtxOffset;
-            const ImDrawIdx* index = list->IdxBuffer.Data + command.IdxOffset;
-            for (const ImDrawIdx* const end = index + command.ElemCount; index < end; index += 3) {
+            const t_vertex* vertices = list->vertices.data() + command.vertex;
+            const t_index* index = list->indices.data() + command.index;
+            for (const t_index* const end = index + command.count; index < end; index += 3) {
                 const t_vec2 a = vertices[index[0]].pos, b = vertices[index[1]].pos, c = vertices[index[2]].pos;
                 const t_rect triangle(smaller(smaller(a, b), c), larger(larger(a, b), c));
                 if (triangle.Overlaps(clip)) {
@@ -175,13 +175,13 @@ static t_rect drawn_since(const ImDrawData* data, int since, const t_rect& there
             }
         }
     }
-    return out.Min.x < out.Max.x && out.Min.y < out.Max.y ? widened(t_rect(out.Min * data->FramebufferScale, out.Max * data->FramebufferScale), 0.f, there) : t_rect();
+    return out.Min.x < out.Max.x && out.Min.y < out.Max.y ? widened(t_rect(out.Min * data->scale, out.Max * data->scale), 0.f, there) : t_rect();
 }
 
 // the copy for the glass from begin to end, when any of it is drawn that needs it. it's taken from the image, that has it from the
 // frame before where nothing is drawn after it. everywhere else what's under the glass has to be drawn again: false when
 // that's more than there was to draw
-static bool plan_copy(const ImDrawData* data, int begin, int end) {
+static bool plan_copy(const t_draw_data* data, int begin, int end) {
     t_copy copy;
     int first = -1; // it's made before that one, nothing that any of them looks at was drawn since the first
     for (int k = begin; k < end; k++) {
@@ -241,7 +241,7 @@ static bool plan_copy(const ImDrawData* data, int begin, int end) {
     t_region written = copy.parts; // the other glass can't use that anymore, in any of the levels
     written.add(copy.soft, true);
     const float size = copy.soften < 0 ? 0.f : (float)(1 << effects::commands[copy.soften].level); // of the last level's pixels
-    for (int k = 0; k < glass.Size; k++)
+    for (int k = 0; k < glass.size(); k++)
         for (int i = 0; i < written.count && (k < begin || k >= end); i++)
             glass[k].lost.add(widened(written.rects[i], size, glass[k].sight.needed), true);
     effects::commands[glass[first].effect].copy = (int)celosia::core::drawing::copies.size();
@@ -249,7 +249,7 @@ static bool plan_copy(const ImDrawData* data, int begin, int end) {
     return true;
 }
 
-static bool plan_copies(const ImDrawData* data, const t_rect& frame) { // for all of the glass in the region. false when it has to begin again with more in it
+static bool plan_copies(const t_draw_data* data, const t_rect& frame) { // for all of the glass in the region. false when it has to begin again with more in it
     if (region.whole || region.pixels() > frame.GetArea() * celosia::core::changes::nearly_all) {
         region.whole = true;
         region.count = 1;
@@ -274,8 +274,8 @@ static bool plan_copies(const ImDrawData* data, const t_rect& frame) { // for al
     celosia::core::drawing::copies.clear();
     for (effects::t_command& command : effects::commands)
         command.copy = -1;
-    for (int begin = 0, end = 0; begin < glass.Size; begin = end) {
-        while (end < glass.Size && glass[end].group == glass[begin].group)
+    for (int begin = 0, end = 0; begin < glass.size(); begin = end) {
+        while (end < glass.size() && glass[end].group == glass[begin].group)
             end++;
         if (!plan_copy(data, begin, end))
             return false;
@@ -283,58 +283,58 @@ static bool plan_copies(const ImDrawData* data, const t_rect& frame) { // for al
     return true;
 }
 
-static void find_shown_effects(const ImDrawData* data) {
+static void find_shown_effects(const t_draw_data* data) {
     shows.assign(effects::commands.size(), 0);
     for (const t_glass& g : glass)
         shows[g.effect] = g.drawn;
     int at = 0;
-    for (int n = 0; n < data->CmdListsCount; n++) {
-        const t_drawlist* list = data->CmdLists[n];
-        for (int i = 0; i < list->CmdBuffer.Size; i++, at++)
-            if (list->CmdBuffer[i].UserCallback == celosia::platform::draw_effect)
-                if (const int index = (int)(intptr_t)list->CmdBuffer[i].UserCallbackData; !(effects::commands[index].shader->uses & effects::uses_backdrop))
+    for (int n = 0; n < data->lists.size(); n++) {
+        const t_drawlist* list = data->lists[n];
+        for (int i = 0; i < list->draws.size(); i++, at++)
+            if (list->draws[i].callback == celosia::platform::draw_effect)
+                if (const int index = (int)(intptr_t)list->draws[i].data; !(effects::commands[index].shader->uses & effects::uses_backdrop))
                     shows[index] = is_drawn(celosia::core::drawing::sight(data, list, i).area, at);
     }
 }
 
-static void make_steps(const ImDrawData* data) {
+static void make_steps(const t_draw_data* data) {
     using celosia::core::drawing::steps;
     steps.clear();
     int at = 0;
     unsigned int first_index = 0, first_vertex = 0; // the list's
     bool hidden = false; // the effect doesn't show, what it draws is left out along with it
-    bool changed = false; // a callback did something, ImDrawCallback_ResetRenderState has to undo it
-    for (int n = 0; n < data->CmdListsCount; n++) {
-        const t_drawlist* list = data->CmdLists[n];
-        for (const ImDrawCmd& command : list->CmdBuffer) {
+    bool changed = false; // a callback did something, reset_drawing has to undo it
+    for (int n = 0; n < data->lists.size(); n++) {
+        const t_drawlist* list = data->lists[n];
+        for (const t_draw& command : list->draws) {
             const int here = at++;
-            if (command.UserCallback) {
-                const bool reset = command.UserCallback == ImDrawCallback_ResetRenderState;
-                hidden = command.UserCallback == celosia::platform::draw_effect && !shows[(size_t)(intptr_t)command.UserCallbackData];
+            if (command.callback) {
+                const bool reset = command.callback == reset_drawing;
+                hidden = command.callback == celosia::platform::draw_effect && !shows[(size_t)(intptr_t)command.data];
                 if (hidden || (reset && !changed))
                     continue;
                 changed = !reset;
                 steps.push_back({ .callback = &command, .list = list });
                 continue;
             }
-            if (hidden || command.ElemCount == 0 || !command.TextureId)
+            if (hidden || command.count == 0 || !command.texture)
                 continue;
-            const t_rect clip(t_vec2(command.ClipRect.x, command.ClipRect.y) * data->FramebufferScale, t_vec2(command.ClipRect.z, command.ClipRect.w) * data->FramebufferScale);
+            const t_rect clip(command.clip.Min * data->scale, command.clip.Max * data->scale);
             for (int r = 0; r < region.count; r++) {
                 t_rect part = region.rects[r];
                 part.ClipWith(clip);
                 const int x = (int)part.Min.x, y = (int)part.Min.y, w = (int)part.Max.x - x, h = (int)part.Max.y - y;
                 if (here >= from[r] && w > 0 && h > 0)
-                    steps.push_back({ .texture = command.TextureId, .x = x, .y = y, .w = w, .h = h, .first = first_index + command.IdxOffset, .count = command.ElemCount, .vertex = first_vertex + command.VtxOffset });
+                    steps.push_back({ .texture = command.texture, .x = x, .y = y, .w = w, .h = h, .first = first_index + command.index, .count = command.count, .vertex = first_vertex + command.vertex });
             }
         }
-        first_index += (unsigned int)list->IdxBuffer.Size;
-        first_vertex += (unsigned int)list->VtxBuffer.Size;
+        first_index += (unsigned int)list->indices.size();
+        first_vertex += (unsigned int)list->vertices.size();
     }
 }
 
-void celosia::core::drawing::plan(const ImDrawData* data, const t_region& changed, const t_vec2& image) {
-    const t_rect frame(t_vec2(0.f, 0.f), smaller(floored(data->DisplaySize * data->FramebufferScale + t_vec2(0.5f, 0.5f)), image));
+void celosia::core::drawing::plan(const t_draw_data* data, const t_region& changed, const t_vec2& image) {
+    const t_rect frame(t_vec2(0.f, 0.f), smaller(floored(data->size * data->scale + t_vec2(0.5f, 0.5f)), image));
     region = changed;
     region.clip(frame);
     find_glass(data, frame);

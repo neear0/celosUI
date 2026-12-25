@@ -13,7 +13,7 @@ bool celosia::render::icon(t_drawlist* drawlist, const std::string& icon, t_vec2
 		return false;
 	t_typeface* font = resources::fonts::get(style::themes::active.fonts.icons.name, rounded(size / style::scale)); // drawn for that size
 	const t_vec2 room = text::size(icon.c_str(), nullptr, font);
-	bool& turned_back = drawlist->_Data->Mirrored; // like any text
+	bool& turned_back = t_drawlist::frame.mirrored; // like any text
 	const bool before = std::exchange(turned_back, turned_back && !sideways);
 	text::draw(drawlist, center - room * 0.5f, color, icon.c_str(), nullptr, font);
 	turned_back = before;
@@ -38,7 +38,7 @@ t_vec2 celosia::render::text::size(const char* text, const char* text_end, t_typ
 void celosia::render::text::draw(t_drawlist* drawlist, t_vec2 pos, t_rgba color, const char* text, const char* text_end, t_typeface* font) {
 	if (text == text_end || !*text)
 		return;
-	drawlist->AddText(font, font ? font->FontSize : 0.f, pos, color, text, text_end); // font nullptr: the draw list's, the current one
+	drawlist->text(pos, color, text, text_end, { .font = font }); // font nullptr: the draw list's, the current one
 }
 
 void celosia::render::text::draw(t_drawlist* drawlist, t_vec2 pos, const effects::t_fill& fill, const char* text, const char* text_end, t_typeface* font) {
@@ -59,6 +59,6 @@ void celosia::render::text::draw_aligned(t_drawlist* drawlist, t_vec2 min, t_vec
 		clipped |= pos.x < clip_min.x || pos.y < clip_min.y;
 	if (align.x > 0.f) pos.x = larger(pos.x, pos.x + (max.x - pos.x - text_size.x) * align.x);
 	if (align.y > 0.f) pos.y = larger(pos.y, pos.y + (max.y - pos.y - text_size.y) * align.y);
-	const t_vec4 clip_rect(clip_min.x, clip_min.y, clip_max.x, clip_max.y);
-	drawlist->AddText(nullptr, 0.f, pos, color, text, text_end, 0.f, clipped ? &clip_rect : nullptr);
+	const t_rect clip_rect(clip_min, clip_max);
+	drawlist->text(pos, color, text, text_end, { .clip = clipped ? &clip_rect : nullptr });
 }

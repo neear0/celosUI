@@ -1,5 +1,5 @@
 # CelosUI
-A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GLFW + Vulkan). CelosUI has its own core (input, ids, layout, and the window, scroll areas and popups items go on), widgets, themes, animations, shader effects, font and image handling, and the window itself. Dear ImGui's draw lists and D3D11 and Vulkan renderers draw it.
+A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GLFW + Vulkan). CelosUI has its own core (input, ids, layout, and the window, scroll areas and popups items go on), widgets, themes, animations, shader effects, font and image handling, and the window itself. Its draw lists are its own too, Dear ImGui's D3D11 and Vulkan renderers draw them.
 
 | | |
 |---|---|
@@ -185,7 +185,8 @@ Where things are:
 * `ui/ui.h`: the public namespaces (`platform`, `effects`, `resources`, `animations`, `variables`, ...)
 * `ui/types.h`: positions, colors, rectangles and ids (`t_vec2`, `t_color`, `t_rect`, `t_id`)
 * `ui/basics.h`: the small functions for them (`lerp()`, `clamp()`, `rgba()`, `hash()`) and for characters
-* `ui/old_names.h`: ImGui's names for both (`ImVec2`, `ImColor`, `ImLerp()`), for code that was written with them
+* `ui/render/draw_list.h`: what everything is drawn into (`t_drawlist`): `fill_rect()`, `line()`, `circle()`, `text()`, `image()`, paths and triangles of your own
+* `ui/old_names.h`: ImGui's names for all three (`ImVec2`, `ImColor`, `ImLerp()`), for code that was written with them
 * `ui/render/`: the window parts (titlebar, tabs, groupboxes, panels, text)
 * `ui/core/`: what the widgets are built on (`core.h`): ids, the mouse over items, layout, and the window, scroll areas and popups. `changes.cpp` finds what's different from the last frame, `drawing.cpp` works out what the renderers draw and copy for it
 * `ui/accessibility/`: what screen readers are told, reduced motion and high contrast
@@ -199,7 +200,7 @@ Where things are:
 * `cmake/`: `celosui_add_shader()`
 * `examples/demo/`: the demo, `examples/shaders/`: the shader gallery, `examples/custom/`: a look of its own, `examples/widgets/`: menus, dialogs, toasts and the like, `examples/own_widgets/`: widgets made by an app, `examples/windows/`: more than one window, `examples/markdown/`: a Markdown file, `examples/testing/`: a form and its test
 * `tests/` and `benchmark/`
-* `external/`: ImGui and its D3D11 and Vulkan renderers, stb_image, the FreeType config
+* `external/`: ImGui's font code and its D3D11 and Vulkan renderers, stb_image, the FreeType config
 
 ## Your own look
 A theme is one struct: a palette, and what each widget makes of it (`style::t_look` in `ui/style/tokens.h` lists all of it). Copy one, change it and set it, everything eases over:
@@ -266,7 +267,7 @@ An app can draw a widget itself. The mouse, the keyboard, the value and the layo
 ```cpp
 style::drawing::toggle = [](const widgets::t_item& item) {
     // item.frame is where it goes, item.amount how far it's on, eased, item.hovered and item.held too
-    item.drawlist->AddRect(item.frame.Min, item.frame.Max, style::t_tone(style::tones::accent).alpha(0.4f + 0.6f * item.amount));
+    item.drawlist->rect(item.frame.Min, item.frame.Max, style::t_tone(style::tones::accent).alpha(0.4f + 0.6f * item.amount));
 };
 ```
 That goes for buttons, tabs, checkboxes, toggles, sliders and combos, for all of them or in a scope. `examples/custom/` (`build/celos_custom`) does all of this, and `style::fills` puts shaders on widgets, see Effects.
@@ -283,7 +284,7 @@ bool lamp(const char* label, bool* on) {
     if (w.pressed)                                 // clicked, or enter or space
         *on = !*on;
     if (w.visible)
-        w.drawlist->AddCircleFilled(w.frame.GetCenter(), 10.f * style::scale, w.ease("light", *on ? style::tones::accent : style::tones::idle));
+        w.drawlist->fill_circle(w.frame.GetCenter(), 10.f * style::scale, w.ease("light", *on ? style::tones::accent : style::tones::idle));
     return w.pressed;
 }
 ```
@@ -461,7 +462,7 @@ For everything beyond that `core::mirrored()` says whether what's being drawn wi
 * **The window:** `input::mouse_pos()` and all positions are the UI's, from the right. `core::in_window()` turns one into where that is in the window, for a call of the system's, `core::from_window()` turns it back.
 
 ## Effects
-Shader effects that draw into any ImGui draw list, in `celosia::effects` (`ui/ui.h`). Each shader is written once in HLSL and compiled for both D3D11 and Vulkan.
+Shader effects that draw into any draw list, in `celosia::effects` (`ui/ui.h`). Each shader is written once in HLSL and compiled for both D3D11 and Vulkan.
 * `gradient`: two color gradient with exact rounded corners, optionally sliding back and forth (groupbox titles)
 * `glow`: soft glow around an item (the active tab, hovered buttons)
 * `blur`: frosted glass, blurs what was drawn before it and tints it (the combo and color picker popups, and the panels with the shader background). `style::window::glass_blur` is its radius there
@@ -537,7 +538,7 @@ float4 effect_main(float2 uv, float2 pixel)
 render::text::draw(core::drawlist(), pos, shaders::plasma{}, "Welcome");
 
 effects::begin(core::drawlist(), center - half, center + half, shaders::plasma{}); // it spreads over the rect
-core::drawlist()->AddCircle(center, radius, t_color(255, 255, 255), 0, 6.f);
+core::drawlist()->circle(center, radius, t_color(255, 255, 255), 6.f);
 effects::end(core::drawlist());
 ```
 

@@ -276,8 +276,8 @@ bool celosia::platform::replace_shader(const effects::t_shader& shader, const vo
     return true;
 }
 
-void celosia::platform::draw_effect(const t_drawlist*, const ImDrawCmd* command) {
-    bind(effects::commands[(size_t)(intptr_t)command->UserCallbackData]);
+void celosia::platform::draw_effect(const t_drawlist*, const t_draw* command) {
+    bind(effects::commands[(size_t)(intptr_t)command->data]);
 }
 
 t_texture celosia::platform::backdrop_texture() {

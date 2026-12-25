@@ -67,7 +67,7 @@ void celosia::render::groupbox::body(t_drawlist* drawlist, const t_vec2 offset, 
 
 		break;
 	}
-	drawlist->AddRect(offset, offset_max, look.border, (float)style::general::rounding, 0, larger(1.f, rounded(look.border_size * style::scale)));
+	drawlist->rect(offset, offset_max, look.border, (float)style::general::rounding, larger(1.f, rounded(look.border_size * style::scale)));
 
 	t_typeface* font_default = style::themes::active.fonts.text.get();
 	t_typeface* font_default_smaller = style::themes::active.fonts.small_text.get();

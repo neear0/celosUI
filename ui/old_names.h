@@ -1,13 +1,34 @@
 #pragma once
 
-#include "basics.h"
+#include "render/draw_list.h"
 #include <cstdio>
 
-// Dear ImGui's names for what's in types.h and basics.h, for code that was written with them. nothing in celosia uses them
+// Dear ImGui's names for what's in types.h, basics.h and draw_list.h, for code that was written with them. nothing in celosia uses them
 
 using ImGuiID = celosia::t_id;
 using ImU32 = celosia::t_rgba;
 using ImTextureID = celosia::t_texture;
+using ImDrawList = celosia::t_drawlist; // its functions go by both names, but its buffers are vertices, indices and draws
+using ImDrawVert = celosia::t_vertex;
+using ImDrawIdx = celosia::t_index;
+using ImDrawCmd = celosia::t_draw;
+using ImDrawData = celosia::t_draw_data;
+using ImDrawFlags = int;
+enum : int {
+	ImDrawFlags_None = 0,
+	ImDrawFlags_Closed = 1 << 0,
+	ImDrawFlags_RoundCornersTopLeft = 1 << 4,
+	ImDrawFlags_RoundCornersTopRight = 1 << 5,
+	ImDrawFlags_RoundCornersBottomLeft = 1 << 6,
+	ImDrawFlags_RoundCornersBottomRight = 1 << 7,
+	ImDrawFlags_RoundCornersNone = 1 << 8,
+	ImDrawFlags_RoundCornersTop = ImDrawFlags_RoundCornersTopLeft | ImDrawFlags_RoundCornersTopRight,
+	ImDrawFlags_RoundCornersBottom = ImDrawFlags_RoundCornersBottomLeft | ImDrawFlags_RoundCornersBottomRight,
+	ImDrawFlags_RoundCornersLeft = ImDrawFlags_RoundCornersTopLeft | ImDrawFlags_RoundCornersBottomLeft,
+	ImDrawFlags_RoundCornersRight = ImDrawFlags_RoundCornersTopRight | ImDrawFlags_RoundCornersBottomRight,
+	ImDrawFlags_RoundCornersAll = ImDrawFlags_RoundCornersTop | ImDrawFlags_RoundCornersBottom,
+};
+#define ImDrawCallback_ResetRenderState celosia::reset_drawing
 
 #define IM_COL32(R, G, B, A) celosia::rgba((R), (G), (B), (A))
 #define IM_COL32_WHITE celosia::white

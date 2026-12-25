@@ -212,6 +212,9 @@
     <ClCompile Include="ui\render\panel.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\render\draw_list.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\render\shapes.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -431,6 +434,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\style\tokens.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\render\draw_list.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\render\render.h">

@@ -282,9 +282,9 @@ void celosia::platform::present() {
     if (device_lost)
         return;
     resources::fonts::upload();
-    ImDrawData* draw_data = core::draw_data();
+    t_draw_data* draw_data = core::draw_data();
     finish_textures(draw_data);
-    if (draw_data->DisplaySize.x <= 0.0f || draw_data->DisplaySize.y <= 0.0f) // minimized
+    if (draw_data->size.x <= 0.0f || draw_data->size.y <= 0.0f) // minimized
         return;
     celosia_glfw::vulkan::render(draw_data);
     show_window(); // before it's presented, x11 drops what a hidden window is given

@@ -610,7 +610,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
     if (visible) { // under the scrollbar, so before what's hovered is known
         const effects::t_shape shape = style::fills::frame ? effects::t_shape{ rounding, animations::get(animations::key("text_box_hover", id)), animations::get(animations::key("text_box_held", id)) } : effects::t_shape{};
         if (!effects::draw(core::drawlist(), frame.Min, frame.Max, style::fills::frame, shape))
-            core::drawlist()->AddRectFilled(frame.Min, frame.Max, look.fill, rounding);
+            core::drawlist()->fill_rect(frame.Min, frame.Max, look.fill, rounding);
     }
 
     // the part that scrolls is a surface of its own, on the frame
@@ -673,7 +673,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         else if (same_start) {
             const int from = state.looked_at < before ? state.looked_at : 0, to = smaller(from + piece, before);
             const t_drawlist* const view = core::drawlist();
-            same_start = same(from, to) && same(state.lines[line_at(view->GetClipRectMin().y)].begin, state.lines[line_at(view->GetClipRectMax().y)].end) && (size == before || same(before - piece, before));
+            same_start = same(from, to) && same(state.lines[line_at(view->clip().Min.y)].begin, state.lines[line_at(view->clip().Max.y)].end) && (size == before || same(before - piece, before));
             state.looked_at = to;
         }
         if (!same_start) {
@@ -1029,18 +1029,17 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         t_drawlist* under = area ? &surface->parent->drawlist : drawlist;
         const t_color border = animations::set(animations::key("text_box_border", id), (editing ? look.border_editing : look.border.get(hovered, held)).get(), style::themes::active.color_speed);
         if (!style::fills::frame.has_edge())
-            under->AddRect(frame.Min, frame.Max, border, rounding, 0, style::frame::border_size);
+            under->rect(frame.Min, frame.Max, border, rounding, style::frame::border_size);
         if (label_size.x > 0.f)
             render::text::draw(under, t_vec2(frame.Max.x + inner.x, frame.Min.y + padding.y), look.text, label, render::text::label_end(label));
 
         const core::from_left as_it_reads(text_min.x, text_min.x + text_width);
         const float edge = style::frame::border_size;
         const t_rect clip(t_vec2(text_min.x - cursor_width, frame.Min.y + edge), t_vec2(text_min.x + text_width + cursor_width, frame.Max.y - edge));
-        const t_vec4 clip_rect(clip.Min.x, clip.Min.y, clip.Max.x, clip.Max.y);
         const bool overflows = area || state.scroll > 0.f || (state.lines[0].shaped ? line_width(*shown, state.lines[0]) : font.width(*shown, 0, smaller((int)shown->size(), 4096))) > text_width;
         if (overflows)
-            drawlist->PushClipRect(clip.Min, clip.Max, true);
-        const t_rect view(drawlist->GetClipRectMin(), drawlist->GetClipRectMax());
+            drawlist->push_clip(clip.Min, clip.Max, true);
+        const t_rect view = drawlist->clip();
         const int first = clamp((int)floorf((view.Min.y - text_min.y) / line_height), 0, (int)state.lines.size());
         const int last = clamp((int)ceilf((view.Max.y - text_min.y) / line_height), first, (int)state.lines.size());
         const t_rgba color = look.text, dimmed = look.selection;
@@ -1071,7 +1070,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
                 const float left = text_min.x - state.scroll, more = selection_to > line.end ? whole(line_height * 0.25f) : 0.f; // on to the next line
                 const auto rect = [&](float from, float to) {
                     if (to > from)
-                        drawlist->AddRectFilled(t_vec2(whole(left + from), y), t_vec2(whole(left + to), y + line_height), dimmed);
+                        drawlist->fill_rect(t_vec2(whole(left + from), y), t_vec2(whole(left + to), y + line_height), dimmed);
                 };
                 if (line.shaped || line.back) {
                     each_piece(*shown, line, selection_from, selection_to, rect);
@@ -1083,17 +1082,17 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
             }
             if (options.password) {
                 for (int i = begin; i < end; i = next_character(*shown, i), x += font.dot)
-                    drawlist->AddCircleFilled(t_vec2(x + font.dot * 0.5f, y + line_height * 0.5f), line_height * 0.15f, color);
+                    drawlist->fill_circle(t_vec2(x + font.dot * 0.5f, y + line_height * 0.5f), line_height * 0.15f, color);
             }
             else if (line.shaped)
                 resources::shaping::draw(drawlist, font.font, font.scale, t_vec2(x, y), color, t_vec4(view.Min.x, view.Min.y, view.Max.x, view.Max.y), layout_of(font.font, *shown, line), false);
             else if (end > begin)
-                drawlist->AddText(nullptr, 0.f, t_vec2(x, y), color, shown->data() + begin, shown->data() + end);
+                drawlist->text(t_vec2(x, y), color, shown->data() + begin, shown->data() + end);
             if (!state.composition.empty()) { // underlined
                 const auto underline = [&](int from, int to, float thickness) {
                     const float left = text_min.x - state.scroll, bottom = y + line_height;
                     each_piece(*shown, line, state.cursor + from, state.cursor + to, [&](float from, float to) {
-                        drawlist->AddRectFilled(t_vec2(left + from, bottom - thickness), t_vec2(left + to, bottom), color);
+                        drawlist->fill_rect(t_vec2(left + from, bottom - thickness), t_vec2(left + to, bottom), color);
                     });
                 };
                 const float thickness = larger(1.f, scale);
@@ -1110,7 +1109,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
             float x = from_right ? whole(text_width - font.font->CalcTextSizeA(line_height, FLT_MAX, wrap_width, options.hint, end).x) : 0.f;
             if (x < 0.f && !resources::shaping::goes_left({ options.hint, end }, true)) // its beginning shows
                 x = 0.f;
-            drawlist->AddText(nullptr, 0.f, text_min + t_vec2(x, 0.f), look.hint, options.hint, end, wrap_width, &clip_rect);
+            drawlist->text(text_min + t_vec2(x, 0.f), look.hint, options.hint, end, { .wrap_width = wrap_width, .clip = &clip });
         }
 
         if (editing && input::focused() && !options.read_only) {
@@ -1118,12 +1117,12 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
             const double since = ui::time - state.moved;
             const bool blinks = look.blink > 0.f && since < 10.0;
             if (!blinks || (long long)(since / look.blink) % 2 == 0)
-                drawlist->AddRectFilled(cursor_rect.Min, cursor_rect.Max, look.cursor);
+                drawlist->fill_rect(cursor_rect.Min, cursor_rect.Max, look.cursor);
             if (blinks)
                 ui::animate_in(look.blink - (float)fmod(since, look.blink));
         }
         if (overflows)
-            drawlist->PopClipRect();
+            drawlist->pop_clip();
     }
 
     if (area) {

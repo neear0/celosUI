@@ -11,19 +11,19 @@ static void icon(t_drawlist* drawlist, e_button button, t_vec2 center, t_rgba co
 	const float half = rounded(5.f * celosia::style::scale), thickness = larger(1.f, rounded(celosia::style::scale));
 	const t_vec2 middle(whole(center.x) + 0.5f, whole(center.y) + 0.5f), corner(half, half);
 	if (button == e_button::minimize)
-		drawlist->AddLine(middle - t_vec2(half, 0.f), middle + t_vec2(half, 0.f), color, thickness);
+		drawlist->line(middle - t_vec2(half, 0.f), middle + t_vec2(half, 0.f), color, thickness);
 	else if (button == e_button::close) {
-		drawlist->AddLine(middle - corner, middle + corner, color, thickness);
-		drawlist->AddLine(middle + t_vec2(half, -half), middle + t_vec2(-half, half), color, thickness);
+		drawlist->line(middle - corner, middle + corner, color, thickness);
+		drawlist->line(middle + t_vec2(half, -half), middle + t_vec2(-half, half), color, thickness);
 	}
 	else if (celosia::platform::window_state() == celosia::platform::window_normal)
-		drawlist->AddRect(middle - corner, middle + corner, color, 0.f, 0, thickness);
+		drawlist->rect(middle - corner, middle + corner, color, 0.f, thickness);
 	else { // two, one behind the other
 		const float shift = rounded(half * 0.4f);
 		const t_vec2 min = middle - corner, max = middle + corner;
-		drawlist->AddRect(t_vec2(min.x, min.y + shift), t_vec2(max.x - shift, max.y), color, 0.f, 0, thickness);
+		drawlist->rect(t_vec2(min.x, min.y + shift), t_vec2(max.x - shift, max.y), color, 0.f, thickness);
 		const t_vec2 behind[] = { t_vec2(min.x + shift, min.y + shift), t_vec2(min.x + shift, min.y), t_vec2(max.x, min.y), t_vec2(max.x, max.y - shift), t_vec2(max.x - shift, max.y - shift) };
-		drawlist->AddPolyline(behind, count(behind), color, 0, thickness);
+		drawlist->polyline(behind, count(behind), color, thickness);
 	}
 }
 

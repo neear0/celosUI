@@ -6,7 +6,7 @@
 // frame that have to be drawn again, and when what's behind glass is copied for it. the same for both of them, see drawing.cpp
 namespace celosia::core::drawing {
 	struct t_step { // a draw, or a callback when there's one
-		const ImDrawCmd* callback;
+		const t_draw* callback;
 		const t_drawlist* list;    // the callback's
 		t_texture texture;
 		int x, y, w, h;            // nothing outside of it is drawn, in framebuffer pixels
@@ -26,7 +26,7 @@ namespace celosia::core::drawing {
 
 	// changed: what has to be drawn at least, everything else in the image that's drawn into is like in the last frame. image: its size
 	// in pixels, when that can be another one than the frame's
-	void plan(const ImDrawData* data, const changes::t_region& changed, const t_vec2& image = t_vec2(FLT_MAX, FLT_MAX));
+	void plan(const t_draw_data* data, const changes::t_region& changed, const t_vec2& image = t_vec2(FLT_MAX, FLT_MAX));
 
 	struct t_sight { // of an effect, in framebuffer pixels
 		t_rect area;   // what it draws
@@ -37,7 +37,7 @@ namespace celosia::core::drawing {
 		t_rect looks_at(const t_rect& part) const;  // where the pixels in that part of it look
 		t_rect seen_from(const t_rect& part) const; // the pixels of it that look there
 	};
-	t_sight sight(const ImDrawData* data, const t_drawlist* list, int callback); // of the one that command of the list switches to
+	t_sight sight(const t_draw_data* data, const t_drawlist* list, int callback); // of the one that command of the list switches to
 
 	struct t_pass { // the renderers run these after a copy with something to blur, in order
 		int level;               // of the backdrop, it draws into that from the one before it

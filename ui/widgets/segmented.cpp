@@ -42,9 +42,9 @@ bool celosia::widgets::segmented(const char* label, int* current, const char* co
 
     // the frame like a button's: the idle color with an outline a little towards the text color
     if (!celosia::effects::draw(drawlist, frame.Min, frame.Max, celosia::style::fills::frame, { rounding }))
-        drawlist->AddRectFilled(frame.Min, frame.Max, look.fill, rounding);
+        drawlist->fill_rect(frame.Min, frame.Max, look.fill, rounding);
     if (!celosia::style::fills::frame.has_edge())
-        drawlist->AddRect(frame.Min, frame.Max, look.border, rounding, 0, celosia::style::frame::border_size);
+        drawlist->rect(frame.Min, frame.Max, look.border, rounding, celosia::style::frame::border_size);
 
     bool changed = false;
     for (int i = 0; i < count; i++) {
@@ -61,7 +61,7 @@ bool celosia::widgets::segmented(const char* label, int* current, const char* co
         if (hover > 0.01f) {
             t_vec4 color = look.hover.get();
             color.w *= hover;
-            drawlist->AddRectFilled(rect.Min, rect.Max, t_color(color), rounding);
+            drawlist->fill_rect(rect.Min, rect.Max, t_color(color), rounding);
         }
     }
 
@@ -85,7 +85,7 @@ bool celosia::widgets::segmented(const char* label, int* current, const char* co
             celosia::effects::glow(drawlist, pill_min, pill_max, t_color(glow), rounding, look.glow_size * scale);
         const float pill_rounding = larger(rounding - inset * 0.5f, 0.f);
         if (!celosia::effects::draw(drawlist, pill_min, pill_max, celosia::style::fills::accent, { pill_rounding, 0.f, 0.f, pill_alpha }))
-            drawlist->AddRectFilled(pill_min, pill_max, t_color(pill), pill_rounding);
+            drawlist->fill_rect(pill_min, pill_max, t_color(pill), pill_rounding);
     }
 
     const t_vec4 on_accent = look.text_on.get();
@@ -94,9 +94,9 @@ bool celosia::widgets::segmented(const char* label, int* current, const char* co
         const float covered = saturate(1.f - fabsf(pill_x - segment * i) / segment) * pill_alpha;
         const t_vec2 size = celosia::render::text::size(items[i]);
         const t_vec2 at(x + (segment - size.x) * 0.5f, frame.GetCenter().y - size.y * 0.5f);
-        drawlist->PushClipRect(t_vec2(x, frame.Min.y), t_vec2(x + segment, frame.Max.y), true);
+        drawlist->push_clip(t_vec2(x, frame.Min.y), t_vec2(x + segment, frame.Max.y), true);
         celosia::render::text::draw(drawlist, at, t_color(lerp(text, on_accent, covered)), items[i]);
-        drawlist->PopClipRect();
+        drawlist->pop_clip();
     }
     if (label_size.x > 0.f)
         celosia::render::text::draw(core::drawlist(), t_vec2(frame.Max.x + inner.x, frame.GetCenter().y - label_size.y * 0.5f), look.text, label, celosia::render::text::label_end(label));

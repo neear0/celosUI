@@ -86,7 +86,7 @@ void celosia_glfw::vulkan::t_image::destroy() {
 static bool can_wait = false; // for a frame to show, VK_KHR_present_wait
 static bool can_tell = false; // the system which parts of a frame are new, VK_KHR_incremental_present
 
-static bool has_extension(const ImVector<VkExtensionProperties>& properties, const char* extension) {
+static bool has_extension(const std::vector<VkExtensionProperties>& properties, const char* extension) {
     for (const VkExtensionProperties& p : properties)
         if (strcmp(p.extensionName, extension) == 0)
             return true;
@@ -99,15 +99,15 @@ static bool create_instance(bool windowed) {
     if (windowed && !glfw_extensions)
         return false;
 
-    ImVector<const char*> extensions;
+    std::vector<const char*> extensions;
     for (uint32_t i = 0; i < glfw_extension_count; i++)
         extensions.push_back(glfw_extensions[i]);
 
     uint32_t properties_count;
-    ImVector<VkExtensionProperties> properties;
+    std::vector<VkExtensionProperties> properties;
     vkEnumerateInstanceExtensionProperties(nullptr, &properties_count, nullptr);
     properties.resize(properties_count);
-    celosia_glfw::vulkan::check_result(vkEnumerateInstanceExtensionProperties(nullptr, &properties_count, properties.Data));
+    celosia_glfw::vulkan::check_result(vkEnumerateInstanceExtensionProperties(nullptr, &properties_count, properties.data()));
 
     VkInstanceCreateInfo create_info = {};
     create_info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
@@ -117,8 +117,8 @@ static bool create_instance(bool windowed) {
         extensions.push_back(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
         create_info.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
     }
-    create_info.enabledExtensionCount = (uint32_t)extensions.Size;
-    create_info.ppEnabledExtensionNames = extensions.Data;
+    create_info.enabledExtensionCount = (uint32_t)extensions.size();
+    create_info.ppEnabledExtensionNames = extensions.data();
 
     if (vkCreateInstance(&create_info, nullptr, &celosia_glfw::vulkan::instance) != VK_SUCCESS)
         return false;
@@ -130,9 +130,9 @@ static bool create_instance(bool windowed) {
 static uint32_t draw_queue_family(VkPhysicalDevice gpu, VkSurfaceKHR surface) { // a queue that can draw and present to the window (surface null: only draw), -1 if the gpu has none
     uint32_t count;
     vkGetPhysicalDeviceQueueFamilyProperties(gpu, &count, nullptr);
-    ImVector<VkQueueFamilyProperties> queues;
+    std::vector<VkQueueFamilyProperties> queues;
     queues.resize(count);
-    vkGetPhysicalDeviceQueueFamilyProperties(gpu, &count, queues.Data);
+    vkGetPhysicalDeviceQueueFamilyProperties(gpu, &count, queues.data());
     for (uint32_t i = 0; i < count; i++) {
         VkBool32 can_present = surface == VK_NULL_HANDLE;
         if (surface)
@@ -148,9 +148,9 @@ static uint32_t draw_queue_family(VkPhysicalDevice gpu, VkSurfaceKHR surface) { 
 static bool select_physical_device(VkSurfaceKHR surface) {
     uint32_t gpu_count = 0;
     vkEnumeratePhysicalDevices(celosia_glfw::vulkan::instance, &gpu_count, nullptr);
-    ImVector<VkPhysicalDevice> gpus;
+    std::vector<VkPhysicalDevice> gpus;
     gpus.resize(gpu_count);
-    if (gpu_count == 0 || vkEnumeratePhysicalDevices(celosia_glfw::vulkan::instance, &gpu_count, gpus.Data) < 0)
+    if (gpu_count == 0 || vkEnumeratePhysicalDevices(celosia_glfw::vulkan::instance, &gpu_count, gpus.data()) < 0)
         return false;
 
     for (VkPhysicalDevice gpu : gpus) {
@@ -172,15 +172,15 @@ static bool select_physical_device(VkSurfaceKHR surface) {
 }
 
 static bool create_logical_device(bool windowed) {
-    ImVector<const char*> device_extensions;
+    std::vector<const char*> device_extensions;
     if (windowed)
         device_extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
 
     uint32_t properties_count;
-    ImVector<VkExtensionProperties> properties;
+    std::vector<VkExtensionProperties> properties;
     vkEnumerateDeviceExtensionProperties(celosia_glfw::vulkan::physical_device, nullptr, &properties_count, nullptr);
     properties.resize(properties_count);
-    vkEnumerateDeviceExtensionProperties(celosia_glfw::vulkan::physical_device, nullptr, &properties_count, properties.Data);
+    vkEnumerateDeviceExtensionProperties(celosia_glfw::vulkan::physical_device, nullptr, &properties_count, properties.data());
     if (has_extension(properties, "VK_KHR_portability_subset"))
         device_extensions.push_back("VK_KHR_portability_subset");
 
@@ -211,8 +211,8 @@ static bool create_logical_device(bool windowed) {
     can_tell = windowed && has_extension(properties, VK_KHR_INCREMENTAL_PRESENT_EXTENSION_NAME);
     if (can_tell)
         device_extensions.push_back(VK_KHR_INCREMENTAL_PRESENT_EXTENSION_NAME);
-    create_info.enabledExtensionCount = (uint32_t)device_extensions.Size;
-    create_info.ppEnabledExtensionNames = device_extensions.Data;
+    create_info.enabledExtensionCount = (uint32_t)device_extensions.size();
+    create_info.ppEnabledExtensionNames = device_extensions.data();
     if (vkCreateDevice(celosia_glfw::vulkan::physical_device, &create_info, nullptr, &celosia_glfw::vulkan::device) != VK_SUCCESS)
         return false;
     volkLoadDevice(celosia_glfw::vulkan::device);
@@ -538,7 +538,7 @@ static void copy_to_window(VkCommandBuffer commands) { // what its image missed.
 // frames in flight cycle through slots (wd->SemaphoreIndex), each with its own command buffer, vertices, fence and acquire
 // semaphore, and the slot's fence is waited on before any of them is reused. the render complete semaphore belongs to the swapchain
 // image (wd->FrameIndex), since presenting that image is what waits on it
-void celosia_glfw::vulkan::render(ImDrawData* draw_data) {
+void celosia_glfw::vulkan::render(t_draw_data* draw_data) {
     ImGui_ImplVulkanH_Window* wd = &window_data;
     if (!acquire(wd->Surface ? (uint64_t)(longest * 1e9f) : UINT64_MAX)) {
         celosia::ui::redraw(); // the next one tries again

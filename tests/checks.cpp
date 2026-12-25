@@ -140,7 +140,7 @@ static void titles() {
             render::groupbox::begin(title);
             render::groupbox::end();
         });
-        return core::draw_data()->TotalVtxCount;
+        return core::draw_data()->vertices;
     };
     const int shown = letters("A title");
     report("", letters("A title##and more") == shown && letters("A title and more") > shown, "what's after ## in a groupbox's title doesn't show");
@@ -538,7 +538,7 @@ static void draw_changed(void (*items)()) { // only when the frame isn't the sam
     drawn = items;
     ui::render([] {
         window::begin("checks", t_vec2(0, 0), ui::size);
-        core::drawlist()->AddRectFilled(t_vec2(0, 0), ui::size, rgba(20, 20, 20, 255));
+        core::drawlist()->fill_rect(t_vec2(0, 0), ui::size, rgba(20, 20, 20, 255));
         drawn();
         window::end();
     });
@@ -583,7 +583,7 @@ static void shader_parameters() {
     report("", shaders::shared::uses == effects::uses_time && is(shared, 150, 150, t_vec4(0.5f, 0.25f, 1.f, 1.f)), "and in what it includes, with the parameters in there");
 
     const std::vector<unsigned char> behind = picture([] {
-        core::drawlist()->AddRectFilled(t_vec2(100, 100), t_vec2(200, 200), rgba(255, 128, 0, 255));
+        core::drawlist()->fill_rect(t_vec2(100, 100), t_vec2(200, 200), rgba(255, 128, 0, 255));
         report("", effects::draw(core::drawlist(), t_vec2(120, 120), t_vec2(180, 180), shaders::swapped{ .reach = 0.f }) && !effects::draw(core::drawlist(), t_vec2(0, 0), t_vec2(9, 9), {}),
             "drawing says whether there was a shader to draw");
     });
@@ -601,10 +601,10 @@ static void shader_outside() { // tests/shaders/around.hlsl, blue inside its sha
     report("", is(wider, 150, 248, green) && is(wider, 150, 252, background_color), "or the app");
 
     const std::vector<unsigned char> panel = picture([] {
-        core::drawlist()->PushClipRect(t_vec2(95, 100), t_vec2(300, 180)); // cuts off its lower part, and has 5 pixels left of it
+        core::drawlist()->push_clip(t_vec2(95, 100), t_vec2(300, 180)); // cuts off its lower part, and has 5 pixels left of it
         effects::draw(core::drawlist(), t_vec2(100, 100), t_vec2(200, 200), shaders::around{});
-        core::drawlist()->AddRectFilled(t_vec2(0, 0), t_vec2(95, 400), rgba(255, 0, 0, 255));
-        core::drawlist()->PopClipRect();
+        core::drawlist()->fill_rect(t_vec2(0, 0), t_vec2(95, 400), rgba(255, 0, 0, 255));
+        core::drawlist()->pop_clip();
     });
     report("", is(panel, 82, 150, green) && is(panel, 150, 82, green), "it can leave the panel it's in");
     report("", is(panel, 150, 178, blue) && is(panel, 150, 182, background_color) && is(panel, 82, 182, background_color), "but not where that cuts off the shape itself");
@@ -646,7 +646,7 @@ static void shader_pictures() {
     report("", is(two, 125, 150, red_color) && is(two, 135, 150, blue_color) && is(two, 345, 150, blue_color) && is(two, 355, 150, red_color), "a shader can have two pictures");
 
     const std::vector<unsigned char> both = picture([] {
-        core::drawlist()->AddRectFilled(t_vec2(100, 100), t_vec2(200, 200), rgba(128, 255, 64, 255));
+        core::drawlist()->fill_rect(t_vec2(100, 100), t_vec2(200, 200), rgba(128, 255, 64, 255));
         report("", effects::draw(core::drawlist(), t_vec2(120, 120), t_vec2(180, 180), shaders::multiplied{ .image = red, .reach = 0.f }) &&
             !effects::draw(core::drawlist(), t_vec2(120, 120), t_vec2(180, 180), shaders::multiplied{}) &&
             !effects::draw(core::drawlist(), t_vec2(120, 120), t_vec2(180, 180), shaders::halves{ .right = blue }), "one without all of its pictures isn't drawn");
@@ -701,11 +701,11 @@ static void shader_on_text() {
     const std::vector<unsigned char> shapes = picture([] {
         t_drawlist* const list = core::drawlist();
         effects::begin(list, t_vec2(100, 100), t_vec2(400, 200), shaders::plain{});
-        list->AddCircleFilled(t_vec2(150, 150), 40.f, white);
+        list->fill_circle(t_vec2(150, 150), 40.f, white);
         effects::gradient(list, t_vec2(200, 100), t_vec2(300, 200), t_color(0, 0, 255), t_color(0, 0, 255)); // with a look of its own
-        list->AddRectFilled(t_vec2(310, 110), t_vec2(390, 190), rgba(255, 255, 255, 128));
+        list->fill_rect(t_vec2(310, 110), t_vec2(390, 190), rgba(255, 255, 255, 128));
         effects::end(list);
-        list->AddRectFilled(t_vec2(410, 110), t_vec2(490, 190), rgba(255, 0, 0, 255));
+        list->fill_rect(t_vec2(410, 110), t_vec2(490, 190), rgba(255, 0, 0, 255));
     });
     const t_vec4 orange(1.f, 0.5f, 0.f, 1.f);
     report("", is(shapes, 150, 150, orange) && is(shapes, 115, 115, background_color) && is(shapes, 350, 150, t_vec4((255 + 20) / 510.f, (128 + 20) / 510.f, 10 / 255.f, 1.f)),
@@ -714,11 +714,11 @@ static void shader_on_text() {
 
     const std::vector<unsigned char> over = picture([] {
         t_drawlist* const list = core::drawlist();
-        list->AddRectFilled(t_vec2(100, 100), t_vec2(400, 200), rgba(255, 128, 0, 255));
+        list->fill_rect(t_vec2(100, 100), t_vec2(400, 200), rgba(255, 128, 0, 255));
         effects::begin(list, t_vec2(100, 100), t_vec2(400, 200), shaders::swapped{ .reach = 0.f }); // copies what's behind it for each part
-        list->AddCircleFilled(t_vec2(150, 150), 40.f, white);
+        list->fill_circle(t_vec2(150, 150), 40.f, white);
         effects::blur(list, t_vec2(210, 110), t_vec2(290, 190), t_color(0, 0, 255), 0.f);
-        list->AddCircleFilled(t_vec2(350, 150), 40.f, white);
+        list->fill_circle(t_vec2(350, 150), 40.f, white);
         effects::end(list);
     });
     const t_vec4 swapped(0.5f, 0.f, 1.f, 1.f);
@@ -789,7 +789,7 @@ static void customizing() {
         scoped custom(drawing::toggle, [](const widgets::t_item& item) {
             drawn++;
             amount = item.amount;
-            item.drawlist->AddRectFilled(item.frame.Min, item.frame.Max, t_tone(tones::accent));
+            item.drawlist->fill_rect(item.frame.Min, item.frame.Max, t_tone(tones::accent));
         });
         toggled += widgets::toggle("Mine", &on);
     };
@@ -1102,7 +1102,7 @@ static void lost_device() {
     const auto all = [] {
         core::set_cursor(t_vec2(100, 100));
         widgets::image("dots", t_vec2(64, 64));
-        core::drawlist()->AddImage(kept, t_vec2(200, 100), t_vec2(264, 164));
+        core::drawlist()->image(kept, t_vec2(200, 100), t_vec2(264, 164));
         effects::gradient(core::drawlist(), t_vec2(300, 100), t_vec2(400, 200), t_color(255, 0, 0), t_color(0, 0, 255), 8.f);
         effects::blur(core::drawlist(), t_vec2(150, 120), t_vec2(350, 180), t_color(20, 20, 20, 100), 8.f);
         core::set_cursor(t_vec2(100, 250));
@@ -1121,7 +1121,7 @@ static void lost_device() {
     }
     report("", same && told == 3 && platform::devices_restored == restored + 3, "a lost graphics device is made again, with the same text, images, shaders and glass");
 
-    const auto blank_one = [] { core::drawlist()->AddImage(blank, t_vec2(200, 100), t_vec2(264, 164)); };
+    const auto blank_one = [] { core::drawlist()->image(blank, t_vec2(200, 100), t_vec2(264, 164)); };
     const bool empty = is(picture(blank_one), 230, 130, t_vec4(20 / 255.f, 20 / 255.f, 20 / 255.f, 1.f));
     const bool filled = platform::update_texture(blank, dots.data(), 32, 0, 0, 32, 32) && !is(picture(blank_one), 230, 130, t_vec4(20 / 255.f, 20 / 255.f, 20 / 255.f, 1.f));
     report("", empty && filled, "a texture without a copy is blank then, and can be filled again");
@@ -1160,7 +1160,7 @@ static void on_their_way() { // nothing waits for the gpu, so what a frame needs
     }
     const auto show = [] {
         for (size_t i = 0; i < images.size(); i++)
-            core::drawlist()->AddImage(images[i], t_vec2(10.f + 40.f * i, 50.f), t_vec2(40.f + 40.f * i, 80.f));
+            core::drawlist()->image(images[i], t_vec2(10.f + 40.f * i, 50.f), t_vec2(40.f + 40.f * i, 80.f));
     };
     std::vector<unsigned char> shown = picture(show);
     bool all = true;
@@ -1197,7 +1197,7 @@ static void on_their_way() { // nothing waits for the gpu, so what a frame needs
 static void changed_images() { // a frame's draw lists only say which image it is
     static const t_rgba red = rgba(255, 0, 0, 255), green = rgba(0, 255, 0, 255), blue = rgba(0, 0, 255, 255);
     static t_texture image;
-    static const auto draw = [] { core::drawlist()->AddImage(image, t_vec2(40.f, 40.f), t_vec2(80.f, 80.f)); };
+    static const auto draw = [] { core::drawlist()->image(image, t_vec2(40.f, 40.f), t_vec2(80.f, 80.f)); };
     static const auto make = [](const t_rgba& color) { image = platform::create_texture((const unsigned char*)&color, 1, 1); };
     const auto shows = [](t_rgba color) {
         draw_changed([] { draw(); });
@@ -1363,7 +1363,7 @@ static void add_early() { // before there's a device
 static void loading_images() { // other threads make their pixels, a frame waits for the ones it shows
     static const t_rgba red = rgba(255, 0, 0, 255), blue = rgba(0, 0, 255, 255), nothing = rgba(20, 20, 20, 255);
     static t_texture first, second;
-    static const auto draw = [](t_texture image, float x) { core::drawlist()->AddImage(image, t_vec2(x, 40.f), t_vec2(x + 40.f, 80.f)); };
+    static const auto draw = [](t_texture image, float x) { core::drawlist()->image(image, t_vec2(x, 40.f), t_vec2(x + 40.f, 80.f)); };
     static const auto draw_first = [] { draw(first, 40.f); };
     static const auto draw_both = [] { draw(first, 40.f); draw(second, 140.f); };
     static std::atomic<bool> go;
@@ -1430,8 +1430,8 @@ static void drawing(const char* save_to) { // through the renderer and back
     const auto picture = [] {
         ui::render([] {
             window::begin("checks", t_vec2(0, 0), ui::size);
-            core::drawlist()->AddRectFilled(t_vec2(0, 0), ui::size, rgba(20, 20, 20, 255));
-            core::drawlist()->AddRectFilled(t_vec2(100, 100), t_vec2(200, 200), rgba(255, 0, 0, 255));
+            core::drawlist()->fill_rect(t_vec2(0, 0), ui::size, rgba(20, 20, 20, 255));
+            core::drawlist()->fill_rect(t_vec2(100, 100), t_vec2(200, 200), rgba(255, 0, 0, 255));
             effects::gradient(core::drawlist(), t_vec2(300, 100), t_vec2(400, 200), t_color(0, 0, 255), t_color(0, 255, 0));
             effects::blur(core::drawlist(), t_vec2(150, 100), t_vec2(250, 200), t_color(0, 0, 0, 0), 0.f, 20.f);
             window::end();
@@ -1453,7 +1453,7 @@ static void drawing(const char* save_to) { // through the renderer and back
     // glass over one color is that color, for every size it's blurred at. what a blur missed would still have the picture above
     ui::render([] {
         window::begin("checks", t_vec2(0, 0), ui::size);
-        core::drawlist()->AddRectFilled(t_vec2(0, 0), ui::size, rgba(40, 90, 160, 255));
+        core::drawlist()->fill_rect(t_vec2(0, 0), ui::size, rgba(40, 90, 160, 255));
         const float radius[] = { 1.f, 6.f, 12.f, 25.f, 60.f, 12.f };
         for (int i = 0; i < count(radius); i++) // up to the frame's edges
             effects::blur(core::drawlist(), t_vec2(ui::size.x * i / 6.f, 0), t_vec2(ui::size.x * (i + 1) / 6.f - 3.f, ui::size.y), t_color(0, 0, 0, 0), 0.f, radius[i]);
@@ -1650,7 +1650,7 @@ static void typing() {
     for (const int to : { 0, 2, 5 }) { // how much of it something is picked for
         input::add_composition("kanji", 5, 0, to);
         frame(items);
-        drawn[to / 2] = core::draw_data()->TotalVtxCount;
+        drawn[to / 2] = core::draw_data()->vertices;
     }
     report("", drawn[1] > drawn[0] && drawn[2] == drawn[0], "a part of it that something is picked for stands out, all of it doesn't");
     input::add_composition("ka", 2);
@@ -1756,9 +1756,9 @@ static bool draw_the_same() {
         frame(both_areas); // where the cursor is comes from the frame before
     std::vector<t_vec4> letters[2];
     const t_vec2 fill = core::font()->ContainerAtlas->TexUvWhitePixel;
-    const ImDrawData* data = core::draw_data();
-    for (int list = 0; list < data->CmdListsCount; list++)
-        for (const ImDrawVert& v : data->CmdLists[list]->VtxBuffer) {
+    const t_draw_data* data = core::draw_data();
+    for (int list = 0; list < data->lists.size(); list++)
+        for (const t_vertex& v : data->lists[list]->vertices) {
             const bool second = (v.pos.x >= 400.f) != ui::right_to_left;
             const t_vec2 pos(!second ? v.pos.x : ui::right_to_left ? v.pos.x + 400.f : v.pos.x - 400.f, v.pos.y);
             if ((v.uv.x != fill.x || v.uv.y != fill.y) && both_inner.Contains(pos))
@@ -2223,7 +2223,7 @@ static void fonts() {
     void (*const items)() = [] {
         render::text::draw(core::drawlist(), t_vec2(20.f, 60.f), white, "The same \xD0\x96 \xE2\x86\x92 \xF0\x9F\x9A\x80");
         render::text::draw(core::drawlist(), t_vec2(20.f, 100.f), white, "in every size", nullptr, resources::fonts::get("default", 37.f));
-        core::drawlist()->AddLine(t_vec2(20.f, 160.f), t_vec2(300.f, 190.f), white, 3.f);
+        core::drawlist()->line(t_vec2(20.f, 160.f), t_vec2(300.f, 190.f), white, 3.f);
     };
     const auto before = picture(items);
     const t_texture texture = font->ContainerAtlas->TexID;
@@ -2416,8 +2416,8 @@ static void scripts() {
             box();
         });
         float right = -FLT_MAX;
-        for (const t_drawlist* list : core::draw_data()->CmdLists)
-            for (const ImDrawVert& v : list->VtxBuffer)
+        for (const t_drawlist* list : core::draw_data()->lists)
+            for (const t_vertex& v : list->vertices)
                 if (v.col == rgba(1, 2, 3, 255))
                     right = larger(right, v.pos.x);
         return right - (core::in_window(t_rect(rect.Min, t_vec2(rect.Min.x + across, rect.Max.y))).Max.x - pad.x);
@@ -2532,8 +2532,8 @@ static void without_texts() { // of all sorts, what's mirrored has to be the pic
     render::groupbox::body(drawlist, t_vec2(400, 20), t_vec2(740, 200), " ");
     effects::gradient(drawlist, t_vec2(420, 220), t_vec2(520, 260), t_color(255, 0, 0), t_color(0, 0, 255), 8.f, 0.5f);
     effects::glow(drawlist, t_vec2(560, 230), t_vec2(620, 260), t_color(255, 0, 0), 8.f, 10.f);
-    drawlist->AddCircleFilled(t_vec2(590, 245), 11.f, t_color(0, 255, 0));
-    drawlist->AddTriangleFilled(t_vec2(420, 300), t_vec2(560, 340), t_vec2(430, 380), t_color(255, 255, 0));
+    drawlist->fill_circle(t_vec2(590, 245), 11.f, t_color(0, 255, 0));
+    drawlist->fill_triangle(t_vec2(420, 300), t_vec2(560, 340), t_vec2(430, 380), t_color(255, 255, 0));
     effects::blur(drawlist, t_vec2(450, 240), t_vec2(600, 330), t_color(20, 20, 20, 100), 6.f, 8.f);
 }
 
@@ -2590,12 +2590,12 @@ static void from_the_right() { // see core::mirrored(). the other tests run in s
     halves = platform::create_texture((const unsigned char*)pixels, 2, 1);
     static const char* const line = "Some text, (1) and 2", *const lines = "Some that's longer than one line is wide";
     int off = as_it_is([] { render::text::draw(core::drawlist(), t_vec2(100, 100), white, line); }, t_vec2(100, 100), render::text::size(line));
-    off += as_it_is([] { core::drawlist()->AddText(nullptr, 0.f, t_vec2(100, 100), white, lines, nullptr, 120.f); }, t_vec2(100, 100),
+    off += as_it_is([] { core::drawlist()->text(t_vec2(100, 100), white, lines, nullptr, { .wrap_width = 120.f }); }, t_vec2(100, 100),
         core::font()->CalcTextSizeA(core::font_size(), FLT_MAX, 120.f, lines));
     off += as_it_is([] {
-        core::drawlist()->AddImage(halves, t_vec2(100, 100), t_vec2(160, 140));
-        core::drawlist()->AddImageRounded(halves, t_vec2(100, 150), t_vec2(160, 190), t_vec2(0, 0), t_vec2(1, 1), white, 12.f);
-        core::drawlist()->AddImageQuad(halves, t_vec2(110, 200), t_vec2(160, 210), t_vec2(150, 260), t_vec2(100, 250));
+        core::drawlist()->image(halves, t_vec2(100, 100), t_vec2(160, 140));
+        core::drawlist()->image(halves, t_vec2(100, 150), t_vec2(160, 190), t_vec2(0, 0), t_vec2(1, 1), white, 12.f);
+        core::drawlist()->image(halves, { t_vec2(110, 200), t_vec2(160, 210), t_vec2(150, 260), t_vec2(100, 250) }, { t_vec2(0, 0), t_vec2(1, 0), t_vec2(1, 1), t_vec2(0, 1) });
     }, t_vec2(100, 100), t_vec2(60, 160));
     static bool on = true;
     off += as_it_is([] { core::set_cursor(t_vec2(100, 100)); widgets::checkbox("##on", &on); }, t_vec2(100, 100), t_vec2(18, 18));
@@ -3251,16 +3251,16 @@ static void preferences() {
 static std::vector<unsigned char> drawn() { // the whole frame, as it goes to the renderer
     std::vector<unsigned char> bytes;
     const auto put = [&bytes](const void* data, size_t size) { bytes.insert(bytes.end(), (const unsigned char*)data, (const unsigned char*)data + size); };
-    const ImDrawData* data = core::draw_data();
-    for (int n = 0; n < data->CmdListsCount; n++) {
-        const t_drawlist* list = data->CmdLists[n];
-        for (const ImDrawVert& vertex : list->VtxBuffer) { // but for where a glyph is in the texture, that's shared and may be made anew
+    const t_draw_data* data = core::draw_data();
+    for (int n = 0; n < data->lists.size(); n++) {
+        const t_drawlist* list = data->lists[n];
+        for (const t_vertex& vertex : list->vertices) { // but for where a glyph is in the texture, that's shared and may be made anew
             put(&vertex.pos, sizeof(vertex.pos));
-            put(&vertex.col, sizeof(vertex.col));
+            put(&vertex.color, sizeof(vertex.color));
         }
-        put(list->IdxBuffer.Data, list->IdxBuffer.Size * sizeof(ImDrawIdx));
-        for (const ImDrawCmd& command : list->CmdBuffer)
-            put(&command.ClipRect, sizeof(command.ClipRect));
+        put(list->indices.data(), list->indices.size() * sizeof(t_index));
+        for (const t_draw& command : list->draws)
+            put(&command.clip, sizeof(command.clip));
     }
     return bytes;
 }
@@ -3422,9 +3422,9 @@ static void draw_shapes() {
         if (shape.kind < 3)
             effects::blur(list, min, max, t_color(color.Value.x, color.Value.y, color.Value.z, 0.2f), shape.size * 0.5f, shape.size);
         else if (shape.kind < 6)
-            list->AddRectFilled(min, max, shape.color, shape.size * 0.5f);
+            list->fill_rect(min, max, shape.color, shape.size * 0.5f);
         else if (shape.kind == 6)
-            list->AddText(min, shape.color, "some text in between");
+            list->text(min, shape.color, "some text in between");
         else if (shape.kind == 7)
             effects::glow(list, min, max, color, 4.f, shape.size);
         else
@@ -3561,11 +3561,11 @@ static void in_parts() {
     static bool own = false, turns = false;
     image = platform::create_texture((const unsigned char*)&colors[0], 1, 1);
     static const auto few_things = [] {
-        core::drawlist()->AddRectFilled(t_vec2(x, 300.f), t_vec2(x + 20.f, 320.f), rgba(255, 255, 255, 255));
-        core::drawlist()->AddImage(image, t_vec2(40.f, 40.f), t_vec2(80.f, 80.f));
+        core::drawlist()->fill_rect(t_vec2(x, 300.f), t_vec2(x + 20.f, 320.f), rgba(255, 255, 255, 255));
+        core::drawlist()->image(image, t_vec2(40.f, 40.f), t_vec2(80.f, 80.f));
         effects::blur(core::drawlist(), t_vec2(500.f, 300.f), t_vec2(600.f, 400.f), t_color(1.f, 1.f, 1.f, 0.1f), 4.f, 10.f);
         if (own)
-            core::drawlist()->AddCallback([](const t_drawlist*, const ImDrawCmd*) {}, nullptr);
+            core::drawlist()->callback([](const t_drawlist*, const t_draw*) {}, nullptr);
         if (turns)
             effects::draw(core::drawlist(), t_vec2(200.f, 500.f), t_vec2(230.f, 520.f), shaders::moving{});
     };

@@ -3,7 +3,6 @@
 #include <cmath>
 #include <cstddef>
 
-struct ImDrawList;
 struct ImFont;
 
 // the types everything in celosia is made of: positions, colors, rectangles and ids. Dear ImGui's names for them (ImVec2, ImVec4,
@@ -13,7 +12,7 @@ namespace celosia {
 	using t_id = unsigned int;    // of an item or a surface, see core::id()
 	using t_rgba = unsigned int;  // a color packed into 8 bits each, red first
 	using t_texture = void*;      // from platform::create_texture()
-	using t_drawlist = ImDrawList;
+	struct t_drawlist;            // render/draw_list.h
 	using t_typeface = ImFont;    // a font at a size, from resources::fonts::get()
 
 	struct t_vec2 {
@@ -101,6 +100,8 @@ namespace celosia {
 		static constexpr t_vec2 smaller(const t_vec2& a, const t_vec2& b) { return { a.x < b.x ? a.x : b.x, a.y < b.y ? a.y : b.y }; }
 		static constexpr t_vec2 bigger(const t_vec2& a, const t_vec2& b) { return { a.x > b.x ? a.x : b.x, a.y > b.y ? a.y : b.y }; }
 	};
+
+	constexpr bool operator==(const t_rect& a, const t_rect& b) { return a.Min == b.Min && a.Max == b.Max; }
 
 	template<class T, size_t N> constexpr int count(const T (&)[N]) { return (int)N; } // of an array, for what takes a list and how long it is
 }

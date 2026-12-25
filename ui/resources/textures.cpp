@@ -87,7 +87,7 @@ celosia::t_texture celosia::platform::create_texture(int width, int height, std:
 
 bool celosia::platform::textures_loading() { return !waiting.empty(); }
 
-void celosia::platform::finish_textures(const ImDrawData* shown) {
+void celosia::platform::finish_textures(const t_draw_data* shown) {
     if (waiting.empty() || device_lost)
         return;
     const auto finish = [](const auto& it) {
@@ -95,9 +95,9 @@ void celosia::platform::finish_textures(const ImDrawData* shown) {
             loaded(**it);
     };
     const auto finish_one = [&](const void* texture) { finish(std::find(waiting.begin(), waiting.end(), texture)); };
-    for (int n = 0; shown && n < shown->CmdListsCount; n++)
-        for (const ImDrawCmd& command : shown->CmdLists[n]->CmdBuffer)
-            finish_one(command.TextureId);
+    for (int n = 0; shown && n < shown->lists.size(); n++)
+        for (const t_draw& command : shown->lists[n]->draws)
+            finish_one(command.texture);
     for (size_t i = 0; shown && i < effects::commands.size(); i++)
         for (const t_texture texture : effects::commands[i].textures)
             finish_one(texture);

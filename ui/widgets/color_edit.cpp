@@ -7,17 +7,17 @@
 static void shade(t_drawlist* drawlist, int vertex_start, t_vec2 p0, t_vec2 p1, t_vec4 c0, t_vec4 c1) { // the vertices added since vertex_start go from c0 at p0 to c1 at p1, alpha included
     const t_vec2 direction = p1 - p0;
     const float length_sqr = larger(length_squared(direction), 1.f);
-    for (int i = vertex_start; i < drawlist->VtxBuffer.Size; i++) {
-        ImDrawVert& vertex = drawlist->VtxBuffer[i];
+    for (int i = vertex_start; i < drawlist->vertices.size(); i++) {
+        t_vertex& vertex = drawlist->vertices[i];
         t_vec4 color = lerp(c0, c1, saturate(dot(vertex.pos - p0, direction) / length_sqr));
-        color.w *= (float)((vertex.col >> 24) & 0xFF) / 255.f; // keeps the antialiased edge
-        vertex.col = packed(color);
+        color.w *= (float)((vertex.color >> 24) & 0xFF) / 255.f; // keeps the antialiased edge
+        vertex.color = packed(color);
     }
 }
 
-static void gradient_rect(t_drawlist* drawlist, const t_rect& rect, t_vec2 p0, t_vec2 p1, t_vec4 c0, t_vec4 c1, float rounding, ImDrawFlags flags = 0) {
-    const int start = drawlist->VtxBuffer.Size;
-    drawlist->AddRectFilled(rect.Min, rect.Max, white, rounding, flags);
+static void gradient_rect(t_drawlist* drawlist, const t_rect& rect, t_vec2 p0, t_vec2 p1, t_vec4 c0, t_vec4 c1, float rounding, int flags = 0) {
+    const int start = drawlist->vertices.size();
+    drawlist->fill_rect(rect.Min, rect.Max, white, rounding, flags);
     shade(drawlist, start, p0, p1, c0, c1);
 }
 
@@ -61,8 +61,8 @@ static void bar_handle(t_drawlist* drawlist, const t_rect& bar, float t) { // ac
     const float y = lerp(bar.Min.y, bar.Max.y, t);
     const float scale = celosia::style::scale;
     const t_vec2 top_left(bar.Min.x - 2.f * scale, y - 3.f * scale), bottom_right(bar.Max.x + 2.f * scale, y + 3.f * scale);
-    drawlist->AddRect(top_left - t_vec2(1, 1), bottom_right + t_vec2(1, 1), rgba(0, 0, 0, 90), 4.f * scale, 0, 1.f);
-    drawlist->AddRect(top_left, bottom_right, white, 3.f * scale, 0, 2.f * scale);
+    drawlist->rect(top_left - t_vec2(1, 1), bottom_right + t_vec2(1, 1), rgba(0, 0, 0, 90), 4.f * scale, 1.f);
+    drawlist->rect(top_left, bottom_right, white, 3.f * scale, 2.f * scale);
 }
 
 bool celosia::widgets::color_picker(const char* label, float col[4], bool alpha, float saturation_min, float value_min) {
@@ -128,15 +128,15 @@ bool celosia::widgets::color_picker(const char* label, float col[4], bool alpha,
     gradient_rect(drawlist, sv_rect, sv_rect.Min, t_vec2(sv_rect.Max.x, sv_rect.Min.y), least_saturated, hue_color, rounding);
     gradient_rect(drawlist, sv_rect, sv_rect.Min, t_vec2(sv_rect.Min.x, sv_rect.Max.y), t_vec4(0, 0, 0, 0), t_vec4(0, 0, 0, 1.f - value_min), rounding);
     const t_vec2 marker = sv_rect.Min + sv_position() * sv_rect.GetSize();
-    drawlist->AddCircleFilled(marker, 6.f * scale, packed(opaque));
-    drawlist->AddCircle(marker, 7.f * scale, rgba(0, 0, 0, 90), 0, 1.f);
-    drawlist->AddCircle(marker, 6.f * scale, white, 0, 2.f * scale);
+    drawlist->fill_circle(marker, 6.f * scale, packed(opaque));
+    drawlist->circle(marker, 7.f * scale, rgba(0, 0, 0, 90), 1.f);
+    drawlist->circle(marker, 6.f * scale, white, 2.f * scale);
 
     // hue, six segments between the primary and secondary colors, the ends rounded
     static const t_vec4 hues[7] = { {1,0,0,1}, {1,1,0,1}, {0,1,0,1}, {0,1,1,1}, {0,0,1,1}, {1,0,1,1}, {1,0,0,1} };
     for (int i = 0; i < 6; i++) {
         const t_rect segment(t_vec2(hue_rect.Min.x, lerp(hue_rect.Min.y, hue_rect.Max.y, i / 6.f)), t_vec2(hue_rect.Max.x, lerp(hue_rect.Min.y, hue_rect.Max.y, (i + 1) / 6.f)));
-        const ImDrawFlags corners = i == 0 ? ImDrawFlags_RoundCornersTop : i == 5 ? ImDrawFlags_RoundCornersBottom : ImDrawFlags_RoundCornersNone;
+        const int corners = i == 0 ? corners::top : i == 5 ? corners::bottom : corners::none;
         gradient_rect(drawlist, segment, segment.Min, t_vec2(segment.Min.x, segment.Max.y), hues[i], hues[i + 1], rounding, corners);
     }
     bar_handle(drawlist, hue_rect, h);
@@ -189,7 +189,7 @@ bool celosia::widgets::color_edit(const char* label, float col[4], bool alpha, f
     if (glow > 0.01f) // glows in its own color while hovered
         celosia::effects::glow(core::drawlist(), swatch.Min, swatch.Max, t_color(color.x, color.y, color.z, look.glow * glow * style::opacity), rounding, look.glow_size * celosia::style::scale);
     render::checkered(core::drawlist(), swatch, packed(color), size / 4.f, rounding);
-    core::drawlist()->AddRect(swatch.Min, swatch.Max, rgba(255, 255, 255, (int)((40 + 60 * glow) * style::opacity)), rounding);
+    core::drawlist()->rect(swatch.Min, swatch.Max, rgba(255, 255, 255, (int)((40 + 60 * glow) * style::opacity)), rounding);
     if (label_size.x > 0.f)
         celosia::render::text::draw(core::drawlist(), t_vec2(swatch.Max.x + inner.x, pos.y + (size - label_size.y) * 0.5f), look.text, label, celosia::render::text::label_end(label));
 

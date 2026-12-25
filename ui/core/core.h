@@ -8,7 +8,7 @@ namespace celosia::core {
 	void new_frame();        // after input::new_frame(): what the mouse is over
 	int frame();             // counts up with new_frame()
 	void end_frame();        // popups clicked away from close, the keyboard moves, the draw lists go into draw_data()
-	ImDrawData* draw_data(); // this frame's, in the order the surfaces were drawn
+	t_draw_data* draw_data(); // this frame's, in the order the surfaces were drawn
 
 	// an item's id is its label hashed with the ids pushed in the surface it's in, "##" and what follows included.
 	// every surface starts from its own id, so the same label in two surfaces makes two ids
@@ -170,7 +170,6 @@ namespace celosia::core {
 		bool from_left = false; // begun in a from_left, all of it is
 		float about = 0.f;   // and x would be about - x in the ui
 
-		t_surface();
 	};
 	t_surface* surface();          // the one being filled
 	t_rect clip_in_window(const t_surface* surface); // its clip, where that is in the window

@@ -7,8 +7,8 @@
 
 using celosia::core::t_surface;
 
-static ImDrawListSharedData shared; // what every draw list needs from the font atlas
-static ImDrawData data;
+static t_draw_frame& shared = t_drawlist::frame; // what every draw list needs to know
+static t_draw_data data;
 static std::unordered_map<t_id, std::unique_ptr<t_surface>> surfaces;
 static std::vector<t_surface*> stack;              // surfaces being filled, the current one last
 static std::vector<t_surface*> roots, roots_last;  // windows and popups in the order they were begun, this frame and last
@@ -16,7 +16,7 @@ static int frame_count = 0;
 static t_typeface* default_font = nullptr;
 static std::unordered_map<t_id, uint64_t> values; // see keep()
 
-// a ui from the right, see core.h. shared.Turned while something in it stays from the left
+// a ui from the right, see core.h. shared.turned while something in it stays from the left
 static bool from_right = false;  // this frame's ui::right_to_left
 static float width = 0.f;        // the window's, x is width - x in it then
 
@@ -73,28 +73,26 @@ static std::unordered_map<t_id, std::string> id_labels;   // what ids were made 
 static std::unordered_set<t_id> ids_logged;
 #endif
 
-celosia::core::t_surface::t_surface() : drawlist(&shared) {}
-
 static t_rect flipped(const t_rect& rect, float about) { return t_rect(about - rect.Max.x, rect.Min.y, about - rect.Min.x, rect.Max.y); }
-static t_rect in_ui(const t_rect& rect) { return shared.Turned ? flipped(rect, shared.TurnedAbout) : rect; } // from where something is being added to where it is in the ui, it's the same back
+static t_rect in_ui(const t_rect& rect) { return shared.turned ? flipped(rect, shared.turned_about) : rect; } // from where something is being added to where it is in the ui, it's the same back
 static t_rect clip_in_ui(const t_surface* s) { return s->from_left ? flipped(s->clip, s->about) : s->clip; }
-static bool shows_in(const t_rect& rect, const t_surface* s) { return shared.Turned == s->from_left ? rect.Overlaps(s->clip) : in_ui(rect).Overlaps(clip_in_ui(s)); } // both are turned about the same place, or neither is
+static bool shows_in(const t_rect& rect, const t_surface* s) { return shared.turned == s->from_left ? rect.Overlaps(s->clip) : in_ui(rect).Overlaps(clip_in_ui(s)); } // both are turned about the same place, or neither is
 
 static t_vec2 window_to_ui(t_vec2 pos) { // the pixel right of there is the one left of it then, so it can't be right on the edge
 	return from_right && pos.x != -FLT_MAX ? t_vec2(std::nextafter(width - pos.x, -FLT_MAX), pos.y) : pos;
 }
 static t_vec2 mouse_in_ui() { return window_to_ui(celosia::input::mouse_in_window()); }
 
-bool celosia::core::mirrored() { return from_right && !shared.Turned; }
+bool celosia::core::mirrored() { return from_right && !shared.turned; }
 int celosia::core::arrow(int key) { return !mirrored() ? key : key == keys::left ? keys::right : key == keys::right ? keys::left : key; }
 t_vec2 celosia::core::in_window(t_vec2 pos) {
 	if (!from_right || pos.x == -FLT_MAX) // that's nowhere
 		return pos;
-	return t_vec2(shared.Turned ? pos.x + width - shared.TurnedAbout : width - pos.x, pos.y);
+	return t_vec2(shared.turned ? pos.x + width - shared.turned_about : width - pos.x, pos.y);
 }
 t_rect celosia::core::in_window(const t_rect& rect) { return from_right ? flipped(in_ui(rect), width) : rect; }
 t_vec2 celosia::core::from_window(t_vec2 pos) {
-	return shared.Turned && pos.x != -FLT_MAX ? t_vec2(pos.x - width + shared.TurnedAbout, pos.y) : window_to_ui(pos);
+	return shared.turned && pos.x != -FLT_MAX ? t_vec2(pos.x - width + shared.turned_about, pos.y) : window_to_ui(pos);
 }
 t_rect celosia::core::clip_in_window(const t_surface* s) { return from_right ? flipped(clip_in_ui(s), width) : s->clip; }
 t_rect celosia::core::window_rect() { return in_ui(t_rect(t_vec2(0.f, 0.f), ui::display_size)); }
@@ -111,36 +109,36 @@ celosia::core::from_left::from_left(float left, float right) {
 
 void celosia::core::from_left::begin(float left, float right) {
 	drawlist = core::drawlist();
-	vertices = drawlist->VtxBuffer.Size;
+	vertices = drawlist->vertices.size();
 	constants = (int)effects::constants.size();
 	batched = (int)effects::batch.size();
-	shared.Mirrored = false;
-	shared.Turned = true;
-	shared.TurnedAbout = left + right;
+	shared.mirrored = false;
+	shared.turned = true;
+	shared.turned_about = left + right;
 	last.rect = in_ui(last.rect);
 }
 
 static void flip(t_drawlist* drawlist, int from, float about) { // the vertices from that one on
-	for (int i = from; i < drawlist->VtxBuffer.Size; i++)
-		drawlist->VtxBuffer.Data[i].pos.x = about - drawlist->VtxBuffer.Data[i].pos.x;
+	for (int i = from; i < drawlist->vertices.size(); i++)
+		drawlist->vertices[i].pos.x = about - drawlist->vertices[i].pos.x;
 }
 
 celosia::core::from_left::~from_left() { // it was drawn as it should look, mirrored it comes out of the frame's mirroring like that
 	if (!drawlist)
 		return;
-	flip(drawlist, vertices, shared.TurnedAbout);
-	effects::mirror(constants, batched, shared.TurnedAbout);
+	flip(drawlist, vertices, shared.turned_about);
+	effects::mirror(constants, batched, shared.turned_about);
 	last.rect = in_ui(last.rect);
-	shared.Mirrored = true;
-	shared.Turned = false;
+	shared.mirrored = true;
+	shared.turned = false;
 }
 
 static void mirror() { // the finished frame
-	const float scale = data.FramebufferScale.x;
-	for (t_drawlist* list : data.CmdLists) {
+	const float scale = data.scale.x;
+	for (t_drawlist* list : data.lists) {
 		flip(list, 0, width);
-		for (ImDrawCmd& command : list->CmdBuffer) // cut off at the same pixels as from the left, which one that's in the middle of a pixel leaves out
-			command.ClipRect = t_vec4(width - floorf(command.ClipRect.z * scale) / scale, command.ClipRect.y, width - floorf(command.ClipRect.x * scale) / scale, command.ClipRect.w);
+		for (t_draw& command : list->draws) // cut off at the same pixels as from the left, which one that's in the middle of a pixel leaves out
+			command.clip = t_rect(width - floorf(command.clip.Max.x * scale) / scale, command.clip.Min.y, width - floorf(command.clip.Min.x * scale) / scale, command.clip.Max.y);
 	}
 	celosia::effects::mirror(0, 0, width);
 }
@@ -179,19 +177,14 @@ void celosia::core::new_frame() {
 	frame_count++;
 	default_font = style::themes::active.fonts.text.get();
 	ImFontAtlas* atlas = default_font->ContainerAtlas;
-	shared.Font = default_font;
-	shared.FontSize = font_size();
-	shared.TexUvWhitePixel = atlas->TexUvWhitePixel;
-	shared.TexUvLines = atlas->TexUvLines;
-	shared.ClipRectFullscreen = t_vec4(0.f, 0.f, ui::display_size.x, ui::display_size.y);
-	shared.Mirrored = from_right = ui::right_to_left;
-	shared.Turned = false;
+	shared.font = default_font;
+	shared.font_size = font_size();
+	shared.white = atlas->TexUvWhitePixel;
+	shared.lines = atlas->TexUvLines;
+	shared.window = t_rect(t_vec2(0.f, 0.f), ui::display_size);
+	shared.mirrored = from_right = ui::right_to_left;
+	shared.turned = false;
 	width = ui::size.x; // like the display's, but it stays when the window is minimized
-	shared.CurveTessellationTol = 1.25f;
-	shared.SetCircleTessellationMaxError(0.3f);
-	shared.InitialFlags = ImDrawListFlags_AntiAliasedLines | ImDrawListFlags_AntiAliasedFill | ImDrawListFlags_AllowVtxOffset;
-	if (!(atlas->Flags & ImFontAtlasFlags_NoBakedLines))
-		shared.InitialFlags |= ImDrawListFlags_AntiAliasedLinesUseTex;
 
 	// the held item lets go once it's gone (its popup closed, its tab switched), or for a click on no item, with the button
 	if (active_id == void_id ? !input::mouse_down(input::left) : !active_alive)
@@ -463,13 +456,13 @@ static void draw_ring() { // around the item the keyboard is on, sliding from th
 	clip.Expand(margin + thickness);
 	t_vec4 color = look.color.get();
 	color.w *= ring_alpha;
-	drawlist->PushClipRect(clip.Min, clip.Max);
-	drawlist->AddRect(ring.Min, ring.Max, t_color(color), (float)style::general::rounding + margin, 0, thickness);
-	drawlist->PopClipRect();
+	drawlist->push_clip(clip.Min, clip.Max);
+	drawlist->rect(ring.Min, ring.Max, t_color(color), (float)style::general::rounding + margin, thickness);
+	drawlist->pop_clip();
 }
 
 static void add_to_draw_data(t_surface* s) {
-	data.AddDrawList(&s->drawlist);
+	data.add(&s->drawlist);
 	for (t_surface* child : s->children)
 		add_to_draw_data(child);
 }
@@ -514,11 +507,9 @@ void celosia::core::end_frame() {
 	draw_ring();
 	accessibility::end_frame(stayed);
 
-	data.Clear();
-	data.Valid = true;
-	data.DisplayPos = t_vec2(0.f, 0.f);
-	data.DisplaySize = ui::display_size;
-	data.FramebufferScale = ui::framebuffer_scale;
+	data.clear();
+	data.size = ui::display_size;
+	data.scale = ui::framebuffer_scale;
 	for (t_surface* root : roots)
 		if (root->shown)
 			add_to_draw_data(root);
@@ -528,12 +519,12 @@ void celosia::core::end_frame() {
 
 	for (auto& entry : surfaces) { // what hasn't been drawn for a while keeps its scroll, its draw list lets go of its memory
 		t_surface* s = entry.second.get();
-		if (s->frame < frame_count && s->drawlist.VtxBuffer.Capacity > 0 && ui::time - s->last_used > animations::forget_after)
-			s->drawlist._ClearFreeMemory();
+		if (s->frame < frame_count && s->drawlist.vertices.has_memory() && ui::time - s->last_used > animations::forget_after)
+			s->drawlist.free();
 	}
 }
 
-ImDrawData* celosia::core::draw_data() { return &data; }
+t_draw_data* celosia::core::draw_data() { return &data; }
 int celosia::core::frame() { return frame_count; }
 
 static t_id seed() { return stack.empty() ? 0 : stack.back()->id_stack.back(); }
@@ -657,14 +648,13 @@ static t_surface* push_scratch() {
 	if (scratch_used == (int)scratch.size())
 		scratch.push_back(std::make_unique<t_surface>());
 	t_surface* s = scratch[scratch_used++].get();
-	s->drawlist._ResetForNewFrame(); // for what draws without asking whether it shows
-	s->drawlist.PushTextureID(celosia::core::font()->ContainerAtlas->TexID);
-	s->drawlist.PushClipRect(t_vec2(0.f, 0.f), t_vec2(0.f, 0.f));
+	s->drawlist.begin(celosia::core::font()->ContainerAtlas->TexID); // for what draws without asking whether it shows
+	s->drawlist.push_clip(t_vec2(0.f, 0.f), t_vec2(0.f, 0.f));
 	s->clip = s->hover_rect = t_rect();
 	s->children.clear();
 	s->shown = false;
-	s->from_left = shared.Turned;
-	s->about = shared.TurnedAbout;
+	s->from_left = shared.turned;
+	s->about = shared.turned_about;
 	stack.push_back(s);
 	return s;
 }
@@ -946,8 +936,8 @@ t_surface* celosia::core::begin_surface(t_id id, t_surface::e_kind kind, t_vec2 
 	s->pos = whole(pos);
 	s->size = size;
 	s->padding = padding;
-	s->from_left = shared.Turned;
-	s->about = shared.TurnedAbout;
+	s->from_left = shared.turned;
+	s->about = shared.turned_about;
 	s->item_width = kind == t_surface::popup ? whole(font_size() * 16.f) : whole(size.x * 0.65f);
 
 	if (s->scale != style::scale) { // it's on another monitor now, and still scrolled to the same place
@@ -970,11 +960,10 @@ t_surface* celosia::core::begin_surface(t_id id, t_surface::e_kind kind, t_vec2 
 	s->hover_rect = in_ui(s->hover_rect);
 
 	t_drawlist& dl = s->drawlist;
-	dl._ResetForNewFrame();
-	dl.PushTextureID(font()->ContainerAtlas->TexID);
-	dl.PushClipRect(host.Min, host.Max, false);
+	dl.begin(font()->ContainerAtlas->TexID);
+	dl.push_clip(host.Min, host.Max, false);
 	if (kind == t_surface::window)
-		dl.AddRectFilled(s->pos, s->pos + size, style::window::background_color(), style::window::rounding());
+		dl.fill_rect(s->pos, s->pos + size, style::window::background_color(), style::window::rounding());
 
 	stack.push_back(s);
 	s->clip = host; // the scrollbar is outside of where the content goes
@@ -993,7 +982,7 @@ t_surface* celosia::core::begin_surface(t_id id, t_surface::e_kind kind, t_vec2 
 	const float inset = whole(padding.x * 0.5f);
 	s->clip = t_rect(whole(t_vec2(0.5f + s->inner.Min.x + inset, 0.5f + s->inner.Min.y)), whole(t_vec2(0.5f + s->inner.Max.x - inset, 0.5f + s->inner.Max.y)));
 	s->clip.ClipWithFull(host);
-	dl.PushClipRect(s->clip.Min, s->clip.Max, true);
+	dl.push_clip(s->clip.Min, s->clip.Max, true);
 
 	s->work.Min = whole(s->inner.Min - t_vec2(0.f, s->scroll) + padding);
 	s->work.Max = s->work.Min + t_vec2(larger(0.f, size.x - padding.x * 2.f - (s->scrollbar ? style::scrollbar::width : 0.f)), larger(s->content.y, size.y - padding.y * 2.f));
@@ -1015,7 +1004,7 @@ void celosia::core::end_surface() {
 		return;
 	}
 	s->content = t_vec2(whole(s->cursor_max.x - s->cursor_start.x), whole(s->cursor_max.y - s->cursor_start.y));
-	s->drawlist.PopClipRect();
+	s->drawlist.pop_clip();
 	if (s->kind == t_surface::popup)
 		popup::border(s);
 	if (s->from_left) // its effects are with the ones of what it's in

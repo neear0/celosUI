@@ -487,8 +487,7 @@ static void draw_glyphs(t_drawlist* drawlist, t_typeface* font, float scale, t_v
             from = inner_min;
             to = inner_max;
         }
-        drawlist->PrimReserve(6, 4);
-        drawlist->PrimRectUV(from, to, uv_min, uv_max, glyph->Colored ? color | ~0xFF000000u : color);
+        drawlist->quad(from, to, uv_min, uv_max, glyph->Colored ? color | ~0xFF000000u : color);
     }
 }
 

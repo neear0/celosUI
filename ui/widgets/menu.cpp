@@ -125,7 +125,7 @@ void celosia::menu::separator() {
     const t_vec2 pos = core::cursor();
     const float thickness = larger(1.f, rounded(style::scale));
     core::layout(t_vec2(0.f, thickness));
-    core::drawlist()->AddRectFilled(pos, t_vec2(core::line_end(), pos.y + thickness), style::themes::active.menu.separator);
+    core::drawlist()->fill_rect(pos, t_vec2(core::line_end(), pos.y + thickness), style::themes::active.menu.separator);
 }
 
 void celosia::menu::end() {
