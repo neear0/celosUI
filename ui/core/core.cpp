@@ -176,11 +176,10 @@ static t_surface* surface_under(t_vec2 mouse) { // the deepest surface under the
 void celosia::core::new_frame() {
 	frame_count++;
 	default_font = style::themes::active.fonts.text.get();
-	ImFontAtlas* atlas = default_font->ContainerAtlas;
 	shared.font = default_font;
 	shared.font_size = font_size();
-	shared.white = atlas->TexUvWhitePixel;
-	shared.lines = atlas->TexUvLines;
+	shared.white = resources::fonts::atlas.white;
+	shared.lines = resources::fonts::atlas.lines;
 	shared.window = t_rect(t_vec2(0.f, 0.f), ui::display_size);
 	shared.mirrored = from_right = ui::right_to_left;
 	shared.turned = false;
@@ -559,7 +558,7 @@ int celosia::core::repeated_ids() {
 }
 
 t_typeface* celosia::core::font() { return default_font ? default_font : style::themes::active.fonts.text.get(); }
-float celosia::core::font_size() { return larger(1.f, font()->FontSize * font()->Scale); }
+float celosia::core::font_size() { return larger(1.f, font()->size); }
 float celosia::core::frame_height() { return font_size() + style::frame::size_padding.y * 2.f; }
 
 t_surface* celosia::core::surface() { return stack.empty() ? nullptr : stack.back(); }
@@ -648,7 +647,7 @@ static t_surface* push_scratch() {
 	if (scratch_used == (int)scratch.size())
 		scratch.push_back(std::make_unique<t_surface>());
 	t_surface* s = scratch[scratch_used++].get();
-	s->drawlist.begin(celosia::core::font()->ContainerAtlas->TexID); // for what draws without asking whether it shows
+	s->drawlist.begin(celosia::resources::fonts::atlas.texture); // for what draws without asking whether it shows
 	s->drawlist.push_clip(t_vec2(0.f, 0.f), t_vec2(0.f, 0.f));
 	s->clip = s->hover_rect = t_rect();
 	s->children.clear();
@@ -960,7 +959,7 @@ t_surface* celosia::core::begin_surface(t_id id, t_surface::e_kind kind, t_vec2 
 	s->hover_rect = in_ui(s->hover_rect);
 
 	t_drawlist& dl = s->drawlist;
-	dl.begin(font()->ContainerAtlas->TexID);
+	dl.begin(resources::fonts::atlas.texture);
 	dl.push_clip(host.Min, host.Max, false);
 	if (kind == t_surface::window)
 		dl.fill_rect(s->pos, s->pos + size, style::window::background_color(), style::window::rounding());

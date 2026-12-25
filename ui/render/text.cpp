@@ -1,11 +1,11 @@
 #include "../ui.h"
 #include <utility>
 
-// text measured and drawn with ImGui's fonts into any draw list. font nullptr is the current font. t_typeface::RenderText
+// text measured and drawn into any draw list. font nullptr is the current font. t_typeface::draw()
 // floors where a line starts, so text lands on whole pixels wherever it's put
 
 static float font_size(t_typeface* font) {
-	return font ? font->FontSize : celosia::core::font_size();
+	return font ? font->size : celosia::core::font_size();
 }
 
 bool celosia::render::icon(t_drawlist* drawlist, const std::string& icon, t_vec2 center, float size, t_rgba color, bool sideways) {
@@ -30,7 +30,7 @@ const char* celosia::render::text::label_end(const char* label) {
 t_vec2 celosia::render::text::size(const char* text, const char* text_end, t_typeface* font) {
 	if (text == text_end || !*text)
 		return t_vec2(0.f, font_size(font));
-	t_vec2 size = (font ? font : core::font())->CalcTextSizeA(font_size(font), FLT_MAX, 0.f, text, text_end);
+	t_vec2 size = (font ? font : core::font())->measure(text, text_end, font_size(font));
 	size.x = whole(size.x + 0.99999f); // rounded up to whole pixels, the room it takes
 	return size;
 }

@@ -16,7 +16,7 @@ void celosia::widgets::text(const char* text) {
 void celosia::widgets::paragraph(const char* text) {
     const t_vec2 pos = core::cursor();
     const float width = larger(core::room().x, core::font_size() * 4.f);
-    const t_vec2 size = whole(core::font()->CalcTextSizeA(core::font_size(), FLT_MAX, width, text) + t_vec2(0.99f, 0.99f));
+    const t_vec2 size = whole(core::font()->measure(text, nullptr, 0.f, width) + t_vec2(0.99f, 0.99f));
     core::layout(size, 0.f);
     const bool visible = core::add(t_rect(pos, pos + size), 0);
     accessibility::item(accessibility::e_role::text, text);

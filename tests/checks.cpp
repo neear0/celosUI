@@ -1755,7 +1755,7 @@ static bool draw_the_same() {
     if (!input::composition().empty())
         frame(both_areas); // where the cursor is comes from the frame before
     std::vector<t_vec4> letters[2];
-    const t_vec2 fill = core::font()->ContainerAtlas->TexUvWhitePixel;
+    const t_vec2 fill = resources::fonts::atlas.white;
     const t_draw_data* data = core::draw_data();
     for (int list = 0; list < data->lists.size(); list++)
         for (const t_vertex& v : data->lists[list]->vertices) {
@@ -1932,7 +1932,7 @@ static void long_text() {
     both_width = 100.f;
     bool follows = draw_the_same();
     const auto font = style::themes::active.fonts.text;
-    style::themes::active.fonts.text = { "mono", core::font()->FontSize / style::scale };
+    style::themes::active.fonts.text = { "mono", core::font()->size / style::scale };
     follows &= draw_the_same();
     style::themes::active.fonts.text = font;
     report("", follows && draw_the_same(), "also with another font of the same size");
@@ -2083,11 +2083,11 @@ static void line_breaks() {
         }
         const float width = 20.f + below(random, 200); // and in a text that wraps
         for (const char* line = text.data(), * const end = line + size; line < end; ) {
-            const char* const next = font->CalcWordWrapPositionA(1.f, line, end, width);
+            const char* const next = font->wrap(line, end, width);
             const char* shown = next; // spaces may be over the end
             while (shown > line && (shown[-1] == ' ' || shown[-1] == '\t' || shown[-1] == '\r'))
                 shown--;
-            wide += next <= line || next > end || (shown - line > 4 && font->CalcTextSizeA(font->FontSize, FLT_MAX, 0.f, line, shown).x > width + 0.01f);
+            wide += next <= line || next > end || (shown - line > 4 && font->measure(line, shown).x > width + 0.01f);
             line = larger(next, line + 1);
         }
     }
@@ -2098,7 +2098,7 @@ static void line_breaks() {
     const float width = 90.f;
     std::string lines;
     for (const char* line = text, * const end = text + strlen(text); line < end; ) {
-        const char* const next = font->CalcWordWrapPositionA(1.f, line, end, width);
+        const char* const next = font->wrap(line, end, width);
         lines += std::string(line, next) + "\n";
         for (line = next; *line == ' '; )
             line++;
@@ -2197,10 +2197,7 @@ static bool measures_the_same() { // one line of plain text takes a shortcut, a 
         std::string made;
         for (unsigned int n = next() % 12; n > 0; n--)
             made += pieces[next() % count(pieces)];
-        const char* rest[2];
-        const t_vec2 size = font->CalcTextSizeA(font->FontSize * 1.5f, FLT_MAX, 0.f, made.c_str(), nullptr, &rest[0]);
-        const t_vec2 all_the_way = font->CalcTextSizeA(font->FontSize * 1.5f, FLT_MAX * 0.5f, 0.f, made.c_str(), nullptr, &rest[1]);
-        same &= size.x == all_the_way.x && size.y == all_the_way.y && rest[0] == rest[1];
+        same &= font->measure(made.c_str(), nullptr, font->size * 1.5f) == font->measure(made.c_str(), nullptr, font->size * 1.5f, 100000.f); // text that may wrap doesn't take it
     }
     return same;
 }
@@ -2209,15 +2206,15 @@ static void fonts() {
     using namespace resources::font_data;
     t_typeface* font = resources::fonts::get("default");
     const auto has = [&](unsigned int c) { // not the picture for one that's missing
-        const ImFontGlyph shown = *font->FindGlyph(c), missing = *font->FindGlyph(0xFFFD);
-        return shown.Visible && (shown.U0 != missing.U0 || shown.V0 != missing.V0);
+        const t_character shown = font->character(c), missing = font->character(0xFFFD);
+        return shown.visible && shown.uv_min != missing.uv_min;
     };
     bool every = true;
     for (const unsigned int c : { 0x41u, 0xE9u, 0x3A9u, 0x416u, 0x1EA5u, 0x20ACu, 0x2192u, 0x2211u, 0x2502u, 0x2713u, 0x2605u, 0x1F680u })
         every &= has(c);
     report("", every, "accents, greek, cyrillic, arrows, math, symbols and emoji show in the default font");
-    report("", !has(0x10FFFE) && font->FindGlyph(0x10FFFE)->Visible, "a character no font has shows as the replacement character");
-    report("", font->GetCharAdvance(0x200D) == 0.f && font->GetCharAdvance(0xFE0F) == 0.f && font->GetCharAdvance('\t') == font->GetCharAdvance(' ') * 4.f, "joiners and variants take no room, a tab takes four spaces");
+    report("", !has(0x10FFFE) && font->character(0x10FFFE).visible, "a character no font has shows as the replacement character");
+    report("", font->advance(0x200D) == 0.f && font->advance(0xFE0F) == 0.f && font->advance('\t') == font->advance(' ') * 4.f, "joiners and variants take no room, a tab takes four spaces");
     report("", measures_the_same(), "the shortcut for plain text measures the same");
 
     void (*const items)() = [] {
@@ -2226,22 +2223,22 @@ static void fonts() {
         core::drawlist()->line(t_vec2(20.f, 160.f), t_vec2(300.f, 190.f), white, 3.f);
     };
     const auto before = picture(items);
-    const t_texture texture = font->ContainerAtlas->TexID;
+    const t_texture texture = resources::fonts::atlas.texture;
     t_typeface* large = resources::fonts::get("title", 90.f);
     for (unsigned int c = 0x21; c < 0x580; c++)
-        large->FindGlyph(c);
+        large->character(c);
     const bool same = picture(items) == before;
-    report("", same && font->ContainerAtlas->TexID != texture, "text looks the same after the texture it's in was filled up and grew");
+    report("", same && resources::fonts::atlas.texture != texture, "text looks the same after the texture it's in was filled up and grew");
 
-    const float width = font->GetCharAdvance('W');
+    const float width = font->advance('W');
     t_typeface* replaced = resources::fonts::add("default", { jetbrains_mono, jetbrains_mono_size, 16.f });
-    const bool mono = replaced == font && font->GetCharAdvance('W') == font->GetCharAdvance('i');
+    const bool mono = replaced == font && font->advance('W') == font->advance('i');
     resources::fonts::add("default", { poppins_regular, poppins_regular_size, 16.f });
-    report("", mono && font->GetCharAdvance('W') == width && picture(items) == before, "a font added by a name that's taken replaces it, everywhere it's used");
+    report("", mono && font->advance('W') == width && picture(items) == before, "a font added by a name that's taken replaces it, everywhere it's used");
 
     style::set_scale(1.5f);
     frame(items);
-    const float scaled = font->FontSize;
+    const float scaled = font->size;
     style::set_scale(1.f);
     report("", scaled == 24.f && picture(items) == before, "fonts follow the scale when it changes");
 
@@ -2272,14 +2269,14 @@ static void emoji() {
     report("", of_the_system && colors_in(picture(shown)) > 300 && width(family) < apart * 0.6f, "windows' own emoji are in color, a family is one: " + std::to_string((int)apart) + " to " + std::to_string((int)width(family)) + " pixels wide");
     // characters no font of ours has, hebrew and thai
     const t_typeface* font = core::font();
-    const auto* none = font->FindGlyph(0xFFFF);
-    const float missing[] = { none->U0, none->V0 };
-    const auto* alef = font->FindGlyph(0x5D0);
-    const bool alef_there = alef->Visible && (alef->U0 != missing[0] || alef->V0 != missing[1]) && !alef->Colored && alef->Y1 - alef->Y0 > 5.f;
-    const auto* ko_kai = font->FindGlyph(0xE01);
-    report("", alef_there && ko_kai->Visible && (ko_kai->U0 != missing[0] || ko_kai->V0 != missing[1]), "and what no font of ours has comes from its fonts");
-    const auto* noncharacter = font->FindGlyph(0x10FFFE);
-    report("", noncharacter->U0 == missing[0], "but not what it doesn't have either");
+    const t_character none = font->character(0xFFFF);
+    const t_vec2 missing = none.uv_min;
+    const t_character alef = font->character(0x5D0);
+    const bool alef_there = alef.visible && alef.uv_min != missing && !alef.colored && alef.max.y - alef.min.y > 5.f;
+    const t_character ko_kai = font->character(0xE01);
+    report("", alef_there && ko_kai.visible && ko_kai.uv_min != missing, "and what no font of ours has comes from its fonts");
+    const t_character noncharacter = font->character(0x10FFFE);
+    report("", noncharacter.uv_min == missing, "but not what it doesn't have either");
 #endif
 
     report("", !fonts::use_emoji(resources::font_data::poppins_light, resources::font_data::poppins_light_size) && fonts::use_emoji(resources::font_data::emoji, resources::font_data::emoji_size), "emoji are in color from a font that has some");
@@ -2356,7 +2353,7 @@ static void scripts() {
         bool right = layout.lines.size() == 4 && layout.width <= wrap;
         for (const auto& line : layout.lines)
             right &= line.x + line.width == layout.width;
-        report("", right && font->CalcTextSizeA(font->FontSize, FLT_MAX, wrap, words.c_str()).y == 4.f * font->FontSize, "its lines break after spaces and end at the right");
+        report("", right && font->measure(words.c_str(), nullptr, 0.f, wrap).y == 4.f * font->size, "its lines break after spaces and end at the right");
     }
     const auto in_box = [&](std::string* text) { return [text] { widgets::text_box("Shaped", text); }; };
     static std::string text;
@@ -2497,7 +2494,7 @@ static void scripts() {
 #ifdef _WIN32
     const char* const bengali = "\xE0\xA6\xAC\xE0\xA6\xBE\xE0\xA6\x82\xE0\xA6\xB2\xE0\xA6\xBE"; // no font compiled in has it
     const auto& drawn = shaping::layout(font, bengali);
-    report("", drawn.parts.size() == 1 && drawn.glyphs.size() == 1 && font->FindGlyph(drawn.glyphs[0].c)->Visible, "a word none of our fonts has comes from windows in one piece: " + std::to_string((int)drawn.width) + " pixels wide");
+    report("", drawn.parts.size() == 1 && drawn.glyphs.size() == 1 && font->character(drawn.glyphs[0].c).visible, "a word none of our fonts has comes from windows in one piece: " + std::to_string((int)drawn.width) + " pixels wide");
 #endif
     core::edit(0);
 }
@@ -2591,7 +2588,7 @@ static void from_the_right() { // see core::mirrored(). the other tests run in s
     static const char* const line = "Some text, (1) and 2", *const lines = "Some that's longer than one line is wide";
     int off = as_it_is([] { render::text::draw(core::drawlist(), t_vec2(100, 100), white, line); }, t_vec2(100, 100), render::text::size(line));
     off += as_it_is([] { core::drawlist()->text(t_vec2(100, 100), white, lines, nullptr, { .wrap_width = 120.f }); }, t_vec2(100, 100),
-        core::font()->CalcTextSizeA(core::font_size(), FLT_MAX, 120.f, lines));
+        core::font()->measure(lines, nullptr, 0.f, 120.f));
     off += as_it_is([] {
         core::drawlist()->image(halves, t_vec2(100, 100), t_vec2(160, 140));
         core::drawlist()->image(halves, t_vec2(100, 150), t_vec2(160, 190), t_vec2(0, 0), t_vec2(1, 1), white, 12.f);
@@ -3360,7 +3357,7 @@ static void states() { // one ui doesn't notice another being built between its 
     };
     for (int i = 0; i < 30; i++)
         both();
-    const auto place = [] { const auto* glyph = core::font()->FindGlyph('a'); return t_vec2(glyph->U0, glyph->V0); }; // in the texture
+    const auto place = [] { return core::font()->character('a').uv_min; }; // in the texture
     const t_vec2 at = place();
     both();
     report("", place().x == at.x && place().y == at.y, "two uis at different scales don't make the characters again every frame");

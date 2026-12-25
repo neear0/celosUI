@@ -360,8 +360,8 @@ void t_drawlist::text(const t_vec2& pos, t_rgba color, const char* text, const c
 	if (invisible(color) || text == end)
 		return;
 	const t_typeface* const font = style.font ? style.font : frame.font;
-	const float size = style.size > 0.f ? style.size : style.font ? style.font->FontSize : frame.font_size;
-	const t_texture texture = font->ContainerAtlas->TexID;
+	const float size = style.size > 0.f ? style.size : style.font ? style.font->size : frame.font_size;
+	const t_texture texture = resources::fonts::atlas.texture;
 	const bool other = texture != now.texture;
 	if (other)
 		push_texture(texture);
@@ -369,14 +369,14 @@ void t_drawlist::text(const t_vec2& pos, t_rgba color, const char* text, const c
 	if (style.clip)
 		cut.ClipWith(*style.clip);
 	if (frame.mirrored) { // about the middle of the whole pixels it takes, like render::text::size()
-		const float left = whole(pos.x), about = left * 2.f + whole(font->CalcTextSizeA(size, FLT_MAX, style.wrap_width, text, end).x + 0.99999f);
+		const float left = whole(pos.x), about = left * 2.f + whole(font->measure(text, end, size, style.wrap_width).x + 0.99999f);
 		const int first = vertices.size();
-		font->RenderText(this, size, t_vec2(left, pos.y), color, t_vec4(about - cut.Max.x, cut.Min.y, about - cut.Min.x, cut.Max.y), text, end, style.wrap_width, style.clip != nullptr);
+		font->draw(this, t_vec2(left, pos.y), color, text, end, size, style.wrap_width, t_rect(about - cut.Max.x, cut.Min.y, about - cut.Min.x, cut.Max.y), style.clip != nullptr);
 		for (int i = first; i < vertices.size(); i++)
 			vertices[i].pos.x = about - vertices[i].pos.x;
 	}
 	else
-		font->RenderText(this, size, pos, color, cut.ToVec4(), text, end, style.wrap_width, style.clip != nullptr);
+		font->draw(this, pos, color, text, end, size, style.wrap_width, cut, style.clip != nullptr);
 	if (other)
 		pop_texture();
 }

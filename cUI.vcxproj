@@ -303,10 +303,6 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>
-    <ClCompile Include="external\imgui\imgui_draw.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-      <ForcedIncludeFiles></ForcedIncludeFiles>
-    </ClCompile>
     <ClCompile Include="examples\demo\main.cpp" />
     <ClCompile Include="ui\pch.cpp">
       <PrecompiledHeader>Create</PrecompiledHeader>
@@ -383,6 +379,7 @@
     <ClCompile Include="ui\resources\emoji.cpp" />
     <ClCompile Include="ui\resources\system_fonts.cpp" />
     <ClCompile Include="ui\resources\shaping.cpp" />
+    <ClCompile Include="ui\resources\typeface.cpp" />
     <ClCompile Include="ui\resources\textures.cpp" />
     <ClCompile Include="ui\resources\words.cpp" />
     <ClCompile Include="examples\demo\image_data.cpp">
@@ -412,9 +409,6 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="external\imgui\dx11\imgui_impl_dx11.h" />
-    <ClInclude Include="external\imgui\imconfig.h" />
-    <ClInclude Include="external\imgui\imgui.h" />
-    <ClInclude Include="external\imgui\imgui_internal.h" />
     <ClInclude Include="ui\core\changes.h" />
     <ClInclude Include="ui\core\core.h" />
     <ClInclude Include="ui\core\drawing.h" />
@@ -440,6 +434,7 @@
     <ClInclude Include="ui\resources\loading.h" />
     <ClInclude Include="ui\resources\system_fonts.h" />
     <ClInclude Include="ui\resources\shaping.h" />
+    <ClInclude Include="ui\resources\typeface.h" />
     <ClInclude Include="ui\testing\testing.h" />
     <ClInclude Include="ui\state.h" />
     <ClInclude Include="ui\win32\ui_win32.h" />

@@ -55,7 +55,7 @@ void celosia::widgets::draw_toasts() {
         const bool leaving = toast.left <= 0.f;
         toast.in = animations::functions::calc_smooth(toast.in, leaving ? 0.f : 1.f, look.speed);
         toast.up = toast.up < 0.f ? up : animations::functions::calc_smooth(toast.up, up, look.speed);
-        const float height = whole(core::font()->CalcTextSizeA(core::font_size(), FLT_MAX, text_width, toast.text.c_str()).y + padding.y * 2.f);
+        const float height = whole(core::font()->measure(toast.text.c_str(), nullptr, 0.f, text_width).y + padding.y * 2.f);
         const t_vec2 size(width, height);
         const t_vec2 pos = ui::display_size - t_vec2(margin, margin) - size - t_vec2((toast.in - 1.f) * (width + margin), toast.up);
 

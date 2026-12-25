@@ -7,11 +7,9 @@
 // with the CELOSUI_SCRIPTS cmake setting. sheenbidi says in which order it's drawn, harfbuzz which glyphs and where. all other
 // text never gets here, it's still drawn a character at a time
 
-struct ImFontAtlas;
-
 namespace celosia::resources::shaping {
 	struct t_glyph {
-		unsigned int c; // for t_typeface::FindGlyph()
+		unsigned int c; // for t_typeface::character()
 		float x, y;     // from the left of its line and its top
 	};
 	struct t_part { // what stays together: a character, or several that became one glyph
@@ -42,11 +40,10 @@ namespace celosia::resources::shaping {
 	const t_layout& layout(t_typeface* font, std::string_view text, float wrap_width = 0.f, e_direction direction = automatic); // kept while it's used, until the next one is asked for
 	struct t_span { int end; t_typeface* font; float room; bool apart; }; // the text up to end is in that font, with some room left and right of all of it. apart: it goes from left to right whatever is around it, like code does
 	const t_layout& layout(const t_span* spans, int count, std::string_view text, float wrap_width = 0.f, e_direction direction = automatic); // the same for one in several fonts. glyphs are from the top of a line of their own
-	void draw(t_drawlist* drawlist, t_typeface* font, float scale, t_vec2 pos, t_rgba color, const t_vec4& clip, const t_layout& layout, bool cut); // cut: at the clip rect, instead of leaving that to the gpu
-	void draw_parts(t_drawlist* drawlist, t_typeface* font, t_vec2 pos, t_rgba color, const t_vec4& clip, const t_layout& layout, const t_line& line, int from, int to); // only those of its parts, that are in this font. pos: of the line, for it
+	void draw(t_drawlist* drawlist, t_typeface* font, float scale, t_vec2 pos, t_rgba color, const t_rect& clip, const t_layout& layout, bool cut); // cut: at the clip rect, instead of leaving that to the gpu
+	void draw_parts(t_drawlist* drawlist, t_typeface* font, t_vec2 pos, t_rgba color, const t_rect& clip, const t_layout& layout, const t_line& line, int from, int to); // only those of its parts, that are in this font. pos: of the line, for it
 
 	// for fonts.cpp:
-	void install(ImFontAtlas* atlas);
 	void new_frame();
 	void clear(); // the numbers of the glyphs aren't the same anymore, or a font changed
 
@@ -59,6 +56,6 @@ namespace celosia::resources::shaping {
 		bool bold = false;  // that it's made
 	};
 	t_source source(t_typeface* font, unsigned int c);
-	unsigned int glyph(int face, unsigned int index); // its number, for t_typeface::FindGlyph()
+	unsigned int glyph(int face, unsigned int index); // its number, for t_typeface::character()
 	unsigned int word(t_typeface* font, std::string_view text); // the same for one that windows put together and drew, 0 when it can't
 }

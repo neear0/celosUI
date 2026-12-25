@@ -3,8 +3,6 @@
 #include <cmath>
 #include <cstddef>
 
-struct ImFont;
-
 // the types everything in celosia is made of: positions, colors, rectangles and ids. Dear ImGui's names for them (ImVec2, ImVec4,
 // ImColor, ImRect, ImGuiID, ImU32, ImTextureID, ImDrawList, ImFont) are the same types, see old_names.h
 
@@ -13,7 +11,7 @@ namespace celosia {
 	using t_rgba = unsigned int;  // a color packed into 8 bits each, red first
 	using t_texture = void*;      // from platform::create_texture()
 	struct t_drawlist;            // render/draw_list.h
-	using t_typeface = ImFont;    // a font at a size, from resources::fonts::get()
+	struct t_typeface;            // a font at a size, from resources::fonts::get(). see resources/typeface.h
 
 	struct t_vec2 {
 		float x = 0.f, y = 0.f;

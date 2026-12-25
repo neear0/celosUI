@@ -223,7 +223,7 @@ namespace {
     const double keep = 600.0;       // seconds the state of one that isn't drawn stays
     const size_t most_edits = 1000;
 
-    float advance(t_typeface* font, unsigned int c) { return font->GetCharAdvance(c); } // like it's drawn, without kerning
+    float advance(t_typeface* font, unsigned int c) { return font->advance(c); } // like it's drawn, without kerning
 
     struct t_font {
         t_typeface* font;
@@ -639,7 +639,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
     forget();
     t_editor editor{ state, *text, options, area };
     widgets::t_text_result result;
-    const t_font font{ core::font(), core::font_size() / core::font()->FontSize, options.password ? whole(line_height * 0.5f) : 0.f };
+    const t_font font{ core::font(), core::font_size() / core::font()->size, options.password ? whole(line_height * 0.5f) : 0.f };
     const t_vec2 text_min = area ? surface->cursor_start : frame.Min + padding;
     const float text_width = area ? surface->work.GetWidth() : frame.GetWidth() - padding.x * 2.f;
     const auto other_size = [&] { return state.width != text_width || state.font_size != line_height || state.font != font.font || state.fonts_version != resources::fonts::version || state.from_right != from_right; }; // than the lines were worked out for
@@ -1106,7 +1106,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         if (shown->empty() && options.hint) { // where typing starts
             const char* const end = render::text::label_end(options.hint);
             const float wrap_width = area ? text_width : 0.f;
-            float x = from_right ? whole(text_width - font.font->CalcTextSizeA(line_height, FLT_MAX, wrap_width, options.hint, end).x) : 0.f;
+            float x = from_right ? whole(text_width - font.font->measure(options.hint, end, line_height, wrap_width).x) : 0.f;
             if (x < 0.f && !resources::shaping::goes_left({ options.hint, end }, true)) // its beginning shows
                 x = 0.f;
             drawlist->text(text_min + t_vec2(x, 0.f), look.hint, options.hint, end, { .wrap_width = wrap_width, .clip = &clip });

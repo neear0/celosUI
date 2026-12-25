@@ -62,9 +62,8 @@ bool shaping::needed(const char*, const char*) { return false; }
 static const t_layout none;
 const t_layout& shaping::layout(t_typeface*, std::string_view, float, e_direction) { return none; }
 const t_layout& shaping::layout(const t_span*, int, std::string_view, float, e_direction) { return none; }
-void shaping::draw(t_drawlist*, t_typeface*, float, t_vec2, t_rgba, const t_vec4&, const t_layout&, bool) {}
-void shaping::draw_parts(t_drawlist*, t_typeface*, t_vec2, t_rgba, const t_vec4&, const t_layout&, const t_line&, int, int) {}
-void shaping::install(ImFontAtlas*) {}
+void shaping::draw(t_drawlist*, t_typeface*, float, t_vec2, t_rgba, const t_rect&, const t_layout&, bool) {}
+void shaping::draw_parts(t_drawlist*, t_typeface*, t_vec2, t_rgba, const t_rect&, const t_layout&, const t_line&, int, int) {}
 void shaping::new_frame() {}
 void shaping::clear() {}
 
@@ -205,7 +204,7 @@ static void add_plain(t_typeface* font, std::string_view text, int begin, int en
     if (level & 1) // brackets open to the other side
         if (const unsigned int mirrored = c <= last_character ? SBCodepointGetMirror(c) : 0)
             c = mirrored;
-    const float advance = c == '\r' ? 0.f : font->FindGlyph(c)->AdvanceX;
+    const float advance = c == '\r' ? 0.f : font->advance(c);
     glyphs.push_back({ c, 0.f, 0.f });
     clusters.push_back({ begin, end, (int)glyphs.size() - 1, (int)glyphs.size(), advance, level, is_blank(c) });
 }
@@ -243,7 +242,7 @@ static void read(t_typeface* font, std::string_view text, int begin, int end) { 
             shape(text, i, to, from, levels[i]);
         else if (const unsigned int number = word(font, text.substr(i, to - i))) {
             glyphs.push_back({ number, 0.f, 0.f });
-            clusters.push_back({ i, to, (int)glyphs.size() - 1, (int)glyphs.size(), font->FindGlyph(number)->AdvanceX, levels[i], false });
+            clusters.push_back({ i, to, (int)glyphs.size() - 1, (int)glyphs.size(), font->advance(number), levels[i], false });
         }
         else
             for (int at = i; at < to; ) {
@@ -441,7 +440,7 @@ const t_layout& shaping::layout(const t_span* spans, int count, std::string_view
     const auto mix = [&key](size_t with) { key = (key ^ with) * (size_t)0x9E3779B97F4A7C15ull; };
     for (const t_span* span = spans; span < spans + count; span++) {
         mix((size_t)span->font);
-        mix(std::hash<float>()(span->font->FontSize));
+        mix(std::hash<float>()(span->font->size));
         mix(span->end);
     }
     mix(std::hash<float>()(wrap_width));
@@ -451,7 +450,7 @@ const t_layout& shaping::layout(const t_span* spans, int count, std::string_view
         t_kept& kept = *found->second;
         bool same = kept.text == text && kept.wrap_width == wrap_width && kept.direction == direction && (int)kept.spans.size() == count;
         for (int i = 0; same && i < count; i++)
-            same = kept.spans[i].end == spans[i].end && kept.spans[i].font == spans[i].font && kept.spans[i].room == spans[i].room && kept.spans[i].apart == spans[i].apart && kept.sizes[i] == spans[i].font->FontSize;
+            same = kept.spans[i].end == spans[i].end && kept.spans[i].font == spans[i].font && kept.spans[i].room == spans[i].room && kept.spans[i].apart == spans[i].apart && kept.sizes[i] == spans[i].font->size;
         if (same) {
             kept.used = now;
             return kept.layout;
@@ -464,22 +463,22 @@ const t_layout& shaping::layout(const t_span* spans, int count, std::string_view
     std::unique_ptr<t_kept>& kept = layouts[key];
     kept = std::make_unique<t_kept>(t_kept{ std::string(text), { spans, spans + count }, {}, wrap_width, direction, now, {} });
     for (const t_span& span : kept->spans)
-        kept->sizes.push_back(span.font->FontSize);
+        kept->sizes.push_back(span.font->size);
     lay_out(kept->layout, spans, kept->text, wrap_width, direction);
     return kept->layout;
 }
 
-static void draw_glyphs(t_drawlist* drawlist, t_typeface* font, float scale, t_vec2 pos, t_rgba color, const t_vec4& clip, const t_glyph* first, const t_glyph* last, bool cut) { // pos: of their line
+static void draw_glyphs(t_drawlist* drawlist, t_typeface* font, float scale, t_vec2 pos, t_rgba color, const t_rect& clip, const t_glyph* first, const t_glyph* last, bool cut) { // pos: of their line
     for (const t_glyph* at = first; at < last; at++) {
-        const ImFontGlyph* glyph = font->FindGlyph(at->c);
+        const t_character& what = font->character(at->c);
         const float x = pos.x + at->x * scale, y = pos.y;
-        t_vec2 from(x + glyph->X0 * scale, y + (glyph->Y0 + at->y) * scale), to(x + glyph->X1 * scale, y + (glyph->Y1 + at->y) * scale);
-        if (!glyph->Visible || to.x < clip.x || from.x > clip.z)
+        t_vec2 from(x + what.min.x * scale, y + (what.min.y + at->y) * scale), to(x + what.max.x * scale, y + (what.max.y + at->y) * scale);
+        if (!what.visible || to.x < clip.Min.x || from.x > clip.Max.x)
             continue;
-        t_vec2 uv_min(glyph->U0, glyph->V0), uv_max(glyph->U1, glyph->V1);
+        t_vec2 uv_min = what.uv_min, uv_max = what.uv_max;
         if (cut) {
             const t_vec2 per_pixel((uv_max.x - uv_min.x) / (to.x - from.x), (uv_max.y - uv_min.y) / (to.y - from.y));
-            const t_vec2 inner_min(larger(from.x, clip.x), larger(from.y, clip.y)), inner_max(smaller(to.x, clip.z), smaller(to.y, clip.w));
+            const t_vec2 inner_min(larger(from.x, clip.Min.x), larger(from.y, clip.Min.y)), inner_max(smaller(to.x, clip.Max.x), smaller(to.y, clip.Max.y));
             if (inner_min.x >= inner_max.x || inner_min.y >= inner_max.y)
                 continue;
             uv_max = t_vec2(uv_max.x - (to.x - inner_max.x) * per_pixel.x, uv_max.y - (to.y - inner_max.y) * per_pixel.y);
@@ -487,42 +486,26 @@ static void draw_glyphs(t_drawlist* drawlist, t_typeface* font, float scale, t_v
             from = inner_min;
             to = inner_max;
         }
-        drawlist->quad(from, to, uv_min, uv_max, glyph->Colored ? color | ~0xFF000000u : color);
+        drawlist->quad(from, to, uv_min, uv_max, what.colored ? color | ~0xFF000000u : color);
     }
 }
 
-void shaping::draw_parts(t_drawlist* drawlist, t_typeface* font, t_vec2 pos, t_rgba color, const t_vec4& clip, const t_layout& layout, const t_line& line, int from, int to) {
+void shaping::draw_parts(t_drawlist* drawlist, t_typeface* font, t_vec2 pos, t_rgba color, const t_rect& clip, const t_layout& layout, const t_line& line, int from, int to) {
     const int last = to < line.parts_end ? layout.parts[to].glyphs : line.glyphs_end;
     draw_glyphs(drawlist, font, 1.f, whole(pos), color, clip, layout.glyphs.data() + layout.parts[from].glyphs, layout.glyphs.data() + last, false);
 }
 
-void shaping::draw(t_drawlist* drawlist, t_typeface* font, float scale, t_vec2 pos, t_rgba color, const t_vec4& clip, const t_layout& layout, bool cut) {
-    const float height = font->FontSize * scale;
+void shaping::draw(t_drawlist* drawlist, t_typeface* font, float scale, t_vec2 pos, t_rgba color, const t_rect& clip, const t_layout& layout, bool cut) {
+    const float height = font->size * scale;
     float y = whole(pos.y);
     const float left = whole(pos.x);
     for (const t_line& line : layout.lines) {
-        if (y > clip.w)
+        if (y > clip.Max.y)
             break;
-        if (y + height >= clip.y)
+        if (y + height >= clip.Min.y)
             draw_glyphs(drawlist, font, scale, t_vec2(left + line.x * scale, y), color, clip, layout.glyphs.data() + line.glyphs, layout.glyphs.data() + line.glyphs_end, cut);
         y += height;
     }
-}
-
-void shaping::install(ImFontAtlas* atlas) {
-    atlas->ShapedSize = [](t_typeface* font, float wrap_width, const char* text, const char* end, t_vec2* size) {
-        if (!needed(text, end))
-            return false;
-        const t_layout& all = layout(font, { text, (size_t)(end - text) }, wrap_width);
-        *size = t_vec2(all.width, all.lines.size() * font->FontSize);
-        return true;
-    };
-    atlas->DrawShaped = [](t_drawlist* drawlist, t_typeface* font, float scale, const t_vec2& pos, t_rgba color, const t_vec4& clip, const char* text, const char* end, float wrap_width, bool cut) {
-        if (!needed(text, end))
-            return false;
-        draw(drawlist, font, scale, pos, color, clip, layout(font, { text, (size_t)(end - text) }, wrap_width), cut);
-        return true;
-    };
 }
 
 void shaping::new_frame() { now++; }

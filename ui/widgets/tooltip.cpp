@@ -45,7 +45,7 @@ static void draw_tooltip() {
     const style::t_look::t_tooltip& look = style::themes::active.tooltip;
     const t_vec2 padding = whole(style::frame::size_padding * 0.8f);
     const float width = smaller(look.width * style::scale, ui::display_size.x - padding.x * 4.f), gap = 6.f * style::scale;
-    const t_vec2 text = core::font()->CalcTextSizeA(core::font_size(), FLT_MAX, width, tip.text.c_str());
+    const t_vec2 text = core::font()->measure(tip.text.c_str(), nullptr, 0.f, width);
     const t_vec2 size = whole(text + padding * 2.f + t_vec2(0.99f, 0.99f));
     t_rect anchor = tip.rect;
     anchor.Expand(t_vec2(0.f, gap));
