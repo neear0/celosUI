@@ -235,7 +235,7 @@ Where things are:
 * `ui/resources/`: fonts compiled into the binary, drawing their characters, loading images and pictures
 * `ui/system/`: picking files, and those that are dropped and pasted
 * `cmake/`: `celosui_add_shader()`
-* `examples/demo/`: the demo, `examples/chat/`: a chat that's made up, `examples/shaders/`: the shader gallery, `examples/custom/`: a look of its own, `examples/widgets/`: menus, dialogs, toasts and the like, `examples/own_widgets/`: widgets made by an app, `examples/windows/`: more than one window, `examples/markdown/`: a Markdown file, `examples/testing/`: a form and its test
+* `examples/demo/`: the demo, `examples/chat/`: a chat that's made up, `examples/shaders/`: the shader gallery, `examples/custom/`: a look of its own, `examples/widgets/`: menus, dialogs, toasts and the like, `examples/own_widgets/`: widgets made by an app, `examples/windows/`: more than one window, `examples/markdown/`: a Markdown file, `examples/pictures/`: a folder full of photos, `examples/testing/`: a form and its test
 * `tests/` and `benchmark/`
 * `external/`: stb_image, the FreeType config, what's changed in GLFW
 
@@ -431,6 +431,7 @@ widgets::list("Photos", (int)photos.size(), [&](int i) {
         open(photos[i]);
 }, { .min_width = 180.f }); // as many next to each other as there's room for
 ```
+![a folder full of photos](assets/preview_pictures.jpg)
 
 It's read on other threads and fades in when it's there. Photos are the right way up, however the camera was held. The size is the room it has: it's as large as it goes in there (`picture_fits`), in the middle of it (`picture_inside`) or over all of it, cut off where it's longer (`picture_fills`). A 0 is as much as it needs. Its edge, the place where one is missing and how fast it comes are in the theme (`picture`).
 
@@ -440,7 +441,7 @@ It's read on other threads and fades in when it's there. Photos are the right wa
 * **In your own drawing:** `resources::pictures::get(path, size).texture` works with any draw list and in shaders. It says how large the picture is too, and one that's asked for before it's needed is there when it is.
 * **In a test** they're there in the first frame.
 
-An app that shows none doesn't have any of this in its executable.
+An app that shows none doesn't have any of this in its executable. `examples/pictures/` (`build/celos_pictures ~/Pictures`) shows a folder and one of its pictures large, in 90 lines.
 
 ## More than one UI
 The globals belong to one UI. For another that shares nothing with it but the window, fonts, images and shaders, a test that shouldn't affect the next one for example, keep a `ui::t_state`:
