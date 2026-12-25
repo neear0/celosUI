@@ -413,6 +413,9 @@
     <ClCompile Include="ui\tools\shaders_page.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\tools\theme_values.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\tools\tools.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -524,6 +527,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\tools\pages.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\tools\theme_values.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\tools\tools.h">
