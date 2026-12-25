@@ -12,9 +12,10 @@ namespace celosia {
 		struct t_job {
 			enum { waiting, begun, done };
 			std::function<void()> work;
+			void (*then)() = nullptr;
 			std::atomic<int> state = waiting;
 		};
-		void start(const std::shared_ptr<t_job>& job);
+		void start(const std::shared_ptr<t_job>& job, bool first = false);
 		void finish(t_job& job);
 		void stop(t_job& job);
 		void end(); // no thread begins with another one, waits for the ones that are at it. platform::destroy_textures() calls it
@@ -22,9 +23,11 @@ namespace celosia {
 
 	template<class T> class t_loading { // what make() returns
 	public:
-		explicit t_loading(std::function<T()> make) {
+		// then() is called once it's there, by the thread that made it: ui::wake for something that shows. first: it's quick, the others wait for it
+		explicit t_loading(std::function<T()> make, void (*then)() = nullptr, bool first = false) {
 			result->work = [to = result.get(), make = std::move(make)] { to->value = make(); };
-			loading::start(result);
+			result->then = then;
+			loading::start(result, first);
 		}
 		t_loading(t_loading&&) = default;
 		~t_loading() { if (result) stop(); }
