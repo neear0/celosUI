@@ -38,6 +38,11 @@ std::string_view celosia::widgets::markdown(const char* label, std::string_view 
     markdown::changed(view, id, block);
     markdown::read_code(view, block);
     markdown::t_layout& all = view.layout();
+    if (all.read != options.pictures.get || all.folder != options.pictures.folder) {
+        all.read = options.pictures.get;
+        all.folder = options.pictures.folder;
+        all.changed(0);
+    }
     all.update(view.document, whole(larger(core::room().x, core::font_size() * 4.f)), core::mirrored());
     const t_vec2 pos = whole(core::cursor());
     core::layout(t_vec2(core::measuring() ? all.used() : all.width, all.height()), 0.f);

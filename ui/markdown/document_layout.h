@@ -42,7 +42,13 @@ namespace celosia::markdown {
 	enum e_stop { copy_code = -1, open_fold = -2 };            // buttons
 	const char* fold_text(const t_block& fold);                // "12 unchanged lines"
 	struct t_stop { int link, block; int rects, rects_end; };  // what the keyboard goes to: a link, which can go on in another line, or one of these
-	struct t_picture { int link; t_texture texture; t_vec2 size; };
+	struct t_picture {
+		int link;
+		t_texture texture; // of an image
+		t_vec2 size;
+		std::string file;  // the path of one that isn't
+		bool there() const { return texture || (!file.empty() && size.x > 0.f); }
+	};
 
 	struct t_box { // where a block is
 		float x = 0.f, width = 0.f, y = 0.f, height = 0.f; // with the edge of code and of a table
@@ -73,6 +79,8 @@ namespace celosia::markdown {
 		std::vector<t_stop> stops;
 		std::vector<t_rect> rects;
 		std::vector<t_picture> pictures;
+		std::string folder;            // where the files of pictures are, null when there are none
+		resources::pictures::t_picture (*read)(const resources::pictures::t_from& from, t_vec2 shown) = nullptr;
 		std::vector<float> indents;    // of what's in each place, from the side it begins on
 		float width = -1.f;            // what it's laid out for
 		t_sheet sheet;

@@ -1,5 +1,6 @@
 #include "document_layout.h"
 #include "../resources/breaks.h"
+#include "../system/paths.h"
 #include <algorithm>
 #include <cstddef>
 
@@ -10,6 +11,11 @@
 using namespace celosia;
 using namespace celosia::markdown;
 namespace shaping = celosia::resources::shaping;
+
+static std::string file_in(const std::string& folder, std::string_view address) { // empty for what isn't in there or on another computer
+    const std::filesystem::path name = path_of(decoded(address.substr(0, address.find_first_of("?#"))));
+    return name.empty() || name.has_root_path() || address.find("://") != address.npos ? "" : utf8_of(path_of(folder) / name);
+}
 
 namespace {
     bool has(unsigned char style, e_style what) { return (style & what) != 0; }
@@ -72,15 +78,20 @@ namespace {
             for (size_t i = out.boxes.back().pictures; i < out.pictures.size() && !found; i++)
                 found = out.pictures[i].link == of.picture ? &out.pictures[i] : nullptr;
             if (!found) {
-                const resources::images::t_image& image = resources::images::get(document.address(of.picture));
-                out.pictures.push_back({ of.picture, image.texture, image.size });
-                found = &out.pictures.back();
+                const std::string_view address = document.address(of.picture);
+                const resources::images::t_image& image = resources::images::get(address);
+                t_picture& picture = out.pictures.emplace_back(t_picture{ of.picture, image.texture, image.size });
+                if (!image.texture && out.read)
+                    picture.file = file_in(out.folder, address);
+                if (!picture.file.empty())
+                    picture.size = out.read(picture.file, {}).size;
+                found = &picture;
             }
             *size = found->size * style::scale;
             if (size->x > width)
                 *size = t_vec2(width, size->y * width / size->x);
             *size = whole(*size);
-            return found->texture != nullptr;
+            return found->there();
         }
 
         void add_stop(int link, const t_rect& rect) { // on with the last one when it's the same link
@@ -624,8 +635,9 @@ void t_layout::update(const t_document& document, float room, bool from_right, c
             block++;
         if (block >= ready)
             break;
-        const resources::images::t_image& image = resources::images::get(document.address(pictures[i].link));
-        if (image.texture != pictures[i].texture || image.size != pictures[i].size)
+        const t_picture& picture = pictures[i];
+        const resources::images::t_image& image = resources::images::get(document.address(picture.link));
+        if (image.texture != picture.texture || (picture.file.empty() ? image.size : read(picture.file, {}).size) != picture.size)
             changed(block);
     }
     if (ready < (int)boxes.size()) {
@@ -722,7 +734,7 @@ int t_layout::at(const t_document& document, const t_line& line, float x, int* u
             left += has(run.style, code) ? code_room() : 0.f;
             if (run.picture >= 0) // all of it or nothing, it may only be a word that's shown for it
                 for (const t_picture& picture : pictures)
-                    if (picture.link == run.picture && picture.texture) {
+                    if (picture.link == run.picture && picture.there()) {
                         *under = from;
                         return x < piece.x + piece.width * 0.5f ? from : to;
                     }

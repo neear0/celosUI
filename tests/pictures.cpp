@@ -489,6 +489,38 @@ static void contents() { // of files that aren't on the computer
     check(app.has("notes.txt"), "what isn't a picture shows its name");
 }
 
+static void in_a_text() { // of widgets::markdown()
+    static std::string in, text;
+    t_folder folder;
+    in = folder.path;
+    folder.make("a wide one.png", 300, 100, [](int, int) -> uint32_t { return 0xff2030e0; });
+    std::filesystem::create_directory(path_of(folder.at("more")));
+    folder.make("more/small.png", 50, 40, [](int, int) -> uint32_t { return 0xff20c020; });
+    const t_bytes blue = resources::images::png(t_bytes(30 * 20 * 4, 0xff), 30, 20);
+    resources::images::add("compiled in", blue.data(), (int)blue.size());
+    text = "One ![wide](a%20wide%20one.png) and ![small](more/small.png?raw=true), ![own](<compiled in>)\n\n![missing](no.png) ![web](https://a.com/more/small.png) ![absolute](<" + folder.at("more/small.png") + ">)";
+    t_page app([] { in_window([] { widgets::markdown("Text", text, { .pictures = pictures::in(in) }); }); });
+    const auto counted = [&](uint32_t color) { // pixels
+        const t_shot shot(app);
+        int out = 0;
+        for (int y = 0; y < (int)ui::size.y; y++)
+            for (int x = 0; x < (int)ui::size.x; x++)
+                out += shot.is(t_vec2((float)x, (float)y), color);
+        return out;
+    };
+    const auto about = [&](uint32_t color, int size) { return abs(counted(color) - size) < 40; }; // round corners
+    const auto link = [&](const char* says) { return app.has({ says, accessibility::e_role::link }); };
+    until(app, [&] { return resources::images::get("compiled in").texture != nullptr; });
+    app.settle();
+    check(about(0x2030e0, 300 * 100) && about(0x20c020, 50 * 40) && !link("wide") && !link("small"), "a text shows the pictures that are files in its folder");
+    check(about(0xffffff, 30 * 20) && !link("own"), "and the ones of the app by their names");
+    check(link("missing") && link("web") && link("absolute"), "not what's somewhere else, that's a link");
+    folder.make("a wide one.png", 150, 100, [](int, int) -> uint32_t { return 0xffe03020; });
+    app.use([] { pictures::changed(utf8_of(path_of(in) / "a wide one.png")); });
+    app.settle();
+    check(about(0xe03020, 150 * 100), "one that has another size now gets another place");
+}
+
 static void lost() {
     t_folder folder;
     wide = folder.make("wide.png", 800, 400, halves);
@@ -514,6 +546,7 @@ int main(int argc, char** argv) {
     two_sizes();
     other_files();
     contents();
+    in_a_text();
     lost();
     return testing::finish();
 }
