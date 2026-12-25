@@ -287,6 +287,7 @@ elseif(CELOSUI_PLATFORM STREQUAL "glfw")
         ui/glfw/preview_x11.cpp
         ui/glfw/queue_vulkan.cpp
         ui/glfw/renderer_vulkan.cpp
+        ui/glfw/selection_x11.cpp
         ui/glfw/textures_vulkan.cpp
         ui/glfw/vulkan_create.cpp
         ui/glfw/window_vulkan.cpp
