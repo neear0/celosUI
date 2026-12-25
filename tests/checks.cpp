@@ -352,6 +352,22 @@ static void long_lists() {
     settle();
     press_key(keys::enter, items);
     report("", pressed == 31 && drawn.front() <= 31 && drawn.back() >= 31, "the keyboard keeps its row when that's scrolled away");
+    const auto hold = [&](int key, int frames) { // it repeats in every one of them
+        frame(items);
+        for (int i = 0; i < frames; i++) {
+            input::add_key(key, true);
+            frame(items);
+        }
+        input::add_key(key, false);
+        settle();
+        press_key(keys::enter, items);
+        return pressed;
+    };
+    const int down = hold(keys::down, 40), up = hold(keys::up, 60);
+    input::add_key(keys::shift, true);
+    const int around = hold(keys::tab, 14);
+    input::add_key(keys::shift, false);
+    report("", down == 71 && up == 11 && around == count - 3, "a key that comes with every frame goes from row to row as well, to " + std::to_string(down) + ", " + std::to_string(up) + " and " + std::to_string(around));
 
     follow = true;
     s->scroll_target = 1e9f;

@@ -94,6 +94,7 @@ namespace celosia::core {
 	bool focus_key(t_id id, int key); // focused(id) and key was pressed, which then doesn't move the keyboard: a slider takes left and right
 	int item_count();                    // how many items the keyboard can go to were added so far this frame
 	bool keyboard_in(int from);          // it's on one of those added since item_count() was from, whether the ring shows or not
+	int keyboard_from();                 // the item_count() the one it's on had in front of it in the last frame, -1 when there was none
 	void default_focus(t_id id);      // where the keyboard starts in a popup opened with it, the combo's picked item
 
 	// for accessibility::perform()
