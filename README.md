@@ -178,7 +178,7 @@ if (menu::begin("file")) {                        // menu::context() instead ope
 if (dialog::confirm("Delete the file?", "There's no way back.", "Delete")) widgets::toast("It's gone"); // dialog::begin() for one with anything in it
 ```
 `widgets::toast()` can be called from any thread (from another one it shows in the app's first window). There's also `widgets::suggestions()` (a list under a text box that up, down and enter go through while it's typed into), `progress()`, `spinner()`, `underline_tabs()`, `icon_button()` and `paragraph()`. `examples/widgets/` (`build/celos_widgets`) has all of them.
-`widgets::t_text_options` has the rest: a limit, which characters are allowed, read only. `core::edit(core::id("Search"))` puts the keyboard in one, and while `core::typing()` is true an app's own shortcuts are best left alone. On Windows an input method's text shows where it's typed, on Linux in the input method's own window.
+`widgets::t_text_options` has the rest: a limit, which characters are allowed, read only. `core::edit(core::id("Search"))` puts the keyboard in one, and while `core::typing()` is true an app's own shortcuts are best left alone. What an input method puts together (Chinese, Japanese, Korean) shows where it's typed, with its list next to it. On Linux that goes for IBus and Fcitx.
 
 Where things are:
 * `ui/ui.h`: the public namespaces (`platform`, `effects`, `resources`, `animations`, `variables`, ...)
