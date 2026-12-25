@@ -1342,12 +1342,41 @@ static void shader_reload() {
     report("", before && shows(t_vec4(0.f, 0.f, 1.f, 1.f), 200), "saving a shader's file shows the change");
     save("return tint.nothing;");
     report("", !shows(t_vec4(1.f, 0.f, 0.f, 1.f), 20) && shows(t_vec4(0.f, 0.f, 1.f, 1.f), 1), "a mistake in it keeps the last version that worked");
+    const auto mistake = [&](const char* file, int line, const char* word, const char* code) { // waits until it's that one
+        for (int tries = 200; tries > 0; tries--) {
+            const std::vector<effects::t_mistake>& all = effects::mistakes;
+            if (all.size() == 1 && !strcmp(all[0].shader->name, "edited") && all[0].file.ends_with(file) && all[0].line == line && all[0].text.find(word) != std::string::npos && all[0].code.find(code) != std::string::npos)
+                return true;
+            shows(t_vec4(), 1);
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+        for (const effects::t_mistake& one : effects::mistakes)
+            printf("---- %s, line %d: %s\n%s----\n", one.file.c_str(), one.line, one.text.c_str(), one.code.c_str());
+        return false;
+    };
+    const auto told = [](const char* text) { // in the window
+        accessibility::listen(true);
+        frame([] {});
+        frame([] {});
+        const accessibility::t_tree& tree = accessibility::tree();
+        const bool out = std::any_of(tree.nodes.begin(), tree.nodes.begin() + tree.count, [&](const accessibility::t_node& node) { return node.role == accessibility::e_role::message && node.name.starts_with(text); });
+        accessibility::listen(false);
+        return out;
+    };
+    report("", mistake("/edited.hlsl", 3, "nothing", "return tint.nothing;") && told("edited.hlsl, line 3\n"), "and is in the window, with the line it's in");
     save("return seen(tint);");
-    report("", shows(t_vec4(1.f, 0.f, 0.f, 1.f), 200), "and fixing it goes on");
+    report("", shows(t_vec4(1.f, 0.f, 0.f, 1.f), 200) && effects::mistakes.empty() && told("edited.hlsl works again"), "and fixing it goes on");
+    save("return tint; } float4 more() { return tint;\n\nif (true) {");
+    report("", mistake("/edited.hlsl", 0, "may not be closed", "if (true) {"), "one that's only found after its end is said to be in it");
+    std::ofstream(EDITED_SHADER "i") << "\n\nfloat4 seen(float3 color) { return color; }\n";
+    save("return seen(tint);");
+    report("", mistake("/edited.hlsli", 3, "", "float4 seen(float3 color)"), "one in a file it includes is in that one");
     std::ofstream(EDITED_SHADER "i") << "float4 seen(float4 color) { return color.gbra; }\n";
-    report("", shows(t_vec4(0.f, 0.f, 1.f, 1.f), 200), "so does saving a file it includes");
+    report("", shows(t_vec4(0.f, 0.f, 1.f, 1.f), 200) && effects::mistakes.empty(), "until all of them are right");
     std::ofstream(EDITED_SHADER "i") << "float4 seen(float4 color) { return color; }\n";
-    shows(t_vec4(1.f, 0.f, 0.f, 1.f), 200);
+    report("", shows(t_vec4(1.f, 0.f, 0.f, 1.f), 200), "saving a file it includes shows the change too");
+    for (int i = 0; i < 300; i++) // until the last toast is gone
+        frame([] {});
 #endif
 }
 

@@ -619,7 +619,7 @@ core::drawlist()->circle(center, radius, t_color(255, 255, 255), 6.f);
 effects::end(core::drawlist());
 ```
 
-**Debug builds reload it.** Save the file, or one it includes, while the app runs and the window shows the change. A mistake prints the compiler's message and the last version that worked stays. A new parameter needs a build, since the C++ side changes. Release builds have nothing of this in them, and `-DCELOSUI_SHADER_RELOAD=OFF` turns it off for debug builds.
+**Debug builds reload it.** Save the file, or one it includes, while the app runs and the window shows the change. A mistake shows in the window too, with the line it's in, and the last version that worked stays. A new parameter needs a build, since the C++ side changes. Release builds have nothing of this in them, and `-DCELOSUI_SHADER_RELOAD=OFF` turns it off for debug builds.
 
 `examples/shaders/` (`build/celos_shaders`) is a gallery to start from: light curtains as the background, buttons lit up by the mouse, one with a light running around it, stripes, a grid of dots, a light that slides over text, a picture under water, a glass lens and a picture pressed into glass. `celosui_benchmark --shaders` lists what each shader costs the GPU.
 

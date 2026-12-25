@@ -44,6 +44,95 @@ static bool run(std::string command, std::string* printed) { // what the compile
     return pclose(pipe) == 0;
 }
 
+// "ERROR: /shaders/aurora.hlsl:12: 'foo' : unknown variable" or "C:\shaders\aurora.hlsl(12,14-16): error X3004: undeclared
+// identifier 'foo'". false when the line is something else
+static bool read_mistake(std::string_view line, std::string_view* path, int* number, std::string_view* text) {
+    size_t at = line.npos, words = line.npos; // the number, and what's after it
+    if (line.starts_with("ERROR: ")) {
+        line.remove_prefix(7);
+        for (size_t colon = line.find(':'); colon != line.npos && at == line.npos; colon = line.find(':', colon + 1)) // there may be one in the path too
+            if (const size_t end = line.find_first_not_of("0123456789", colon + 1); end > colon + 1 && end != line.npos && line[end] == ':')
+                at = colon + 1, words = end + 1;
+    }
+    else if (const size_t error = line.find("): error X"); error != line.npos) {
+        at = line.rfind('(', error) + 1;
+        words = line.find(':', error + 10) + 1;
+    }
+    if (at == line.npos || at == 0 || words == 0)
+        return false;
+    *path = line.substr(0, at - 1);
+    *number = atoi(line.data() + at);
+    *text = line.substr(words);
+    while (!text->empty() && text->front() <= ' ') text->remove_prefix(1);
+    while (!text->empty() && text->back() <= ' ') text->remove_suffix(1);
+    return true;
+}
+
+static const char* own_file(const celosia::effects::t_reload& reload, std::string_view path) { // which of the shader's files that is, null when it's none
+    const std::filesystem::path there = std::filesystem::path(path).lexically_normal();
+    if (!reload.main && there == std::filesystem::path(std::string(reload.output) + ".hlsl").lexically_normal()) // a copy of it
+        return reload.files[0];
+    for (const bool all : { true, false }) // the compiler may write the path in another way
+        for (int i = 0; i < reload.count; i++)
+            if (const std::filesystem::path own = std::filesystem::path(reload.files[i]).lexically_normal(); all ? own == there : own.filename() == there.filename())
+                return reload.files[i];
+    return nullptr;
+}
+
+static celosia::effects::t_mistake find_mistake(const celosia::effects::t_shader& shader, const std::string& printed) { // the first one, what comes after it is often only because of that
+    celosia::effects::t_mistake out = { &shader, shader.reload->files[0] };
+    for (std::string_view left = printed; !left.empty();) {
+        const std::string_view line = left.substr(0, left.find('\n'));
+        left.remove_prefix(smaller(line.size() + 1, left.size()));
+        std::string_view path, text;
+        int number = 0;
+        if (!read_mistake(line, &path, &number, &text))
+            continue;
+        if (const char* const file = own_file(*shader.reload, path)) {
+            out.file = file;
+            out.line = number;
+            out.text = text;
+            break;
+        }
+        if (out.text.empty()) // in what's put after the shader
+            out.text = std::string(text) + " (after its end, something in it may not be closed)";
+    }
+    if (out.text.empty()) // the compiler isn't there, for example
+        out.text = printed.substr(0, printed.find('\n'));
+    std::ifstream file(out.file);
+    std::string line;
+    int last = 0;
+    while (std::getline(file, line))
+        last++;
+    out.first = larger((out.line > 0 ? out.line : last) - 3, 1);
+    file.clear();
+    file.seekg(0);
+    for (int i = 1; i < out.first + 7 && std::getline(file, line); i++)
+        if (i >= out.first)
+            out.code += line + "\n";
+    return out;
+}
+
+static std::string name_of(const std::string& path) { return path.substr(path.find_last_of("/\\") + 1); }
+
+static void tell(const celosia::effects::t_mistake& mistake) { // in the app's first window, also when another one is being built
+    using namespace celosia;
+    std::string text = name_of(mistake.file);
+    if (mistake.line > 0)
+        text += ", line " + std::to_string(mistake.line);
+    text += "\n" + mistake.text;
+    const ui::meanwhile there(nullptr);
+    widgets::toast(text.c_str(), widgets::toast_error, FLT_MAX, mistake.shader->name);
+}
+
+static void forget(const celosia::effects::t_shader& shader) { // it's right again
+    using namespace celosia;
+    if (std::erase_if(effects::mistakes, [&](const effects::t_mistake& other) { return other.shader == &shader; }) == 0)
+        return;
+    const ui::meanwhile there(nullptr);
+    widgets::toast((name_of(shader.reload->files[0]) + " works again").c_str(), widgets::toast_success, 2.f, shader.name);
+}
+
 static bool compile(const celosia::effects::t_shader& shader) {
     const celosia::effects::t_reload& reload = *shader.reload;
     const std::string output = reload.output;
@@ -64,8 +153,12 @@ static bool compile(const celosia::effects::t_shader& shader) {
         if (reload.main)
             std::cerr << "(a new parameter, or the first image() or behind(), needs a build)\n";
         std::cerr << std::flush;
+        std::erase_if(celosia::effects::mistakes, [&](const celosia::effects::t_mistake& other) { return other.shader == &shader; });
+        celosia::effects::mistakes.push_back(find_mistake(shader, printed));
+        tell(celosia::effects::mistakes.back());
         return false;
     }
+    forget(shader);
     std::ifstream file(output, std::ios::binary);
     const std::vector<char> code((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
     return !code.empty() && celosia::platform::replace_shader(shader, code.data(), code.size());

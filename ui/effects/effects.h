@@ -197,6 +197,16 @@ namespace celosia::effects {
 	void mirror(int constants_from, int batched_from, float about); // where those from there on are, x becomes about - x. for a ui from the right
 	int backdrop_levels(int width, int height); // how many the backdrop has, each half as big as the one before it
 	void reload_changed(); // compiles the shaders whose file was saved again and swaps them in, new_frame() calls it in debug builds (CELOSUI_SHADER_RELOAD)
+
+	struct t_mistake { // in one that was saved, up to when it's right again. the window has the last version that worked, and a toast that says so
+		const t_shader* shader;
+		std::string file;  // the path of the one it's in
+		int line = 0;      // 0 when nothing says where it is
+		std::string text;  // the first one, in the compiler's words
+		std::string code;  // the lines around it
+		int first = 1;     // the number of the first one of those
+	};
+	inline std::vector<t_mistake> mistakes; // one for each shader that has any
 }
 
 // shaders in place of the colors the widgets fill themselves with. empty, the default, keeps the color.
