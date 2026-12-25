@@ -3900,6 +3900,36 @@ static void old_names() { // code written with Dear ImGui's draws the same, see 
     report("", !now.empty() && now == before, "it's the same picture as with the new ones");
 }
 
+static void round_shapes() { // the shader's are where triangles would be, see t_drawlist::round()
+    printf("round shapes\n");
+    const auto shapes = [](bool triangles) {
+        return picture([triangles] {
+            t_drawlist* const list = core::drawlist();
+            list->fill_rect(t_vec2(0, 0), ui::size, rgba(0, 0, 0, 255));
+            for (int corners = 1; corners <= corners::all; corners++) {
+                const t_vec2 at((float)(corners % 8) * 60.f + 10.f, (float)(corners / 8) * 120.f + 10.3f), to = at + t_vec2(50.f, 40.f), down(0.f, 50.f), half(0.5f, 0.5f);
+                if (triangles) {
+                    list->path_rect(at, to, 14.f, corners);
+                    list->fill_path(white);
+                    list->path_rect(at + down + half, to + down - half, 9.f, corners);
+                    list->stroke(white, 2.f, true);
+                }
+                else {
+                    list->fill_rect(at, to, white, 14.f, corners);
+                    list->rect(at + down, to + down, white, 9.f, 2.f, corners);
+                }
+            }
+            list->fill_circle(t_vec2(100, 300), 30.f, white, triangles ? 128 : 0);
+            list->circle(t_vec2(200, 300), 30.f, white, 3.f, triangles ? 128 : 0);
+        });
+    };
+    const std::vector<unsigned char> now = shapes(false), before = shapes(true);
+    int most = 0;
+    for (size_t i = 0; i < now.size(); i++)
+        most = larger(most, abs(now[i] - before[i]));
+    report("", !now.empty() && now.size() == before.size() && most < 90, "they cover the same pixels, but for how much of an edge: " + std::to_string(most) + " of 255");
+}
+
 int main(int argc, char** argv) {
     const bool from_the_right = argc > 1 && std::string_view(argv[1]) == "--from-the-right";
     initialize::context();
@@ -3969,6 +3999,7 @@ int main(int argc, char** argv) {
     several_windows();
     made_by_an_app();
     old_names();
+    round_shapes();
     lost_device();
     on_their_way();
     if (!from_the_right) {
