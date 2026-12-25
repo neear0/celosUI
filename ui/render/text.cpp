@@ -62,3 +62,35 @@ void celosia::render::text::draw_aligned(t_drawlist* drawlist, t_vec2 min, t_vec
 	const t_rect clip_rect(clip_min, clip_max);
 	drawlist->text(pos, color, text, text_end, { .clip = clipped ? &clip_rect : nullptr });
 }
+
+std::string_view celosia::render::text::fitting(std::string_view text, float room, t_typeface* font, bool keep_end) {
+	const auto width = [&](std::string_view of) { return size(of.data(), of.data() + of.size(), font).x; };
+	const std::string_view line = text.substr(0, text.find('\n'));
+	if (line.size() == text.size() && width(text) <= room)
+		return text;
+	const std::string_view dots = "\xE2\x80\xA6";
+	const float left = room - width(dots);
+	if (left < 0.f)
+		return {};
+	const auto part = [&](size_t bytes) { // no more of them than that, and only whole characters
+		size_t at = keep_end ? line.size() - bytes : bytes;
+		while (at > 0 && at < line.size() && (line[at] & 0xC0) == 0x80)
+			at += keep_end ? 1 : -1;
+		return keep_end ? line.substr(at) : line.substr(0, at);
+	};
+	size_t fits = 0, over = line.size() + 1;
+	while (over - fits > 1) {
+		const size_t middle = fits + (over - fits) / 2;
+		(width(part(middle)) <= left ? fits : over) = middle;
+	}
+	std::string_view rest = part(fits);
+	static std::string out;
+	if (keep_end)
+		(out = dots) += rest;
+	else {
+		while (rest.ends_with(' '))
+			rest.remove_suffix(1);
+		(out = rest) += dots;
+	}
+	return out;
+}

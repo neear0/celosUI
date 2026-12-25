@@ -1,12 +1,13 @@
 #include <ui/testing/testing.h>
 #include <ui/code/code.h>
 #include <ui/code/patch.h>
+#include <ui/markdown/view.h>
 #include <algorithm>
 #include <cstring>
 #include <random>
 
-// code: what the reader takes its words for, and what it finds that changed between two texts. --from-the-right runs all of it in
-// a ui from right to left
+// code: what the reader takes its words for, what it finds that changed between two texts, and the widgets that show both.
+// --from-the-right runs all of it in a ui from right to left
 
 using namespace celosia;
 using namespace celosia::code;
@@ -531,6 +532,330 @@ static void patches() {
     check(right, "any text can be taken for a patch");
 }
 
+// the widgets
+
+static std::string before, after, name = "x.java";
+static enum { shows_code, shows_diff, shows_patch } shows = shows_diff;
+static widgets::t_diff_options diff_options;
+static widgets::t_code_options code_options;
+static widgets::t_patch_options patch_options;
+static t_id shown_id = 0;
+static float room = 0.f; // 0 is all there is
+static float measured, took; // how tall it is
+
+static void add_it() {
+    switch (shows) {
+    case shows_code: widgets::code(name.c_str(), after, code_options); break;
+    case shows_diff: widgets::diff(name.c_str(), before, after, diff_options); break;
+    case shows_patch: widgets::patch(name.c_str(), after, patch_options); break;
+    }
+}
+
+static void page() {
+    window::begin("page", t_vec2(0.f, 0.f), ui::size);
+    scroll_area::begin("all", core::available());
+    layout::row({ layout::fixed(room > 0.f ? room : 760.f) }, [] {
+        shown_id = core::id(name.c_str());
+        measured = layout::measure(add_it).y;
+        const float top = core::cursor().y;
+        add_it();
+        took = core::cursor().y - top - style::general::spacing.y;
+    });
+    scroll_area::end();
+    window::end();
+}
+
+struct t_page : testing::t_app { // one with those texts in it
+    t_page(std::string was, std::string is) : t_app(page) {
+        before = std::move(was), after = std::move(is);
+        name = "x.java", shows = shows_diff, diff_options = {}, code_options = {}, patch_options = {}, room = 0.f;
+        use([] { ui::right_to_left = from_the_right; });
+        settle();
+    }
+    markdown::e_shows kind(t_id id) const { return id || shows == shows_diff ? markdown::e_shows::changes : markdown::e_shows::code; }
+    std::string rows(t_id id = 0) { // what shows, as it's drawn: the number of a line, its sign and what it says, and how many are hidden
+        std::string out;
+        use([&] {
+            markdown::t_view& view = markdown::view(id ? id : shown_id, kind(id));
+            const markdown::t_document& document = view.document;
+            for (size_t b = 0; b < document.blocks.size(); b++) {
+                const markdown::t_block& block = document.blocks[b];
+                if (block.kind == markdown::e_block::fold) {
+                    out += "... " + std::to_string(block.rows) + "\n";
+                    continue;
+                }
+                const markdown::t_about& about = view.about[b];
+                for (int at = block.begin; at <= block.end; ) {
+                    const int end = smaller((int)document.text.find('\n', at), block.end);
+                    if (about.lines) {
+                        const auto line = std::find(about.lines->begin(), about.lines->end(), about.source + at - block.begin);
+                        out += line == about.lines->end() ? "?" : std::to_string(about.number + (int)(line - about.lines->begin()));
+                    }
+                    out += (about.sign > 0 ? '+' : about.sign < 0 ? '-' : ' ') + document.text.substr(at, end - at) + "\n";
+                    at = end + 1;
+                }
+            }
+        });
+        return out;
+    }
+    std::string clipboard() {
+        std::string out;
+        use([&] { out = platform::clipboard(); });
+        return out;
+    }
+    std::string selected() {
+        std::string out;
+        use([&] { out = widgets::selected_text(); });
+        return out;
+    }
+};
+
+static bool is(const char* what, const std::string& got, std::string_view as, testing::at where = testing::at::current()) {
+    if (check(got == as, what, where))
+        return true;
+    printf("---- it has to be\n%.*s---- it is\n%s----\n", (int)as.size(), as.data(), got.c_str());
+    return false;
+}
+
+static std::string lines(int from, int to, int other = 0) { // with one of them that's another one
+    std::string out;
+    for (int i = from; i <= to; i++)
+        out += (i == other ? "other " : "line ") + std::to_string(i) + "\n";
+    return out;
+}
+
+static void showing_changes() {
+    t_page app(lines(1, 30), lines(1, 30, 12));
+    is("what didn't change is hidden", app.rows(), "... 8\n9 line 9\n10 line 10\n11 line 11\n12-line 12\n12+other 12\n13 line 13\n14 line 14\n15 line 15\n... 15\n");
+    check(app.has("+1 \xE2\x88\x92" "1") && app.has({ "x.java", accessibility::e_role::group }), "it says how many lines and of what");
+    check(app.has("Removed\nline 12") && app.has("Added\nother 12") && app.has("line 13\nline 14\nline 15"), "and what happened to them");
+    app.click("8 unchanged lines");
+    is("a click shows it", app.rows(), lines(1, 0) + "1 line 1\n2 line 2\n3 line 3\n4 line 4\n5 line 5\n6 line 6\n7 line 7\n8 line 8\n9 line 9\n10 line 10\n11 line 11\n12-line 12\n12+other 12\n13 line 13\n14 line 14\n15 line 15\n... 15\n");
+    after = lines(1, 30, 12) + "more\n";
+    app.settle();
+    const std::string more = app.rows();
+    check(more.starts_with("1 line 1\n2 line 2\n") && more.ends_with("15 line 15\n... 12\n28 line 28\n29 line 29\n30 line 30\n31+more\n"), "that stays when the second text changes");
+    before = "line 0\n" + lines(1, 30);
+    app.settle();
+    check(app.rows().starts_with("1-line 0\n1 line 1\n2 line 2\n3 line 3\n... 5\n9 line 9\n"), "but not when the first one does");
+    app.click("Copy code");
+    is("the button copies the new text", app.clipboard(), after);
+    app.press(keys::tab); // on from there to the lines
+    app.press(keys::tab);
+    app.press(keys::enter);
+    check(app.rows().starts_with("1-line 0\n1 line 1\n2 line 2\n3 line 3\n4 line 4\n5 line 5\n"), "the keyboard shows some, too");
+    diff_options.around = 1;
+    before = lines(1, 9), after = lines(1, 9, 4);
+    app.settle();
+    is("fewer lines around it", app.rows(), "... 2\n3 line 3\n4-line 4\n4+other 4\n5 line 5\n... 4\n");
+    after = lines(1, 9, 3);
+    app.settle();
+    is("a line alone isn't hidden", app.rows(), "1 line 1\n2 line 2\n3-line 3\n3+other 3\n4 line 4\n... 5\n");
+    diff_options.around = -1;
+    app.settle();
+    is("nor is anything when all of it should show", app.rows(), "1 line 1\n2 line 2\n3-line 3\n3+other 3\n4 line 4\n5 line 5\n6 line 6\n7 line 7\n8 line 8\n9 line 9\n");
+    diff_options.around = 0;
+    app.settle();
+    is("or only what changed", app.rows(), "... 2\n3-line 3\n3+other 3\n... 6\n");
+    diff_options = {};
+    before = after;
+    app.settle();
+    is("nothing changed", app.rows(), "... 9\n");
+    before.clear();
+    after = "a\n\n";
+    app.settle();
+    is("a new text", app.rows(), "1+a\n2+\n");
+    after = "a\r\n\r\nb";
+    app.settle();
+    is("with windows' line ends", app.rows(), "1+a\n2+\n3+b\n");
+    app.click("Copy code");
+    is("which are still there when it's copied", app.clipboard(), "a\r\n\r\nb");
+    std::swap(before, after);
+    app.settle();
+    is("a text that's gone", app.rows(), "1-a\n2-\n3-b\n");
+    before.clear();
+    app.settle();
+    is("and none at all", app.rows(), "");
+}
+
+static void selecting_changes() {
+    t_page app(lines(1, 9), lines(1, 9, 5) + "\tlast");
+    app.click("Added\nother 5");
+    app.press('A', { keys::control });
+    is("all that shows is selected, without the signs", app.selected(), "line 1\nline 2\nline 3\nline 4\nline 5\nother 5\nline 6\nline 7\nline 8\nline 9\n\tlast");
+    app.press('C', { keys::control });
+    check(app.clipboard() == app.selected(), "and copied");
+    before = lines(1, 20), after = lines(1, 20, 1) + "end";
+    app.settle();
+    check(app.selected().empty(), "another text isn't selected");
+    app.click("Added\nother 1");
+    app.press('A', { keys::control });
+    is("what's hidden isn't in it", app.selected(), "line 1\nother 1\nline 2\nline 3\nline 4\nline 18\nline 19\nline 20\nend");
+}
+
+static void showing_code() {
+    t_page app("", "int a;\n\n\tint b;\n");
+    shows = shows_code;
+    app.settle();
+    is("code on its own", app.rows(), "1 int a;\n2 \n3 \tint b;\n"); // it has numbers whether they're drawn or not
+    code_options = { .numbers = true, .first = 99 };
+    app.settle();
+    is("its numbers begin where they should", app.rows(), "99 int a;\n100 \n101 \tint b;\n");
+    app.click("Copy code");
+    is("it's copied as it is", app.clipboard(), after);
+    const auto colored = [&] {
+        size_t out = 0;
+        app.use([&] { out = markdown::view(shown_id, app.kind(0)).about.empty() ? 0 : markdown::view(shown_id, app.kind(0)).about[0].parts->size(); });
+        return out;
+    };
+    check(colored() == 2, "its language is the file's");
+    name = "##code";
+    app.settle();
+    check(colored() == 0 && app.find({ "Copy code", accessibility::e_role::button }), "without a name it has none");
+    code_options.language = "java";
+    app.settle();
+    check(colored() == 2 && app.has({ "java", accessibility::e_role::group }), "until it's told, then that's what is over it");
+    after = "";
+    for (int i = 0; i < 1000; i++)
+        after += "line " + std::to_string(i) + ";\n";
+    app.settle();
+    size_t blocks = 0;
+    app.use([&] { blocks = markdown::view(shown_id, app.kind(0)).document.blocks.size(); });
+    const std::string all = app.rows();
+    check(blocks == 10 && std::count(all.begin(), all.end(), '\n') == 1000, "a long one is cut into parts");
+}
+
+static void showing_a_patch() {
+    t_page app("", "diff --git a/one.cpp b/one.cpp\n--- a/one.cpp\n+++ b/one.cpp\n@@ -8,3 +8,3 @@\n a\n-int b;\n+int c;\n d\n@@ -20,2 +20,3 @@\n e\n+f\n g\ndiff --git a/two.png b/two.png\nBinary files differ\n");
+    shows = shows_patch;
+    app.settle();
+    t_id file[2] = {};
+    app.use([&] {
+        for (int i = 0; i < 2; i++)
+            file[i] = hash("##file", hash_of(i, shown_id));
+    });
+    is("a file of a patch", app.rows(file[0]), "... 7\n8 a\n9-int b;\n9+int c;\n10 d\n... 9\n20 e\n21+f\n22 g\n");
+    check(app.has({ "one.cpp", accessibility::e_role::group }) && app.has("+2 \xE2\x88\x92" "1") && app.has({ "two.png", accessibility::e_role::group }), "each has its name");
+    check(app.find("9 unchanged lines") && app.find("9 unchanged lines")->role == accessibility::e_role::text, "what isn't in it can't be shown");
+    app.click("Copy code");
+    check(app.clipboard().starts_with("diff --git a/one.cpp") && app.clipboard().ends_with("+f\n g\n"), "the button copies that file's part");
+}
+
+static void cutting_off() { // max_lines
+    t_page app("", lines(1, 200));
+    shows = shows_code;
+    code_options.max_lines = 5;
+    app.settle();
+    is("no more lines than there should be", app.rows(), "1 line 1\n2 line 2\n3 line 3\n4 line 4\n5 line 5\n... 195\n");
+    after += "line 201\n";
+    app.settle();
+    check(app.has("196 more lines"), "how many more there are goes on when it gets longer");
+    app.click("Copy code");
+    is("all of it is copied", app.clipboard(), after);
+    app.click("196 more lines");
+    check(app.rows().ends_with("\n201 line 201\n"), "a click shows the rest");
+    after += "line 202\n";
+    app.settle();
+    check(app.rows().ends_with("\n202 line 202\n"), "also of what's still to come");
+    after = "one\ntwo\nthree\nfour\nfive\nsix\n";
+    app.settle();
+    is("a line alone isn't cut off", app.rows(), "1 one\n2 two\n3 three\n4 four\n5 five\n6 six\n");
+    after += "seven\n";
+    app.settle();
+    is("another text is", app.rows(), "1 one\n2 two\n3 three\n4 four\n5 five\n... 2\n");
+
+    shows = shows_diff;
+    before = lines(1, 40), after = lines(1, 40, 20) + "end\n";
+    diff_options.max_lines = 7;
+    app.settle();
+    is("a diff is cut off too", app.rows(), "... 16\n17 line 17\n18 line 18\n19 line 19\n20-line 20\n20+other 20\n21 line 21\n... 6\n");
+    app.click("16 unchanged lines");
+    check(app.rows().starts_with("1 line 1\n2 line 2\n") && app.rows().ends_with("40 line 40\n41+end\n"), "what's opened isn't cut off again");
+    before = lines(2, 40);
+    app.settle();
+    is("until it's another one", app.rows(), "1+line 1\n2 line 2\n3 line 3\n4 line 4\n... 12\n17 line 17\n18 line 18\n... 10\n");
+    diff_options.max_lines = 0;
+    app.settle();
+    check(app.rows().ends_with("41+end\n"), "and not at all without a limit");
+
+    shows = shows_patch;
+    before.clear(), after = "diff --git a/one b/one\n--- a/one\n+++ b/one\n@@ -1,3 +1,5 @@\n a\n+b\n+c\n d\n e\n";
+    patch_options.max_lines = 2;
+    app.settle();
+    t_id file = 0;
+    app.use([&] { file = hash("##file", hash_of(0, shown_id)); });
+    is("nor is a file of a patch longer", app.rows(file), "1 a\n2+b\n... 3\n");
+    app.press(keys::tab), app.press(keys::tab), app.press(keys::enter);
+    is("the keyboard shows the rest", app.rows(file), "1 a\n2+b\n3+c\n4 d\n5 e\n");
+}
+
+static void any_diff() { // what's kept from the last frame has to be what it would be without that
+    std::mt19937 random(2);
+    const auto roll = [&](int n) { return (int)(random() % n); };
+    const char* const some[] = { "", "}", "    int a;", "    int b = 1;", "return a;", "/* one", "two */ int x;", "\ttab", "\"text\"", "a line that's a lot longer than the others are, so there isn't always room for it", "one\r", "\xC3\xA4\xE4\xB8\xAD" };
+    std::string wrong;
+    t_page app("", "");
+    const auto everything = [&](t_id id) {
+        std::string out = app.rows(id);
+        app.use([&] {
+            markdown::t_view& view = markdown::view(shown_id, app.kind(0));
+            for (const markdown::t_about& about : view.about) {
+                for (const t_part& part : *about.parts)
+                    out += std::to_string(part.begin) + "-" + std::to_string(part.end) + ":" + std::to_string((int)part.kind) + " ";
+                for (size_t i = 0; about.marks && i < about.marks->size(); i++)
+                    out += "~" + std::to_string((*about.marks)[i].begin) + "-" + std::to_string((*about.marks)[i].end) + " ";
+            }
+            for (const markdown::t_line& line : view.shown.lines)
+                out += std::to_string((int)line.x) + "," + std::to_string((int)line.y) + "," + std::to_string(line.begin) + "-" + std::to_string(line.end) + " ";
+            out += std::to_string((int)took);
+        });
+        return out;
+    };
+    int fresh = 0;
+    bool as_measured = true;
+    for (int n = 0; n < 40 && wrong.empty(); n++) {
+        std::string a, b;
+        for (int i = roll(40); i > 0; i--)
+            a += std::string(some[roll((int)std::size(some))]) + "\n";
+        for (size_t at = 0; at < a.size(); ) {
+            const size_t end = a.find('\n', at) + 1;
+            if (roll(8) > 0)
+                b += a.substr(at, end - at);
+            if (roll(8) == 0)
+                b += std::string(some[roll((int)std::size(some))]) + "\n";
+            at = end;
+        }
+        name = "x.java" + std::to_string(n) + "##" + std::to_string(n);
+        shows = roll(3) ? shows_diff : shows_code;
+        room = 100.f + roll(500);
+        before = a;
+        diff_options = { .language = "java", .around = roll(5) - 1, .growing = true, .max_lines = roll(3) ? 0 : roll(30) };
+        code_options = { .language = "java", .numbers = true, .max_lines = diff_options.max_lines };
+        for (size_t at = roll((int)b.size() + 1); ; at = smaller(at + roll(20) + 1, b.size())) {
+            after = b.substr(0, at);
+            if (at == b.size())
+                diff_options.growing = false;
+            if (roll(10) == 0) // or it's another one now
+                after.insert(roll((int)after.size() + 1), "x\n");
+            if (roll(10) == 0)
+                diff_options.around = roll(5) - 1;
+            app.frames(2);
+            const std::string kept = everything(shows == shows_diff ? shown_id : 0), was = name;
+            as_measured = as_measured && measured == took;
+            name = "x.java##fresh" + std::to_string(fresh++);
+            app.frames(2);
+            if (const std::string now = everything(shows == shows_diff ? shown_id : 0); now != kept)
+                wrong = "before\n" + before + "after\n" + after + "it has to be\n" + now + "\nit is\n" + kept + "\n";
+            name = was;
+            if (at == b.size() || !wrong.empty())
+                break;
+        }
+    }
+    if (!check(wrong.empty(), "forty texts, bit by bit, are the same as all at once"))
+        printf("%s", wrong.c_str());
+    check(as_measured, "it's as tall as it was measured");
+}
+
 int main(int argc, char** argv) {
     from_the_right = argc > 1 && !strcmp(argv[1], "--from-the-right");
     if (!testing::start({ 800.f, 600.f }))
@@ -543,5 +868,11 @@ int main(int argc, char** argv) {
     growing_text();
     any_two_texts();
     patches();
+    showing_changes();
+    selecting_changes();
+    showing_code();
+    showing_a_patch();
+    cutting_off();
+    any_diff();
     return testing::finish();
 }

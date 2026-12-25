@@ -63,7 +63,34 @@ namespace celosia::widgets {
 		bool opens_links = true; // to the web or a mail, in the user's browser. "#heading" goes there in any case
 	};
 	std::string_view markdown(const char* label, std::string_view text, const t_markdown_options& options = {}); // the address of the link that was clicked, mostly empty
-	std::string selected_text(); // what's selected in one of them
+	std::string selected_text(); // what's selected in one of them, or in one of these:
+
+	// code on its own, its words in the theme's colors (t_look::code). what's written in is found by its name, see code/code.h
+	//   widgets::code("main.cpp", text, { .numbers = true });
+	struct t_code_options {
+		const char* language = nullptr; // "cpp" or "python", or what its files end with. without it the label says it, when that's the name of a file
+		bool numbers = false;           // before the lines
+		int first = 1;                  // of the first one
+		int max_lines = 0;              // no more than that many show until a click on the row after them, 0 is all
+	};
+	void code(const char* label, std::string_view text, const t_code_options& options = {});
+
+	// what changed between two texts: the lines that are gone and the ones that are new, with the words in them that are others. those that
+	// didn't change are hidden but for a few around each change, a click shows them
+	//   widgets::diff("src/main.cpp", before, after);
+	struct t_diff_options {
+		const char* language = nullptr; // like code()'s
+		int around = 3;                 // so many lines that didn't change show around one that did, -1 shows all
+		bool numbers = true;
+		bool growing = false;           // more of the second text is coming. what isn't in it yet isn't gone
+		int max_lines = 0;              // like code()'s
+	};
+	void diff(const char* label, std::string_view before, std::string_view after, const t_diff_options& options = {});
+	struct t_patch_options {
+		bool numbers = true;
+		int max_lines = 0; // of each file
+	};
+	void patch(const char* label, std::string_view patch, const t_patch_options& options = {}); // the same for one that's there already, from git diff for example. each file in it has a card
 
 	// text the user types. the text is the app's, utf-8, and can be changed by the app at any time.
 	//   if (widgets::text_box("Search", &query, { .hint = "Name or tag" })) search(query);
