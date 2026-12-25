@@ -4,7 +4,8 @@
 #endif
 
 // shapes become triangles here. there's no multisampling, so each has an edge that fades out over a pixel: a filled one gets a
-// second outline of see-through vertices around it, and a line is a strip of the picture of a line that's in the fonts' texture.
+// second outline of see-through vertices around it, and a line is a strip of the picture of a line that's in the fonts' texture. round
+// corners and circles are quads, the renderer's shader finds their edge.
 // how arcs are divided, lines are joined and edges are faded comes from dear imgui (MIT, omar cornut), so shapes are on the same
 // pixels as they were with it
 
@@ -93,12 +94,16 @@ void t_drawlist::path_arc(const t_vec2& center, float radius, float from, float 
 		point(from + (float)i / (float)segments * (to - from));
 }
 
-void t_drawlist::path_rect(const t_vec2& min, const t_vec2& max, float rounding, int corners) {
+static float fitting(const t_vec2& size, float rounding, int corners) { // as round as there's room for
+	if (rounding < 0.5f)
+		return rounding;
 	const auto both = [corners](int which) { return (corners & which) == which; };
-	if (rounding >= 0.5f) {
-		rounding = smaller(rounding, fabsf(max.x - min.x) * (both(corners::top) || both(corners::bottom) ? 0.5f : 1.f) - 1.f);
-		rounding = smaller(rounding, fabsf(max.y - min.y) * (both(corners::left) || both(corners::right) ? 0.5f : 1.f) - 1.f);
-	}
+	rounding = smaller(rounding, fabsf(size.x) * (both(corners::top) || both(corners::bottom) ? 0.5f : 1.f) - 1.f);
+	return smaller(rounding, fabsf(size.y) * (both(corners::left) || both(corners::right) ? 0.5f : 1.f) - 1.f);
+}
+
+void t_drawlist::path_rect(const t_vec2& min, const t_vec2& max, float rounding, int corners) {
+	rounding = fitting(max - min, rounding, corners);
 	if (rounding < 0.5f || corners == corners::none) {
 		path_to(min);
 		path_to(t_vec2(max.x, min.y));
@@ -254,12 +259,20 @@ void t_drawlist::line(const t_vec2& a, const t_vec2& b, t_rgba color, float thic
 void t_drawlist::rect(const t_vec2& min, const t_vec2& max, t_rgba color, float rounding, float thickness, int corners) {
 	if (invisible(color))
 		return;
-	path_rect(min + t_vec2(0.5f, 0.5f), max - t_vec2(0.5f, 0.5f), rounding, corners);
+	const t_vec2 middle_min = min + t_vec2(0.5f, 0.5f), middle_max = max - t_vec2(0.5f, 0.5f); // of the line
+	thickness = larger(thickness, 1.f);
+	const float radius = fitting(middle_max - middle_min, rounding, corners), half = thickness * 0.5f;
+	if (radius >= 0.5f && corners != corners::none && round(middle_min - t_vec2(half, half), middle_max + t_vec2(half, half), radius + half, color, corners, thickness))
+		return;
+	path_rect(middle_min, middle_max, rounding, corners);
 	stroke(color, thickness, true);
 }
 
 void t_drawlist::circle(const t_vec2& center, float radius, t_rgba color, float thickness, int segments) {
 	if (invisible(color) || radius < 0.5f)
+		return;
+	thickness = larger(thickness, 1.f);
+	if (segments <= 0 && ring(center, radius + (thickness - 1.f) * 0.5f, color, thickness))
 		return;
 	segments = segments > 0 ? clamp(segments, 3, 512) : 0;
 	if (segments)
@@ -272,7 +285,7 @@ void t_drawlist::circle(const t_vec2& center, float radius, t_rgba color, float 
 }
 
 void t_drawlist::fill_circle(const t_vec2& center, float radius, t_rgba color, int segments) {
-	if (invisible(color) || radius < 0.5f)
+	if (invisible(color) || radius < 0.5f || segments <= 0 && ring(center, radius, color, 0.f))
 		return;
 	segments = segments > 0 ? clamp(segments, 3, 512) : 0;
 	if (segments)
@@ -291,6 +304,9 @@ void t_drawlist::fill_rect(const t_vec2& min, const t_vec2& max, t_rgba color, f
 		quad(min, max, frame.white, frame.white, color);
 		return;
 	}
+	const float radius = fitting(max - min, rounding, corners);
+	if (radius >= 0.5f && round(min, max, radius, color, corners, 0.f))
+		return;
 	path_rect(min, max, rounding, corners);
 	fill_path(color);
 }
@@ -308,6 +324,65 @@ void t_drawlist::fill_rect(const t_vec2& min, const t_vec2& max, t_rgba top_left
 void t_drawlist::fill_triangle(const t_vec2& a, const t_vec2& b, const t_vec2& c, t_rgba color) {
 	const t_vec2 points[] = { a, b, c };
 	fill_polygon(points, 3, color);
+}
+
+// round corners are worked out by the renderer's shader, see drawing.hlsl: that takes a fraction of the vertices, and they're round
+// at any size. what it needs is in the texture coordinate of the vertices: how far a pixel is into the corner, from 0 where it
+// begins to 1 at its edge, plus the outline's thickness
+
+static constexpr float round_uv = -1024.f; // on x, no picture has any like that
+static constexpr float round_step = 8.f;   // on y, times twice the thickness in eighths of a pixel, one more for a corner that isn't round
+
+bool t_drawlist::round(const t_vec2& min, const t_vec2& max, float radius, t_rgba color, int corners, float thickness) { // thickness 0 is filled, else it goes inwards from there. false when it can't be done like that
+	const t_vec2 size = max - min;
+	if (own_shader || thickness > 0.f && radius < thickness + 0.5f)
+		return false;
+	const auto has = [corners](int which) { return (corners & which) != 0; };
+	const float out = 0.5f; // the edge fades out over a pixel, half of it is outside
+	const float past = (radius + out) / radius, kind = floorf(thickness * 8.f + 0.5f) * 2.f * round_step;
+	const t_vec2 lines[4] = { min - t_vec2(out, out), min + t_vec2(radius, radius), max - t_vec2(radius, radius), max + t_vec2(out, out) };
+	if (corners == corners::all) {
+		if (lines[1].x > lines[2].x || lines[1].y > lines[2].y)
+			return false;
+		static constexpr t_index quads[] = { 0,1,5,4, 1,2,6,5, 2,3,7,6, 4,5,9,8, 6,7,11,10, 8,9,13,12, 9,10,14,13, 10,11,15,14, 5,6,10,9 }; // the middle is the last one
+		const int count = thickness > 0.f ? 8 : 9;
+		const t_room room = reserve(count * 6, 16);
+		const float into[4] = { past, 0.f, 0.f, past };
+		for (int i = 0; i < 16; i++)
+			room.vertices[i] = { t_vec2(lines[i % 4].x, lines[i / 4].y), t_vec2(round_uv + into[i % 4], kind + into[i / 4]), color };
+		t_index* index = room.indices;
+		for (int i = 0; i < count; i++)
+			for (const int k : { 0, 1, 2, 0, 2, 3 })
+				*index++ = (t_index)(room.first + quads[i * 4 + k]);
+		return true;
+	}
+
+	// a side without a round corner is a pixel wide, that's enough for it to fade
+	const t_vec2 first(has(corners::left) ? radius : 1.f + thickness, has(corners::top) ? radius : 1.f + thickness);
+	const t_vec2 last(has(corners::right) ? radius : 1.f + thickness, has(corners::bottom) ? radius : 1.f + thickness);
+	if (first.x + last.x > size.x || first.y + last.y > size.y || radius < 1.f + thickness)
+		return false;
+	const float x[4] = { lines[0].x, min.x + first.x, max.x - last.x, lines[3].x }, y[4] = { lines[0].y, min.y + first.y, max.y - last.y, lines[3].y };
+	const t_vec2 in_x[3] = { { past, 1.f - first.x / radius }, { 0.f, 0.f }, { 1.f - last.x / radius, past } }; // at the beginning and the end of each part
+	const t_vec2 in_y[3] = { { past, 1.f - first.y / radius }, { 0.f, 0.f }, { 1.f - last.y / radius, past } };
+	for (int row = 0; row < 3; row++)
+		for (int column = 0; column < 3; column++) {
+			if (row == 1 && column == 1 && thickness > 0.f)
+				continue;
+			const int corner = row == 1 || column == 1 ? 0 : 1 << (column / 2 + row);
+			const float base = kind + (corner && !has(corner) ? round_step : 0.f);
+			const t_vec2 a(round_uv + in_x[column].x, base + in_y[row].x), b(round_uv + in_x[column].y, base + in_y[row].y);
+			quad(t_vec2(x[column], y[row]), t_vec2(x[column + 1], y[row + 1]), a, b, color);
+		}
+	return true;
+}
+
+bool t_drawlist::ring(const t_vec2& center, float radius, t_rgba color, float thickness) { // a single quad, its middle is the corners'. thickness 0 is all of it
+	if (own_shader || thickness > 0.f && radius < thickness)
+		return false;
+	const float out = radius + 0.5f, past = out / radius, kind = floorf(thickness * 8.f + 0.5f) * 2.f * round_step;
+	quad(center - t_vec2(out, out), center + t_vec2(out, out), t_vec2(round_uv - past, kind - past), t_vec2(round_uv + past, kind + past), color);
+	return true;
 }
 
 // pictures and text
@@ -439,6 +514,7 @@ void t_drawlist::pop_texture() {
 }
 
 void t_drawlist::callback(t_draw_callback callback, void* data) {
+	own_shader = callback != reset_drawing;
 	if (draws.back().count > 0)
 		new_draw();
 	draws.back().callback = callback;
@@ -482,6 +558,7 @@ void t_drawlist::begin(t_texture texture) {
 	clips.clear();
 	textures.clear();
 	path.clear();
+	own_shader = false;
 	now = {};
 	now.clip = frame.window;
 	now.texture = texture;

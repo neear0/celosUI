@@ -21,9 +21,24 @@ cbuffer batch : register(b1) // b0 is for an effect with its own shader
     batched effects[256]; // celosia::effects::max_batched
 };
 
+// how much of the pixel is in a round corner, see t_drawlist::round(): the texture coordinate is how far it's into it, 1 at the
+// edge. moved by how much from one pixel to the next: pixel, that says how large the corner is
+float round_corner(float2 uv, float pixel)
+{
+    float kind = floor(uv.y / 8.0 + 0.5); // round_step
+    float2 into = float2(uv.x + 1024.0, uv.y - kind * 8.0); // round_uv
+    float thickness = floor(kind / 2.0) / 8.0;
+    float from_edge = ((kind - 2.0 * floor(kind / 2.0) > 0.5 ? max(into.x, into.y) : length(into)) - 1.0) / max(pixel, 0.000001);
+    return coverage(from_edge) - (thickness > 0.0 ? coverage(from_edge + thickness) : 0.0);
+}
+
 float4 main(ps_input input) : SV_Target
 {
     float4 texel = source_texture.Sample(source_sampler, input.uv); // out here, sampling can't be in a branch
+    float2 right = ddx(input.uv), down = ddy(input.uv);
+    [branch]
+    if (input.uv.x < -512.0)
+        return float4(input.col.rgb, input.col.a * round_corner(input.uv, sqrt(max(dot(right, right), dot(down, down)))));
     [branch]
     if (input.uv.x < 65535.5) // celosia::effects::batched_uv
         return input.col * texel;

@@ -211,7 +211,10 @@ namespace celosia {
 		t_buffer<t_rect> clips;
 		t_buffer<t_texture> textures;
 		t_buffer<t_vec2> path;
+		bool own_shader = false; // what's drawn now isn't drawn by the renderer's own, which knows about round()
 
+		bool ring(const t_vec2& center, float radius, t_rgba color, float thickness);
+		bool round(const t_vec2& min, const t_vec2& max, float radius, t_rgba color, int corners, float thickness);
 		void new_draw();
 		void look_changed();
 		void arc(const t_vec2& center, float radius, int from, int to);
