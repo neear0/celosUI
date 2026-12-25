@@ -405,6 +405,7 @@
     <ClCompile Include="ui\ui.cpp" />
     <ClCompile Include="ui\widgets\button.cpp" />
     <ClCompile Include="ui\effects\effects.cpp" />
+    <ClCompile Include="ui\effects\parameters.cpp" />
     <ClCompile Include="ui\effects\reload.cpp" />
     <ClCompile Include="ui\tools\costs_page.cpp" />
     <ClCompile Include="ui\tools\look_page.cpp" />
@@ -515,14 +516,14 @@ const t_shader %(Filename)("%(Filename)", %(Filename)_dxbc, sizeof(%(Filename)_d
 }
 namespace celosia {
 @(EffectMain->'#ifdef CELOSUI_SHADER_RELOAD
-static const effects::t_reload %(Filename)_reload[] = { { shaders::%(Filename)::files, IM_ARRAYSIZE(shaders::%(Filename)::files),
+static const effects::t_reload %(Filename)_reload[] = { { shaders::%(Filename)::files, count(shaders::%(Filename)::files),
     R"~("$(FxcExe)" /nologo /T ps_4_0 /E main /I "%(RootDir)%(Directory)." /I "$(ProjectDir)ui\shaders" /Fo "@output@" "@output@.hlsl")~",
-    R"~($(ReloadFolder)\%(Filename).reload)~", shaders::%(Filename)::main } }%3B
+    R"~($(ReloadFolder)\%(Filename).reload)~", shaders::%(Filename)::main, shaders::%(Filename)::comments } }%3B
 #else
 static const effects::t_reload* const %(Filename)_reload = nullptr%3B
 #endif
 const effects::t_shader shaders::%(Filename)::shader("%(Filename)", %(Filename)_dxbc, sizeof(%(Filename)_dxbc), shaders::%(Filename)::uses,
-    []() -> effects::t_fill { return shaders::%(Filename){}%3B }, %(Filename)_reload)%3B', '%0A')
+    effects::made_of&lt;shaders::%(Filename)&gt;, %(Filename)_reload, shaders::%(Filename)::parameters())%3B', '%0A')
 }
       </Registration>
     </PropertyGroup>

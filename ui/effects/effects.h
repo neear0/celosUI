@@ -17,6 +17,15 @@ namespace celosia::effects {
 		const char* command;      // compiles <output>.hlsl to <output>, with @output@ where that goes
 		const char* output;
 		const char* main;         // what goes into <output>.hlsl. null: the shader's own file is all of it
+		const char* const* comments; // on its parameters, one for each of them
+	};
+
+	enum e_parameter { parameter_float, parameter_float2, parameter_float4, parameter_int, parameter_bool, parameter_color, parameter_pixels, parameter_image };
+	struct t_parameter { // a member of the struct celosui_add_shader() makes of a shader
+		const char* name;
+		e_parameter type;
+		size_t at; // in the struct
+		size_t size() const;
 	};
 
 	// a shader compiled into the binary, it registers itself before main() runs. the renderers make theirs from the list
@@ -26,11 +35,12 @@ namespace celosia::effects {
 		size_t size;
 		mutable int uses;  // e_uses. a reloaded shader may use more than it did
 		mutable bool reloaded = false; // its file was changed while running
-		t_fill (*make)();  // with the default parameters, null for one with its own main()
+		t_fill (*make)(const void* look); // of its struct, or with the default parameters when look is null. null for one with its own main()
 		const t_reload* reload;
+		std::span<const t_parameter> parameters; // in the order they have in the struct
 		int index;         // in all()
 
-		t_shader(const char* name, const void* code, size_t size, int uses = 0, t_fill (*make)() = nullptr, const t_reload* reload = nullptr);
+		t_shader(const char* name, const void* code, size_t size, int uses = 0, t_fill (*make)(const void*) = nullptr, const t_reload* reload = nullptr, std::span<const t_parameter> parameters = {});
 		t_shader(const t_shader&) = delete;
 	};
 	const std::vector<const t_shader*>& all();
@@ -42,11 +52,13 @@ namespace celosia::effects {
 		t_color background();
 		t_color panel();
 		t_color text();
+		inline constexpr struct { const char* name; t_color (*color)(); } all[] = { { "accent", accent }, { "accent_end", accent_end }, { "background", background }, { "panel", panel }, { "text", text } };
 	}
 
 	struct t_tint { // a color, or one of the theme's that's looked up when it's drawn
 		t_vec4 value;
 		t_color (*from)() = nullptr;
+		t_tint() {}
 		t_tint(const t_color& color) : value(color.value) {}
 		t_tint(const t_vec4& color) : value(color) {}
 		t_tint(t_rgba color) : value(t_color(color).value) {}
@@ -81,7 +93,7 @@ namespace celosia::effects {
 		alignas(8) unsigned char look[max_look];
 
 		t_fill() {}
-		t_fill(const t_shader& shader) { if (shader.make) *this = shader.make(); } // with its default parameters
+		t_fill(const t_shader& shader) { if (shader.make) *this = shader.make(nullptr); } // with its default parameters
 		template<class T> requires std::is_same_v<decltype(T::shader), const t_shader>
 		t_fill(const T& from) : shader(&T::shader), floats(T::floats), write([](const void* look, float* out) { ((const T*)look)->write(out); }) {
 			static_assert(std::is_trivially_copyable_v<T> && sizeof(T) <= max_look && T::floats <= max_floats, "the shader has too many parameters");
@@ -95,6 +107,13 @@ namespace celosia::effects {
 		explicit operator bool() const { return shader != nullptr; }
 		bool has_edge() const { return shader && outside > 0.f; } // it draws around its shape, a widget leaves out its own border and glow then
 	};
+	template<class T> t_fill made_of(const void* look) { return look ? *(const T*)look : T{}; } // t_shader::make
+
+	// its parameters by their names and as text, for settings and files: "0.5", "true", "1 2", a color is "#3CAAAA" or one of the
+	// theme's like "accent", a picture is what resources::images has it as
+	std::string value(const t_fill& fill, std::string_view name);               // empty when it has none by that name
+	bool set_value(t_fill& fill, std::string_view name, std::string_view text); // false when it has none by that name, or it can't be that
+	std::string as_code(const t_fill& fill); // "shaders::aurora{ .speed = 2.f }", with what isn't the default
 
 	struct t_shape { // what's drawn on, beside where
 		float rounding = 0.f; // in units of ui::size

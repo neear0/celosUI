@@ -13,8 +13,8 @@ static std::vector<const celosia::effects::t_shader*>& registered() { // shaders
     return list;
 }
 
-celosia::effects::t_shader::t_shader(const char* name, const void* code, size_t size, int uses, t_fill (*make)(), const t_reload* reload)
-    : name(name), code(code), size(size), uses(uses), make(make), reload(reload), index((int)registered().size()) {
+celosia::effects::t_shader::t_shader(const char* name, const void* code, size_t size, int uses, t_fill (*make)(const void*), const t_reload* reload, std::span<const t_parameter> parameters)
+    : name(name), code(code), size(size), uses(uses), make(make), reload(reload), parameters(parameters), index((int)registered().size()) {
     registered().push_back(this);
 }
 

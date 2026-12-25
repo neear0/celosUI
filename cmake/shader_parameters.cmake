@@ -48,7 +48,7 @@ function(strip_comments variable)
     set(${variable} "${code}" PARENT_SCOPE)
 endfunction()
 
-set(taken size mouse time rounding hovered held scale right_to_left from_edge image behind reach shader uses main files write floats images put_images
+set(taken size mouse time rounding hovered held scale right_to_left from_edge image behind reach shader uses main files write floats images put_images parameters comments
     source_texture source_sampler behind_texture)
 set(theme_colors accent accent_end background panel text)
 set(names "")    # of the parameters so far
@@ -56,10 +56,19 @@ set(floats 16)   # those of effects::t_inputs come first
 set(padding 0)
 set(fields "")   # of the shader's constant buffer
 set(members "")  # of the struct
+set(table "")    # what each of them is, for c++ to find it by its name
+set(comments "") # what's said about them in the shader
 set(writes "")
 set(images "")   # the pictures it's given
 set(uses_outside FALSE)
 set(says_fps FALSE)
+function(describe member type comment)
+    string(APPEND table "                { \"${member}\", effects::parameter_${type}, offsetof(${name}, ${member}) },\n")
+    string(REGEX REPLACE "^ *// *" "" comment "${comment}")
+    string(APPEND comments " R\"~(${comment})~\",")
+    set(table "${table}" PARENT_SCOPE)
+    set(comments "${comments}" PARENT_SCOPE)
+endfunction()
 
 # the shader's lines, and those of what it includes
 set(files "${SOURCE}")
@@ -102,7 +111,7 @@ while(next LESS file_count)
         set(comment "${CMAKE_MATCH_4}")
         if(value MATCHES "^(.*[^ \t])[ \t]*[)][ \t]*(//.*)$") # a bracket in the comment
             set(value "${CMAKE_MATCH_1}")
-            set(comment "${CMAKE_MATCH_2}")
+            set(comment "${CMAKE_MATCH_2})")
         endif()
         if(parameter IN_LIST taken OR parameter MATCHES "^effect_")
             mistake("${file}" ${at} "${parameter} is something every shader has, the parameter needs another name")
@@ -123,6 +132,7 @@ while(next LESS file_count)
             endif()
             list(APPEND images ${parameter})
             string(APPEND members "        t_texture ${parameter} = nullptr;${comment}\n")
+            describe(${parameter} image "${comment}")
             continue()
         endif()
         if(parameter STREQUAL "outside")
@@ -182,6 +192,7 @@ while(next LESS file_count)
         math(EXPR floats "${floats} + ${gap}")
         string(APPEND fields " ${shader_type} ${parameter};")
         string(APPEND members "        ${cpp_type} ${parameter} = ${cpp_value};${comment}\n")
+        describe(${parameter} ${type} "${comment}")
         string(APPEND writes "            effects::put(out + ${floats}, ${written});\n")
         math(EXPR floats "${floats} + ${count}")
     endforeach()
@@ -207,7 +218,7 @@ uses("behind[ \t]*[(]" uses_behind)
 
 math(EXPR floats "(${floats} + 3) / 4 * 4")
 if(uses_time AND NOT says_fps)
-    set(fps "        float fps = 0.f; // how often a second it moves, 0 is in every frame. a slow one looks the same with 30 and is cheaper\n")
+    set(fps " // how often a second it moves, 0 is in every frame. a slow one looks the same with 30 and is cheaper")
 endif()
 
 set(traits "0")
@@ -223,16 +234,29 @@ if(uses_outside)
 endif()
 if(uses_image)
     list(APPEND images image)
-    string(APPEND members "        t_texture image = nullptr; // what image() reads, nothing is drawn without one\n")
+    set(comment " // what image() reads, nothing is drawn without one")
+    string(APPEND members "        t_texture image = nullptr;${comment}\n")
+    describe(image image "${comment}")
 endif()
 set(slot 1) # 0 is the draw's own, vulkan's set 1 has the constants
 if(uses_behind)
     string(APPEND traits " | effects::uses_backdrop")
     string(APPEND defines "#define EFFECT_BEHIND\n")
-    string(APPEND members "        float reach = FLT_MAX; // how far past its edges it looks with behind(), in pixels at scale 1. the less the cheaper\n")
+    set(comment " // how far past its edges it looks with behind(), in pixels at scale 1. the less the cheaper")
+    string(APPEND members "        float reach = FLT_MAX;${comment}\n")
+    describe(reach pixels "${comment}")
     set(slot 2)
 endif()
-string(APPEND members "${fps}")
+if(fps)
+    string(APPEND members "        float fps = 0.f;${fps}\n")
+    describe(fps float "${fps}")
+endif()
+if(table)
+    set(table "\n            static constexpr effects::t_parameter all[] = {\n${table}            };\n            return all;\n        ")
+else()
+    set(table " return {}; ")
+    set(comments " \"\"")
+endif()
 set(pictures "")
 list(LENGTH images image_count)
 if(images)
@@ -275,6 +299,8 @@ namespace celosia::shaders {
         static constexpr int images = @image_count@;
         static constexpr const char main[] = R"~(@main@)~";
         static constexpr const char* const files[] = { @files@ }; // debug builds make it again when one is saved
+        static constexpr const char* const comments[] = {@comments@ };
+        static std::span<const effects::t_parameter> parameters() {@table@}
         void write([[maybe_unused]] float* out) const { // where the shader has them
 @writes@        }@put@
     };
