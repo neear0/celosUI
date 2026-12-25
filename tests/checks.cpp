@@ -3902,8 +3902,10 @@ static void old_names() { // code written with Dear ImGui's draws the same, see 
 
 static void round_shapes() { // the shader's are where triangles would be, see t_drawlist::round()
     printf("round shapes\n");
-    const auto shapes = [](bool triangles) {
-        return picture([triangles] {
+    static bool triangles;
+    const auto shapes = [](bool with_triangles) {
+        triangles = with_triangles;
+        return picture([] {
             t_drawlist* const list = core::drawlist();
             list->fill_rect(t_vec2(0, 0), ui::size, rgba(0, 0, 0, 255));
             for (int corners = 1; corners <= corners::all; corners++) {
