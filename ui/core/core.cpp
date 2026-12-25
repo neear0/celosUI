@@ -277,6 +277,8 @@ static void scroll_into_view(t_surface* s, t_rect rect) { // with a little room 
 			s->scroll_target = larger(before + rect.min.y - room - view.min.y, 0.f);
 		else if (rect.max.y + room > view.max.y)
 			s->scroll_target = smaller(before + rect.max.y + room - view.max.y, larger(s->scroll_max, before)); // a list may have sent it further already, it grew
+		if (s->scroll_target != before)
+			celosia::ui::animate();
 		rect.move(t_vec2(0.f, before - s->scroll_target));
 	}
 }
@@ -311,6 +313,7 @@ static void page(t_surface* s, const t_focusable* current, int key) { // current
 	s->scroll_target = clamp(before + (down ? by : -by), 0.f, s->scroll_max);
 	if (all) // not through all of a long list
 		s->scroll_eased = down ? larger(s->scroll_eased, s->scroll_max - height) : smaller(s->scroll_eased, height);
+	ui::animate();
 	if (!current || !is_in(current->surface, s))
 		return;
 	if (paging != s->id) // otherwise it's still on its way from the last time
@@ -1002,9 +1005,12 @@ void celosia::core::end_surface() {
 		last = s->before;
 		return;
 	}
-	s->content = t_vec2(whole(s->cursor_max.x - s->cursor_start.x), whole(s->cursor_max.y - s->cursor_start.y));
-	if (std::isnan(s->content.x + s->content.y)) // of an item with a size that isn't a number, it would stay scrolled to nowhere
-		s->content = {};
+	t_vec2 content = t_vec2(whole(s->cursor_max.x - s->cursor_start.x), whole(s->cursor_max.y - s->cursor_start.y));
+	if (std::isnan(content.x + content.y)) // of an item with a size that isn't a number, it would stay scrolled to nowhere
+		content = {};
+	if (content != s->content || (s->scrollbar && s->scroll_target != s->scroll_eased)) // neither shows before the next frame
+		ui::animate();
+	s->content = content;
 	s->drawlist.pop_clip();
 	if (s->kind == t_surface::popup)
 		popup::border(s);

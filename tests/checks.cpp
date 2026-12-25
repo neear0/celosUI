@@ -1347,6 +1347,51 @@ static void idling() {
     extra = true;
     ui::render(window);
     report("", !ui::idle(), "something new to show wakes it up without an event");
+    static int rows, last_row;
+    static core::t_surface* area;
+    rows = 50;
+    const auto chat = [] {
+        window::begin("idle", t_vec2(0, 0), ui::size);
+        scroll_area::begin("chat", t_vec2(200, 200));
+        widgets::list("Rows", rows, [](int i) {
+            const t_vec2 pos = core::cursor();
+            core::layout(t_vec2(100, 20));
+            if (core::add(t_rect(pos, pos + t_vec2(100, 20)), core::id("row")))
+                last_row = i;
+        }, { .follow = true });
+        area = core::surface();
+        scroll_area::end();
+        window::end();
+    };
+    const auto until_idle = [&] { // what the app's loop does after an event
+        ui::render(chat);
+        for (int i = 0; i < 400 && !ui::idle(); i++)
+            ui::render(chat);
+    };
+    for (int i = 0; i < 100; i++)
+        ui::render(chat);
+    area->scroll_target = 1e6f;
+    until_idle();
+    const bool at_end = last_row == 49;
+    rows++;
+    until_idle();
+    report("", at_end && last_row == 50, "a row that's added out of view is scrolled to before it rests again");
+    const float before = area->scroll;
+    input::add_key(keys::home, true);
+    ui::render(chat);
+    input::add_key(keys::home, false);
+    until_idle();
+    report("", before > 500.f && area->scroll == 0.f, "and so is what a key goes to");
+    rows = 200000;
+    until_idle();
+    area->scroll_target = 1e8f;
+    until_idle();
+    area->scroll_target = area->scroll_max - 100.f;
+    until_idle();
+    const bool rests = ui::idle();
+    area->scroll_target = area->scroll_max;
+    until_idle();
+    report("", rests && ui::idle() && last_row == rows - 1 && area->scroll == area->scroll_max, "it rests far down in a long list too, where the smallest step of a float is a large one");
     background = true;
     const auto steps_in = [&](void (*window)(), int frames) { // how often what moves went on
         int steps = 0;

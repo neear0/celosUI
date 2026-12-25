@@ -1,5 +1,12 @@
 #include "../ui.h"
 
+// far from zero, like at the end of a long list, a step can be less than what a float can tell apart. it has to arrive anyway,
+// a window with something that never does would never rest
+static float step_by(float current_value, float by, float goal_value) {
+    const float next = current_value + by;
+    return next == current_value && by != 0.f ? nextafterf(current_value, goal_value) : next;
+}
+
 float celosia::animations::functions::calc_linear(float current_value, const float goal_value, float speed) {
     speed += animations::base_speed;
 
@@ -10,13 +17,13 @@ float celosia::animations::functions::calc_linear(float current_value, const flo
     ui::animate();
 
     if (current_value > goal_value) {
-        current_value -= speed * delta_time;
+        current_value = step_by(current_value, -speed * delta_time, goal_value);
         if (current_value <= goal_value)
             return goal_value;
     }
     else if (current_value < goal_value)
     {
-        current_value += speed * delta_time;
+        current_value = step_by(current_value, speed * delta_time, goal_value);
         if (current_value >= goal_value)
             return goal_value;
     }
@@ -37,7 +44,7 @@ float celosia::animations::functions::calc_smooth(float current_value, const flo
     ui::animate();
 
     // the same share of the way each second, whatever the frame rate
-    return current_value + (goal_value - current_value) * (1.f - expf(-speed * delta_time));
+    return step_by(current_value, (goal_value - current_value) * (1.f - expf(-speed * delta_time)), goal_value);
 }
 
 static double last_forget = 0.0;
