@@ -43,6 +43,8 @@ const t_node* t_tree::at(ImVec2 pos) const {
 }
 
 std::pair<int, int> t_tree::position(const t_node& node) const {
+    if (node.role == e_role::heading) // that's its level
+        return { 0, 0 };
     if (!can_be_picked(node.role) && node.role != e_role::menu_item)
         return { node.position, node.count };
     std::pair<int, int> out = { 0, 0 };
@@ -56,7 +58,7 @@ std::pair<int, int> t_tree::position(const t_node& node) const {
 
 bool celosia::accessibility::is_picked_from(e_role role) { return role == e_role::list || role == e_role::choices || role == e_role::tabs; }
 bool celosia::accessibility::can_be_picked(e_role role) { return role == e_role::option || role == e_role::choice || role == e_role::tab; }
-bool celosia::accessibility::can_press(const t_node& node) { return node.role == e_role::button || node.role == e_role::message || (node.role == e_role::menu_item && !(node.state & state_opens)); }
+bool celosia::accessibility::can_press(const t_node& node) { return node.role == e_role::button || node.role == e_role::link || node.role == e_role::message || (node.role == e_role::menu_item && !(node.state & state_opens)); }
 bool celosia::accessibility::can_toggle(const t_node& node) { return node.role == e_role::checkbox || node.role == e_role::toggle || (node.role == e_role::menu_item && node.state & state_checkable); }
 bool celosia::accessibility::has_range(const t_node& node) { return (node.role == e_role::slider || node.role == e_role::number || node.role == e_role::progress) && node.max > node.min; }
 bool celosia::accessibility::has_text(const t_node& node) { return node.role == e_role::text_box || node.role == e_role::number; }

@@ -86,7 +86,7 @@ namespace {
     enum e_at_role {
         role_check_box = 7, role_check_menu_item = 8, role_combo_box = 11, role_dialog = 16, role_frame = 23, role_image = 27, role_label = 29, role_list = 31, role_list_item = 32,
         role_menu = 33, role_menu_item = 35, role_page_tab = 37, role_page_tab_list = 38, role_panel = 39, role_password_text = 40, role_progress_bar = 42, role_push_button = 43,
-        role_radio_button = 44, role_slider = 51, role_spin_button = 52, role_text = 61, role_toggle_button = 62, role_application = 75, role_entry = 79, role_list_box = 98,
+        role_radio_button = 44, role_slider = 51, role_spin_button = 52, role_text = 61, role_toggle_button = 62, role_application = 75, role_entry = 79, role_heading = 83, role_link = 88, role_list_box = 98,
         role_notification = 101,
     };
     enum e_at_state {
@@ -133,6 +133,8 @@ static t_name role_of(const t_node* of) { // null is the app
     case e_role::menu_item: return is(node, accessibility::state_checkable) ? t_name{ role_check_menu_item, "check menu item" } : t_name{ role_menu_item, "menu item" };
     case e_role::dialog: return { role_dialog, "dialog" };
     case e_role::message: return { role_notification, "notification" };
+    case e_role::heading: return { role_heading, "heading" };
+    case e_role::link: return { role_link, "link" };
     case e_role::group: case e_role::choices: break; // the one a radio button is in is looked for among the panels
     }
     return { role_panel, "panel" };
@@ -402,6 +404,8 @@ static const t_known_question questions[] = { // the app has no node
         attribute("toolkit", "CelosUI");
         if (q.node && q.node->role == e_role::toggle)
             attribute("xml-roles", "switch");
+        if (q.node && q.node->role == e_role::heading)
+            attribute("level", std::to_string(q.node->position));
         const auto [position, count] = q.node ? q.tree->position(*q.node) : std::pair(0, 0);
         if (position > 0)
             attribute("posinset", std::to_string(position));

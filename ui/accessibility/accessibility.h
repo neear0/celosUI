@@ -28,6 +28,7 @@ namespace celosia::accessibility {
 		choices, choice,    // side by side
 		tabs, tab,
 		menu, menu_item, dialog, message,
+		heading, link, // in a text. a heading's position is its level, from 1
 	};
 	enum e_state : unsigned int {
 		state_disabled = 1 << 0, state_focusable = 1 << 1, state_focused = 1 << 2,
@@ -65,6 +66,7 @@ namespace celosia::accessibility {
 	inline struct t_words {
 		const char* minimize = "Minimize", * maximize = "Maximize", * restore = "Restore", * close = "Close";
 		const char* shade = "Saturation and brightness", * hue = "Hue", * alpha = "Opacity";
+		const char* copy = "Copy code", * copied = "Copied", * table = "Table";
 	} words;
 
 	// the reader's side
