@@ -180,7 +180,7 @@ Merope already had to work around each of these.
   - progress bars and spinners
   - underline tabs and icon buttons
 - **Layout helpers.** *Done.* `layout::row()`, `column()` and `grid()` with fixed, stretching, fitting and minimum sizes. `layout::measure()` says how big something is going to be before it's drawn: Merope had to compute the approval card's height in a separate function.
-- **Accessibility.** *Done, apart from Linux and a try with real screen readers.* Windows' accessibility interface (UI Automation), so screen readers such as Narrator and NVDA can read the UI. Reduced motion and high contrast are CelosUI settings (`accessibility::reduced_motion` and `high_contrast`) that follow the system's.
+- **Accessibility.** *Done, apart from a try with Narrator and NVDA.* Windows' accessibility interface (UI Automation) and Linux' (AT-SPI, over D-Bus like the input methods), so screen readers can read the UI and use it. On Linux it was tried with Orca, the one of Ubuntu 24.04 and the newest. A reader never makes the UI wait. Reduced motion and high contrast are CelosUI settings (`accessibility::reduced_motion` and `high_contrast`) that follow the system's, on Linux through the desktop's settings portal.
 
 ## Code work
 
@@ -205,4 +205,4 @@ Once the text box and text work are in, Merope's chat pieces could become an opt
 
 ## Where to start
 
-The numbered items above are done but for what they list as left. The biggest one is screen readers on Linux. All of it still has to be tried on real hardware, above all on Windows.
+The numbered items above are done but for what they list as left. All of it still has to be tried on real hardware, above all on Windows.
