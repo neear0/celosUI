@@ -39,6 +39,8 @@ foreach(name markdown code chat tools)
     add_test(NAME ${name}_from_the_right COMMAND celosui_${name}_checks --from-the-right)
     set_tests_properties(${name} ${name}_from_the_right PROPERTIES FAIL_REGULAR_EXPRESSION ${misused})
 endforeach()
+celosui_add_shader(celosui_tools_checks shaders/tried.hlsl)
+celosui_add_shader(celosui_tools_checks shaders/ticking.hlsl)
 
 if(CELOSUI_WINDOW_TESTS)
     add_executable(celosui_window_checks window.cpp)

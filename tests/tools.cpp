@@ -1,4 +1,6 @@
 #include <ui/testing/testing.h>
+#include <shaders/ticking.h>
+#include <shaders/tried.h>
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
@@ -334,11 +336,169 @@ static void look() {
     themes::light = light;
 }
 
+// its shaders
+
+static bool every_frame = false, ticks = false;
+static t_texture photo = nullptr;
+
+static void shaded_window() {
+    if (every_frame)
+        style::fills::button = shaders::tried{ .tint = t_color(255, 255, 0) };
+    in_window([] {
+        if (widgets::button("Tools"))
+            tools::open();
+        effects::draw(core::drawlist(), t_vec2(100.f, 200.f), t_vec2(200.f, 300.f), shaders::tried{ .amount = 1.f });
+        for (const float x : { 300.f, 420.f })
+            effects::draw(core::drawlist(), t_vec2(x, 200.f), t_vec2(x + 100.f, 300.f), shaders::tried{ .tint = t_color(0, 255, 0) });
+        if (ticks)
+            effects::draw(core::drawlist(), t_vec2(100.f, 400.f), t_vec2(200.f, 500.f), shaders::ticking{ .photo = photo });
+    });
+}
+
+static void shaded() {
+    t_page app(shaded_window);
+    app.use([] {
+        style::window::background = style::window::blur;
+        style::general::main_color = t_color(255, 0, 0);
+    });
+    const auto shows = [&](float x, float y, t_rgba color) { // in the app, about
+        const std::vector<unsigned char> pixels = app.picture();
+        const size_t at = ((size_t)y * 800 + (size_t)(from_the_right ? 799.f - x : x)) * 4;
+        bool same = at + 3 < pixels.size();
+        for (int i = 0; same && i < 3; i++)
+            same = abs((int)pixels[at + i] - (int)(color >> i * 8 & 0xFF)) <= 4;
+        return same;
+    };
+    app.click("Tools");
+    testing::t_app& tools = app.tools;
+    tools.click({ "Shaders", accessibility::e_role::tab });
+    app.show(20);
+    const auto groups = [&] { // the rows of shaders, with what's said about them
+        std::vector<std::string> out;
+        tools.use([&] {
+            for (const accessibility::t_node& node : std::span(accessibility::tree().nodes).first(accessibility::tree().count))
+                if (node.role == accessibility::e_role::button && effects::find(node.name))
+                    out.push_back(node.name + ": " + node.help);
+        });
+        return out;
+    };
+    std::vector<std::string> all = groups();
+#ifdef CELOSUI_SHADER_RELOAD // a release build doesn't know where they're from
+    check(all.size() == 2 && all[0].starts_with("tried: tools.cpp, line ") && all[0].ends_with(", once") && all[1].starts_with("tried: tools.cpp, line ") && all[1].ends_with(", 2 times") && all[0] != all[1], "the page has the app's shaders by where they get their parameters");
+#else
+    check(all.size() == 1 && all[0] == "tried: 3 times", "the page has the app's shaders");
+#endif
+    check(tools.value("tint") == "accent" && tools.value({ "amount", accessibility::e_role::number }) == "1" && tools.value("two, y") == "1" && tools.value("four") == "0 0 1 1" && tools.value({ "steps", accessibility::e_role::number }) == "4" && !tools.on("turned"),
+        "and what the app gives them");
+
+    const bool before = shows(150.f, 250.f, rgba(255, 0, 0));
+    tools.set({ "amount", accessibility::e_role::number }, 0.5);
+    const bool darker = shows(150.f, 250.f, rgba(128, 0, 0));
+    tools.fill("tint", "#0000FF");
+    check(before && darker && shows(150.f, 250.f, rgba(0, 0, 128)), "another value shows in the app right away");
+#ifdef CELOSUI_SHADER_RELOAD
+    check(shows(350.f, 250.f, rgba(0, 128, 0)) && shows(470.f, 250.f, rgba(0, 128, 0)), "but not in the ones from another line of code");
+#endif
+    tools.fill("tint", "#0000F");
+    const bool kept = shows(150.f, 250.f, rgba(0, 0, 128));
+    tools.fill("tint", "text");
+    const bool white = shows(150.f, 250.f, rgba(128, 128, 128));
+    tools.click("Pick tint");
+    tools.click({ "accent", accessibility::e_role::choice });
+    tools.press(keys::escape);
+    check(kept && white && tools.value("tint") == "accent" && shows(150.f, 250.f, rgba(128, 0, 0)), "a color can be one of the theme's, typed or picked");
+    tools.fill("two, x", "0.5");
+    tools.press(keys::enter);
+    tools.fill({ "steps", accessibility::e_role::number }, "8");
+    tools.press(keys::enter);
+    check(shows(150.f, 205.f, rgba(128, 255, 204)), "so can the other kinds");
+    std::string code;
+    tools.click("Copy as code");
+    tools.use([&] { code = platform::clipboard(); });
+#ifdef CELOSUI_SHADER_RELOAD
+    check(code == "shaders::tried{ .two = t_vec2(0.5f, 1.f), .steps = 8 }", "what they are now can be copied as code");
+#endif
+    tools.click("turned");
+    tools.fill("four", "0 1 1 1");
+    check(shows(150.f, 250.f, rgba(0, 255, 255)), "one after the other");
+
+    tools.click("Close");
+    app.show(3);
+    const bool stays = shows(150.f, 250.f, rgba(0, 255, 255));
+    app.click("Tools");
+    app.show(20);
+    tools.click("Put turned back");
+    const bool one = shows(150.f, 250.f, rgba(128, 0, 0));
+    tools.click("Put all back");
+    check(stays && one && shows(150.f, 250.f, rgba(255, 0, 0)) && shows(150.f, 205.f, rgba(0, 255, 102)) && !effects::instead, "they stay when the tools are closed, and can be put back");
+
+    // where it is
+    tools.hover("Where it is");
+    tools.use([] { input::add_mouse_button(input::left, true); });
+    app.show(3);
+    const bool marked = !shows(150.f, 250.f, rgba(255, 0, 0)) && !shows(150.f, 205.f, rgba(0, 255, 102)) && shows(250.f, 250.f, rgba(12, 12, 12));
+    tools.use([] { input::add_mouse_button(input::left, false); });
+    app.show(3);
+    check(marked && shows(150.f, 250.f, rgba(255, 0, 0)), "holding a button down shows where in the app it is");
+
+    // on all widgets of a kind
+    const accessibility::t_node* const button = app.find("Tools");
+    const t_vec2 place = button ? button->rect.min + t_vec2(6.f, 14.f) : t_vec2();
+    const float at = from_the_right ? 799.f - place.x : place.x; // it's in the window already
+    tools.click("Shader of buttons");
+    tools.click({ "tried", accessibility::e_role::option });
+    app.show(20);
+    const bool filled = shows(at, place.y, rgba(128, 0, 0));
+    all = groups();
+#ifdef CELOSUI_SHADER_RELOAD
+    check(filled && all.size() == 3 && all[2] == "tried: put on buttons here, once", "one of the app's shaders can be put on all buttons");
+    tools.click({ "tried", accessibility::e_role::button });
+#endif
+    tools.click("Put buttons back");
+    check(!shows(at, place.y, rgba(128, 0, 0)) && tools.value("Shader of buttons") == "no shader", "and off them");
+    every_frame = true;
+    app.show(20);
+    check(tools.disabled("Shader of buttons") && tools.value("Shader of buttons") == "tried", "unless the app does that itself in every frame");
+    every_frame = false;
+    app.show(20);
+    check(!tools.disabled("Shader of buttons") && tools.value("Shader of buttons") == "tried", "and not only once");
+    app.use([] { style::fills::button = {}; });
+    app.show(20);
+
+    // one with a picture that moves
+    const t_rgba pixel = rgba(255, 255, 0);
+    app.use([&] { photo = platform::create_texture((const unsigned char*)&pixel, 1, 1); });
+    ticks = true;
+    app.show(20);
+    accessibility::reduced_motion = accessibility::off;
+    double seconds[3] = {};
+    const auto time = [&](double* out) { app.use([&] { *out = effects::time; }); };
+    time(&seconds[0]);
+    app.show(30);
+    time(&seconds[1]);
+    tools.set({ "time", accessibility::e_role::number }, 0);
+    time(&seconds[2]);
+    app.show(30);
+    double still = 0.0;
+    time(&still);
+    check(fabs(seconds[1] - seconds[0] - 0.5) < 0.04 && still == seconds[2], "the time of what moves can stand still");
+    tools.click({ "Costs", accessibility::e_role::tab });
+    app.show(30);
+    time(&still);
+    bool watched = true;
+    app.use([&] { watched = effects::watch != nullptr; });
+    check(still > seconds[2] + 0.4 && !watched, "and goes on when the page is left");
+    accessibility::reduced_motion = accessibility::on;
+    ticks = false;
+    app.use([] { platform::destroy_texture(photo); });
+}
+
 int main(int argc, char** argv) {
     from_the_right = argc > 1 && !strcmp(argv[1], "--from-the-right");
     if (!testing::start({ 800.f, 600.f }))
         return 1;
     costs();
     look();
+    shaded();
     return testing::finish();
 }

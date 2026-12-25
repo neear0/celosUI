@@ -9,6 +9,7 @@ namespace celosia::core {
 	int frame();             // counts up with new_frame()
 	void end_frame();        // popups clicked away from close, the keyboard moves, the draw lists go into draw_data()
 	t_draw_data* draw_data(); // this frame's, in the order the surfaces were drawn
+	inline std::function<void()> over; // draws over everything else in the window, the mouse goes through it. for tools::open(), every window has its own
 
 	// an item's id is its label hashed with the ids pushed in the surface it's in, "##" and what follows included.
 	// every surface starts from its own id, so the same label in two surfaces makes two ids

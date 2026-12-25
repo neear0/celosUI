@@ -472,6 +472,11 @@ static void add_to_draw_data(t_surface* s) {
 
 void celosia::core::end_frame() {
 	widgets::draw_over();
+	if (over) {
+		begin_surface(hash("##over"), t_surface::popup, t_vec2(), ui::display_size, t_vec2())->shown = true;
+		over();
+		end_surface();
+	}
 	// a click on no item holds nothing, so what the mouse passes over until it's let go doesn't light up (dragging the titlebar)
 	if (input::mouse_clicked(input::left) && active_id == 0 && hovered_id == 0)
 		active_id = void_id;
@@ -1069,5 +1074,5 @@ void celosia::core::begin_popup() {
 
 void celosia::core::end_popup() { popup_depth--; }
 
-static const celosia::ui::t_kept surfaces_kept(data, surfaces, stack, roots, roots_last, frame_count, default_font, values, from_right, width, active_id, active_alive, active_frame, hovered_id, hovered, wheel_target, popups, popup_depth, scratch, scratch_used, measures, last_before);
+static const celosia::ui::t_kept surfaces_kept(data, surfaces, stack, roots, roots_last, frame_count, default_font, values, from_right, width, active_id, active_alive, active_frame, hovered_id, hovered, wheel_target, popups, popup_depth, scratch, scratch_used, measures, last_before, celosia::core::over);
 static const celosia::ui::t_kept keyboard_kept(focusables, focus_id, focus_from, focus_level, focus_visible, focus_default, focus_default_level, focus_next, activate_id, pressed_id, pressed_by_key, edit_id, edit_cursor, edit_cursor_set, last_place, take_next, taken, keys_taken, paging, paged_to, ring, ring_alpha);
