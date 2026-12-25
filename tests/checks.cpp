@@ -17,6 +17,9 @@
 #include <shaders/slow.h>
 #include <shaders/swapped.h>
 
+#ifndef _WIN32
+#include "../ui/glfw/dbus.h"
+#endif
 #include <atomic>
 #include <fstream>
 #include <functional>
@@ -1619,6 +1622,74 @@ static void add_keys(std::initializer_list<int> keys, int times = 1) { // held t
 }
 
 static int below(unsigned int& random, int end) { return (int)(((random = random * 1664525 + 1013904223) >> 16) % end); }
+
+#ifndef _WIN32
+static void messages() { // what programs on linux say to each other
+    using namespace celosia_glfw::dbus;
+    t_writer values;
+    values.number((uint8_t)7);
+    values.text("text");
+    const t_writer::t_array pairs = values.begin_array(8);
+    for (const char* const name : { "one", "two" }) {
+        values.align(8);
+        values.text(name);
+        values.signature("(ud)");
+        values.align(8);
+        values.number(5u);
+        values.number(0.5);
+    }
+    values.end_array(pairs);
+    values.end_array(values.begin_array(8));
+    values.number((int16_t)-3);
+    t_message sent;
+    sent.type = t_message::answer;
+    sent.serial = 1234;
+    sent.answers = 99;
+    sent.path = "/a/path";
+    sent.interface = "an.interface";
+    sent.member = "Member";
+    sent.destination = ":1.5";
+    sent.signature = "ysa{sv}atn";
+    sent.body = values.bytes;
+
+    const std::string bytes = pack(sent);
+    const auto read = [](std::string_view body, std::string_view signature) { // how much of it, npos when it isn't like that
+        t_reader in = { .bytes = body };
+        while (!signature.empty() && !in.broken)
+            in.skip(signature);
+        return in.broken ? std::string_view::npos : in.at;
+    };
+    t_message got;
+    bool right = unpack(bytes + "more", got) == bytes.size() && got.type == sent.type && got.serial == sent.serial && got.answers == sent.answers && got.path == sent.path && got.interface == sent.interface
+        && got.member == sent.member && got.destination == sent.destination && got.signature == sent.signature && got.body == sent.body && read(got.body, got.signature) == got.body.size();
+    for (size_t i = 0; i < bytes.size(); i++)
+        right &= unpack(std::string_view(bytes).substr(0, i), got) == 0;
+    report("", right, "a message arrives as it was sent, once all of it is there");
+
+    unsigned int random = 1;
+    int understood = 0;
+    bool inside = true;
+    for (int i = 0; i < 20000; i++) { // a vector, so a sanitizer notices when something behind it is read
+        std::vector<char> made(bytes.begin(), bytes.end());
+        for (int n = below(random, 4); n >= 0; n--)
+            made[(size_t)below(random, (int)made.size())] = (char)below(random, 256);
+        if (i % 4 == 0)
+            made.resize((size_t)below(random, (int)made.size()) + 1);
+        const size_t length = unpack({ made.data(), made.size() }, got);
+        const bool whole = length != 0 && length != std::string_view::npos;
+        inside &= !whole || length <= made.size();
+        const std::vector<char> body(got.body.begin(), got.body.end());
+        for (int k = 0; k < 2 && whole; k++) {
+            const size_t end = read({ body.data(), body.size() }, got.signature);
+            inside &= end == std::string_view::npos || end <= body.size();
+            understood += k == 0 && end == body.size();
+            for (char& type : got.signature) // others than what's in there
+                type = "yusavbdogntq(){}"[below(random, 16)];
+        }
+    }
+    report("", inside && understood > 1000 && understood < 19000, "made up ones are read as far as they go or not at all: " + std::to_string(understood) + " of 20000 still make sense");
+}
+#endif
 
 static void change_at_random(unsigned int& random, bool by_the_app) {
     static const char* const pieces[] = { "a", "word", "longer", "W", " ", "  ", "\t", "\n", "\n", "it's", ".", "1", "anothertimeitdoesnotfit", "\xC3\xBC" "ber", "e\xCC\x81", "\xCC\x81", "\xD0\xBC\xD0\xB8\xD1\x80", "\xE6\xBC\xA2\xE5\xAD\x97",
@@ -3636,6 +3707,9 @@ int main(int argc, char** argv) {
     snap_preview();
     accessible();
     long_text();
+#ifndef _WIN32
+    messages();
+#endif
     line_breaks();
 #ifdef WITH_WORDS
     words();
