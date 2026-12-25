@@ -2223,6 +2223,19 @@ static void messages() { // what programs on linux say to each other
         }
     }
     report("", inside && understood > 1000 && understood < 19000, "made up ones are read as far as they go or not at all: " + std::to_string(understood) + " of 20000 still make sense");
+
+    const auto arrives = [](std::string_view text) {
+        t_writer out;
+        out.number((uint8_t)1); // it isn't the first one in there
+        out.text(text);
+        t_reader in = { .bytes = out.bytes };
+        in.number<uint8_t>();
+        const std::string read(in.text());
+        return in.broken || in.at != out.bytes.size() ? "broken" : read;
+    };
+    const std::string whole = "na\xC3\xAFve \xF0\x9F\x98\x80 \xEF\xBF\xBD", none = "\xEF\xBF\xBD";
+    report("", arrives(whole) == whole && arrives("").empty() && arrives("\xFF") == none && arrives("caf\xE9.txt") == "caf" + none + ".txt" && arrives(std::string_view("a\0b", 3)) == "a" + none + "b"
+        && arrives("\xED\xA0\x80") == none && arrives("\xC3") == none, "a text that isn't one is made into one");
 }
 #endif
 

@@ -1,4 +1,5 @@
 #include "dbus.h"
+#include "../basics.h"
 #include <algorithm>
 #include <cstdlib>
 #include <utility>
@@ -23,9 +24,22 @@ static void skip_type(std::string_view& signature) { // the first one in there, 
     }
 }
 
-void t_writer::text(std::string_view value) {
+void t_writer::text(std::string_view value) { // what isn't valid utf-8 is replaced: who sends that is thrown off the bus, and a file's name can be anything
     number((uint32_t)value.size());
-    bytes.append(value);
+    const size_t begin = bytes.size();
+    size_t taken = 0;
+    for (size_t at = 0; at < value.size(); ) {
+        unsigned int c = (unsigned char)value[at];
+        const int length = c > 0 && c < 0x80 ? 1 : celosia::read_character(&c, value.data() + at, value.data() + value.size());
+        if (c == 0 || c == celosia::no_character) {
+            bytes.append(value.substr(taken, at - taken)) += "\xEF\xBF\xBD";
+            taken = at + length;
+        }
+        at += length;
+    }
+    bytes.append(value.substr(taken));
+    const uint32_t length = (uint32_t)(bytes.size() - begin);
+    memcpy(bytes.data() + begin - sizeof(length), &length, sizeof(length));
     bytes += '\0';
 }
 
