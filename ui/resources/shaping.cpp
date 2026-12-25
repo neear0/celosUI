@@ -1,6 +1,7 @@
 #include "../ui.h"
 #include "breaks.h"
 #include "shaping.h"
+#include <algorithm>
 
 using namespace celosia::resources;
 using namespace celosia::resources::shaping;
@@ -58,11 +59,11 @@ static int direction_of(unsigned int c) { // about, text from right to left isn'
 }
 
 bool shaping::needed(const char*, const char*) { return false; }
-const t_layout& shaping::layout(ImFont*, std::string_view, float, e_direction) {
-    static const t_layout none;
-    return none;
-}
+static const t_layout none;
+const t_layout& shaping::layout(ImFont*, std::string_view, float, e_direction) { return none; }
+const t_layout& shaping::layout(const t_span*, int, std::string_view, float, e_direction) { return none; }
 void shaping::draw(ImDrawList*, ImFont*, float, ImVec2, ImU32, const ImVec4&, const t_layout&, bool) {}
+void shaping::draw_parts(ImDrawList*, ImFont*, ImVec2, ImU32, const ImVec4&, const t_layout&, const t_line&, int, int) {}
 void shaping::install(ImFontAtlas*) {}
 void shaping::new_frame() {}
 void shaping::clear() {}
@@ -82,8 +83,9 @@ namespace {
     };
     struct t_kept {
         std::string text;
-        ImFont* font;
-        float size, wrap_width;
+        std::vector<t_span> spans;
+        std::vector<float> sizes; // of their fonts
+        float wrap_width;
         SBLevel direction;
         int used;
         t_layout layout;
@@ -253,7 +255,7 @@ static void read(ImFont* font, std::string_view text, int begin, int end) { // a
     }
 }
 
-static void find_levels(std::string_view text, SBLevel direction, bool* back) { // 0, 1 or one of the defaults
+static void find_levels(std::string_view text, SBLevel direction, bool* back, std::vector<SBLevel>& levels) { // 0, 1 or one of the defaults
     *back = direction == 1 || direction == SBLevelDefaultRTL;
     levels.assign(text.size(), *back ? 1 : 0);
     const SBCodepointSequence sequence = { SBStringEncodingUTF8, text.data(), text.size() };
@@ -273,6 +275,40 @@ static void find_levels(std::string_view text, SBLevel direction, bool* back) { 
     }
     if (algorithm)
         SBAlgorithmRelease(algorithm);
+}
+
+// what goes from left to right on its own is put between two characters for that (LRI and PDI), which aren't in the text
+static void find_levels(std::string_view text, const t_span* spans, int start, SBLevel direction, bool* back) {
+    static std::string isolated;
+    static std::vector<SBLevel> found;
+    constexpr std::string_view begins = "\xE2\x81\xA6", ends = "\xE2\x81\xA9";
+    const auto each = [&](const auto& what) { // with where it begins and ends
+        const t_span* span = spans;
+        for (int at = 0; at < (int)text.size(); span++) {
+            const int end = ImMin(span->end - start, (int)text.size());
+            if (end > at)
+                what(at, end, span->apart);
+            at = ImMax(at, end);
+        }
+    };
+    bool any = false;
+    each([&](int, int, bool apart) { any |= apart; });
+    if (!any)
+        return find_levels(text, direction, back, levels);
+    isolated.clear();
+    each([&](int from, int to, bool apart) {
+        isolated += apart ? begins : "";
+        isolated += text.substr(from, to - from);
+        isolated += apart ? ends : "";
+    });
+    find_levels(isolated, direction, back, found);
+    levels.clear();
+    size_t at = 0;
+    each([&](int from, int to, bool apart) {
+        at += apart ? begins.size() : 0;
+        levels.insert(levels.end(), found.begin() + at, found.begin() + at + (to - from));
+        at += (to - from) + (apart ? ends.size() : 0);
+    });
 }
 
 static void add_line(t_layout& layout, int begin, int end, bool back, int first, int last) { // the clusters from first up to last
@@ -298,10 +334,10 @@ static void add_line(t_layout& layout, int begin, int end, bool back, int first,
     float x = 0.f;
     for (const int i : order) {
         const t_cluster& cluster = clusters[i];
+        layout.parts.push_back({ cluster.begin, cluster.end, x, x + cluster.advance, (cluster.level & 1) != 0, (int)layout.glyphs.size() });
         for (int n = cluster.glyphs; n < cluster.glyphs_end; n++)
             if (glyphs[n].c > 32)
                 layout.glyphs.push_back({ glyphs[n].c, whole(x + glyphs[n].x), glyphs[n].y });
-        layout.parts.push_back({ cluster.begin, cluster.end, x, x + cluster.advance, (cluster.level & 1) != 0 });
         x += cluster.advance;
     }
     line.width = whole(x);
@@ -310,15 +346,40 @@ static void add_line(t_layout& layout, int begin, int end, bool back, int first,
     layout.lines.push_back(line);
 }
 
-static void lay_out(t_layout& layout, ImFont* font, std::string_view text, float wrap_width, SBLevel direction) {
+static void add_room(size_t first, float room) { // left and right of the clusters from that one on
+    if (clusters.size() == first || room <= 0.f)
+        return;
+    const auto back = [](size_t i) { return (clusters[i].level & 1) != 0; };
+    size_t left = first, right = clusters.size() - 1;
+    while (back(left) && left + 1 < clusters.size() && back(left + 1)) // the last one of what goes from right to left is on its left
+        left++;
+    while (back(right) && right > first && back(right - 1))
+        right--;
+    for (int n = clusters[left].glyphs; n < clusters[left].glyphs_end; n++)
+        glyphs[n].x += room;
+    clusters[left].advance += room;
+    clusters[right].advance += room;
+}
+
+static void lay_out(t_layout& layout, const t_span* spans, std::string_view text, float wrap_width, SBLevel direction) {
     for (size_t start = 0; ; ) {
         const size_t newline = text.find('\n', start);
         const std::string_view paragraph = text.substr(start, newline == std::string_view::npos ? newline : newline - start);
         bool back;
         clusters.clear();
         glyphs.clear();
-        find_levels(paragraph, direction, &back);
-        read(font, paragraph, 0, (int)paragraph.size());
+        while (spans->end <= (int)start && !paragraph.empty())
+            spans++;
+        find_levels(paragraph, spans, (int)start, direction, &back);
+        for (int at = 0; at < (int)paragraph.size(); ) {
+            while (spans->end <= (int)start + at)
+                spans++;
+            const int to = ImMin(spans->end - (int)start, (int)paragraph.size());
+            const size_t first = clusters.size();
+            read(spans->font, paragraph, at, to);
+            add_room(first, spans->room);
+            at = to;
+        }
 
         // a word that's wider than a line is broken anywhere
         const size_t first_line = layout.lines.size(), first_part = layout.parts.size();
@@ -369,18 +430,29 @@ static void lay_out(t_layout& layout, ImFont* font, std::string_view text, float
             line.x = layout.width - line.width;
 }
 
-const t_layout& shaping::layout(ImFont* font, std::string_view text, float wrap_width, e_direction goes) {
+const t_layout& shaping::layout(ImFont* font, std::string_view text, float wrap_width, e_direction direction) {
+    const t_span all = { (int)text.size(), font, 0.f, false };
+    return layout(&all, 1, text, wrap_width, direction);
+}
+
+const t_layout& shaping::layout(const t_span* spans, int count, std::string_view text, float wrap_width, e_direction goes) {
     const SBLevel direction = goes == automatic ? (core::mirrored() ? SBLevelDefaultRTL : SBLevelDefaultLTR) : goes == to_left ? 1 : 0;
     size_t key = std::hash<std::string_view>()(text);
     const auto mix = [&key](size_t with) { key = (key ^ with) * (size_t)0x9E3779B97F4A7C15ull; };
-    mix((size_t)font);
-    mix(std::hash<float>()(font->FontSize));
+    for (const t_span* span = spans; span < spans + count; span++) {
+        mix((size_t)span->font);
+        mix(std::hash<float>()(span->font->FontSize));
+        mix(span->end);
+    }
     mix(std::hash<float>()(wrap_width));
     mix(direction);
     const auto found = layouts.find(key);
     if (found != layouts.end()) {
         t_kept& kept = *found->second;
-        if (kept.text == text && kept.font == font && kept.size == font->FontSize && kept.wrap_width == wrap_width && kept.direction == direction) {
+        bool same = kept.text == text && kept.wrap_width == wrap_width && kept.direction == direction && (int)kept.spans.size() == count;
+        for (int i = 0; same && i < count; i++)
+            same = kept.spans[i].end == spans[i].end && kept.spans[i].font == spans[i].font && kept.spans[i].room == spans[i].room && kept.spans[i].apart == spans[i].apart && kept.sizes[i] == spans[i].font->FontSize;
+        if (same) {
             kept.used = now;
             return kept.layout;
         }
@@ -390,9 +462,39 @@ const t_layout& shaping::layout(ImFont* font, std::string_view text, float wrap_
         clean_at = ImMax(kept_at_least, layouts.size() * 2);
     }
     std::unique_ptr<t_kept>& kept = layouts[key];
-    kept = std::make_unique<t_kept>(t_kept{ std::string(text), font, font->FontSize, wrap_width, direction, now, {} });
-    lay_out(kept->layout, font, kept->text, wrap_width, direction);
+    kept = std::make_unique<t_kept>(t_kept{ std::string(text), { spans, spans + count }, {}, wrap_width, direction, now, {} });
+    for (const t_span& span : kept->spans)
+        kept->sizes.push_back(span.font->FontSize);
+    lay_out(kept->layout, spans, kept->text, wrap_width, direction);
     return kept->layout;
+}
+
+static void draw_glyphs(ImDrawList* drawlist, ImFont* font, float scale, ImVec2 pos, ImU32 color, const ImVec4& clip, const t_glyph* first, const t_glyph* last, bool cut) { // pos: of their line
+    for (const t_glyph* at = first; at < last; at++) {
+        const ImFontGlyph* glyph = font->FindGlyph(at->c);
+        const float x = pos.x + at->x * scale, y = pos.y;
+        ImVec2 from(x + glyph->X0 * scale, y + (glyph->Y0 + at->y) * scale), to(x + glyph->X1 * scale, y + (glyph->Y1 + at->y) * scale);
+        if (!glyph->Visible || to.x < clip.x || from.x > clip.z)
+            continue;
+        ImVec2 uv_min(glyph->U0, glyph->V0), uv_max(glyph->U1, glyph->V1);
+        if (cut) {
+            const ImVec2 per_pixel((uv_max.x - uv_min.x) / (to.x - from.x), (uv_max.y - uv_min.y) / (to.y - from.y));
+            const ImVec2 inner_min(ImMax(from.x, clip.x), ImMax(from.y, clip.y)), inner_max(ImMin(to.x, clip.z), ImMin(to.y, clip.w));
+            if (inner_min.x >= inner_max.x || inner_min.y >= inner_max.y)
+                continue;
+            uv_max = ImVec2(uv_max.x - (to.x - inner_max.x) * per_pixel.x, uv_max.y - (to.y - inner_max.y) * per_pixel.y);
+            uv_min = ImVec2(uv_min.x + (inner_min.x - from.x) * per_pixel.x, uv_min.y + (inner_min.y - from.y) * per_pixel.y);
+            from = inner_min;
+            to = inner_max;
+        }
+        drawlist->PrimReserve(6, 4);
+        drawlist->PrimRectUV(from, to, uv_min, uv_max, glyph->Colored ? color | ~IM_COL32_A_MASK : color);
+    }
+}
+
+void shaping::draw_parts(ImDrawList* drawlist, ImFont* font, ImVec2 pos, ImU32 color, const ImVec4& clip, const t_layout& layout, const t_line& line, int from, int to) {
+    const int last = to < line.parts_end ? layout.parts[to].glyphs : line.glyphs_end;
+    draw_glyphs(drawlist, font, 1.f, ImTrunc(pos), color, clip, layout.glyphs.data() + layout.parts[from].glyphs, layout.glyphs.data() + last, false);
 }
 
 void shaping::draw(ImDrawList* drawlist, ImFont* font, float scale, ImVec2 pos, ImU32 color, const ImVec4& clip, const t_layout& layout, bool cut) {
@@ -403,27 +505,7 @@ void shaping::draw(ImDrawList* drawlist, ImFont* font, float scale, ImVec2 pos, 
         if (y > clip.w)
             break;
         if (y + height >= clip.y)
-            for (int n = line.glyphs; n < line.glyphs_end; n++) {
-                const t_glyph& at = layout.glyphs[n];
-                const ImFontGlyph* glyph = font->FindGlyph(at.c);
-                const float x = left + (line.x + at.x) * scale;
-                ImVec2 from(x + glyph->X0 * scale, y + (glyph->Y0 + at.y) * scale), to(x + glyph->X1 * scale, y + (glyph->Y1 + at.y) * scale);
-                if (!glyph->Visible || to.x < clip.x || from.x > clip.z)
-                    continue;
-                ImVec2 uv_min(glyph->U0, glyph->V0), uv_max(glyph->U1, glyph->V1);
-                if (cut) {
-                    const ImVec2 per_pixel((uv_max.x - uv_min.x) / (to.x - from.x), (uv_max.y - uv_min.y) / (to.y - from.y));
-                    const ImVec2 inner_min(ImMax(from.x, clip.x), ImMax(from.y, clip.y)), inner_max(ImMin(to.x, clip.z), ImMin(to.y, clip.w));
-                    if (inner_min.x >= inner_max.x || inner_min.y >= inner_max.y)
-                        continue;
-                    uv_max = ImVec2(uv_max.x - (to.x - inner_max.x) * per_pixel.x, uv_max.y - (to.y - inner_max.y) * per_pixel.y);
-                    uv_min = ImVec2(uv_min.x + (inner_min.x - from.x) * per_pixel.x, uv_min.y + (inner_min.y - from.y) * per_pixel.y);
-                    from = inner_min;
-                    to = inner_max;
-                }
-                drawlist->PrimReserve(6, 4);
-                drawlist->PrimRectUV(from, to, uv_min, uv_max, glyph->Colored ? color | ~IM_COL32_A_MASK : color);
-            }
+            draw_glyphs(drawlist, font, scale, ImVec2(left + line.x * scale, y), color, clip, layout.glyphs.data() + line.glyphs, layout.glyphs.data() + line.glyphs_end, cut);
         y += height;
     }
 }
