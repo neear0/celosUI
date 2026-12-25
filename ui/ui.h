@@ -196,6 +196,8 @@ namespace celosia {
 		enum e_cursor { cursor_arrow, cursor_text, cursor_resize_x, cursor_resize_y, cursor_resize_down, cursor_resize_up }; // the last two are diagonal, falling and rising to the right
 		inline e_cursor cursor = cursor_arrow; // the mouse's this frame, an arrow unless something under it asks for another
 
+		inline bool right_to_left = false; // the ui is laid out from the right, for arabic and hebrew, all of it from the next frame on. see core::mirrored()
+
 		inline std::string tab_active;  // last tab button pressed
 		inline std::string tab_current; // tab being drawn, follows tab_active once the switch animation hides the old one
 
@@ -264,7 +266,8 @@ namespace celosia {
 		void new_frame();
 
 		// the ui's side, the same answers for the whole frame
-		t_vec2 mouse_pos();
+		t_vec2 mouse_pos();              // where it is for what's being drawn, from the right in a ui that's laid out from there
+		t_vec2 mouse_in_window();        // and in the window, whichever way that is
 		bool mouse_down(int button);
 		bool mouse_clicked(int button);  // went down this frame
 		bool mouse_released(int button); // went up this frame

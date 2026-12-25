@@ -40,7 +40,7 @@ static void widgets_tab() {
 
 static void appearance_tab() {
     using namespace celosia;
-    render::groupbox::begin("Style", "Theme, accent, titles, grain and the keyboard");
+    render::groupbox::begin("Style", "Theme, accent, titles, grain, the keyboard and the direction");
     const char* themes[] = { "Dark", "Light", "Graphite" };
     const style::themes::t_theme* const all[] = { &style::themes::dark, &style::themes::light, &style::themes::graphite };
     int theme = 0;
@@ -69,6 +69,8 @@ static void appearance_tab() {
     }
     core::same_line(style::frame::size_padding.x * 2.f);
     widgets::toggle("Keyboard navigation", &core::keyboard_nav); // tab, the arrows, enter, space and escape, see core.h
+    core::same_line(style::frame::size_padding.x * 2.f);
+    widgets::toggle("From right to left", &ui::right_to_left); // all of it, for arabic and hebrew
     render::groupbox::end();
 
     render::groupbox::begin("Glass", "What shows through the window");

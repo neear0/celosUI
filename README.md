@@ -23,6 +23,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * Shaders of your own on any widget, from one function in one file, reloaded while the app runs in debug builds
 * Borderless, translucent window with the OS blur behind it (Windows, KDE Plasma on Linux) or the shader background
 * Text in any size with accents, Greek, Cyrillic, arrows, symbols and emoji, and Chinese, Japanese, Korean, Arabic, Hebrew, Hindi and more with a build setting. FreeType draws each character the first time it shows
+* A whole UI from right to left with one setting, for Arabic and Hebrew
 * Fonts and images compiled into the executable
 * Smooth scrolling
 * Idles when nothing moves: a frame that would look the same isn't drawn, and the window then waits for an event
@@ -290,6 +291,7 @@ It works in rows, lists, popups and disabled scopes like the built-in ones.
 * **A value:** give `.about` what it goes from and to, then `w.slide(&value)` has the mouse, the arrow keys and screen readers change it. `slide_up` is for an upright one and `slide_turn` for a knob.
 * **Other keys:** `core::focus_key(w.id, keys::del)` is true when the keyboard is on it and one is pressed.
 * **Only showing something:** `.shows_only = true`.
+* **From right to left:** it's mirrored like the built-in ones. `core::from_left` keeps a part of it as it is, the arc of a knob for example, see From right to left.
 * **Shaders:** `effects::draw(w.drawlist, w.frame.Min, w.frame.Max, shaders::plasma{}, { .rounding = 8.f, .hovered = w.hovered })`.
 
 Sizes you draw with are times `style::scale`. `examples/own_widgets/` (`build/celos_own`) has this lamp, a line of values, a rating with stars and a knob, with their test. What `custom()` is made of is in `core/core.h`, for widgets with more than one part like the color picker.
@@ -376,7 +378,7 @@ They can be added at any time. The settings after the size are the hinting, `.bo
 
 Characters a font doesn't have come from the fallbacks, `fonts::add_fallback()`, as big as the text around them. The default ones are parts of Noto Sans, Noto Sans Math, Noto Sans Symbols 2 and Noto Emoji (in the text's color). Chinese, Japanese and Korean need 4.5 to 8 MB each, so they're a setting: `-DCELOSUI_CJK="JP;KR"` downloads and compiles in Noto Sans for the ones it lists, `JP`, `KR`, `SC` and `TC` (simplified and traditional Chinese). The first one decides how a character more than one has is written. With Visual Studio, add a font with `fonts::add_fallback()` for them. On Windows, what none of these has comes from the system's own fonts, drawn by Windows (DirectWrite).
 
-Text from right to left and scripts whose letters join or change with the ones around them (Arabic, Hebrew, Hindi, Thai) are a setting too: `-DCELOSUI_SCRIPTS="Arabic;Hebrew;Devanagari"` compiles in [HarfBuzz](https://harfbuzz.github.io) and [SheenBidi](https://github.com/Tehreer/SheenBidi), 700 KB together, and Noto Sans for the scripts it lists, 15 to 190 KB each. The others are Bengali, Gurmukhi, Gujarati, Tamil, Telugu, Kannada, Malayalam, Sinhala, Thai, Lao, Myanmar and Khmer. `System` is without a font, Windows draws those words with its own then. Nothing changes in the code: every text goes by its first letter, wrapped lines and text boxes start at the right when that's where the text does, and the cursor, the mouse and the selection follow it. The rest of the layout stays from left to right. What's shown is only shaped once, so it costs a frame no more than other text. Thai, Lao, Khmer and Burmese only wrap at spaces.
+Text from right to left and scripts whose letters join or change with the ones around them (Arabic, Hebrew, Hindi, Thai) are a setting too: `-DCELOSUI_SCRIPTS="Arabic;Hebrew;Devanagari"` compiles in [HarfBuzz](https://harfbuzz.github.io) and [SheenBidi](https://github.com/Tehreer/SheenBidi), 700 KB together, and Noto Sans for the scripts it lists, 15 to 190 KB each. The others are Bengali, Gurmukhi, Gujarati, Tamil, Telugu, Kannada, Malayalam, Sinhala, Thai, Lao, Myanmar and Khmer. `System` is without a font, Windows draws those words with its own then. Nothing changes in the code: every text goes by its first letter, wrapped lines and text boxes start at the right when that's where the text does, and the cursor, the mouse and the selection follow it. The whole UI can go from right to left too, see the next chapter. What's shown is only shaped once, so it costs a frame no more than other text. Thai, Lao, Khmer and Burmese only wrap at spaces.
 
 Emoji can be in color instead, with families, flags and skin tones put together:
 ```cpp
@@ -409,6 +411,29 @@ widgets::list("Messages", (int)messages.size(), [&](int i) {
 It scrolls with the groupbox or `scroll_area` it's in. Rows can have different heights and change them. The keyboard goes through all of them. A row out of view isn't built, so nothing an app has to do every frame belongs in one.
 
 Widgets go on surfaces (`ui/core/surfaces.cpp`): `window::begin()` is the window the UI fills, `scroll_area::begin()` a region in it that scrolls smoothly when its content doesn't fit, and `popup::begin()` a frosted popup under an anchor (above it when there's no room below), sized to what's in it. A click away from a popup or escape closes it. Items are clipped half a surface's padding in from its sides, the popup's frosted glass goes all the way to its edges. Underneath is `celosia::core` (`ui/core/core.h`): `core::id()` hashes a label with the ids pushed in the surface, `core::layout()` takes an item's room at the cursor and moves it to the next line (`core::same_line()` keeps it on this one), `core::add()` says whether the item can be seen and `core::button()` whether it's hovered, held or was clicked. The layout follows the rules ImGui's did, so items are on the same pixels they were when ImGui laid them out.
+
+## From right to left
+For Arabic, Hebrew and other languages that are read from the right, one setting lays out the whole UI from there:
+```cpp
+ui::right_to_left = true; // at any time, from the next frame on
+```
+![a window in Hebrew and Arabic](assets/preview_right_to_left.png)
+
+Nothing else changes in the code. An app draws its UI as if it began at the left, with its positions and `same_line()` as before, and CelosUI mirrors the finished frame. So everything follows: rows and grids, scrollbars, menus, the titlebar and its buttons, the arrow keys, what screen readers are told, and widgets of an app's own. It costs a frame nothing that can be measured. The demo has a switch for it in its Appearance tab. The letters for it come with `CELOSUI_SCRIPTS`, see above.
+
+What's read stays readable: texts, icons, pictures and check marks aren't mirrored. A text goes by its first letter, a number, a password or an empty text box begins at the right. A sentence that happens to begin with a name in Latin letters does too with `"\u200F"` in front of it, a character that isn't shown.
+
+What should stay as it is, a chart or code for example, is drawn in a scope. Widgets in it begin at the left as well, with everything that opens from them:
+```cpp
+{
+    const core::from_left chart; // the room from the cursor on, or from_left chart(min.x, max.x)
+    draw_chart();
+}
+```
+For everything beyond that `core::mirrored()` says whether what's being drawn will be:
+* **Arrows:** an icon that points on or back is another character then, `core::mirrored() ? "←" : "→"`. `core::arrow(keys::left)` is the key that goes back, `core::focus_key()` knows by itself.
+* **Shaders** aren't mirrored, they fill the mirrored shape. One that begins at a side has `right_to_left` for it, see "A shader of your own".
+* **The window:** `input::mouse_pos()` and all positions are the UI's, from the right. `core::in_window()` turns one into where that is in the window, for a call of the system's, `core::from_window()` turns it back.
 
 ## Effects
 Shader effects that draw into any ImGui draw list, in `celosia::effects` (`ui/ui.h`). Each shader is written once in HLSL and compiled for both D3D11 and Vulkan.
@@ -464,6 +489,7 @@ Rounded corners, smooth edges, clipping, banding and fading along with a tab are
 | `hovered`, `held` | 0 to 1 and eased, when it fills a widget |
 | `size`, `rounding`, `scale` | of the shape in pixels, of its corners, of the UI on this display |
 | `from_edge` | how many pixels it's from the shape's edge, negative inside of it |
+| `right_to_left` | 1 in a UI that goes from right to left. The shader isn't mirrored then, `lerp(uv.x, 1.0 - uv.x, right_to_left)` is for one that begins at a side |
 | `image(uv)` | the picture it's given: `shaders::ripple{ .image = resources::images::get("test").texture }` |
 | `behind(uv)` | what's drawn under it. `.reach` is how far past its edges it looks, less is cheaper |
 | `rounded_rect_distance()`, `coverage()`, `dither()` | see `ui/shaders/effect.hlsli` |
@@ -532,7 +558,6 @@ Release builds also turn on Control Flow Guard (`/guard:cf`) and CET shadow stac
 ## Known issues
 * Rounding a window that uses the Windows blur gives weird looking edges, use the shader background for rounded windows (see Effects)
 * On X11 without a compositor the window isn't see-through, the parts that should be (like rounded corners) are black
-* The UI keeps the scale of the monitor it opened on, moved to a monitor with a different scale it isn't resized
 
 ## TODO
 

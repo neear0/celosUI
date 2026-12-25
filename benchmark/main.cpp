@@ -93,6 +93,7 @@ struct t_scene {
 	std::function<void(int)> input;  // before frame n, counted from the scene's first
 	const style::themes::t_theme* theme = &style::themes::dark;
 	bool parts = false;              // only what changed is drawn, see core/changes.cpp
+	bool from_right = false;         // ui::right_to_left
 };
 
 static void click(int frame, int at, t_vec2 pos) { // moves there and clicks, over a few frames
@@ -101,7 +102,12 @@ static void click(int frame, int at, t_vec2 pos) { // moves there and clicks, ov
 	if (frame == at + 3) input::add_mouse_button(input::left, false);
 }
 
-static void hover(int frame) { input::add_mouse_pos(t_vec2(215.f, 200.f + 80.f * sinf(frame * 0.2f))); } // up and down the buttons
+static void hover(int frame) { input::add_mouse_pos(core::in_window(t_vec2(215.f, 200.f + 80.f * sinf(frame * 0.2f)))); } // up and down the buttons
+static void hover_and_scroll(int frame) {
+	hover(frame);
+	if (frame % 10 == 0)
+		input::add_wheel(frame % 80 < 40 ? -1.f : 1.f);
+}
 
 static void type(int frame) { // a letter, and then undoing it
 	click(frame, 5, t_vec2(400.f, 300.f));
@@ -119,11 +125,7 @@ static style::themes::t_theme still; // the dark one without the moving backgrou
 static const std::vector<t_scene> scenes = {
 	{ "widgets", demo::window, "Widgets", [](int) {} },
 	{ "appearance", demo::window, "Appearance", [](int) {} },
-	{ "moving", demo::window, "Widgets", [](int frame) { // and scrolling
-		hover(frame);
-		if (frame % 10 == 0)
-			input::add_wheel(frame % 80 < 40 ? -1.f : 1.f);
-	} },
+	{ "moving", demo::window, "Widgets", hover_and_scroll },
 	{ "combo open", demo::window, "Widgets", [](int frame) { click(frame, 5, t_vec2(260.f, 390.f)); } },
 	{ "20,000 rows", long_list, "", [](int) {} },
 	{ "shaders", gallery::window, "", [](int) { input::add_mouse_pos(t_vec2(120.f, 420.f)); } },
@@ -136,6 +138,7 @@ static const std::vector<t_scene> scenes = {
 	{ "in parts, flat", demo::window, "Widgets", hover, &style::themes::graphite, true },
 	{ "in parts, glass", demo::window, "Widgets", hover, &still, true },
 	{ "in parts, typing", typing, "", type, &style::themes::graphite, true },
+	{ "from the right", demo::window, "Widgets", hover_and_scroll, &style::themes::dark, false, true }, // "moving", mirrored
 };
 
 struct t_result {
@@ -156,6 +159,7 @@ static t_result run(const t_scene& scene, int frames, bool draw, const std::stri
 	std::vector<double> poll, build, compare, submit, gpu;
 	ui::tab_active = ui::tab_current = scene.tab;
 	style::themes::set(*scene.theme, true);
+	ui::right_to_left = scene.from_right;
 	reset_input();
 
 	const int settle = 240; // animations end, buffers reach the size they need

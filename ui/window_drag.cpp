@@ -24,7 +24,7 @@ bool celosia::window::over_edge(bool enabled) {
         return true;
     if (!enabled || dragging || !platform::resizable || platform::window_state() != platform::window_normal || input::mouse_down(input::left) && !input::mouse_clicked(input::left))
         return false;
-    const ImVec2 mouse = input::mouse_pos();
+    const ImVec2 mouse = input::mouse_in_window();
     const float edge = style::window::resize_edge * style::scale;
     const ImRect window(ImVec2(0.f, 0.f), ui::size);
     if (!window.Contains(mouse) || ImRect(window.Min + ImVec2(edge, edge), window.Max - ImVec2(edge, edge)).Contains(mouse))
@@ -201,14 +201,14 @@ void celosia::window::drag() { // once the window is drawn
     else if (clicked && over) {
         resizing = over;
         start = platform::window_rect();
-        start_mouse = start.Min + input::mouse_pos(); // where it clicked, it may be further by now
+        start_mouse = start.Min + input::mouse_in_window(); // where it clicked, it may be further by now
     }
-    else if (clicked && platform::window_state() != platform::window_fullscreen && ImRect(0.f, 0.f, ui::size.x, style::titlebar::height).Contains(input::mouse_pos())) {
+    else if (clicked && platform::window_state() != platform::window_fullscreen && ImRect(0.f, 0.f, ui::size.x, style::titlebar::height).Contains(input::mouse_in_window())) {
         if (platform::resizable && input::mouse_clicks(input::left) == 2)
             platform::window_state() == platform::window_maximized ? platform::restore() : platform::maximize();
         else {
             dragging = true;
-            grabbed = input::mouse_pos();
+            grabbed = input::mouse_in_window();
             screen = {}; // the taskbar may have moved
         }
     }

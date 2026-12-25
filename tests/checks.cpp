@@ -23,7 +23,7 @@
 
 // checks the ui off-screen, with input fed in and a fixed time step. each line says what should happen and what does, the
 // ones with a letter and a number are the findings of audit/AUDIT.md. run them with ctest, or celosui_checks <file.png> to
-// also save the last picture drawn
+// also save the last picture drawn. with --from-the-right it's all in a ui that's laid out from there, the same has to work
 
 using namespace celosia;
 using t_ui = std::function<void()>;
@@ -48,6 +48,10 @@ static void frame(const t_ui& items) {
     core::end_frame(); // not shown, drawing() is about that
 }
 
+static void mouse_to(t_vec2 pos) { input::add_mouse_pos(core::in_window(pos)); } // where something is in the ui, that can be from the right
+
+static t_vec2 in_text(const t_rect& frame, t_vec2 pos) { return ui::right_to_left ? t_vec2(frame.Min.x + frame.Max.x - pos.x, pos.y) : pos; } // the same for something in a text box, whose text stays from the left
+
 static void press_mouse(const t_ui& items) {
     input::add_mouse_button(input::left, true);
     frame(items);
@@ -56,7 +60,7 @@ static void press_mouse(const t_ui& items) {
 }
 
 static void click(t_vec2 pos, const t_ui& items) {
-    input::add_mouse_pos(pos);
+    mouse_to(pos);
     frame(items);
     frame(items); // what the mouse is over comes from where things were last frame
     press_mouse(items);
@@ -73,7 +77,7 @@ static void wheel_backlog() {
     float sent = 0.f, got = 0.f;
     const t_ui items = [&] { got += input::wheel(); };
     for (int i = 0; i < 300; i++) {
-        input::add_mouse_pos(t_vec2(100.f + i * 0.1f, 100.f));
+        mouse_to(t_vec2(100.f + i * 0.1f, 100.f));
         input::add_wheel(0.1f);
         sent += 0.1f;
         frame(items);
@@ -139,7 +143,7 @@ static void picker_keyboard() {
     press_key(keys::tab, items);
     press_key(keys::enter, items);
     frame(items);
-    press_key(keys::right, items);
+    press_key(core::arrow(keys::right), items);
     press_key(keys::down, items);
     const t_vec4 square = hsv();
     press_key(keys::tab, items);
@@ -181,7 +185,7 @@ static void scrolled_at_another_scale() { // a window that's moved to another mo
     for (const bool list : { false, true }) {
         with_list = list;
         frame(items);
-        input::add_mouse_pos(t_vec2(100.f, 100.f));
+        mouse_to(t_vec2(100.f, 100.f));
         frame(items);
         for (int i = 0; i < 12; i++) {
             input::add_wheel(-1.f);
@@ -200,7 +204,7 @@ static void scrolled_at_another_scale() { // a window that's moved to another mo
         }
         report("", before > 20 && off <= 1, std::string(list ? "a list" : "what's scrolled") + " stays where it is when the scale changes, row " + std::to_string(before) + " on top, off by " + std::to_string(off) + " at most");
     }
-    input::add_mouse_pos(t_vec2(-FLT_MAX, -FLT_MAX));
+    mouse_to(t_vec2(-FLT_MAX, -FLT_MAX));
     frame(items);
 }
 
@@ -354,7 +358,7 @@ static void long_lists() {
     count += 3;
     settle();
     report("", gapless() && drawn.back() == count - 1, "one that follows stays at the end when rows are added");
-    input::add_mouse_pos(shown[drawn.front()].GetCenter() + t_vec2(0.f, 50.f));
+    mouse_to(shown[drawn.front()].GetCenter() + t_vec2(0.f, 50.f));
     frame(items);
     input::add_wheel(3.f);
     settle();
@@ -441,6 +445,8 @@ static std::vector<unsigned char> picture(void (*items)()) {
 static bool is(const std::vector<unsigned char>& pixels, int x, int y, t_vec4 color) { // about, the renderer rounds and dithers
     if (pixels.empty())
         return false;
+    if (ui::right_to_left) // where it is in the ui
+        x = (int)ui::size.x - 1 - x;
     const unsigned char* at = &pixels[((size_t)y * (int)ui::size.x + x) * 4];
     return abs(at[0] - color.x * 255.f) < 2.5f && abs(at[1] - color.y * 255.f) < 2.5f && abs(at[2] - color.z * 255.f) < 2.5f;
 }
@@ -492,7 +498,7 @@ static void shader_outside() { // tests/shaders/around.hlsl, blue inside its sha
     report("", is(panel, 150, 178, blue) && is(panel, 150, 182, background_color) && is(panel, 82, 182, background_color), "but not where that cuts off the shape itself");
 
     static const auto bare = [] { // a button and its frame, hovered
-        input::add_mouse_pos(t_vec2(150, 120));
+        mouse_to(t_vec2(150, 120));
         core::set_cursor(t_vec2(100, 100));
         widgets::button("##bare", t_vec2(100, 40));
     };
@@ -508,7 +514,7 @@ static void shader_outside() { // tests/shaders/around.hlsl, blue inside its sha
     };
     report("", drawn([] { style::scoped look(style::fills::button, shaders::around{ .inner = clear, .outer = clear }); bare(); }) == 0 &&
         drawn([] { style::scoped look(style::fills::button, shaders::plain{ .tint = clear }); bare(); }) > 200, "a widget leaves its border and glow to one like that");
-    input::add_mouse_pos(t_vec2(-FLT_MAX, -FLT_MAX));
+    mouse_to(t_vec2(-FLT_MAX, -FLT_MAX));
 }
 
 static t_texture one_color(t_rgba color) {
@@ -728,7 +734,7 @@ static void strengths() { // of the effects in a theme, see t_look::effects
                 counts[i] += !strcmp(command.shader->name, shaders[i]);
         return counts;
     };
-    input::add_mouse_pos(t_vec2(60, 120));
+    mouse_to(t_vec2(60, 120));
     for (int i = 0; i < 2; i++)
         ui::render(with_everything);
     input::add_mouse_button(input::left, true);
@@ -783,7 +789,7 @@ static void strengths() { // of the effects in a theme, see t_look::effects
     report("", halves, "half as strong is half of it:" + parts);
 
     // graphite
-    input::add_mouse_pos(t_vec2(-FLT_MAX, -FLT_MAX));
+    mouse_to(t_vec2(-FLT_MAX, -FLT_MAX));
     themes::set(themes::dark, true);
     ui::render(with_everything);
     themes::set(themes::graphite);
@@ -818,7 +824,7 @@ static void strengths() { // of the effects in a theme, see t_look::effects
     lines.groupbox.border_size = 3.f;
     lines.popup.border = t_color(0, 255, 0);
     themes::set(lines, true);
-    input::add_mouse_pos(t_vec2(60, 120));
+    mouse_to(t_vec2(60, 120));
     for (const bool down : { false, true, false }) {
         input::add_mouse_button(input::left, down);
         ui::render(with_everything);
@@ -832,7 +838,7 @@ static void strengths() { // of the effects in a theme, see t_look::effects
         below++;
     report("", is(pixels, 400, 55, red) && is(pixels, 10, 300, red) && !is(pixels, 14, 300, red) && below < 400 && is(pixels, 400, below, green) && is(pixels, 20, below - 10, green), "a theme can put a line around the groupboxes and the popups");
     core::close_popups(0);
-    input::add_mouse_pos(t_vec2(-FLT_MAX, -FLT_MAX));
+    mouse_to(t_vec2(-FLT_MAX, -FLT_MAX));
     themes::set(before, true);
     ui::render(with_everything);
     frame([] {});
@@ -1056,7 +1062,8 @@ static void on_their_way() { // nothing waits for the gpu, so what a frame needs
     std::fill(pixels.begin(), pixels.end(), blue);
     platform::update_texture(images[0], (const unsigned char*)pixels.data(), width, 0, 0, width / 2, height);
     shown = picture(show);
-    report("", is(shown, 15, 65, t_color(blue)) && is(shown, 35, 65, t_color(red)), "changed twice before a frame, an image shows both changes");
+    const int left = ui::right_to_left ? 35 : 15; // the picture isn't mirrored
+    report("", is(shown, left, 65, t_color(blue)) && is(shown, 50 - left, 65, t_color(red)), "changed twice before a frame, an image shows both changes");
 
     for (int i = 0; i < 24; i++) { // the last frames are still being drawn, the validation layers say when something they use is gone
         const t_rgba one = color(i % 12);
@@ -1157,7 +1164,7 @@ static void idling() {
     const auto idles = [&](const effects::t_fill& with) {
         fill = with;
         for (int i = 0; i < 60; i++) {
-            input::add_mouse_pos(t_vec2(300.f + i, 300.f)); // over nothing else
+            mouse_to(t_vec2(300.f + i, 300.f)); // over nothing else
             ui::render([] {
                 window::begin("idle", t_vec2(0, 0), ui::size);
                 effects::draw(core::drawlist(), t_vec2(0, 0), ui::size, fill);
@@ -1175,12 +1182,12 @@ static void idling() {
         }
         return -1;
     };
-    input::add_mouse_pos(t_vec2(-FLT_MAX, -FLT_MAX));
+    mouse_to(t_vec2(-FLT_MAX, -FLT_MAX));
     report("", frames_to_idle(120) > 0, "a window where nothing moves goes idle");
-    input::add_mouse_pos(t_vec2(700, 500));
+    mouse_to(t_vec2(700, 500));
     ui::render(window);
     report("", ui::idle(), "the mouse over nothing leaves it idle");
-    input::add_mouse_pos(t_vec2(20, 20));
+    mouse_to(t_vec2(20, 20));
     ui::render(window);
     ui::render(window);
     report("", !ui::idle(), "the mouse over the slider wakes it up");
@@ -1320,7 +1327,7 @@ static void drawing(const char* save_to) { // through the renderer and back
         report("", false, "capture() has every pixel of the frame");
         return;
     }
-    const auto at = [&](int x, int y) { return &pixels[((size_t)y * width + x) * 4]; };
+    const auto at = [&](int x, int y) { return &pixels[((size_t)y * width + (ui::right_to_left ? width - 1 - x : x)) * 4]; };
     report("", at(120, 150)[0] == 255 && at(120, 150)[1] == 0 && at(120, 150)[2] == 0, "a red rect is red");
     report("", at(50, 50)[0] == 20 && at(50, 50)[3] == 255, "what's around it isn't");
     report("", at(303, 150)[2] > 240 && at(396, 150)[1] > 240, "a gradient goes from its first color to its second");
@@ -1365,9 +1372,11 @@ static void typing() {
     static widgets::t_text_options options;
     static int submitted, changes;
     static float value;
+    static t_rect box;
     const t_ui items = [] {
         core::set_cursor(t_vec2(10, 10));
         const widgets::t_text_result result = widgets::text_box("Text", &text, options);
+        box = t_rect(core::last.rect.Min, t_vec2(core::last.rect.Min.x + core::item_width(render::text::size("Text").x), core::last.rect.Max.y));
         changes += result;
         submitted += result.submitted;
         widgets::text_box("Other", &other);
@@ -1425,7 +1434,7 @@ static void typing() {
     report("", text == "1234 56", "and put a space into a number, the cursor stays behind what was typed: " + text);
 
     text = "one two three";
-    input::add_mouse_pos(t_vec2(10.f + style::frame::size_padding.x + render::text::size("one tw").x, 25.f));
+    mouse_to(in_text(box, t_vec2(10.f + style::frame::size_padding.x + render::text::size("one tw").x, 25.f)));
     for (int i = 0; i < 30; i++)
         frame(items);
     press_mouse(items);
@@ -1435,7 +1444,7 @@ static void typing() {
     press_mouse(items);
     press_with({ keys::control }, 'C', items);
     report("", word == "two" && platform::clipboard() == "one two three", "a double click selects a word, a triple one all of it");
-    input::add_mouse_pos(t_vec2(10.f + style::frame::size_padding.x + render::text::size("one two").x - 2.f, 25.f));
+    mouse_to(in_text(box, t_vec2(10.f + style::frame::size_padding.x + render::text::size("one two").x - 2.f, 25.f)));
     for (int i = 0; i < 30; i++)
         frame(items);
     press_mouse(items);
@@ -1464,7 +1473,7 @@ static void typing() {
     press_key(keys::enter, items);
     type("y", items);
     report("", out && text == "y", "escape leaves it, enter goes back in");
-    input::add_mouse_pos(t_vec2(700, 550));
+    mouse_to(t_vec2(700, 550));
     frame(items);
     frame(items);
     press_mouse(items);
@@ -1560,7 +1569,7 @@ static t_rect both_inner; // of the first one, without the ring around it
 static void both_areas() {
     core::set_cursor(t_vec2(10, 10));
     widgets::text_area("##changing", &changing, 50, { .width = both_width });
-    both_inner = t_rect(core::last.rect.Min + style::frame::size_padding * 0.5f, core::last.rect.Max - style::frame::size_padding * 0.5f);
+    both_inner = core::in_window(t_rect(core::last.rect.Min + style::frame::size_padding * 0.5f, core::last.rect.Max - style::frame::size_padding * 0.5f));
     unchanged = changing;
     const accessibility::t_node* const typed_in = accessibility::tree().focused();
     if (typed_in && typed_in->cursor >= 0 && typed_in->cursor <= (int)unchanged.size()) // what's put together there shows too
@@ -1581,8 +1590,8 @@ static bool draw_the_same() {
     const ImDrawData* data = core::draw_data();
     for (int list = 0; list < data->CmdListsCount; list++)
         for (const ImDrawVert& v : data->CmdLists[list]->VtxBuffer) {
-            const bool second = v.pos.x >= 400.f;
-            const t_vec2 pos(second ? v.pos.x - 400.f : v.pos.x, v.pos.y);
+            const bool second = (v.pos.x >= 400.f) != ui::right_to_left;
+            const t_vec2 pos(!second ? v.pos.x : ui::right_to_left ? v.pos.x + 400.f : v.pos.x - 400.f, v.pos.y);
             if ((v.uv.x != fill.x || v.uv.y != fill.y) && both_inner.Contains(pos))
                 letters[second].push_back(t_vec4(pos.x, pos.y, v.uv.x, v.uv.y));
         }
@@ -1670,6 +1679,16 @@ static void long_text() {
 
     const int differ = lines_differ(1, 1500);
     report("", differ == 0, "only the lines around a change are worked out again, and they come out as all of them do: " + std::to_string(differ) + " times they didn't");
+    int turned = 0; // in a ui from the right the ones without letters start there
+    for (int i = 0; i <= 45; i++) {
+        changing = "one two three four 12 12 12 12 12 12 12 12 12";
+        frame(both_areas);
+        changing.insert(i, "\n");
+        turned += !draw_the_same();
+        changing.erase(i, 1);
+        turned += !draw_the_same();
+    }
+    report("", turned == 0, "after a line break anywhere in a paragraph too");
 
     changing = "a line that's a lot longer than the area is wide breaks somewhere else in another font";
     both_width = 100.f;
@@ -1717,6 +1736,7 @@ static void long_text() {
     const auto line = [](int n) { // what's written in it
         add_keys({ keys::control, keys::home });
         add_keys({ keys::down }, n);
+        add_keys({ keys::home });
         add_keys({ keys::shift, keys::end });
         add_keys({ keys::control, 'C' });
         frame(both_areas);
@@ -1956,24 +1976,40 @@ static void scripts() {
     const t_vec2 pad = style::frame::size_padding;
     t_rect rect;
     float across = 0.f;
-    frame([&] { across = core::item_width(render::text::size("Shaped").x); box(); rect = core::last.rect; });
-    click(t_vec2(rect.Min.x + pad.x + 2.f, rect.GetCenter().y), box);
+    frame([&] { across = core::item_width(render::text::size("Shaped").x); box(); rect = t_rect(core::last.rect.Min, t_vec2(core::last.rect.Min.x + across, core::last.rect.Max.y)); });
+    click(in_text(rect, t_vec2(rect.Min.x + pad.x + 2.f, rect.GetCenter().y)), box);
     type("y", box);
     const bool at_end = text == ALEF BET GIMEL "y";
     text = ALEF BET GIMEL;
     frame(box);
-    const float box_right = rect.Min.x + across - pad.x - style::themes::active.text_box.cursor_width; // there's room for the cursor
-    click(t_vec2(box_right - width(ALEF) - 2.f, rect.GetCenter().y), box);
+    const float box_right = rect.Min.x + across - pad.x;
+    click(in_text(rect, t_vec2(box_right - width(ALEF) - 2.f, rect.GetCenter().y)), box);
     type("y", box);
     const bool after_alef = text == ALEF "y" BET GIMEL;
     text = ALEF BET GIMEL;
     for (int i = 0; i < 30; i++) // or it's a double click
         frame(box);
-    click(t_vec2(box_right - width(ALEF) - width(BET) * 0.65f, rect.GetCenter().y), box);
+    click(in_text(rect, t_vec2(box_right - width(ALEF) - width(BET) * 0.65f, rect.GetCenter().y)), box);
     type("y", box);
     report("", at_end && after_alef && text == ALEF BET "y" GIMEL, "it's at the right side, and the mouse finds the closest side of its letters");
+    const auto cursor_right = [&](int key) { // where the text cursor ends then, from the text's side of the box
+        press_key(key, box);
+        frame([&] {
+            const style::scoped seen(style::themes::active.text_box.cursor, t_color(1, 2, 3));
+            box();
+        });
+        float right = -FLT_MAX;
+        for (const ImDrawList* list : core::draw_data()->CmdLists)
+            for (const ImDrawVert& v : list->VtxBuffer)
+                if (v.col == IM_COL32(1, 2, 3, 255))
+                    right = ImMax(right, v.pos.x);
+        return right - (core::in_window(t_rect(rect.Min, t_vec2(rect.Min.x + across, rect.Max.y))).Max.x - pad.x);
+    };
+    start(ALEF BET GIMEL);
+    const float at_start = cursor_right(keys::home), behind = cursor_right(keys::end) + width(ALEF BET GIMEL);
+    report("", at_start <= 0.f && at_start >= -1.f && behind <= 0.f && behind >= -2.f, "the text cursor is on the side the text goes on at, and doesn't cover its last letter: " + std::to_string(at_start) + " " + std::to_string(behind));
     start(ALEF BET " " GIMEL);
-    input::add_mouse_pos(t_vec2(box_right - width(ALEF BET) + 2.f, rect.GetCenter().y));
+    mouse_to(in_text(rect, t_vec2(box_right - width(ALEF BET) + 2.f, rect.GetCenter().y)));
     for (int i = 0; i < 30; i++)
         frame(box);
     press_mouse(box);
@@ -1993,8 +2029,8 @@ static void scripts() {
     const t_ui area = [] { widgets::text_area("Shaped", &lines, 3, { .width = 200.f }); };
     lines = "abc\n" ALEF BET "\n\n" GIMEL;
     core::edit(0);
-    frame([&] { area(); rect = core::last.rect; });
-    click(t_vec2(rect.Min.x + 200.f - pad.x - 2.f, rect.Min.y + pad.y + core::font_size() * 1.5f), area);
+    frame([&] { area(); rect = t_rect(core::last.rect.Min, t_vec2(core::last.rect.Min.x + 200.f, core::last.rect.Max.y)); });
+    click(in_text(rect, t_vec2(rect.Max.x - pad.x - 2.f, rect.Min.y + pad.y + core::font_size() * 1.5f)), area);
     type("x", area);
     press_key(keys::end, area);
     type("y", area);
@@ -2050,6 +2086,200 @@ static void scripts() {
 }
 #endif
 
+static float half_way = 0.3f;
+static const char* const nameless[] = { " ", "  ", "   " };
+
+static void without_texts() { // of all sorts, what's mirrored has to be the picture turned around
+    static bool on = true, off = false;
+    static int second = 1;
+    static float blue[4] = { 0.2f, 0.7f, 0.9f, 0.6f };
+    core::set_cursor(t_vec2(10, 10));
+    widgets::checkbox("##off", &off);
+    widgets::toggle("##on", &on);
+    widgets::button("##button", t_vec2(80, 0));
+    widgets::slider_float("##slider", &half_way, 0.f, 1.f, "");
+    widgets::combo("##combo", &second, nameless, 3);
+    widgets::segmented("##segmented", &second, nameless, 3);
+    widgets::underline_tabs("##tabs", &second, nameless, 3);
+    widgets::progress("##progress", 0.4f);
+    widgets::color_edit("##color", blue);
+    layout::row({ layout::fixed(50.f), layout::grow(), layout::fit() }, [] { widgets::button("##fixed"); }, [] { widgets::button("##grow"); }, [] { widgets::button("##fit"); });
+    scroll_area::begin("##scrolls", t_vec2(150, 100));
+    for (int i = 0; i < 9; i++) {
+        core::push_id(i);
+        widgets::button("##wider", t_vec2(30.f + 10.f * i, 0));
+        core::pop_id();
+    }
+    scroll_area::end();
+    t_drawlist* drawlist = core::drawlist();
+    render::groupbox::body(drawlist, t_vec2(400, 20), t_vec2(740, 200), " ");
+    effects::gradient(drawlist, t_vec2(420, 220), t_vec2(520, 260), t_color(255, 0, 0), t_color(0, 0, 255), 8.f, 0.5f);
+    effects::glow(drawlist, t_vec2(560, 230), t_vec2(620, 260), t_color(255, 0, 0), 8.f, 10.f);
+    drawlist->AddCircleFilled(t_vec2(590, 245), 11.f, t_color(0, 255, 0));
+    drawlist->AddTriangleFilled(t_vec2(420, 300), t_vec2(560, 340), t_vec2(430, 380), t_color(255, 255, 0));
+    effects::blur(drawlist, t_vec2(450, 240), t_vec2(600, 330), t_color(20, 20, 20, 100), 6.f, 8.f);
+}
+
+static std::vector<unsigned char> turned_around(const std::vector<unsigned char>& pixels) {
+    std::vector<unsigned char> out(pixels.size());
+    const int width = (int)ui::size.x;
+    for (size_t i = 0; i * 4 < pixels.size(); i++)
+        memcpy(&out[i * 4], &pixels[(i / width * width + width - 1 - i % width) * 4], 4);
+    return out;
+}
+
+// a part of a picture, somewhere else in another one
+static int moved_different(const std::vector<unsigned char>& a, t_vec2 from, const std::vector<unsigned char>& b, t_vec2 to, t_vec2 size, int by) {
+    const int width = (int)ui::size.x;
+    int off = 0;
+    for (int y = 0; y < (int)size.y; y++)
+        for (int x = 0; x < (int)size.x; x++)
+            for (int c = 0; c < 3; c++)
+                if (abs(a[(((int)from.y + y) * width + (int)from.x + x) * 4 + c] - b[(((int)to.y + y) * width + (int)to.x + x) * 4 + c]) > by) {
+                    off++;
+                    break;
+                }
+    return off;
+}
+
+static void from_the_right() { // see core::mirrored(). the other tests run in such a ui, too, with --from-the-right
+    accessibility::reduced_motion = accessibility::on;
+    accessibility::listen(true);
+    mouse_to(t_vec2(-FLT_MAX, -FLT_MAX));
+    const auto from_left = [](void (*items)()) {
+        picture_later(items); // what goes by the last frame
+        return picture(items);
+    };
+    const auto from_right = [&](void (*items)()) {
+        const style::scoped way(ui::right_to_left, true);
+        return from_left(items);
+    };
+    const style::themes::t_theme before = style::themes::active;
+    style::themes::t_theme no_grain = before; // it isn't mirrored
+    no_grain.effects.grain = 0.f;
+    style::themes::set(no_grain, true);
+    std::vector<unsigned char> left = from_left(without_texts), right = from_right(without_texts);
+    style::themes::set(before, true);
+    const int off_by = different(turned_around(left), right, 5); // glass is blurred in steps that begin at the left
+    report("", left != right && off_by == 0, "a ui from the right is the picture of the one from the left turned around: " + std::to_string(off_by) + " pixels are off");
+
+    const auto as_it_is = [&](void (*items)(), t_vec2 at, t_vec2 size) { // the same there, but on the other side
+        left = from_left(items), right = from_right(items);
+        size = t_vec2(ceilf(size.x), ceilf(size.y));
+        return moved_different(left, at, right, t_vec2(ui::size.x - at.x - size.x, at.y), size, 1);
+    };
+    static t_texture halves;
+    const t_rgba pixels[] = { IM_COL32(255, 0, 0, 255), IM_COL32(0, 0, 255, 255) };
+    halves = platform::create_texture((const unsigned char*)pixels, 2, 1);
+    static const char* const line = "Some text, (1) and 2", *const lines = "Some that's longer than one line is wide";
+    int off = as_it_is([] { render::text::draw(core::drawlist(), t_vec2(100, 100), IM_COL32_WHITE, line); }, t_vec2(100, 100), render::text::size(line));
+    off += as_it_is([] { core::drawlist()->AddText(nullptr, 0.f, t_vec2(100, 100), IM_COL32_WHITE, lines, nullptr, 120.f); }, t_vec2(100, 100),
+        core::font()->CalcTextSizeA(core::font_size(), FLT_MAX, 120.f, lines));
+    off += as_it_is([] {
+        core::drawlist()->AddImage(halves, t_vec2(100, 100), t_vec2(160, 140));
+        core::drawlist()->AddImageRounded(halves, t_vec2(100, 150), t_vec2(160, 190), t_vec2(0, 0), t_vec2(1, 1), IM_COL32_WHITE, 12.f);
+        core::drawlist()->AddImageQuad(halves, t_vec2(110, 200), t_vec2(160, 210), t_vec2(150, 260), t_vec2(100, 250));
+    }, t_vec2(100, 100), t_vec2(60, 160));
+    static bool on = true;
+    off += as_it_is([] { core::set_cursor(t_vec2(100, 100)); widgets::checkbox("##on", &on); }, t_vec2(100, 100), t_vec2(18, 18));
+    report("", off == 0, "texts, pictures and check marks in it are as they were: " + std::to_string(off) + " pixels aren't");
+    platform::destroy_texture(halves);
+
+    static std::string written;
+    static widgets::t_text_options options;
+    options = { .hint = "Nothing yet", .width = 200.f };
+    static const auto box = [] { core::set_cursor(t_vec2(100, 100)); widgets::text_area("##written", &written, 3, options); };
+    const t_vec2 inside = t_vec2(100, 100) + style::frame::size_padding;
+    const auto keeps_side = [&](const char* text) { written = text; return as_it_is(box, t_vec2(100, 100), t_vec2(200, 60)) == 0; };
+    const auto changes_side = [&](const char* text, const char* shown) { // its picture is at the other end of the box
+        written = text;
+        return as_it_is(box, inside, render::text::size(shown)) == 0 && left != right;
+    };
+    report("", keeps_side("int main() {\n    return 1;") && !keeps_side("12:30"), "a text that has a direction is at the same side of a text box");
+    report("", changes_side("12:30", "12:30") && changes_side("(1, 2)", "(1, 2)") && changes_side("", options.hint), "one without letters is at the right, and so is the hint");
+    options = {};
+    written = "secret";
+    static const auto secret = [] { core::set_cursor(t_vec2(100, 100)); widgets::text_box("##secret", &written, { .password = true, .width = 200.f }); };
+    left = from_left(secret), right = from_right(secret);
+    report("", left != right && different(turned_around(left), right, 2) == 0, "a password's dots start there");
+
+    static const auto probe = [] { effects::draw(core::drawlist(), t_vec2(100, 100), t_vec2(200, 200), shaders::probe{}); };
+    left = from_left(probe), right = from_right(probe);
+    const int mirrored = (int)ui::size.x - 300; // where the drawing's at then
+    const auto colored = [](const std::vector<unsigned char>& pixels, int x, int y, t_vec4 color) { return is(pixels, x, y, color); };
+    report("", colored(left, 125, 145, t_vec4(0.f, 0.25f, 0.f, 1.f)) && colored(right, mirrored + 125, 145, t_vec4(1.f, 0.75f, 0.f, 1.f)) && colored(right, mirrored + 125, 160, t_vec4(0.25f, 0.f, 0.f, 1.f)),
+        "a shader isn't mirrored, but it can tell");
+    static const auto follows = [] { effects::draw(core::drawlist(), t_vec2(100, 100), t_vec2(200, 200), shaders::moving{}); };
+    input::add_mouse_pos(t_vec2(mirrored + 130.f, 160.f));
+    right = from_right(follows);
+    input::add_mouse_pos(t_vec2(-FLT_MAX, -FLT_MAX));
+    const unsigned char* const pixel = &right[(150 * (int)ui::size.x + mirrored + 150) * 4];
+    report("", abs(pixel[1] - 77) < 3 && abs(pixel[2] - 153) < 3, "and the mouse is where it sees it");
+
+    // the rest of it, with an app's helpers
+    testing::t_app app([] {
+        window::begin("app", t_vec2(0, 0), ui::size);
+        render::titlebar();
+        core::set_cursor(t_vec2(20, 60));
+        widgets::button("First");
+        core::same_line();
+        widgets::button("Second");
+        widgets::slider_float("Slider", &half_way, 0.f, 1.f);
+        {
+            const core::from_left as_it_reads;
+            widgets::button("Third");
+            core::same_line();
+            widgets::button("Fourth");
+            widgets::slider_float("Other", &half_way, 0.f, 1.f);
+            static int color = 0;
+            const char* const colors[] = { "Red", "Green" };
+            widgets::combo("Color", &color, colors, 2);
+        }
+        window::end();
+    });
+    app.use([] {
+        ui::right_to_left = true;
+        style::titlebar::buttons = true;
+        platform::resizable = true;
+    });
+    app.settle();
+    const auto x = [&](const char* name) { return app.find(name)->rect.GetCenter().x; };
+    const float width = ui::size.x;
+    report("", x("First") > x("Second") && x("Second") > width * 0.5f && x("Close") < x("Maximize") && x("Close") < 30.f, "it begins at the right, the window's buttons are at the left");
+    report("", x("Third") < x("Fourth") && app.find("Third")->rect.Min.x < 100.f, "a part of it can begin at the left");
+    float maximize = 0.f;
+    app.use([&] { maximize = platform::maximize_button.GetCenter().x; });
+    report("", fabsf(maximize - x("Maximize")) < 0.01f, "the system is told where they are in the window");
+
+    half_way = 0.5f;
+    app.click("Second");
+    app.press(keys::tab); // shows where the keyboard is
+    app.press(keys::tab);
+    app.press(keys::left);
+    report("", fabsf(half_way - 0.51f) < 0.0001f, "a slider goes up to the left");
+    app.click({ app.find("Slider")->rect.Max.x - 20.f, app.find("Slider")->rect.GetCenter().y });
+    const float near_start = half_way;
+    app.click({ app.find("Other")->rect.Min.x + 20.f, app.find("Other")->rect.GetCenter().y });
+    const float in_part = half_way;
+    app.press(keys::tab);
+    app.press(keys::right);
+    report("", near_start > 0.f && near_start < 0.1f && fabsf(near_start - in_part) < 0.01f && half_way > in_part, "the mouse is where it is in the window, and in the part from the left it's the other way around");
+    app.click("Color");
+    const t_rect opened = app.find({ "Green", accessibility::e_role::option })->rect;
+    app.click("Green");
+    report("", app.value("Color") == "Green" && opened.Min.x < 40.f, "what opens in there is from the left, too");
+
+    const std::vector<unsigned char> as_before = app.picture();
+    app.use([] { ui::right_to_left = false; });
+    app.settle();
+    report("", x("First") < x("Second") && x("First") < 100.f && x("Close") > width - 30.f, "it can be changed while it's running");
+    app.use([] { ui::right_to_left = true; });
+    app.settle();
+    report("", app.picture() == as_before, "and back again");
+    accessibility::listen(false);
+    accessibility::reduced_motion = accessibility::follow_system;
+}
+
 static void menus() {
     static int saved = 0, opened = 0, off = 0;
     t_rect file, save, recent, old, label;
@@ -2091,7 +2321,7 @@ static void menus() {
     report("", opens && saved == 1 && !menu_open, "a menu opens under its button, picking from it closes it");
 
     click(file.GetCenter(), items);
-    input::add_mouse_pos(recent.GetCenter());
+    mouse_to(recent.GetCenter());
     for (int i = 0; i < 30; i++) frame(items);
     const bool by_mouse = sub_open && old.Min.x >= recent.Max.x - 1.f;
     click(old.GetCenter(), items);
@@ -2099,9 +2329,9 @@ static void menus() {
     report("", by_mouse && opened == 1 && !menu_open, "a sub menu opens next to the row the mouse is on, picking from it closes both");
 
     click(file.GetCenter(), items);
-    input::add_mouse_pos(recent.GetCenter());
+    mouse_to(recent.GetCenter());
     for (int i = 0; i < 30; i++) frame(items);
-    input::add_mouse_pos(save.GetCenter());
+    mouse_to(save.GetCenter());
     for (int i = 0; i < 30; i++) frame(items);
     report("", menu_open && !sub_open, "it closes when the mouse goes on to another row");
     press_key(keys::escape, items);
@@ -2111,19 +2341,19 @@ static void menus() {
     press_key(keys::enter, items);
     for (int i = 0; i < 3; i++) frame(items);
     press_key(keys::down, items);
-    press_key(keys::right, items);
+    press_key(core::arrow(keys::right), items);
     for (int i = 0; i < 3; i++) frame(items);
     const bool right = sub_open;
-    press_key(keys::left, items);
+    press_key(core::arrow(keys::left), items);
     frame(items);
     const bool left = menu_open && !sub_open;
-    press_key(keys::right, items);
+    press_key(core::arrow(keys::right), items);
     for (int i = 0; i < 3; i++) frame(items);
     press_key(keys::enter, items);
     frame(items);
     report("", right && left && opened == 2 && !menu_open, "the arrows, enter and escape do the same");
 
-    input::add_mouse_pos(label.GetCenter());
+    mouse_to(label.GetCenter());
     frame(items);
     frame(items);
     input::add_mouse_button(input::right, true);
@@ -2174,14 +2404,14 @@ static void tips_and_toasts() {
         widgets::tooltip("Something about it");
         button = core::last.rect;
     };
-    input::add_mouse_pos(t_vec2(400, 400));
+    mouse_to(t_vec2(400, 400));
     frame(items);
-    input::add_mouse_pos(button.GetCenter());
+    mouse_to(button.GetCenter());
     for (int i = 0; i < 10; i++) frame(items);
     const bool early = floating("##tooltip");
     for (int i = 0; i < 40; i++) frame(items);
     const bool shows = floating("##tooltip");
-    input::add_mouse_pos(t_vec2(400, 400));
+    mouse_to(t_vec2(400, 400));
     for (int i = 0; i < 3; i++) frame(items);
     report("", !early && shows && !floating("##tooltip"), "a tooltip comes after a moment, on something disabled too, and goes with the mouse");
 
@@ -2399,7 +2629,7 @@ static void measuring() {
     click(button.GetCenter(), items);
     report("", pressed == 1 && repeated == 0 && core::repeated_ids() == logged, "what's measured can't be used, what's drawn can once");
 
-    input::add_mouse_pos(t_vec2(-10, -10));
+    mouse_to(t_vec2(-10, -10));
     t_rect box;
     const t_ui typing = [&] {
         core::set_cursor(t_vec2(0, 100));
@@ -2593,7 +2823,7 @@ static void states() { // one ui doesn't notice another being built between its 
         widgets::list("Rows", 500, [](int i) { widgets::text(("row " + std::to_string(i)).c_str()); });
     };
     const auto step = [&items](int i) { // clicks, keys, the wheel and a popup
-        input::add_mouse_pos(t_vec2(40.f + (i * 37) % 300, 20.f + (i * 53) % 420));
+        mouse_to(t_vec2(40.f + (i * 37) % 300, 20.f + (i * 53) % 420));
         if (i % 7 == 2) input::add_mouse_button(input::left, true);
         if (i % 7 == 4) input::add_mouse_button(input::left, false);
         if (i % 11 == 5) input::add_wheel(-1.f);
@@ -2818,7 +3048,7 @@ static void in_parts() {
         return -1;
     };
     const auto result = [&](int differs) { return differs < 0 ? ": " + std::to_string((int)(share * 100.0 + 0.5)) + "% of the pixels, " + std::to_string(changes) + " frames are new" : ", not in frame " + std::to_string(differs); };
-    input::add_mouse_pos(t_vec2(-FLT_MAX, -FLT_MAX));
+    mouse_to(t_vec2(-FLT_MAX, -FLT_MAX));
     int differs = same_in_parts(draw_shapes, 160, [](int i) {
         if (i == 0) {
             dice = 11;
@@ -2839,7 +3069,7 @@ static void in_parts() {
             on = false, amount = 0.3f, picked = 0, text = "some\nlines\nof\ntext\nto\nscroll";
             core::close_popups(0);
         }
-        input::add_mouse_pos(i < 20 ? t_vec2(-FLT_MAX, -FLT_MAX) : t_vec2(40.f + (float)(i * 5 % 200), 70.f + (float)(i * 3 % 400)));
+        mouse_to(i < 20 ? t_vec2(-FLT_MAX, -FLT_MAX) : t_vec2(40.f + (float)(i * 5 % 200), 70.f + (float)(i * 3 % 400)));
         if (i % 13 == 2 && i > 20) input::add_mouse_button(input::left, true);
         if (i % 13 == 4) input::add_mouse_button(input::left, false);
         if (i % 11 == 5 && i > 20) input::add_wheel(-1.f);
@@ -3106,7 +3336,7 @@ static void several_windows() { // off-screen, tests/window.cpp has real ones
         report("", scale == 2.f && large == normal * 2.f && platform::display_size().x > 0.f, "each has its own scale");
         name.clear();
         app.hover("Settings");
-        app.use([] { input::add_mouse_pos(t_vec2(-FLT_MAX, -FLT_MAX)); });
+        app.use([] { mouse_to(t_vec2(-FLT_MAX, -FLT_MAX)); });
         app.wait(0.5);
         report("", app.picture() == alone, "and the first one looks like it did before there was another");
         second.use([] { style::set_scale(1.f); });
@@ -3164,7 +3394,7 @@ static void made_by_an_app() { // widgets::custom(), beside what examples/own_wi
     const bool left_alone = turned == 150.f;
     input::add_mouse_button(input::left, true);
     frame(items);
-    input::add_mouse_pos(frame_of.GetCenter() + t_vec2(0.f, 75.f));
+    mouse_to(frame_of.GetCenter() + t_vec2(0.f, 75.f));
     frame(items);
     input::add_mouse_button(input::left, false);
     frame(items);
@@ -3177,6 +3407,7 @@ static void made_by_an_app() { // widgets::custom(), beside what examples/own_wi
 }
 
 int main(int argc, char** argv) {
+    const bool from_the_right = argc > 1 && std::string_view(argv[1]) == "--from-the-right";
     initialize::context();
     add_early();
     if (!platform::create_offscreen(ui::size))
@@ -3184,6 +3415,7 @@ int main(int argc, char** argv) {
     initialize::fonts();
     ui::fixed_step = 1.f / 60.f;
     input::add_focus(true);
+    ui::right_to_left = from_the_right;
     frame([] {});
 
     wheel_backlog();
@@ -3205,8 +3437,10 @@ int main(int argc, char** argv) {
     find_shader();
     shader_parameters();
     shader_outside();
-    shader_pictures();
-    shader_on_text();
+    if (!from_the_right) { // what's in a picture or a shader isn't mirrored
+        shader_pictures();
+        shader_on_text();
+    }
     shader_fills();
     customizing();
     strengths();
@@ -3227,13 +3461,17 @@ int main(int argc, char** argv) {
     states();
     in_parts();
     tested();
+    if (!from_the_right)
+        ::from_the_right();
     several_windows();
     made_by_an_app();
     lost_device();
     on_their_way();
-    changed_images();
-    loading_images();
-    drawing(argc > 1 ? argv[1] : nullptr);
+    if (!from_the_right) {
+        changed_images();
+        loading_images();
+    }
+    drawing(argc > 1 && !from_the_right ? argv[1] : nullptr);
     many_effects();
 #ifdef WITH_SCRIPTS
     scripts();

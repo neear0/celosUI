@@ -34,9 +34,10 @@ namespace celosia::resources::shaping {
 		float place(const t_line& line, int i) const; // where the cursor is before the character at i
 		float at(const t_line& line, float x) const;  // the other way around, it isn't whole inside of a character
 	};
-	enum e_direction { automatic, to_right, to_left }; // of a paragraph, automatic goes by its first letter
+	enum e_direction { automatic, to_right, to_left }; // of a paragraph, automatic goes by its first letter. one without any goes like the ui
 
 	bool needed(const char* text, const char* end); // there's something in it that can't be drawn a character at a time. never without CELOSUI_SCRIPTS
+	bool goes_left(std::string_view paragraph, bool without_letters); // by its first letter. numbers, signs and emoji aren't any, without_letters is for one that has nothing else
 	const t_layout& layout(ImFont* font, std::string_view text, float wrap_width = 0.f, e_direction direction = automatic); // kept while it's used, until the next one is asked for
 	void draw(ImDrawList* drawlist, ImFont* font, float scale, ImVec2 pos, ImU32 color, const ImVec4& clip, const t_layout& layout, bool cut); // cut: at the clip rect, instead of leaving that to the gpu
 

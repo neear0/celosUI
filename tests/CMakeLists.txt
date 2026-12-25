@@ -21,7 +21,8 @@ endif()
 
 set(misused "Validation Error") # vulkan's validation layers print it when they're on, see .github/workflows/build.yml
 add_test(NAME checks COMMAND celosui_checks)
-set_tests_properties(checks PROPERTIES FAIL_REGULAR_EXPRESSION ${misused})
+add_test(NAME checks_from_the_right COMMAND celosui_checks --from-the-right)
+set_tests_properties(checks checks_from_the_right PROPERTIES FAIL_REGULAR_EXPRESSION ${misused} RESOURCE_LOCK checks) # they change the same files
 add_test(NAME shader_mistakes COMMAND ${CMAKE_COMMAND} -DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/shader_parameters.cmake -DFOLDER=${CMAKE_CURRENT_BINARY_DIR}/mistakes
     -P ${CMAKE_CURRENT_SOURCE_DIR}/shader_mistakes.cmake)
 

@@ -179,15 +179,16 @@ void celosia::accessibility::item(e_role role, const char* label, const t_about&
     const core::t_last& last = core::last;
     last_node = add(last.id, role, label, about, parents.back());
     t_node& node = building().nodes[last_node];
-    node.rect = last.rect;
+    const ImRect clip = core::clip_in_window(last.surface);
+    node.rect = core::in_window(last.rect);
     node.is_item = last.id != 0;
     if (last.takes_focus)
         node.state |= state_focusable;
-    if (!last.surface->shown || !last.rect.Overlaps(last.surface->clip))
+    if (!last.surface->shown || !node.rect.Overlaps(clip))
         node.state |= state_hidden;
     else {
-        node.shown = last.rect;
-        node.shown.ClipWithFull(last.surface->clip);
+        node.shown = node.rect;
+        node.shown.ClipWithFull(clip);
     }
 }
 

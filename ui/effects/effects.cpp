@@ -165,6 +165,22 @@ void celosia::effects::new_frame() {
     goes_on = false;
 }
 
+void celosia::effects::mirror(int constants_from, int batched_from, float about) {
+    const float both = to_pixels(about);
+    for (const t_command& command : commands)
+        if (command.first >= constants_from) {
+            constants_from = command.first + 1; // the same constants come again for what goes on after something inside of it, see stop()
+            float* const rect = &constants[command.first]; // t_constants and t_inputs begin with it
+            const float left = rect[0];
+            rect[0] = both - rect[2];
+            rect[2] = both - left;
+        }
+    for (size_t i = batched_from; i < batch.size(); i++) {
+        ImVec4& rect = batch[i].rect;
+        rect = ImVec4(both - rect.z, rect.y, both - rect.x, rect.w);
+    }
+}
+
 static bool add_command(const celosia::effects::t_fill& fill, ImVec2 min, ImVec2 max, const celosia::effects::t_shape& shape, bool own_shape) { // false when it can't be drawn
     using namespace celosia;
     using namespace celosia::effects;
@@ -190,6 +206,8 @@ static bool add_command(const celosia::effects::t_fill& fill, ImVec2 min, ImVec2
     if (fill.shader->uses & uses_mouse) {
         const ImVec2 mouse = input::mouse_pos();
         in.mouse = mouse.x == -FLT_MAX ? ImVec2(-10.f, -10.f) : (mouse - min) / ImMax(max - min, ImVec2(1.f, 1.f));
+        if (core::mirrored() && mouse.x != -FLT_MAX) // a shader isn't, it begins at the left like a picture
+            in.mouse.x = 1.f - in.mouse.x;
     }
     in.rounding = to_pixels(shape.rounding);
     in.hovered = shape.hovered;
@@ -197,6 +215,7 @@ static bool add_command(const celosia::effects::t_fill& fill, ImVec2 min, ImVec2
     in.scale = to_pixels(style::scale);
     in.own_shape = own_shape ? 1.f : 0.f;
     in.alpha = shape.alpha * style::opacity;
+    in.right_to_left = core::mirrored() ? 1.f : 0.f;
 
     float* out = add_command(*fill.shader, fill.floats, fill.reach < FLT_MAX ? to_pixels(fill.reach * style::scale) : FLT_MAX);
     memcpy(commands.back().textures, textures, sizeof(textures));
@@ -263,7 +282,7 @@ void celosia::effects::gradient(ImDrawList* drawlist, ImVec2 min, ImVec2 max, Im
     t_constants c = look(min, max, rounding);
     c.color_a = a;
     c.color_b = b;
-    c.params.y = angle;
+    c.params.y = core::mirrored() ? IM_PI - angle : angle;
     c.params.z = speed;
     c.params.w = speed != 0.f ? (float)fmod(time_at(slow_fps), 2.0 / fabs(speed)) : 0.f; // starts over after a round, a float would get too coarse after a few days
     add_batched(drawlist, 0, shaders::gradient, c, min, max, speed != 0.f);

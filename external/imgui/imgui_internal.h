@@ -362,8 +362,14 @@ struct IMGUI_API ImDrawListSharedData
     ImU8            CircleSegmentCounts[64];    // Precomputed segment count for given radius before we calculate it dynamically (to avoid calculation overhead)
     const ImVec4*   TexUvLines;                 // UV of anti-aliased lines in the atlas
 
+    // The whole frame is mirrored once it's finished (celosia::ui::right_to_left)
+    bool            Mirrored;                   // Text and images are made mirrored then, each about its own middle, so they end up the right way round
+    bool            Turned;                     // In a celosia::core::from_left, whose end mirrors what was drawn in it. Clip rects are mirrored as they come in, so what doesn't change them stays in the same draw
+    float           TurnedAbout;                // x becomes TurnedAbout - x there
+
     ImDrawListSharedData();
     void SetCircleTessellationMaxError(float max_error);
+    ImVec4 Turn(const ImVec4& r, float about) const { return ImVec4(about - r.z, r.y, about - r.x, r.w); }
 };
 
 //-----------------------------------------------------------------------------

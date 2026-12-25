@@ -277,10 +277,24 @@ int ImDrawList::_CalcCircleAutoSegmentCount(float radius) const
         return IM_DRAWLIST_CIRCLE_AUTO_SEGMENT_CALC(radius, _Data->CircleSegmentMaxError);
 }
 
+ImVec2 ImDrawList::GetClipRectMin() const
+{
+    const ImVec4 cr = _Data->Turned ? _Data->Turn(_ClipRectStack.back(), _Data->TurnedAbout) : _ClipRectStack.back();
+    return ImVec2(cr.x, cr.y);
+}
+
+ImVec2 ImDrawList::GetClipRectMax() const
+{
+    const ImVec4 cr = _Data->Turned ? _Data->Turn(_ClipRectStack.back(), _Data->TurnedAbout) : _ClipRectStack.back();
+    return ImVec2(cr.z, cr.w);
+}
+
 // Render-level scissoring. This is passed down to your render function but not used for CPU-side coarse clipping. Prefer using higher-level ImGui::PushClipRect() to affect logic (hit-testing and widget culling)
 void ImDrawList::PushClipRect(const ImVec2& cr_min, const ImVec2& cr_max, bool intersect_with_current_clip_rect)
 {
     ImVec4 cr(cr_min.x, cr_min.y, cr_max.x, cr_max.y);
+    if (_Data->Turned)
+        cr = _Data->Turn(cr, _Data->TurnedAbout);
     if (intersect_with_current_clip_rect)
     {
         ImVec4 current = _CmdHeader.ClipRect;
@@ -299,7 +313,8 @@ void ImDrawList::PushClipRect(const ImVec2& cr_min, const ImVec2& cr_max, bool i
 
 void ImDrawList::PushClipRectFullScreen()
 {
-    PushClipRect(ImVec2(_Data->ClipRectFullscreen.x, _Data->ClipRectFullscreen.y), ImVec2(_Data->ClipRectFullscreen.z, _Data->ClipRectFullscreen.w));
+    const ImVec4 cr = _Data->Turned ? _Data->Turn(_Data->ClipRectFullscreen, _Data->TurnedAbout) : _Data->ClipRectFullscreen;
+    PushClipRect(ImVec2(cr.x, cr.y), ImVec2(cr.z, cr.w));
 }
 
 void ImDrawList::PopClipRect()
@@ -1328,13 +1343,22 @@ void ImDrawList::AddText(const ImFont* font, float font_size, const ImVec2& pos,
 
     IM_ASSERT(font->ContainerAtlas->TexID == _CmdHeader.TextureId);  // Use high-level ImGui::PushFont() or low-level ImDrawList::PushTextureId() to change font.
 
-    ImVec4 clip_rect = _CmdHeader.ClipRect;
+    ImVec4 clip_rect = _Data->Turned ? _Data->Turn(_CmdHeader.ClipRect, _Data->TurnedAbout) : _CmdHeader.ClipRect;
     if (cpu_fine_clip_rect)
     {
         clip_rect.x = ImMax(clip_rect.x, cpu_fine_clip_rect->x);
         clip_rect.y = ImMax(clip_rect.y, cpu_fine_clip_rect->y);
         clip_rect.z = ImMin(clip_rect.z, cpu_fine_clip_rect->z);
         clip_rect.w = ImMin(clip_rect.w, cpu_fine_clip_rect->w);
+    }
+    if (_Data->Mirrored) // About the middle of the whole pixels it takes, like celosia::render::text::size()
+    {
+        const float left = IM_TRUNC(pos.x), about = left * 2.0f + IM_TRUNC(font->CalcTextSizeA(font_size, FLT_MAX, wrap_width, text_begin, text_end).x + 0.99999f);
+        const int first = VtxBuffer.Size;
+        font->RenderText(this, font_size, ImVec2(left, pos.y), col, _Data->Turn(clip_rect, about), text_begin, text_end, wrap_width, cpu_fine_clip_rect != NULL);
+        for (int i = first; i < VtxBuffer.Size; i++)
+            VtxBuffer.Data[i].pos.x = about - VtxBuffer.Data[i].pos.x;
+        return;
     }
     font->RenderText(this, font_size, pos, col, clip_rect, text_begin, text_end, wrap_width, cpu_fine_clip_rect != NULL);
 }
@@ -1354,7 +1378,10 @@ void ImDrawList::AddImage(ImTextureID user_texture_id, const ImVec2& p_min, cons
         PushTextureID(user_texture_id);
 
     PrimReserve(6, 4);
-    PrimRectUV(p_min, p_max, uv_min, uv_max, col);
+    if (_Data->Mirrored)
+        PrimRectUV(p_min, p_max, ImVec2(uv_max.x, uv_min.y), ImVec2(uv_min.x, uv_max.y), col);
+    else
+        PrimRectUV(p_min, p_max, uv_min, uv_max, col);
 
     if (push_texture_id)
         PopTextureID();
@@ -1370,7 +1397,13 @@ void ImDrawList::AddImageQuad(ImTextureID user_texture_id, const ImVec2& p1, con
         PushTextureID(user_texture_id);
 
     PrimReserve(6, 4);
-    PrimQuadUV(p1, p2, p3, p4, uv1, uv2, uv3, uv4, col);
+    if (_Data->Mirrored) // As it is, turned around about the middle of the room it takes
+    {
+        const float about = ImMin(ImMin(p1.x, p2.x), ImMin(p3.x, p4.x)) + ImMax(ImMax(p1.x, p2.x), ImMax(p3.x, p4.x));
+        PrimQuadUV(ImVec2(about - p1.x, p1.y), ImVec2(about - p2.x, p2.y), ImVec2(about - p3.x, p3.y), ImVec2(about - p4.x, p4.y), uv1, uv2, uv3, uv4, col);
+    }
+    else
+        PrimQuadUV(p1, p2, p3, p4, uv1, uv2, uv3, uv4, col);
 
     if (push_texture_id)
         PopTextureID();
@@ -1396,7 +1429,10 @@ void ImDrawList::AddImageRounded(ImTextureID user_texture_id, const ImVec2& p_mi
     PathRect(p_min, p_max, rounding, flags);
     PathFillConvex(col);
     int vert_end_idx = VtxBuffer.Size;
-    ImGui::ShadeVertsLinearUV(this, vert_start_idx, vert_end_idx, p_min, p_max, uv_min, uv_max, true);
+    if (_Data->Mirrored)
+        ImGui::ShadeVertsLinearUV(this, vert_start_idx, vert_end_idx, p_min, p_max, ImVec2(uv_max.x, uv_min.y), ImVec2(uv_min.x, uv_max.y), true);
+    else
+        ImGui::ShadeVertsLinearUV(this, vert_start_idx, vert_end_idx, p_min, p_max, uv_min, uv_max, true);
 
     if (push_texture_id)
         PopTextureID();

@@ -1,4 +1,5 @@
 #include "../ui.h"
+#include <utility>
 
 // text measured and drawn with ImGui's fonts into any draw list. font nullptr is the current font. ImFont::RenderText
 // floors where a line starts, so text lands on whole pixels wherever it's put
@@ -7,12 +8,15 @@ static float font_size(ImFont* font) {
 	return font ? font->FontSize : celosia::core::font_size();
 }
 
-bool celosia::render::icon(ImDrawList* drawlist, const std::string& icon, ImVec2 center, float size, ImU32 color) {
+bool celosia::render::icon(ImDrawList* drawlist, const std::string& icon, ImVec2 center, float size, ImU32 color, bool sideways) {
 	if (icon.empty())
 		return false;
 	ImFont* font = resources::fonts::get(style::themes::active.fonts.icons.name, IM_ROUND(size / style::scale)); // drawn for that size
 	const ImVec2 room = text::size(icon.c_str(), nullptr, font);
+	bool& turned_back = drawlist->_Data->Mirrored; // like any text
+	const bool before = std::exchange(turned_back, turned_back && !sideways);
 	text::draw(drawlist, center - room * 0.5f, color, icon.c_str(), nullptr, font);
+	turned_back = before;
 	return true;
 }
 

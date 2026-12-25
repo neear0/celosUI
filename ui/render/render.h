@@ -16,7 +16,9 @@ namespace celosia::render {
 	void titlebar(); // variables::title across the top of the window, style::titlebar::height tall
 	void panel(t_drawlist* drawlist, t_vec2 min, t_vec2 max, t_color color, float rounding); // glass with the shader background, a flat fill otherwise
 
-	bool icon(t_drawlist* drawlist, const std::string& icon, t_vec2 center, float size, t_rgba color); // one of the theme's (style::themes::t_icons), as tall as a line of that size. false when it's empty, a shape goes there then
+	// one of the theme's (style::themes::t_icons), as tall as a line of that size. false when it's empty, a shape goes there then.
+	// sideways: it points to the side, in a ui from the right that's the other one
+	bool icon(t_drawlist* drawlist, const std::string& icon, t_vec2 center, float size, t_rgba color, bool sideways = false);
 
 	// text in any draw list, font nullptr is the current font. text_end nullptr goes to the end of the string, a label's
 	// shown part ends at label_end(), what's after "##" only makes its id

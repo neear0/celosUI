@@ -48,11 +48,11 @@ function(strip_comments variable)
     set(${variable} "${code}" PARENT_SCOPE)
 endfunction()
 
-set(taken size mouse time rounding hovered held scale from_edge image behind reach shader uses main files write floats images put_images
+set(taken size mouse time rounding hovered held scale right_to_left from_edge image behind reach shader uses main files write floats images put_images
     source_texture source_sampler behind_texture)
 set(theme_colors accent accent_end background panel text)
 set(names "")    # of the parameters so far
-set(floats 15)   # those of effects::t_inputs come first
+set(floats 16)   # those of effects::t_inputs come first
 set(padding 0)
 set(fields "")   # of the shader's constant buffer
 set(members "")  # of the struct

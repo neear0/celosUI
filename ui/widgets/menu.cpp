@@ -55,14 +55,16 @@ static t_row row(const char* label, const char* right, bool checked, bool arrow,
     widgets::render_frame_animated(id, rect.Min, rect.Max, look.row.get(out.hovered || open, held), (float)style::general::rounding * 0.5f);
     ImDrawList* drawlist = core::drawlist();
     render::text::draw(drawlist, pos, look.text, label, end);
-    const ImVec2 at(rect.Max.x - side - right_width, pos.y);
+    const ImVec2 at(rect.Max.x - side - right_width, pos.y), center = at + ImVec2(line, line) * 0.5f;
+    const style::themes::t_icons& icons = style::themes::active.icons;
     if (right)
         render::text::draw(drawlist, at, look.shortcut, right);
-    else if (arrow ? render::icon(drawlist, style::themes::active.icons.right, at + ImVec2(line, line) * 0.5f, line, look.shortcut) : checked && render::icon(drawlist, style::themes::active.icons.check, at + ImVec2(line, line) * 0.5f, line, look.check)) {}
-    else if (arrow)
+    else if (arrow && !render::icon(drawlist, icons.right, center, line, look.shortcut, true))
         ImGui::RenderArrow(drawlist, at + ImVec2(line * 0.15f, 0.f), look.shortcut, ImGuiDir_Right, 0.8f);
-    else if (checked)
+    else if (!arrow && checked && !render::icon(drawlist, icons.check, center, line, look.check)) {
+        const core::from_left as_it_is(at.x, at.x + line);
         ImGui::RenderCheckMark(drawlist, at + ImVec2(line * 0.15f, line * 0.2f), look.check, line * 0.7f);
+    }
     return out;
 }
 
@@ -113,11 +115,11 @@ bool celosia::menu::sub(const char* label) {
     const core::t_surface* parent = core::surface();
     const core::t_surface* existing = core::find(id);
     const float width = existing ? existing->size.x : 0.f, top = r.rect.Min.y - IM_TRUNC(style::frame::size_padding.y * 0.8f);
-    const bool fits = parent->pos.x + parent->size.x + width <= ui::display_size.x - style::general::popup_margin;
+    const bool fits = parent->pos.x + parent->size.x + width <= core::window_rect().Max.x - style::general::popup_margin;
     const float x = fits ? parent->pos.x + parent->size.x : parent->pos.x - width;
     if (!::begin(id, label, ImRect(x, top, x, top)))
         return false;
-    if (core::popup_count() == core::popup_level() && input::key_pressed(keys::left, false) && input::focused())
+    if (core::popup_count() == core::popup_level() && input::key_pressed(core::arrow(keys::left), false) && input::focused())
         popup::close_current();
     return true;
 }

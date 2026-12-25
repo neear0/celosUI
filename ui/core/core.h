@@ -23,6 +23,29 @@ namespace celosia::core {
 	void repeated_id(t_id id);
 	int repeated_ids(); // how many were logged so far, always 0 in release builds
 
+	// a ui from the right, ui::right_to_left. it's laid out, drawn and clicked as if it began on the left, and the finished frame is
+	// mirrored. only texts and pictures are the right way round. so a widget of an app's own is from the right along with the others
+	bool mirrored();              // what's being drawn will be, false in a from_left
+	int arrow(int key);           // keys::left for keys::right and the other way around when it is, for keys that move something sideways
+	t_vec2 in_window(t_vec2 pos); // where something being drawn will be in the window, for what the system is told
+	t_rect in_window(const t_rect& rect);
+	t_vec2 from_window(t_vec2 pos); // the other way around, input::mouse_pos() is the mouse with it
+	t_rect window_rect();         // the whole window, where something being drawn has to be to fill it
+
+	// what's between left and right stays as it is from the left, up to the end of the scope: a chart, a check mark, code. widgets in it
+	// too, with everything in them. where nothing is mirrored it does nothing
+	//   const core::from_left chart(min.x, max.x);
+	struct from_left {
+		from_left(); // all the room from the cursor on
+		from_left(float left, float right);
+		~from_left();
+		from_left(const from_left&) = delete;
+	private:
+		void begin(float left, float right);
+		t_drawlist* drawlist = nullptr; // null when it does nothing
+		int vertices = 0, constants = 0, batched = 0; // what's in the lists from there on was drawn in it
+	};
+
 	t_typeface* font();       // what text is drawn in when no font is given, the "default" font
 	float font_size();
 	float frame_height(); // font_size() with the frame padding above and below it, how tall a frame is
@@ -108,7 +131,7 @@ namespace celosia::core {
 		t_vec2 pos, size, padding;
 		t_rect inner;        // pos to pos + size without the scrollbar
 		t_rect clip;         // what items are clipped to
-		t_rect hover_rect;   // where it can be hovered, cut off where what it's in ends
+		t_rect hover_rect;   // where it can be hovered, cut off where what it's in ends. of the ui, not in a from_left
 		t_rect work;         // where its content goes
 		float item_width = 0.f;
 
@@ -127,10 +150,13 @@ namespace celosia::core {
 		float margin = 0.f;  // kept free on the right by what's as wide as there's room, the scrollbar goes in it
 		bool in_cell = false, cell_fills = false; // see layout::row(). fills: widgets are as wide as the cell
 		t_rect cell;         // where its content goes, scrolled along with it
+		bool from_left = false; // begun in a from_left, all of it is
+		float about = 0.f;   // and x would be about - x in the ui
 
 		t_surface();
 	};
 	t_surface* surface();          // the one being filled
+	t_rect clip_in_window(const t_surface* surface); // its clip, where that is in the window
 	t_surface* find(t_id id);   // a surface by id, null when there's none
 	t_surface* begin_surface(t_id id, t_surface::e_kind kind, t_vec2 pos, t_vec2 size, t_vec2 padding);
 	void end_surface();

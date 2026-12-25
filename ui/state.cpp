@@ -103,7 +103,7 @@ static const ui::t_kept window(variables::title, ui::size, ui::active, ui::time,
     inputsystem::registry::watched, inputsystem::registry::state, inputsystem::registry::previous, animations::values, animations::delta_time, effects::time);
 static const ui::t_kept items(core::last, core::disabled, core::reached, render::tab_content, render::groupbox::room, render::groupbox::index, style::scale, style::opacity);
 static const ui::t_kept values(ui::of_app, variables::config::ints, variables::config::floats, variables::config::bools, variables::config::vec2, variables::config::strings,
-    variables::temporary::ints, variables::temporary::floats, variables::temporary::bools, variables::temporary::vec2, variables::temporary::strings, ui::idle_interval, core::keyboard_nav);
+    variables::temporary::ints, variables::temporary::floats, variables::temporary::bools, variables::temporary::vec2, variables::temporary::strings, ui::idle_interval, ui::right_to_left, core::keyboard_nav);
 static const ui::t_kept sizes(ui::of_app, style::general::rounding, style::general::rounding_window, style::general::rounding_popup, style::general::scroll_speed, style::general::scroll_multiplier,
     style::general::padding, style::general::spacing, style::general::inner_spacing, style::general::popup_margin, style::scrollbar::width, style::scrollbar::rounding, style::scrollbar::grab_min,
     style::layout::gap, style::layout::align, style::titlebar::height, style::titlebar::button_size, style::titlebar::buttons, style::titlebar::padding, style::sidebar::width,
