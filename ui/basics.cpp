@@ -22,7 +22,7 @@ void celosia::from_hsv(float h, float s, float v, float& r, float& g, float& b) 
 		return;
 	}
 	h = fmodf(h, 1.f) / (60.f / 360.f);
-	const int sixth = (int)h;
+	const int sixth = std::isnan(h) ? 0 : (int)h;
 	const float along = h - (float)sixth;
 	const float low = v * (1.f - s), falling = v * (1.f - s * along), rising = v * (1.f - s * (1.f - along));
 	switch (sixth) {

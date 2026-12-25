@@ -517,6 +517,8 @@ void t_drawlist::push_clip(const t_vec2& min, const t_vec2& max, bool inside) {
 	t_rect rect = turn(t_rect(min, max));
 	if (inside)
 		rect.clip(now.clip);
+	if (std::isnan(rect.min.x + rect.min.y + rect.max.x + rect.max.y))
+		rect = {};
 	rect.max = larger(rect.min, rect.max);
 	clips.push_back(rect);
 	now.clip = rect;

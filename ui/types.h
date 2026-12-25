@@ -63,7 +63,7 @@ namespace celosia {
 		constexpr operator t_vec4() const { return value; }
 		constexpr operator t_rgba() const { return byte(value.x) | byte(value.y) << 8 | byte(value.z) << 16 | byte(value.w) << 24; }
 	private:
-		static constexpr t_rgba byte(float value) { return (t_rgba)((value < 0.f ? 0.f : value > 1.f ? 1.f : value) * 255.f + 0.5f); }
+		static constexpr t_rgba byte(float value) { return (t_rgba)((value > 0.f ? value < 1.f ? value : 1.f : 0.f) * 255.f + 0.5f); }
 	};
 
 	struct t_rect {

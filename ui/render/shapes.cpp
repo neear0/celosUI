@@ -24,6 +24,12 @@ static celosia::t_rgba over(int grey, celosia::t_rgba color) { // color on an op
 	return rgba(lerp(grey, (int)(color & 0xFF), amount), lerp(grey, (int)(color >> 8 & 0xFF), amount), lerp(grey, (int)(color >> 16 & 0xFF), amount));
 }
 
+static float skip(float from, float to, float step) { // as many steps as there are before to
+	if (!(to - from > step))
+		return from;
+	return fabsf(from) < 1e6f ? from + floorf((to - from) / step) * step : to; // from further away they can't be told apart
+}
+
 void celosia::render::checkered(t_drawlist* drawlist, const t_rect& rect, t_rgba color, float cell, float rounding) {
 	if (color >> 24 == 0xFF) {
 		drawlist->fill_rect(rect.min, rect.max, color, rounding);
@@ -32,9 +38,13 @@ void celosia::render::checkered(t_drawlist* drawlist, const t_rect& rect, t_rgba
 	drawlist->fill_rect(rect.min, rect.max, over(204, color), rounding);
 	const t_rgba dark = over(128, color);
 	bool odd = false;
-	for (float y = rect.min.y; y < rect.max.y; y += cell, odd = !odd) {
+	t_rect shown = drawlist->clip(); // the others are left out, there can be any number of them
+	shown.clip(t_drawlist::frame.window);
+	const t_vec2 end = smaller(rect.max, shown.max);
+	const float left = skip(rect.min.x, shown.min.x, cell * 2.f);
+	for (float y = skip(rect.min.y, shown.min.y, cell * 2.f); y < end.y; y += cell, odd = !odd) {
 		const float bottom = smaller(y + cell, rect.max.y);
-		for (float x = rect.min.x + (odd ? cell : 0.f); x < rect.max.x; x += cell * 2.f) {
+		for (float x = left + (odd ? cell : 0.f); x < end.x; x += cell * 2.f) {
 			const float right = smaller(x + cell, rect.max.x);
 			if (bottom <= y || right <= x)
 				continue;

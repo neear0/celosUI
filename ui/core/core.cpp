@@ -1003,6 +1003,8 @@ void celosia::core::end_surface() {
 		return;
 	}
 	s->content = t_vec2(whole(s->cursor_max.x - s->cursor_start.x), whole(s->cursor_max.y - s->cursor_start.y));
+	if (std::isnan(s->content.x + s->content.y)) // of an item with a size that isn't a number, it would stay scrolled to nowhere
+		s->content = {};
 	s->drawlist.pop_clip();
 	if (s->kind == t_surface::popup)
 		popup::border(s);

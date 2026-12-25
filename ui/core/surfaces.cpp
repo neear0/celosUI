@@ -59,7 +59,7 @@ void celosia::core::scrollbar(t_surface* s) {
     const float track = bb.height();
 
     // the grab is as big as the part that shows, never shorter than grab_min
-    const int64_t visible = (int64_t)s->inner.height(), total = (int64_t)(s->content.y + s->padding.y * 2.f);
+    const int64_t visible = (int64_t)s->inner.height(), total = (int64_t)smaller(s->content.y + s->padding.y * 2.f, 1e15f);
     const int64_t total_or_visible = larger(larger(total, visible), (int64_t)1);
     const float grab_height = clamp(track * ((float)visible / (float)total_or_visible), style::scrollbar::grab_min, track);
     const float grab_norm = grab_height / track;

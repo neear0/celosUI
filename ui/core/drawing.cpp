@@ -323,8 +323,10 @@ static void make_steps(const t_draw_data* data) {
             for (int r = 0; r < region.count; r++) {
                 t_rect part = region.rects[r];
                 part.clip(clip);
+                if (here < from[r] || part.min.x >= part.max.x || part.min.y >= part.max.y)
+                    continue;
                 const int x = (int)part.min.x, y = (int)part.min.y, w = (int)part.max.x - x, h = (int)part.max.y - y;
-                if (here >= from[r] && w > 0 && h > 0)
+                if (w > 0 && h > 0)
                     steps.push_back({ .texture = command.texture, .x = x, .y = y, .w = w, .h = h, .first = first_index + command.index, .count = command.count, .vertex = first_vertex + command.vertex });
             }
         }
