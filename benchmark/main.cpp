@@ -115,11 +115,11 @@ void frame() {
 
 )";
 static int came_in = 0; // letters of the last one
-static void chat() { // a thousand answers, the last one is long and still being written
+static void answers() { // a thousand of them, the last one is long and still being written
 	static std::string text;
 	while (text.size() < 1 << 17)
 		text += answer;
-	window::begin("chat", t_vec2(0.f, 0.f), ui::size);
+	window::begin("answers", t_vec2(0.f, 0.f), ui::size);
 	render::titlebar();
 	render::groupbox::area(t_rect(t_vec2(0.f, style::titlebar::height), ui::size));
 	render::groupbox::begin("An answer that's being written", "", render::groupbox::fullscreen);
@@ -128,6 +128,30 @@ static void chat() { // a thousand answers, the last one is long and still being
 			widgets::markdown("Answer", answer);
 		else
 			widgets::markdown("Answer", std::string_view(text).substr(0, text.size() - 2000 + came_in), { .growing = true });
+	}, { .follow = true });
+	render::groupbox::end();
+	window::end();
+}
+
+static void chat() { // ten thousand messages. each has what was done for it and a question with a change in a file of 1,000 lines
+	static std::string before, after;
+	for (int i = (int)std::count(before.begin(), before.end(), '\n'); i < 1000; i++) {
+		const std::string line = "    row[" + std::to_string(i) + "] = read(file, " + std::to_string(i * 7919 % 1000) + "); // in any order\n";
+		before += line;
+		if (i % 100 != 98)
+			after += i % 100 == 97 ? "    skip(file, row[" + std::to_string(i) + "]); // in any order\n" : line;
+	}
+	window::begin("chat", t_vec2(0.f, 0.f), ui::size);
+	render::titlebar();
+	render::groupbox::area(t_rect(t_vec2(0.f, style::titlebar::height), ui::size));
+	render::groupbox::begin("10,000 messages", "", render::groupbox::fullscreen);
+	widgets::list("Messages", 10000, [&](int i) {
+		layout::row({ layout::grow(), layout::fit(0.f, 520.f) }, [] {}, [] { widgets::card([] { widgets::markdown("Message", "Can the rows come in *any* order?"); }); });
+		widgets::fold("Searched", { .state = widgets::fold_done, .about = "read(file", .value = "0.1 s" }, [&] { widgets::code("##found", before); });
+		widgets::fold("Read", { .state = widgets::fold_done, .about = "src/rows.cpp", .value = "1,000 lines", .open = true }, [&] { widgets::code("rows.cpp", before, { .numbers = true, .max_lines = 4 }); });
+		widgets::ask("Change src/rows.cpp?", { "Allow", "Always allow", "Deny" }, [&] { widgets::diff("src/rows.cpp", before, after, { .max_lines = 8 }); });
+		if (i == 9999)
+			widgets::markdown("Answer", answer.substr(0, came_in), { .growing = true });
 	}, { .follow = true });
 	render::groupbox::end();
 	window::end();
@@ -186,7 +210,8 @@ static const std::vector<t_scene> scenes = {
 	{ "in parts, glass", demo::window, "Widgets", hover, &still, true },
 	{ "in parts, typing", typing, "", type, &style::themes::graphite, true },
 	{ "from the right", demo::window, "Widgets", hover_and_scroll, &style::themes::dark, false, true }, // "moving", mirrored
-	{ "answer", chat, "", [](int frame) { came_in = frame % 100 * 6; } }, // with six letters a frame
+	{ "answer", answers, "", [](int frame) { came_in = frame % 100 * 6; } }, // with six letters a frame
+	{ "chat", chat, "", [](int frame) { came_in = frame % 100 * 6; } },
 };
 
 struct t_result {
