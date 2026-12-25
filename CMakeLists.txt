@@ -164,6 +164,8 @@ set(celosui_sources
     ui/style/theme_setup.cpp
     ui/style/tokens.cpp
     ui/layout/layout.cpp
+    ui/markdown/read.cpp
+    ui/markdown/read_text.cpp
     ui/widgets/add_rect_filled_half_rounded.cpp
     ui/widgets/button.cpp
     ui/widgets/checkbox.cpp

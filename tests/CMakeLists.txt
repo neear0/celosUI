@@ -29,6 +29,14 @@ set_tests_properties(checks checks_from_the_right PROPERTIES FAIL_REGULAR_EXPRES
 add_test(NAME shader_mistakes COMMAND ${CMAKE_COMMAND} -DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/shader_parameters.cmake -DFOLDER=${CMAKE_CURRENT_BINARY_DIR}/mistakes
     -P ${CMAKE_CURRENT_SOURCE_DIR}/shader_mistakes.cmake)
 
+add_executable(celosui_markdown_checks markdown.cpp)
+target_link_libraries(celosui_markdown_checks PRIVATE celosui::celosui)
+if(WIN32)
+    target_compile_definitions(celosui_markdown_checks PRIVATE UNICODE _UNICODE)
+endif()
+add_test(NAME markdown COMMAND celosui_markdown_checks)
+set_tests_properties(markdown PROPERTIES FAIL_REGULAR_EXPRESSION ${misused})
+
 if(CELOSUI_WINDOW_TESTS)
     add_executable(celosui_window_checks window.cpp)
     target_link_libraries(celosui_window_checks PRIVATE celosui::celosui)
