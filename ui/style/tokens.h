@@ -235,6 +235,27 @@ namespace celosia::style {
 			float cell_padding = 10.f; // left and right of what's in a table
 			float cell_gap = 6.f;      // over and under it
 		} markdown;
+		struct t_code { // the words in code (code/code.h), what isn't one of these is in markdown.block's color
+			t_tone keyword = t(tones::accent).mix(tones::text, 0.2f);
+			t_tone type = t(t_color(60, 170, 170)).mix(tones::text, 0.35f);
+			t_tone function = t(t_color(85, 140, 235)).mix(tones::text, 0.4f);
+			t_tone text = t(t_color(105, 175, 95)).mix(tones::text, 0.35f); // in quotes
+			t_tone value = t(t_color(225, 140, 60)).mix(tones::text, 0.35f);
+			t_tone comment = t(tones::text).alpha(0.6f);
+			t_tone special = t(t_color(205, 100, 175)).mix(tones::text, 0.4f);
+		} code;
+		struct t_diff { // on markdown.block_fill
+			t_tone added = t_color(80, 180, 100, 38);        // behind a line
+			t_tone removed = t_color(220, 70, 70, 38);
+			t_tone added_words = t_color(80, 180, 100, 89);  // and behind the words that changed in it
+			t_tone removed_words = t_color(220, 70, 70, 89);
+			t_tone plus = t(t_color(80, 180, 100)).mix(tones::text, 0.3f); // the signs before the lines, and how many there are
+			t_tone minus = t(t_color(220, 70, 70)).mix(tones::text, 0.3f);
+			t_tone number = t(tones::text).alpha(0.45f);
+			t_tone name = tones::text;                       // over it all
+			t_states fold = { t(tones::text).alpha(0.05f), t(tones::text).alpha(0.1f), t(tones::text).alpha(0.07f) }; // lines that didn't change
+			t_tone fold_text = t(tones::text).alpha(0.6f);
+		} diff;
 		struct t_scrollbar {
 			t_tone track = tones::panel;
 			t_states grab = { tones::idle, t_vec4(0.41f, 0.41f, 0.41f, 1.f), t_vec4(0.51f, 0.51f, 0.51f, 1.f) };

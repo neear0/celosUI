@@ -21,10 +21,10 @@ namespace celosia::markdown {
 	struct t_cell { int begin, end, runs, runs_end; };
 	enum class e_align : unsigned char { none, left, middle, right };
 
-	enum class e_block : unsigned char { paragraph, heading, code, table, rule, html };
+	enum class e_block : unsigned char { paragraph, heading, code, table, rule, html, fold }; // fold: rows lines that aren't there, of a diff those that didn't change
 	struct t_block {
 		e_block kind = e_block::paragraph;
-		unsigned char level = 0;            // of a heading, 1 to 6
+		unsigned char level = 0;            // of a heading, 1 to 6. of a fold, 1 when it's the rest
 		bool gap = false;                   // there's an empty line before it
 		int place = -1;                     // the innermost quote or list item it's in, in t_document::places
 		int source = 0;                     // where it begins in what was read
