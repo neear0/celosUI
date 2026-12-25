@@ -163,7 +163,9 @@ set(celosui_sources
     ui/style/theme_setup.cpp
     ui/style/tokens.cpp
     ui/layout/layout.cpp
+    ui/code/compare.cpp
     ui/code/languages.cpp
+    ui/code/patch.cpp
     ui/code/read_code.cpp
     ui/markdown/document_layout.cpp
     ui/markdown/read.cpp
