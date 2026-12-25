@@ -61,7 +61,10 @@ int celosia::effects::backdrop_levels(int width, int height) {
 static bool goes_on = false;  // something in the frame moves with the time
 static double last_time = 0.0; // ui::time of the frame before
 
-static bool goes_by() { return (celosia::input::focused() || celosia::core::costs::counting) && !celosia::accessibility::less_motion; } // also while the tools have the focus, they show what it costs
+static bool goes_by() { // also while the tools have the focus, they're about it
+    using namespace celosia;
+    return (input::focused() || core::costs::counting || effects::watch) && !accessibility::less_motion && effects::time_speed > 0.f;
+}
 
 // the time for something that moves as often a second as fps, or in every frame without one. the window can rest until it goes on
 static double time_at(float fps, const celosia::effects::t_shader& shader) {
@@ -76,7 +79,7 @@ static double time_at(float fps, const celosia::effects::t_shader& shader) {
     }
     const double step = floor(effects::time * fps + 0.01); // a wait can be over a bit early
     if (moves)
-        ui::animate_in((float)larger((step + 1.0) / fps - effects::time, 0.0));
+        ui::animate_in((float)(larger((step + 1.0) / fps - effects::time, 0.0) / effects::time_speed));
     return step / fps;
 }
 
@@ -90,8 +93,24 @@ static float* add_command(const celosia::effects::t_shader& shader, int floats, 
     return &constants[first];
 }
 
+static void see(const t_drawlist* drawlist, const celosia::effects::t_shader& shader, const celosia::effects::t_fill* fill, t_vec2 min, t_vec2 max) { // for the tools, what there is of it
+    using namespace celosia;
+    t_rect rect(min, max);
+    rect.clip(drawlist->clip());
+    if (effects::watch && !rect.inverted() && !core::measuring())
+        effects::watch(shader, fill, core::in_window(rect));
+}
+
 static void start(t_drawlist* drawlist) { // what's put into the draw list from here on is drawn by the last command
     drawlist->callback(celosia::platform::draw_effect, (void*)(intptr_t)(celosia::effects::commands.size() - 1));
+}
+
+static const celosia::effects::t_fill& looked_at(t_drawlist* drawlist, t_vec2 min, t_vec2 max, const celosia::effects::t_fill& fill) { // by the tools, which may have other values for it
+    using namespace celosia::effects;
+    if (!fill)
+        return fill;
+    see(drawlist, *fill.shader, &fill, min, max);
+    return instead ? instead(fill) : fill;
 }
 
 static void stop(t_drawlist* drawlist) {
@@ -107,6 +126,7 @@ static void stop(t_drawlist* drawlist) {
 }
 
 static void add(t_drawlist* drawlist, const celosia::effects::t_shader& shader, const celosia::effects::t_constants& c, t_vec2 min, t_vec2 max, bool moves = false, t_texture texture = nullptr, float reach = 0.f) { // one with its own main(). moves: params.w is a time
+    see(drawlist, shader, nullptr, min, max);
     memcpy(add_command(shader, sizeof(c) / sizeof(float), reach), &c, sizeof(c));
     if (moves)
         celosia::effects::moving.push_back({ false, celosia::effects::commands.back().first + (int)(offsetof(celosia::effects::t_constants, params.w) / sizeof(float)) });
@@ -141,6 +161,7 @@ static void add_batched(t_drawlist* drawlist, int kind, const celosia::effects::
         add(drawlist, shader, c, min, max, moves);
         return;
     }
+    see(drawlist, shader, nullptr, min, max);
     const t_vec2 uv(batched_uv + (float)batch.size(), (float)kind);
     if (moves)
         moving.push_back({ true, (int)((batch.size() * sizeof(t_batched) + offsetof(t_batched, params.w)) / sizeof(float)) });
@@ -162,7 +183,7 @@ void celosia::effects::new_frame() {
     reload_changed();
 #endif
     if (goes_by())
-        time += goes_on ? ui::time - last_time : ui::delta_time; // while something moves the time goes on during a wait too
+        time += (goes_on ? ui::time - last_time : ui::delta_time) * time_speed; // while something moves the time goes on during a wait too
     last_time = ui::time;
     goes_on = false;
 }
@@ -228,7 +249,8 @@ static bool add_command(const celosia::effects::t_fill& fill, t_vec2 min, t_vec2
     return true;
 }
 
-bool celosia::effects::draw(t_drawlist* drawlist, t_vec2 min, t_vec2 max, const t_fill& fill, const t_shape& shape) {
+bool celosia::effects::draw(t_drawlist* drawlist, t_vec2 min, t_vec2 max, const t_fill& given, const t_shape& shape) {
+    const t_fill& fill = looked_at(drawlist, min, max, given);
     if (!add_command(fill, min, max, shape, false))
         return false;
     const float outside = larger(fill.outside * style::scale, 0.f);
@@ -249,7 +271,7 @@ bool celosia::effects::draw(t_drawlist* drawlist, t_vec2 min, t_vec2 max, const 
 }
 
 bool celosia::effects::begin(t_drawlist* drawlist, t_vec2 min, t_vec2 max, const t_fill& fill, const t_shape& shape) {
-    const bool can = add_command(fill, min, max, shape, true);
+    const bool can = add_command(looked_at(drawlist, min, max, fill), min, max, shape, true);
     open.push_back({ drawlist, can ? (int)commands.size() - 1 : -1 });
     if (can)
         start(drawlist);
@@ -353,4 +375,5 @@ void celosia::effects::noise(t_drawlist* drawlist, t_vec2 min, t_vec2 max, float
     add_batched(drawlist, 2, shaders::noise, c, min, max, animated);
 }
 
-static const celosia::ui::t_kept kept(goes_on, last_time);
+static const celosia::ui::t_kept kept(goes_on, last_time, celosia::effects::watch, celosia::effects::time_speed);
+static const celosia::ui::t_kept shared(celosia::ui::of_app, celosia::effects::instead);

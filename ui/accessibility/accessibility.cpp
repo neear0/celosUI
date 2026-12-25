@@ -248,8 +248,11 @@ static t_node* node_of_last() { // the node of the last item, others may have co
     if (!active || core::measuring())
         return nullptr;
     t_tree& tree = building();
-    if (core::last.id == 0)
-        return last_node >= 0 ? &tree.nodes[last_node] : nullptr;
+    if (core::last.id == 0) { // the last one that was described may be another one
+        const t_rect rect = core::in_window(core::last.rect);
+        t_node* const node = last_node >= 0 ? &tree.nodes[last_node] : nullptr;
+        return node && node->rect.min == rect.min && node->rect.max == rect.max ? node : nullptr;
+    }
     for (int i = tree.count - 1; i > 0; i--)
         if (tree.nodes[i].id == core::last.id)
             return &tree.nodes[i];

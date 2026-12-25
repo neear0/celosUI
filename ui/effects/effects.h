@@ -77,6 +77,12 @@ namespace celosia::effects {
 
 	inline constexpr int max_textures = 2; // a shader's pictures and what's behind it together, vulkan doesn't promise room for more
 
+#ifdef CELOSUI_SHADER_RELOAD
+#define CELOSUI_FROM const char* file = __builtin_FILE(), int line = __builtin_LINE() // the line of code that calls it
+#else
+#define CELOSUI_FROM const char* file = nullptr, int line = 0 // a release build doesn't say what the app's files are called
+#endif
+
 	// a shader with its parameters, any of the structs in celosia::shaders turns into one. an empty one draws nothing
 	struct t_fill {
 		static constexpr int max_floats = 256;  // of constants, for all of a shader's
@@ -89,13 +95,19 @@ namespace celosia::effects {
 		float reach = FLT_MAX; // both in pixels at scale 1
 		float outside = 0.f;
 		float fps = 0.f; // of one that uses the time
+		const char* file = nullptr; // where in the app's code it was made, for tools::open()
+		int line = 0;
+		bool known = false;         // tools::open() has seen it. the app's next one hasn't been
 		void (*write)(const void* look, float* out) = nullptr;
 		alignas(8) unsigned char look[max_look];
 
 		t_fill() {}
-		t_fill(const t_shader& shader) { if (shader.make) *this = shader.make(nullptr); } // with its default parameters
+		t_fill(const t_shader& shader, CELOSUI_FROM) { // with its default parameters
+			if (shader.make)
+				*this = shader.make(nullptr), this->file = file, this->line = line;
+		}
 		template<class T> requires std::is_same_v<decltype(T::shader), const t_shader>
-		t_fill(const T& from) : shader(&T::shader), floats(T::floats), write([](const void* look, float* out) { ((const T*)look)->write(out); }) {
+		t_fill(const T& from, CELOSUI_FROM) : shader(&T::shader), floats(T::floats), file(file), line(line), write([](const void* look, float* out) { ((const T*)look)->write(out); }) {
 			static_assert(std::is_trivially_copyable_v<T> && sizeof(T) <= max_look && T::floats <= max_floats, "the shader has too many parameters");
 			memcpy(look, &from, sizeof(T));
 			if constexpr (T::images > 0) from.put_images(image);
@@ -107,6 +119,7 @@ namespace celosia::effects {
 		explicit operator bool() const { return shader != nullptr; }
 		bool has_edge() const { return shader && outside > 0.f; } // it draws around its shape, a widget leaves out its own border and glow then
 	};
+#undef CELOSUI_FROM
 	template<class T> t_fill made_of(const void* look) { return look ? *(const T*)look : T{}; } // t_shader::make
 
 	// its parameters by their names and as text, for settings and files: "0.5", "true", "1 2", a color is "#3CAAAA" or one of the
@@ -192,6 +205,11 @@ namespace celosia::effects {
 	inline std::vector<float> constants;    // of all of them
 	struct t_moving { bool batched; int at; }; // a time, by where it is: which float of batch or of constants
 	inline std::vector<t_moving> moving;    // all of this frame's. a frame where nothing else changed leaves the window idle, see ui::show()
+
+	// for tools::open()
+	inline void (*watch)(const t_shader& shader, const t_fill* fill, const t_rect& place) = nullptr; // is told about each one that's drawn and where in the window. one with its own main() has no fill. every window has its own
+	inline const t_fill& (*instead)(const t_fill& fill) = nullptr; // what's drawn in its place
+	inline float time_speed = 1.f; // 0 lets everything stand still, every window has its own
 
 	void new_frame(); // forgets last frame's effects, called by ui::begin()
 	void mirror(int constants_from, int batched_from, float about); // where those from there on are, x becomes about - x. for a ui from the right

@@ -5,7 +5,7 @@
 
 using namespace celosia;
 
-static const struct { const char* name; std::unique_ptr<tools::t_page> (*make)(); } all_pages[] = { { "Costs", tools::costs_page }, { "Look", tools::look_page } };
+static const struct { const char* name; std::unique_ptr<tools::t_page> (*make)(); } all_pages[] = { { "Costs", tools::costs_page }, { "Look", tools::look_page }, { "Shaders", tools::shaders_page } };
 
 namespace {
     struct t_session { // for as long as it's open
@@ -109,7 +109,7 @@ t_vec2 celosia::tools::text(t_vec2 pos, const std::string& text, const style::t_
     return size;
 }
 
-void celosia::tools::explain(const char* text) {
+void celosia::tools::explain(const char* text, const style::t_tone& color) {
     const t_vec2 pos = core::cursor();
     const float width = larger(core::room().x, core::font_size() * 4.f);
     const t_vec2 size = whole(core::font()->measure(text, nullptr, 0.f, width) + t_vec2(0.99f, 0.99f));
@@ -117,7 +117,7 @@ void celosia::tools::explain(const char* text) {
     const bool visible = core::add(t_rect(pos, pos + size), 0);
     accessibility::item(accessibility::e_role::text, text);
     if (visible)
-        core::drawlist()->text(pos, faint(), text, nullptr, { .wrap_width = width });
+        core::drawlist()->text(pos, color, text, nullptr, { .wrap_width = width });
 }
 
 void celosia::tools::heading(const char* text) {

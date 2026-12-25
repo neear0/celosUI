@@ -30,7 +30,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * Fonts and images compiled into the executable
 * Smooth scrolling
 * Idles when nothing moves: a frame that would look the same isn't drawn, and the window then waits for an event
-* Tools in the app itself, like a browser's: what its frames cost, what keeps it awake, and its look to change while it runs
+* Tools in the app itself, like a browser's: what its frames cost, what keeps it awake, and its look and its shaders to change while it runs
 * Keyboard navigation: tab and shift+tab go through the items, the arrows to the nearest one that way, page up, page down, home and end scroll and take it along, enter and space press it, the menu key opens what a right click does, escape closes a popup. A ring in the accent slides to the item the keyboard is on, what it moves to scrolls into view, and a slider takes left and right, the color picker all four (shift for bigger steps). `core::keyboard_nav` turns it off
 * Screen readers can read and use it on Windows and Linux, and it follows the system's reduced motion and high contrast
 * A window without a system frame that can be moved, resized from its edges, maximized and full screen
@@ -92,6 +92,7 @@ Underneath, `ui::fixed_step` makes every frame take the same time, `input::add_*
 F12 in a debug build opens a window that looks into the app's while it runs, `tools::open()` does it in any build:
 * **Costs**: what the last frames took on the processor and on the graphics card, and which part of the window was drawn again. When an app doesn't rest it says why, by name: "Working, a progress bar", a shader that moves, something the app draws itself. Pointing at a frame in the graph shows what that one took, a click keeps it there. "Copy as text" is for comparing before and after, or for asking somebody.
 * **Look**: every color, size, font and speed there is, found by its name and changed while the app runs. Colors are picked, the theme's own among them, or typed like in a file: `accent alpha 0.3`. Holding a name down makes what uses it blink in the app. What's changed can be put back value by value, it's still there after the app went to another theme and back, and "Save" makes a [theme file](#themes-in-files) of it, or saves right into the one the app watches.
+* **Shaders**: the ones in the window with their parameters, and the line of code that gives them those. Other values can be tried out until the app is closed, "Copy as code" is what to write when they're right. Any shader of the app can be put on all buttons, tabs or panels to see how it looks there. Holding "Where it is" down shows where it is, and the time can go slower or stand still. What the compiler finds wrong in one that was just saved is on top, with the lines around it. A comment behind a parameter explains it here too, and says how far its slider goes when it has `0 to 2` or `up to 8` in it.
 
 An app that doesn't call `tools::open()` doesn't have any of it in its release build. While they're closed nothing is counted.
 
@@ -619,7 +620,7 @@ core::drawlist()->circle(center, radius, t_color(255, 255, 255), 6.f);
 effects::end(core::drawlist());
 ```
 
-**Debug builds reload it.** Save the file, or one it includes, while the app runs and the window shows the change. A mistake shows in the window too, with the line it's in, and the last version that worked stays. A new parameter needs a build, since the C++ side changes. Release builds have nothing of this in them, and `-DCELOSUI_SHADER_RELOAD=OFF` turns it off for debug builds.
+**Debug builds reload it.** Save the file, or one it includes, while the app runs and the window shows the change. A mistake shows in the window too, with the line it's in, and the last version that worked stays. F12 has the lines around it, and all [parameters to try out](#tools). A new parameter needs a build, since the C++ side changes. Release builds have nothing of this in them, and `-DCELOSUI_SHADER_RELOAD=OFF` turns it off for debug builds.
 
 `examples/shaders/` (`build/celos_shaders`) is a gallery to start from: light curtains as the background, buttons lit up by the mouse, one with a light running around it, stripes, a grid of dots, a light that slides over text, a picture under water, a glass lens and a picture pressed into glass. `celosui_benchmark --shaders` lists what each shader costs the GPU.
 

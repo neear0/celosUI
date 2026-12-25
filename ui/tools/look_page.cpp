@@ -59,13 +59,12 @@ namespace {
         void find();
 
         void draw_row(int index, bool full_name);
-        void draw_name(t_row& row, bool full_name);
         void color(t_row& row);
         void text(t_row& row);
-        void number(t_row& row, int index);
+        void number(t_row& row);
+        void two_numbers(t_row& row, int index);
         void font(t_row& row);
         void colors_to_pick(t_row& row);
-        void put_back(t_row& row);
         std::string as_text(const t_theme& theme) const;
         void save(const std::string& to, const t_theme& theme);
         void ask_where();
@@ -88,14 +87,6 @@ static bool same(const t_theme& a, const t_theme& b) {
     return a.name == b.name && std::all_of(values.begin(), values.end(), [&](const themes::t_value& value) { return themes::value(a, value.name) == themes::value(b, value.name); });
 }
 
-static float nice(float value) { // the next one a scale could end at
-    const float below = powf(10.f, floorf(log10f(value)));
-    for (const float step : { 1.f, 1.5f, 2.f, 3.f, 4.f, 5.f, 6.f, 8.f })
-        if (value <= below * step * 1.0001f)
-            return below * step;
-    return below * 10.f;
-}
-
 static int read_numbers(std::string_view text, float (&numbers)[2]) { // how many there are, the words between them are left out
     int found = 0;
     while (!text.empty() && found < 2) {
@@ -105,13 +96,6 @@ static int read_numbers(std::string_view text, float (&numbers)[2]) { // how man
         text.remove_prefix(smaller(word.size() + 1, text.size()));
     }
     return found;
-}
-
-static std::string hex(const t_vec4& color, bool alpha) {
-    const t_rgba c = packed(color);
-    char text[16];
-    snprintf(text, sizeof(text), alpha ? "#%02X%02X%02X%02X" : "#%02X%02X%02X", c & 0xFF, c >> 8 & 0xFF, c >> 16 & 0xFF, c >> 24);
-    return text;
 }
 
 static float hundredths(float value) { return rounded(value * 100.f) / 100.f; }
@@ -169,8 +153,8 @@ void t_look::look() { // at what the app's window has
             read_numbers(row.start, before);
             read_numbers(themes::value(built_in[0], row.value->name), usual);
             const float most = larger(larger(before[0], usual[0]), row.numbers[0]);
-            row.most = most > 0.f ? nice(most * 2.5f) : row.group == "size" ? 20.f : 1.f;
-            row.digits = row.most > 50.f ? 0 : row.most > 5.f ? 1 : row.most > 0.5f ? 2 : 3;
+            row.most = most > 0.f ? tools::scale_end(most * 2.5f) : row.group == "size" ? 20.f : 1.f;
+            row.digits = tools::digits_for(row.most);
         }
     }
     if (blinking < 0 && known[current].now.accent.value.w <= 0.f)
@@ -352,70 +336,56 @@ void t_look::text(t_row& row) {
 void t_look::colors_to_pick(t_row& row) { // in a popup: the theme's own, which follow it, and any other
     if (row.value->kind == themes::value_tone) {
         const bool own_alpha = row.color.w < 0.995f && std::all_of(std::begin(row.tone.opacity), std::end(row.tone.opacity), [](float share) { return share == 0.f; });
-        const float gap = whole(7.f * style::scale);
-        for (int i = 0; i < style::tones::role_count; i++) {
+        tools::t_swatch colors[style::tones::role_count];
+        int picked = -1;
+        for (int i = 0; i < count(colors); i++) {
             const t_tone role = (style::tones::e_role)i;
-            if (i % 6 > 0)
-                core::same_line(gap);
-            const bool picked = memcmp(row.tone.color, role.color, sizeof(role.color)) == 0 && row.tone.add[0] == 0.f && row.tone.add[1] == 0.f && row.tone.add[2] == 0.f;
-            const widgets::t_custom w = widgets::custom(style::tones::names[i], { .size = { 28.f, 28.f }, .role = accessibility::e_role::choice, .about = { .state = picked ? accessibility::state_picked : 0u }, .label = false });
-            if (w.visible) {
-                t_vec4 color;
-                {
-                    const tools::t_there there;
-                    color = role.get();
-                }
-                const float rounding = (float)style::general::rounding;
-                render::checkered(w.drawlist, w.frame, packed(color), whole(w.frame.width() * 0.25f), rounding);
-                w.drawlist->rect(w.frame.min, w.frame.max, t_tone(style::tones::text).alpha(picked ? 1.f : 0.2f + 0.4f * w.hovered), rounding, picked ? 2.f * style::scale : 1.f);
-            }
-            widgets::tooltip(style::tones::names[i]);
-            if (w.pressed)
-                change(row, style::tones::write(own_alpha ? role.alpha(hundredths(row.tone.add[3])) : role));
+            const tools::t_there there;
+            colors[i] = { style::tones::names[i], role.get() };
+            if (memcmp(row.tone.color, role.color, sizeof(role.color)) == 0 && row.tone.add[0] == 0.f && row.tone.add[1] == 0.f && row.tone.add[2] == 0.f)
+                picked = i;
         }
-        tools::space(2.f);
+        if (const int clicked = tools::theme_colors(colors, picked); clicked >= 0) {
+            const t_tone role = (style::tones::e_role)clicked;
+            change(row, style::tones::write(own_alpha ? role.alpha(hundredths(row.tone.add[3])) : role));
+        }
     }
     const bool of_palette = row.value->kind == themes::value_color, has_alpha = row.value->name != "accent";
     float color[4] = { row.color.x, row.color.y, row.color.z, has_alpha ? row.color.w : 1.f };
     if (!widgets::color_picker("##picker", color, has_alpha))
         return;
     const t_vec4 now(color[0], color[1], color[2], color[3]);
-    if (!of_palette && hex(now, false) == hex(row.color, false)) // only how much it covers, it's still the theme's
+    if (!of_palette && tools::hex(now, false) == tools::hex(row.color, false)) // only how much it covers, it's still the theme's
         change(row, style::tones::write(row.tone.alpha(hundredths(now.w))));
     else
-        change(row, hex(now, has_alpha && now.w < 1.f));
+        change(row, tools::hex(now, has_alpha && now.w < 1.f));
 }
 
 void t_look::color(t_row& row) {
-    const t_id popup_id = core::id("##colors");
-    const float size = core::frame_height();
-    const widgets::t_custom w = widgets::custom("##color", { .size = { size / style::scale, 0.f }, .role = accessibility::e_role::color,
-        .about = { .value = row.now.c_str(), .state = accessibility::state_opens | (popup::is_open(popup_id) ? accessibility::state_open : 0u) }, .label = false });
-    accessibility::name(("Pick " + row.value->name).c_str());
-    if (w.visible) {
-        const float rounding = (float)style::general::rounding;
-        render::checkered(w.drawlist, w.frame, packed(row.color), whole(size * 0.25f), rounding);
-        w.drawlist->rect(w.frame.min, w.frame.max, t_tone(style::tones::text).alpha(0.2f + 0.4f * w.hovered), rounding);
-    }
-    if (w.pressed)
-        popup::open(popup_id);
-    if (popup::begin(popup_id, w.frame, style::general::padding)) {
-        colors_to_pick(row);
-        popup::end();
-    }
+    if (!tools::begin_color(row.value->name, row.now, row.color))
+        return;
+    colors_to_pick(row);
+    popup::end();
 }
 
-void t_look::number(t_row& row, int index) {
-    const bool two = row.value->kind == themes::value_numbers;
-    float value = row.numbers[index];
-    const float step = powf(10.f, (float)-row.digits);
-    const bool given = widgets::number(index ? "##second" : "##number", &value, row.group == "size" ? 0.f : -FLT_MAX, FLT_MAX, two ? 1.f : step);
-    accessibility::name((row.value->name + (!two ? "" : index ? ", up and down" : ", sideways")).c_str());
-    if (!given)
-        return;
+static std::string as_numbers(float a, const float* b = nullptr) {
     char text[96];
-    snprintf(text, sizeof(text), two ? "%.9g %.9g" : "%.9g", index ? row.numbers[0] : value, index ? value : row.numbers[1]);
-    change(row, text);
+    snprintf(text, sizeof(text), b ? "%.9g %.9g" : "%.9g", a, b ? *b : 0.f);
+    return text;
+}
+
+void t_look::number(t_row& row) {
+    float value = row.numbers[0];
+    if (tools::value_slider(row.value->name, &value, 0.f, row.most, row.digits, row.group == "size" ? 0.f : -FLT_MAX))
+        change(row, as_numbers(value));
+}
+
+void t_look::two_numbers(t_row& row, int index) {
+    float value = row.numbers[index];
+    const bool given = widgets::number(index ? "##second" : "##number", &value, row.group == "size" ? 0.f : -FLT_MAX);
+    accessibility::name((row.value->name + (index ? ", up and down" : ", sideways")).c_str());
+    if (given)
+        change(row, index ? as_numbers(row.numbers[0], &value) : as_numbers(value, &row.numbers[1]));
 }
 
 void t_look::font(t_row& row) { // which one, and how large
@@ -444,79 +414,31 @@ void t_look::font(t_row& row) { // which one, and how large
         });
 }
 
-void t_look::put_back(t_row& row) { // to what it was, a button that's only there once it's something else
-    const float size = 20.f;
-    if (row.now == row.start) {
-        core::layout(t_vec2(rounded(size * style::scale), core::frame_height()));
-        return;
-    }
-    const widgets::t_custom w = widgets::custom("##back", { .size = { size, 0.f }, .label = false });
-    accessibility::name(("Put " + row.value->name + " back").c_str());
-    if (w.visible) { // an arrow that goes back
-        const t_vec2 center = w.frame.center();
-        const float radius = 5.f * style::scale, thick = 1.5f * style::scale, begin = pi * -0.75f, tip = 3.5f * style::scale;
-        const t_rgba color = t_tone(style::tones::accent).mix(style::tones::text, w.hovered);
-        w.drawlist->path_arc(center, radius, begin, pi * 0.75f);
-        w.drawlist->stroke(color, thick);
-        const t_vec2 end = center + t_vec2(cosf(begin), sinf(begin)) * radius;
-        w.drawlist->fill_triangle(end + t_vec2(-tip, tip), end + t_vec2(-tip, -tip), end + t_vec2(tip, tip), color);
-    }
-    widgets::tooltip(("It was " + (row.start.empty() ? "what the user picks" : row.start)).c_str());
-    if (w.pressed)
-        change(row, row.start);
-}
-
-void t_look::draw_name(t_row& row, bool full_name) {
-    t_rect rect(core::cursor(), core::cursor() + t_vec2(core::room().x, core::frame_height()));
-    float hovered = 0.f;
-    bool visible;
-    if (row.colored()) { // held down it shows where it is
-        const widgets::t_custom w = widgets::custom("##name", { .label = false });
-        accessibility::name(("Where " + row.value->name + " is").c_str());
-        widgets::tooltip("Hold it down to see where in the app this is");
-        if (w.id && core::active() == w.id)
-            held = (int)(&row - rows.data());
-        rect = w.frame, hovered = w.hovered, visible = w.visible;
-    }
-    else {
-        core::layout(rect, style::frame::size_padding.y);
-        visible = core::add(rect, 0);
-    }
-    if (!visible)
-        return;
-    const std::string_view fits = render::text::fitting(full_name && row.name != row.value->name ? std::string_view(row.value->name) : row.name, rect.width(), nullptr, true);
-    const t_vec2 pos(rect.min.x, whole(rect.center().y - core::font_size() * 0.5f));
-    render::text::draw(core::drawlist(), pos, t_tone(style::tones::text).alpha(lerp(0.8f, 1.f, hovered)), fits.data(), fits.data() + fits.size());
-}
-
 void t_look::draw_row(int index, bool full_name) {
     t_row& row = rows[index];
-    core::push_id(row.value->name.c_str());
-    layout::row({ layout::grow(4.f), layout::grow(6.f), layout::fixed(20.f) },
-        [&] { draw_name(row, full_name); },
+    tools::value_row(row.value->name.c_str(),
+        [&] {
+            const std::string_view name = full_name ? std::string_view(row.value->name) : row.name;
+            if (tools::value_name(name, row.colored() ? "Hold it down to see where in the app this is" : nullptr, row.colored() ? ("Where " + row.value->name + " is").c_str() : nullptr))
+                held = index;
+        },
         [&] {
             const auto kind = row.value->kind;
             if (row.colored())
                 layout::row({ layout::fixed(core::frame_height() / style::scale), layout::grow() }, [&] { color(row); }, [&] { text(row); });
             else if (kind == themes::value_number)
-                layout::row({ layout::grow(), layout::fixed(64.f) },
-                    [&] {
-                        float value = row.numbers[0];
-                        const bool moved = widgets::slider_float("##slider", &value, 0.f, larger(row.most, value), "");
-                        accessibility::name(row.value->name.c_str());
-                        if (moved)
-                            change(row, tools::number(value, row.digits));
-                    },
-                    [&] { number(row, 0); });
+                number(row);
             else if (kind == themes::value_numbers)
-                layout::row({ layout::grow(), layout::grow() }, [&] { number(row, 0); }, [&] { number(row, 1); });
+                layout::row({ layout::grow(), layout::grow() }, [&] { two_numbers(row, 0); }, [&] { two_numbers(row, 1); });
             else if (kind == themes::value_font)
                 font(row);
             else
                 text(row);
         },
-        [&] { put_back(row); });
-    core::pop_id();
+        [&] {
+            if (tools::put_back(row.value->name, row.now != row.start, row.start.empty() ? "what the user picks" : row.start.c_str()))
+                change(row, row.start);
+        });
 }
 
 // the page

@@ -157,7 +157,10 @@ bool celosia::effects::set_value(t_fill& fill, std::string_view name, std::strin
             memcpy(changed.look + parameter->at, values, parameter->size());
         }
     }
+    const char* const file = fill.file;
+    const int line = fill.line;
     fill = fill.shader->make(changed.look); // some of them are in it twice
+    fill.file = file, fill.line = line;
     return true;
 }
 
