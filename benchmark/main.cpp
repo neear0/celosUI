@@ -157,6 +157,27 @@ static void chat() { // ten thousand messages. each has what was done for it and
 	window::end();
 }
 
+static void photos() { // four thousand, though only forty of them are different
+	static const std::vector<widgets::t_file> all = [] {
+		std::vector<widgets::t_file> out(40);
+		for (int n = 0; n < (int)out.size(); n++) {
+			std::vector<unsigned char> rgba;
+			for (int i = 0; i < 480 * 320; i++)
+				for (const int c : { i % 480 / 2, i / 480 / 2, n * 6, 255 })
+					rgba.push_back((unsigned char)c);
+			out[n] = { .name = "photo " + std::to_string(n + 1), .contents = resources::images::png(rgba, 480, 320) };
+		}
+		return out;
+	}();
+	window::begin("photos", t_vec2(0.f, 0.f), ui::size);
+	render::titlebar();
+	render::groupbox::area(t_rect(t_vec2(0.f, style::titlebar::height), ui::size));
+	render::groupbox::begin("4,000 photos", "", render::groupbox::fullscreen);
+	widgets::list("Photos", 4000, [&](int i) { widgets::picture(all[i % all.size()], { -FLT_MIN, 100.f }, { .how = widgets::picture_fills, .button = true }); }, { .min_width = 130.f });
+	render::groupbox::end();
+	window::end();
+}
+
 struct t_scene {
 	const char* name;
 	void (*window)();
@@ -180,6 +201,11 @@ static void hover_and_scroll(int frame) {
 		input::add_wheel(frame % 80 < 40 ? -1.f : 1.f);
 }
 
+static void scroll(int frame) {
+	input::add_mouse_pos(t_vec2(400.f, 300.f));
+	input::add_wheel(frame % 120 < 60 ? -3.f : 3.f);
+}
+
 static void type(int frame) { // a letter, and then undoing it
 	click(frame, 5, t_vec2(400.f, 300.f));
 	if (frame > 20 && frame % 2 == 0)
@@ -200,10 +226,7 @@ static const std::vector<t_scene> scenes = {
 	{ "combo open", demo::window, "Widgets", [](int frame) { click(frame, 5, t_vec2(260.f, 390.f)); } },
 	{ "20,000 rows", long_list, "", [](int) {} },
 	{ "shaders", gallery::window, "", [](int) { input::add_mouse_pos(t_vec2(120.f, 420.f)); } },
-	{ "list", list, "", [](int frame) { // scrolling through it
-		input::add_mouse_pos(t_vec2(400.f, 300.f));
-		input::add_wheel(frame % 120 < 60 ? -3.f : 3.f);
-	} },
+	{ "list", list, "", scroll },
 	{ "typing", typing, "", type },
 	{ "flat", demo::window, "Widgets", [](int) {}, &style::themes::graphite }, // the first one without any of the effects
 	{ "in parts, flat", demo::window, "Widgets", hover, &style::themes::graphite, true },
@@ -212,6 +235,7 @@ static const std::vector<t_scene> scenes = {
 	{ "from the right", demo::window, "Widgets", hover_and_scroll, &style::themes::dark, false, true }, // "moving", mirrored
 	{ "answer", answers, "", [](int frame) { came_in = frame % 100 * 6; } }, // with six letters a frame
 	{ "chat", chat, "", [](int frame) { came_in = frame % 100 * 6; } },
+	{ "photos", photos, "", scroll },
 };
 
 struct t_result {
