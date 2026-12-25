@@ -1,4 +1,5 @@
 #include "../ui/testing/testing.h"
+#include "../ui/resources/breaks.h"
 #include "../ui/resources/shaping.h"
 
 #include <algorithm>
@@ -1618,7 +1619,8 @@ static int below(unsigned int& random, int end) { return (int)(((random = random
 static void change_at_random(unsigned int& random, bool by_the_app) {
     static const char* const pieces[] = { "a", "word", "longer", "W", " ", "  ", "\t", "\n", "\n", "it's", ".", "1", "anothertimeitdoesnotfit", "\xC3\xBC" "ber", "e\xCC\x81", "\xCC\x81", "\xD0\xBC\xD0\xB8\xD1\x80", "\xE6\xBC\xA2\xE5\xAD\x97",
         "\xE3\x80\x82", "\xF0\x9F\x91\xA8\xE2\x80\x8D\xF0\x9F\x91\xA9", "\xF0\x9F\x87\xA9\xF0\x9F\x87\xAA", "\xF0\x9F\x87\xA9", "1\xEF\xB8\x8F\xE2\x83\xA3", "\xE2\x80\x8D", "\xEF\xB8\x8F", "\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D", "\xD8\xB3\xD9\x84\xD8\xA7\xD9\x85",
-        "\xE0\xA4\x95\xE0\xA5\x8D\xE0\xA4\xB7\xE0\xA4\xBF", "\xE6\xBC", "\xF0\x9F", "\x80", "\xD7", "\xE0\xA4" }; // the last ones aren't whole
+        "\xE0\xA4\x95\xE0\xA5\x8D\xE0\xA4\xB7\xE0\xA4\xBF", "re-entry", "a/b/word", "3.14", "-", "(", "\"", "\xE2\x80\x9D", "\xE3\x80\x8C", "\xE2\x80\x8B", "\xC2\xA0",
+        "\xE0\xB8\xA0\xE0\xB8\xB2\xE0\xB8\xA9\xE0\xB8\xB2\xE0\xB9\x84\xE0\xB8\x97\xE0\xB8\xA2", "\xE0\xB8\x97\xE0\xB8\xB5\xE0\xB9\x88", "\xE6\xBC", "\xF0\x9F", "\x80", "\xD7", "\xE0\xA4" }; // the last ones aren't whole
     static const int moves[] = { keys::left, keys::right, keys::up, keys::down, keys::home, keys::end, keys::page_up, keys::page_down };
     const char* const piece = pieces[below(random, IM_ARRAYSIZE(pieces))];
     const int at = below(random, (int)changing.size() + 1), move = moves[below(random, IM_ARRAYSIZE(moves))];
@@ -1770,6 +1772,180 @@ static void long_text() {
     accessibility::listen(false);
     frame(both_areas);
 }
+
+static std::string utf8(std::u32string_view text) {
+    std::string out;
+    for (const char32_t c : text)
+        if (c < 0x80)
+            out += (char)c;
+        else {
+            const int length = c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+            out += (char)(0xF00 >> length | c >> 6 * (length - 1));
+            for (int i = length - 2; i >= 0; i--)
+                out += (char)(0x80 | (c >> 6 * i & 0x3F));
+        }
+    return out;
+}
+
+static std::string misbroken(std::initializer_list<const char32_t*> texts) { // the ones that can't be broken into lines where they have a |
+    std::vector<unsigned char> starts;
+    std::string wrong;
+    for (const char32_t* const text : texts) {
+        const std::string wanted = utf8(text);
+        std::string plain = wanted, broken;
+        std::erase(plain, '|');
+        resources::breaks::find(plain, starts);
+        for (size_t i = 0; i < plain.size(); i++) {
+            if (starts[i])
+                broken += '|';
+            broken += plain[i];
+        }
+        if (broken != wanted)
+            wrong += ", not " + broken;
+    }
+    return wrong;
+}
+
+static void line_breaks() {
+    namespace breaks = resources::breaks;
+    std::string wrong = misbroken({ U"two |words,  |and\t|more", U"a |well-|known |one", U"https://|example.com/|path/|file.html", U"C:\\|Users\\|someone", U"wait\u2026 |what", U"either |- |or", U"one|\u2014|two |\u2013 |three", U"soft\u00AD|hyphen" });
+    report("", wrong.empty(), "a line breaks after spaces, hyphens and slashes" + wrong);
+    wrong = misbroken({ U"3.14", U"$19.99", U"1,200.50", U"-5", U"50%", U"24/7", U"2026-12-25", U"20\u00B0C", U"f(x)", U"(a |b)", U"a[i]", U"don't", U"\"quoted |text\"", U"\u201Chello |you\u201D, |he |said", U"--option", U"\"--x\"",
+        U"c++", U"n/a", U"e-mail", U"./file", U"km/h", U"name@example.com", U"10\u00A0km", U"word\u2060-\u2060joined", U"non\u2011breaking" });
+    report("", wrong.empty(), "but not inside of what belongs together" + wrong);
+    wrong = misbroken({ U"\u65E5|\u672C|\u8A9E\u3002|\u3067|\u3059", U"\u300C\u65E5|\u672C\u300D|\u3068", U"\u30AD\u30E3\u30C3|\u30B7\u30E5\uFF01", U"\uD55C|\uAD6D |\uC5B4", U"\u4E2D|\u6587|abc|\u5B57", U"zero\u200B|width" });
+    report("", wrong.empty(), "chinese, japanese and korean ones break anywhere, but not before a full stop, a closing bracket or a small kana" + wrong);
+    wrong = misbroken({ U"\U0001F468\u200D\U0001F469\u200D\U0001F467|\U0001F44D\U0001F3FD|\U0001F1E9\U0001F1EA|\U0001F1EB\U0001F1F7|\u2764\uFE0F|1\uFE0F\u20E3", U"\u05E9\u05DC-|\u05E2\u05D5", U"\u05D4-iPhone" });
+    report("", wrong.empty(), "emoji break between two of them, hebrew not before an ending in another script" + wrong);
+
+    // what's looked at is only the end of a line, it has to come out like the whole text
+    static const char32_t* const pieces[] = { U"a", U"word", U" ", U" ", U"  ", U"\t", U"-", U"/", U"\\", U".", U",", U"1", U"23", U"$", U"%", U"(", U")", U"\"", U"'", U"\u201C", U"\u201D", U"!", U"\u2014", U"\u2013", U"\u2026", U"\u00A0",
+        U"\u200B", U"\u200D", U"\u0301", U"\u65E5", U"\u3002", U"\u300C", U"\u30C3", U"\uD55C", U"\U0001F1E9", U"\U0001F468", U"\u05D0", U"\u0E01", U"\u0E32", U"\n", U"\r" };
+    const t_typeface* const font = core::font();
+    std::vector<unsigned char> starts;
+    unsigned int random = 1;
+    int differ = 0, wide = 0;
+    for (int i = 0; i < 4000; i++) {
+        std::string text;
+        for (int n = below(random, 40); n >= 0; n--)
+            text += utf8(pieces[below(random, IM_ARRAYSIZE(pieces))]);
+        if (resources::shaping::needed(text.data(), text.data() + text.size()))
+            continue; // those go by all of the paragraph
+        const size_t newline = text.find('\n');
+        const int size = (int)(newline == std::string::npos ? text.size() : newline);
+        breaks::find(std::string_view(text).substr(0, size), starts);
+        for (int at = 0, last = 0; at < size; at++) {
+            if ((text[at] & 0xC0) == 0x80)
+                continue;
+            if (starts[at])
+                last = at;
+            differ += breaks::last(text, 0, at) != last;
+        }
+        const float width = 20.f + below(random, 200); // and in a text that wraps
+        for (const char* line = text.data(), * const end = line + size; line < end; ) {
+            const char* const next = font->CalcWordWrapPositionA(1.f, line, end, width);
+            const char* shown = next; // spaces may be over the end
+            while (shown > line && (shown[-1] == ' ' || shown[-1] == '\t' || shown[-1] == '\r'))
+                shown--;
+            wide += next <= line || next > end || (shown - line > 4 && font->CalcTextSizeA(font->FontSize, FLT_MAX, 0.f, line, shown).x > width + 0.01f);
+            line = ImMax(next, line + 1);
+        }
+    }
+    report("", differ == 0, "it takes the last place that fits, whatever comes before it: " + std::to_string(differ) + " times it didn't");
+    report("", wide == 0, "and no line is wider than there's room: " + std::to_string(wide) + " are");
+
+    static const char* const text = "It costs 1,200.50 a year, or a well-known half-hour re-entry (see https://example.com/a/rather/long/path.html).";
+    const float width = 90.f;
+    std::string lines;
+    for (const char* line = text, * const end = text + strlen(text); line < end; ) {
+        const char* const next = font->CalcWordWrapPositionA(1.f, line, end, width);
+        lines += std::string(line, next) + "\n";
+        for (line = next; *line == ' '; )
+            line++;
+    }
+    changing = text;
+    both_width = width + 2.f * style::frame::size_padding.x + 2.f * style::scale; // the text cursor has room at the end of a line
+    frame(both_areas);
+    std::string in_area;
+    core::edit(0);
+    frame([] { core::edit(core::id("##changing")); both_areas(); });
+    add_keys({ keys::control, keys::home });
+    for (int i = 0; i < (int)std::count(lines.begin(), lines.end(), '\n'); i++) {
+        add_keys({ keys::home });
+        add_keys({ keys::shift, keys::end });
+        add_keys({ keys::control, 'C' });
+        frame(both_areas);
+        in_area += platform::clipboard() + "\n";
+        add_keys({ keys::down });
+        frame(both_areas);
+    }
+    core::edit(0);
+    frame(both_areas);
+    report("", in_area == lines, "a text area breaks its lines where a paragraph does" + (in_area == lines ? std::string() : ":\n" + in_area + "and not\n" + lines));
+}
+
+#ifdef WITH_WORDS // CELOSUI_SCRIPTS has thai, lao, khmer and burmese
+static void words() {
+    static const char32_t* const thai = U"\u0E20\u0E32\u0E29\u0E32|\u0E44\u0E17\u0E22|\u0E40\u0E02\u0E35\u0E22\u0E19|\u0E15\u0E34\u0E14|\u0E01\u0E31\u0E19"; // "thai is written together"
+    std::string wrong = misbroken({ thai, U"\u0E15\u0E32\u0E21|\u0E23\u0E31\u0E10\u0E18\u0E23\u0E23\u0E21\u0E19\u0E39\u0E0D", U"\u0E9E\u0EB2\u0EAA\u0EB2|\u0EA5\u0EB2\u0EA7|\u0E82\u0EBD\u0E99|\u0E95\u0EB4\u0E94\u0E81\u0EB1\u0E99",
+        U"\u1797\u17B6\u179F\u17B6\u1781\u17D2\u1798\u17C2\u179A|\u179F\u179A\u179F\u17C1\u179A|\u1787\u17B6\u1794\u17CB\u1782\u17D2\u1793\u17B6", U"\u1019\u1004\u103A\u1039\u1002\u101C\u102C|\u1015\u102B|\u1000\u1019\u1039\u1018\u102C|\u101C\u1031\u102C\u1000" });
+    report("", wrong.empty(), "thai, lao, khmer and burmese break between words, there are no spaces" + wrong);
+    wrong = misbroken({ U"\u0E01\u0E46", U"\u0E44\u0E01", U"\u0E44\u0E17\u0E22-|\u0E25\u0E32\u0E27", U"abc |\u0E44\u0E17\u0E22 |12", U"\u0E44\u0E17\u0E22\u200B|\u0E44\u0E17\u0E22", U"(\u0E44\u0E17\u0E22) |\u0E25\u0E32\u0E27." });
+    report("", wrong.empty(), "never inside of a letter with its vowels, and the other rules are the same" + wrong);
+
+    static std::string text;
+    std::u32string all = thai;
+    std::erase(all, U'|');
+    text = utf8(all);
+    const auto word = [&](int n) { // of the text
+        std::u32string_view rest = thai;
+        for (; n > 0; n--)
+            rest = rest.substr(rest.find(U'|') + 1);
+        return utf8(rest.substr(0, rest.find(U'|')));
+    };
+    std::vector<unsigned char> starts;
+    resources::breaks::find(text, starts);
+    t_typeface* const font = core::font();
+    int wrong_lines = 0, lines = 0;
+    for (float width = render::text::size(word(2).c_str()).x + 2.f; width < 400.f; width += 3.f) {
+        const auto& layout = resources::shaping::layout(font, text, width);
+        lines += (int)layout.lines.size();
+        wrong_lines += layout.width > width;
+        for (size_t i = 1; i < layout.lines.size(); i++)
+            wrong_lines += !starts[layout.lines[i].begin];
+    }
+    report("", lines > 0 && wrong_lines == 0, "so do the lines of a text: " + std::to_string(lines) + " of them");
+
+    const t_ui box = [] { widgets::text_box("Words", &text); };
+    core::edit(0);
+    frame(box);
+    frame([&] { core::edit(core::id("Words")); box(); });
+    const auto copied = [&] {
+        press_with({ keys::control }, 'C', box);
+        return platform::clipboard();
+    };
+    press_key(keys::end, box);
+    press_with({ keys::control }, keys::left, box);
+    press_with({ keys::control }, keys::left, box);
+    press_with({ keys::control, keys::shift }, keys::right, box);
+    const bool by_keys = copied() == word(3);
+    const t_vec2 pad = style::frame::size_padding;
+    t_rect rect;
+    frame([&] {
+        const float across = core::item_width(render::text::size("Words").x);
+        box();
+        rect = t_rect(core::last.rect.Min, t_vec2(core::last.rect.Min.x + across, core::last.rect.Max.y));
+    });
+    mouse_to(in_text(rect, t_vec2(rect.Min.x + pad.x + render::text::size(word(0).c_str()).x + render::text::size(word(1).c_str()).x * 0.4f, rect.GetCenter().y)));
+    for (int i = 0; i < 30; i++)
+        frame(box);
+    press_mouse(box);
+    press_mouse(box);
+    report("", by_keys && copied() == word(1), "control and the arrow keys go from word to word, a double click selects one");
+    core::edit(0);
+    frame(box);
+}
+#endif
 
 static bool measures_the_same() { // one line of plain text takes a shortcut, a width it can't reach turns that off
     static const char* const pieces[] = { "a", "W", "i", " ", "1", "\t", "\n", "\r", "\xC3\xA9", "\xE2\x82\xAC", "\xF0\x9F\x98\x80", "1\xEF\xB8\x8F\xE2\x83\xA3", "\xEF\xB8\x8F", "\xE0" };
@@ -3456,6 +3632,10 @@ int main(int argc, char** argv) {
     snap_preview();
     accessible();
     long_text();
+    line_breaks();
+#ifdef WITH_WORDS
+    words();
+#endif
     preferences();
     idling();
     shader_reload();

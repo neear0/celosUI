@@ -25,7 +25,7 @@ option(CELOSUI_COLOR_EMOJI "Compile in Twemoji for emoji in color, 1.4 MB. Its p
 option(CELOSUI_BUILD_EXAMPLES "Build the demo in examples/" ${celosui_top_level})
 option(CELOSUI_SHADER_RELOAD "Debug builds compile a shader again when its file is saved, release builds never do" ON)
 set(CELOSUI_CJK "" CACHE STRING "Compile in Noto Sans for Japanese, Korean, simplified or traditional Chinese: a list of JP, KR, SC and TC, 4.5 to 8 MB each. A character more than one has is drawn like in the first")
-set(CELOSUI_SCRIPTS "" CACHE STRING "Text from right to left and with joined letters, compiled in with Noto Sans for: a list of Arabic, Hebrew, Devanagari, Bengali, Gurmukhi, Gujarati, Tamil, Telugu, Kannada, Malayalam, Sinhala, Thai, Lao, Myanmar and Khmer, 15 to 190 KB each. System is without fonts, windows draws them with its own")
+set(CELOSUI_SCRIPTS "" CACHE STRING "Text from right to left and with joined letters, compiled in with Noto Sans for: a list of Arabic, Hebrew, Devanagari, Bengali, Gurmukhi, Gujarati, Tamil, Telugu, Kannada, Malayalam, Sinhala, Thai, Lao, Myanmar and Khmer, 15 to 190 KB each. The last four come with a list of their words too, 65 to 200 KB, so lines break between them. System is without fonts, windows draws them with its own")
 option(CELOSUI_BUILD_TESTS "Build the tests and the benchmark" ${celosui_top_level})
 option(CELOSUI_WINDOW_TESTS "Also test a real window, which takes the mouse for a few seconds" OFF)
 
@@ -144,6 +144,7 @@ set(celosui_sources
     ui/render/tabs.cpp
     ui/render/text.cpp
     ui/render/titlebar.cpp
+    ui/resources/breaks.cpp
     ui/resources/default_fonts.cpp
     ui/resources/emoji.cpp
     ui/resources/fonts.cpp
@@ -153,6 +154,7 @@ set(celosui_sources
     ui/resources/shaping.cpp
     ui/resources/system_fonts.cpp
     ui/resources/textures.cpp
+    ui/resources/words.cpp
     ui/style/accents.cpp
     ui/style/animations.cpp
     ui/style/presets.cpp
@@ -308,6 +310,13 @@ foreach(script IN LISTS CELOSUI_SCRIPTS)
     celosui_embed_font(celosui ${script_name} ${script_file})
     string(APPEND optional_includes "#include <celosui_fonts/${script_name}.h>\n")
     string(APPEND optional_calls "    resources::fonts::add_fallback(resources::font_data::${script_name}, resources::font_data::${script_name}_size);\n")
+    set(words_file ${CMAKE_CURRENT_SOURCE_DIR}/assets/scripts/${script}.words) # where a line can break when there are no spaces, see ui/resources/words.cpp
+    if(EXISTS ${words_file})
+        string(TOLOWER words_${script} words_name)
+        celosui_embed_font(celosui ${words_name} ${words_file})
+        string(APPEND optional_includes "#include <celosui_fonts/${words_name}.h>\n")
+        string(APPEND optional_calls "    resources::breaks::add_words(resources::font_data::${words_name}, resources::font_data::${words_name}_size);\n")
+    endif()
 endforeach()
 if(CELOSUI_COLOR_EMOJI)
     set(emoji_file ${CMAKE_CURRENT_BINARY_DIR}/_deps/Twemoji.Mozilla.ttf)

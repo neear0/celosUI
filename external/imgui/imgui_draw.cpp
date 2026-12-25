@@ -1778,107 +1778,45 @@ static inline const char* CalcWordWrapNextLineStartA(const char* text, const cha
 {
     while (text < text_end && ImCharIsBlankA(*text))
         text++;
-    if (*text == '\n')
+    if (text < text_end && *text == '\n')
         text++;
     return text;
 }
 
-// Simple word-wrapping for English, not full-featured. Please submit failing cases!
-// This will return the next location to wrap from. If no wrapping if necessary, this will fast-forward to e.g. text_end.
-// FIXME: Much possible improvements (don't cut things like "word !", "word!!!" but cut within "word,,,,", more sensible support for punctuations, support for Unicode punctuations, etc.)
+// Where the line ends that's too wide, text_end when none is. ContainerAtlas->LastLineBreak() knows where a line can break,
+// what can't be broken and doesn't fit is cut anywhere
 const char* ImFont::CalcWordWrapPositionA(float scale, const char* text, const char* text_end, float wrap_width) const
 {
-    // For references, possible wrap point marked with ^
-    //  "aaa bbb, ccc,ddd. eee   fff. ggg!"
-    //      ^    ^    ^   ^   ^__    ^    ^
-
-    // List of hardcoded separators: .,;!?'"
-
-    // Skip extra blanks after a line returns (that includes not counting them in width computation)
-    // e.g. "Hello    world" --> "Hello" "World"
-
-    // Cut words that cannot possibly fit within one line.
-    // e.g.: "The tropical fish" with ~5 characters worth of width --> "The tr" "opical" "fish"
-    float line_width = 0.0f;
-    float word_width = 0.0f;
-    float blank_width = 0.0f;
-    wrap_width /= scale; // We work with unscaled widths to avoid scaling every characters
-
-    const char* word_end = text;
-    const char* prev_word_end = NULL;
-    bool inside_word = true;
-
-    const char* s = text;
     IM_ASSERT(text_end != NULL);
-    while (s < text_end)
+    wrap_width /= scale; // We work with unscaled widths to avoid scaling every characters
+    const char* line = text;
+    float line_width = 0.0f;
+    for (const char* s = text; s < text_end; )
     {
-        unsigned int c = (unsigned int)*s;
-        const char* next_s;
-        next_s = s + ImTextNextChar(ContainerAtlas, &c, s, text_end);
-
-        if (c < 32)
+        unsigned int c = (unsigned int)(unsigned char)*s;
+        const char* next_s = s + ImTextNextChar(ContainerAtlas, &c, s, text_end);
+        if (c == '\n')
         {
-            if (c == '\n')
+            line = next_s;
+            line_width = 0.0f;
+        }
+        else if (c != '\r')
+        {
+            line_width += GetCharAdvance(c);
+            if (line_width > wrap_width && !ImCharIsBlankW(c)) // Blanks hang over the end
             {
-                line_width = word_width = blank_width = 0.0f;
-                inside_word = true;
-                s = next_s;
-                continue;
-            }
-            if (c == '\r')
-            {
-                s = next_s;
-                continue;
+                const char* next_line = ContainerAtlas->LastLineBreak(line, s, text_end);
+                if (next_line == line)
+                    return s > line ? s : next_s; // At least a character, or this never ends
+                const char* line_end = next_line;
+                while (line_end > line && ImCharIsBlankA(line_end[-1]))
+                    line_end--;
+                return line_end > line ? line_end : next_line;
             }
         }
-
-        const float char_width = GetCharAdvance(c);
-        if (ImCharIsBlankW(c))
-        {
-            if (inside_word)
-            {
-                line_width += blank_width;
-                blank_width = 0.0f;
-                word_end = s;
-            }
-            blank_width += char_width;
-            inside_word = false;
-        }
-        else
-        {
-            word_width += char_width;
-            if (inside_word)
-            {
-                word_end = next_s;
-            }
-            else
-            {
-                prev_word_end = word_end;
-                line_width += word_width + blank_width;
-                word_width = blank_width = 0.0f;
-            }
-
-            // Allow wrapping after punctuation.
-            inside_word = (c != '.' && c != ',' && c != ';' && c != '!' && c != '?' && c != '\"');
-        }
-
-        // We ignore blank width at the end of the line (they can be skipped)
-        if (line_width + word_width > wrap_width)
-        {
-            // Words that cannot possibly fit within an entire line will be cut anywhere.
-            if (word_width < wrap_width)
-                s = prev_word_end ? prev_word_end : word_end;
-            break;
-        }
-
         s = next_s;
     }
-
-    // Wrap_width is too small to fit anything. Force displaying 1 character to minimize the height discontinuity.
-    // +1 may not be a character start point in UTF-8 but it's ok because caller loops use (text >= word_wrap_eol).
-    if (s == text && text < text_end)
-        return s + 1;
-    return s;
+    return text_end;
 }
 
 ImVec2 ImFont::CalcTextSizeA(float size, float max_width, float wrap_width, const char* text_begin, const char* text_end, const char** remaining) const

@@ -369,6 +369,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>
+    <ClCompile Include="ui\resources\breaks.cpp" />
     <ClCompile Include="ui\resources\default_fonts.cpp" />
     <ClCompile Include="ui\resources\fonts.cpp">
       <AdditionalIncludeDirectories>$(FreeTypeIncludes);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
@@ -379,6 +380,7 @@
     <ClCompile Include="ui\resources\system_fonts.cpp" />
     <ClCompile Include="ui\resources\shaping.cpp" />
     <ClCompile Include="ui\resources\textures.cpp" />
+    <ClCompile Include="ui\resources\words.cpp" />
     <ClCompile Include="examples\demo\image_data.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ForcedIncludeFiles></ForcedIncludeFiles>
@@ -424,6 +426,7 @@
     <ClInclude Include="ui\effects\effects.h" />
     <ClInclude Include="ui\types.h" />
     <ClInclude Include="ui\ui.h" />
+    <ClInclude Include="ui\resources\breaks.h" />
     <ClInclude Include="ui\resources\emoji.h" />
     <ClInclude Include="ui\resources\loading.h" />
     <ClInclude Include="ui\resources\system_fonts.h" />

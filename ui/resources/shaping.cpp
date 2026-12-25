@@ -1,4 +1,5 @@
 #include "../ui.h"
+#include "breaks.h"
 #include "shaping.h"
 
 using namespace celosia::resources;
@@ -104,6 +105,7 @@ namespace {
     std::vector<t_cluster> clusters; // in the order they're read
     std::vector<t_glyph> glyphs;
     std::vector<int> order;
+    std::vector<unsigned char> starts; // of its lines
 
     bool in(unsigned int c, unsigned int first, unsigned int last) { return c >= first && c <= last; }
 
@@ -318,34 +320,30 @@ static void lay_out(t_layout& layout, ImFont* font, std::string_view text, float
         find_levels(paragraph, direction, &back);
         read(font, paragraph, 0, (int)paragraph.size());
 
-        // broken after spaces, a word that's wider than a line anywhere
+        // a word that's wider than a line is broken anywhere
         const size_t first_line = layout.lines.size(), first_part = layout.parts.size();
         const int count = (int)clusters.size();
-        int line = 0, word_end = -1, next_word = 0; // where the line can break: this one ends at word_end, the next starts at next_word
+        int line = 0, next = 0; // where the line can break: the next one starts at next
         float x = 0.f, x_next = 0.f;
         const auto end_line = [&](int to) { add_line(layout, line < count ? clusters[line].begin : (int)paragraph.size(), to > line ? clusters[to - 1].end : line < count ? clusters[line].begin : (int)paragraph.size(), back, line, to); };
+        if (wrap_width > 0.f)
+            breaks::find(paragraph, starts);
         for (int i = 0; wrap_width > 0.f && i < count; i++) {
             const t_cluster& cluster = clusters[i];
-            if (cluster.blank) {
-                if (i == 0 || !clusters[i - 1].blank)
-                    word_end = i;
-                x += cluster.advance;
-                next_word = i + 1;
+            if (i > line && starts[cluster.begin]) {
+                next = i;
                 x_next = x;
-                continue;
             }
-            if (x + cluster.advance > wrap_width && i > line) {
-                if (word_end > line) {
-                    end_line(word_end);
-                    line = next_word;
-                    x -= x_next;
+            for (; !cluster.blank && x + cluster.advance > wrap_width && i > line; x -= x_next, x_next = 0.f) { // spaces hang over the end
+                if (next == line) {
+                    next = i;
+                    x_next = x;
                 }
-                if (x + cluster.advance > wrap_width && i > line) {
-                    end_line(i);
-                    line = i;
-                    x = 0.f;
-                }
-                word_end = -1;
+                int end = next;
+                while (end > line && clusters[end - 1].blank)
+                    end--;
+                end_line(end);
+                line = next;
             }
             x += cluster.advance;
         }

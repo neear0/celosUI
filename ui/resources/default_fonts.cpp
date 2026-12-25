@@ -1,5 +1,6 @@
 #include "../ui.h"
-#if __has_include(<celosui_fonts/optional.h>) // written by cmake, for CELOSUI_CJK and CELOSUI_COLOR_EMOJI
+#include "breaks.h"
+#if __has_include(<celosui_fonts/optional.h>) // written by cmake, for CELOSUI_CJK, CELOSUI_SCRIPTS and CELOSUI_COLOR_EMOJI
 #include <celosui_fonts/optional.h>
 #else
 static void add_optional_fonts() {}

@@ -3,6 +3,7 @@
 #include FT_FREETYPE_H
 #include FT_SYNTHESIS_H
 #include FT_TRUETYPE_TABLES_H
+#include "breaks.h"
 #include "emoji.h"
 #include "shaping.h"
 #include "system_fonts.h"
@@ -449,6 +450,7 @@ static void load(ImFont* im, unsigned int c) { // ImFontAtlas::LoadGlyph
 static ImFont* add_new(const std::string& name, const t_font& font, t_face* face) {
     if (pixels.empty()) {
         atlas.LoadGlyph = load;
+        atlas.LastLineBreak = [](const char* line, const char* at, const char* end) { return line + celosia::resources::breaks::last({ line, (size_t)(end - line) }, 0, (int)(at - line)); };
         celosia::resources::shaping::install(&atlas);
         clear_texture();
     }

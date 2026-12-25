@@ -18,6 +18,9 @@ endif()
 if("Arabic" IN_LIST CELOSUI_SCRIPTS AND "Hebrew" IN_LIST CELOSUI_SCRIPTS)
     target_compile_definitions(celosui_checks PRIVATE WITH_SCRIPTS)
 endif()
+if("Thai" IN_LIST CELOSUI_SCRIPTS AND "Lao" IN_LIST CELOSUI_SCRIPTS AND "Khmer" IN_LIST CELOSUI_SCRIPTS AND "Myanmar" IN_LIST CELOSUI_SCRIPTS)
+    target_compile_definitions(celosui_checks PRIVATE WITH_WORDS)
+endif()
 
 set(misused "Validation Error") # vulkan's validation layers print it when they're on, see .github/workflows/build.yml
 add_test(NAME checks COMMAND celosui_checks)

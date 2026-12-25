@@ -131,6 +131,12 @@
     <ClCompile Include="ui\resources\loading.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\resources\breaks.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\resources\words.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\resources\emoji.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -359,6 +365,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\ui.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\resources\breaks.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\resources\emoji.h">
