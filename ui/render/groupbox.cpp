@@ -79,11 +79,11 @@ void celosia::render::groupbox::body(ImDrawList* drawlist, const ImVec2 offset, 
 
 	if (description && *description) {
 		const float top = center_y - (title_text_height + description_height) / 2; // title and description stacked, centered together
-		render::text::draw(drawlist, ImVec2(text_x, top), text_color, title, nullptr, font_default);
+		render::text::draw(drawlist, ImVec2(text_x, top), text_color, title, render::text::label_end(title), font_default);
 		render::text::draw(drawlist, ImVec2(text_x, top + title_text_height), text_color, description, nullptr, font_default_smaller);
 	}
 	else
-		render::text::draw(drawlist, ImVec2(text_x, center_y - title_text_height / 2), text_color, title, nullptr, font_default);
+		render::text::draw(drawlist, ImVec2(text_x, center_y - title_text_height / 2), text_color, title, render::text::label_end(title), font_default);
 }
 
 void celosia::render::groupbox::begin(const char* title, const char* description, e_group_layout layout) {
