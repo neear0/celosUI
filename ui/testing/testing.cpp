@@ -15,8 +15,9 @@ static int count_broken = 0;
 
 static const char* role_name(e_role role) {
     static const char* const names[] = { "window", "group", "text", "image", "button", "checkbox", "toggle", "slider", "number", "text box", "progress",
-        "combo", "color", "list", "option", "row", "choices", "choice", "tabs", "tab", "menu", "menu item", "dialog", "message" };
-    static_assert(IM_ARRAYSIZE(names) == (int)e_role::message + 1);
+        "combo", "color", "list", "option", "row", "choices", "choice", "tabs", "tab", "menu", "menu item", "dialog", "message",
+        "heading", "link" };
+    static_assert(IM_ARRAYSIZE(names) == (int)e_role::link + 1);
     return names[(int)role];
 }
 

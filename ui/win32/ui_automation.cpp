@@ -68,7 +68,8 @@ static long control_type(const t_node& node) {
     case e_role::menu: return UIA_MenuControlTypeId;
     case e_role::menu_item: return UIA_MenuItemControlTypeId;
     case e_role::dialog: return UIA_WindowControlTypeId;
-    case e_role::message: return UIA_TextControlTypeId;
+    case e_role::message: case e_role::heading: return UIA_TextControlTypeId;
+    case e_role::link: return UIA_HyperlinkControlTypeId;
     case e_role::group: case e_role::choices: break;
     }
     return UIA_GroupControlTypeId;
@@ -379,6 +380,7 @@ struct t_element : t_object<IRawElementProviderSimple, IRawElementProviderFragme
             case UIA_IsPasswordPropertyId: yes((node.state & accessibility::state_password) != 0); break;
             case UIA_IsControlElementPropertyId: case UIA_IsContentElementPropertyId: yes(!(node.state & accessibility::state_repeats)); break;
             case UIA_IsDialogPropertyId: yes(node.role == e_role::dialog); break;
+            case UIA_HeadingLevelPropertyId: if (node.role == e_role::heading) number(80050 + node.position); break; // HeadingLevel1 to HeadingLevel9
             case UIA_LiveSettingPropertyId: if (node.role == e_role::message) number(Polite); break;
             case UIA_PositionInSetPropertyId: case UIA_SizeOfSetPropertyId:
                 if (const auto [position, count] = tree.position(node); position > 0)
