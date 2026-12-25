@@ -52,6 +52,9 @@ static float join(int first, int second, bool overlap, t_rect* joined) {
 }
 
 void t_region::add(t_rect rect, bool overlap) {
+    static constexpr float far_away = 1e6f; // no window goes there, and what a larger one costs can't be told apart
+    whole |= std::isnan(rect.min.x + rect.min.y + rect.max.x + rect.max.y); // there's no telling where that is
+    rect.clip_inside(t_rect(-far_away, -far_away, far_away, far_away));
     if (whole || rect.min.x >= rect.max.x || rect.min.y >= rect.max.y)
         return;
     parts.clear();

@@ -1144,7 +1144,7 @@ widgets::t_text_result celosia::widgets::text_area(const char* label, std::strin
     t_text_options in_lines = options;
     in_lines.password = false;
     if (lines <= 0)
-        lines = (int)((core::available().y - style::frame::size_padding.y * 2.f) / core::font_size());
+        lines = (int)larger(smaller((core::available().y - style::frame::size_padding.y * 2.f) / core::font_size(), 10000.f), 0.f);
     return edit_text(label, text, larger(lines, 1), in_lines, holds_text);
 }
 
