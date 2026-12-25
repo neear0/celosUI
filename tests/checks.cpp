@@ -3972,6 +3972,11 @@ static void tested() { // the helpers for an app's own tests. what they can do i
     report("", app.find("Save")->help == "Keeps it" && app.show("Far down") && app.click("Far down") && app.find("Save")->state & accessibility::state_hidden, "it's scrolled to what's out of view");
     app.wheel("Rows", 200.f);
     report("", !(app.find("Save")->state & accessibility::state_hidden), "the wheel scrolls back");
+    app.use([] { style::set_scale(1.5f); });
+    const bool found = app.click("Far down");
+    app.use([] { style::set_scale(1.f); });
+    app.wheel("Rows", 200.f);
+    report("", found && went_wrong.empty(), "right after the scale changed what's out of view is found as well");
     app.set("Amount", 80);
     const float set = amount;
     app.drag("Amount", { -1000.f, 0.f });
