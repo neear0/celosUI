@@ -117,7 +117,8 @@ namespace celosia {
 			const t_image& get(std::string_view name); // one with a null texture when there's none by that name
 			void clear();  // frees every texture, platform::destroy() calls it
 			std::vector<unsigned char> decode(const unsigned char* png, int png_size, int* width, int* height); // 4 bytes per pixel (rgba), row after row. empty when it isn't one
-			bool save(const std::string& path, const std::vector<unsigned char>& rgba, int width, int height); // as a png, platform::capture() for example
+			std::vector<unsigned char> png(const std::vector<unsigned char>& rgba, int width, int height); // the other way around, platform::capture() for example
+			bool save(const std::string& path, const std::vector<unsigned char>& rgba, int width, int height); // that in a file
 			inline t_by_name<t_image> map;
 		}
 

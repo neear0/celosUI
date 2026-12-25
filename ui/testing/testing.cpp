@@ -1,5 +1,5 @@
 #include "testing.h"
-#include <filesystem>
+#include "../system/paths.h"
 #include <fstream>
 
 // what's on screen is known from what the ui tells screen readers (accessibility.h), so a widget that can be read can be
@@ -418,10 +418,10 @@ bool testing::t_app::same_as(const std::string& png, int tolerance, int pixels_o
     if (!there("same_as", where))
         return false;
     const auto [now, width, height] = take();
-    const std::string another = std::filesystem::path(png).replace_extension(".new.png").string();
+    const std::string another = utf8_of(path_of(png).replace_extension(".new.png"));
     const auto keep = [&](const std::string& path) { return resources::images::save(path, now, width, height) ? path : "nowhere, " + path + " can't be written"; };
 
-    std::ifstream file(png, std::ios::binary);
+    std::ifstream file(path_of(png), std::ios::binary);
     if (!file)
         return fail("same_as: there was no " + png + " to compare with, this one is saved to " + keep(png) + ". look at it and run the test again", where);
     const std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(file)), {});
