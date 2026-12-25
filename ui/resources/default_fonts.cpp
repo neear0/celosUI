@@ -14,7 +14,9 @@ void celosia::initialize::fonts() {
     fonts::add("default", { poppins_regular, poppins_regular_size, 16.f }); // the first one is what everything without a font uses
     fonts::add("default_smaller", { poppins_regular, poppins_regular_size, 14.f });
     fonts::add("title", { poppins_bold, poppins_bold_size, 24.f });
+    fonts::add("bold", { poppins_bold, poppins_bold_size, 16.f });
     fonts::add("italic", { poppins_italic, poppins_italic_size, 16.f });
+    fonts::add("bold_italic", { .data = poppins_bold, .data_size = poppins_bold_size, .size = 16.f, .italic = true });
     fonts::add("mono", { jetbrains_mono, jetbrains_mono_size, 14.f }); // as big as "default" looks
 
     fonts::add_fallback(noto_sans, noto_sans_size);

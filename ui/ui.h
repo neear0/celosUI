@@ -47,7 +47,7 @@ namespace celosia {
 	namespace initialize {
 		void context();
 		void destroy(); // what it made, last of all
-		void fonts(); // the fonts the ui is drawn with: "default", "default_smaller", "title", "italic" and "mono", and the ones for characters those don't have
+		void fonts(); // the fonts the ui is drawn with: "default", "default_smaller", "title", "bold", "italic", "bold_italic" and "mono", and the ones for characters those don't have
 	}
 
 	namespace resources {
@@ -72,6 +72,12 @@ namespace celosia {
 			t_typeface* add(const std::string& name, const t_font& font); // at any time. one by the same name is replaced, everything drawn with it changes. null when it isn't a font
 			t_typeface* get(std::string_view name); // the first one added when there's none by that name
 			t_typeface* get(std::string_view name, float size); // the same font at another size (at scale 1)
+			bool has(std::string_view name);
+			t_typeface* styled(const t_typeface* font, float size, bool bold, bool italic); // thickened or slanted, for one that comes without a bold or an italic
+			inline int version = 0; // another number once text can be wider or narrower than before: a font or a fallback was added
+			float size_of(const t_typeface* font);     // at scale 1, what it was added with or asked for
+			float line_height(const t_typeface* font); // in pixels
+			float baseline(const t_typeface* font);    // from a line's top to where the characters stand. two fonts on one line are lined up by it
 
 			// where characters a font doesn't have come from, the first one added is looked in first. it's drawn as big as the
 			// text around it, times scale. false when it isn't a font

@@ -206,6 +206,7 @@ namespace {
         int looked_at = 0;           // how far the app's was compared with it, a long one isn't all at once
         std::vector<t_line> lines;   // of text_area(), of the text with the composition in it
         const ImFont* font = nullptr; // that they were worked out for
+        int fonts_version = -1;
         float width = -1.f, font_size = 0.f;
         bool from_right = false;     // the ui was
         int composed_at = -1;        // where the composition is in them, -1 without one
@@ -641,7 +642,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
     const t_font font{ core::font(), core::font_size() / core::font()->FontSize, options.password ? IM_TRUNC(line_height * 0.5f) : 0.f };
     const ImVec2 text_min = area ? surface->cursor_start : frame.Min + padding;
     const float text_width = area ? surface->work.GetWidth() : frame.GetWidth() - padding.x * 2.f;
-    const auto other_size = [&] { return state.width != text_width || state.font_size != line_height || state.font != font.font || state.from_right != from_right; }; // than the lines were worked out for
+    const auto other_size = [&] { return state.width != text_width || state.font_size != line_height || state.font != font.font || state.fonts_version != resources::fonts::version || state.from_right != from_right; }; // than the lines were worked out for
     const auto line_at = [&](float y) { return ImClamp((int)floorf((y - text_min.y) / line_height), 0, (int)state.lines.size() - 1); };
 
     const auto follow = [&](int front, int back) { // the app changed the text, all but this much at its start and its end
@@ -711,6 +712,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         state.width = text_width;
         state.font_size = line_height;
         state.font = font.font;
+        state.fonts_version = resources::fonts::version;
         state.from_right = from_right;
     };
     const float cursor_width = ImMax(1.f, look.cursor_width * scale);
