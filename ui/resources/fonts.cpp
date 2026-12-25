@@ -517,6 +517,14 @@ bool celosia::resources::fonts::has(std::string_view name) {
     return std::any_of(list.begin(), list.end(), [name](const auto& font) { return font->name == name; });
 }
 
+std::vector<std::string_view> celosia::resources::fonts::names() {
+    std::vector<std::string_view> all;
+    for (const auto& font : list) // the same at other sizes and the ones of styled() are in there too
+        if (std::find(all.begin(), all.end(), font->name) == all.end() && font->name.find("##") == std::string::npos)
+            all.push_back(font->name);
+    return all;
+}
+
 t_typeface* celosia::resources::fonts::styled(const t_typeface* of, float size, bool bold, bool italic) {
     const t_added* const from = static_cast<const t_added*>(of);
     const std::string_view name = from->name;

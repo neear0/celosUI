@@ -132,6 +132,7 @@ t_typeface* celosia::style::themes::t_font::get() const { return size > 0.f ? re
 
 void celosia::style::themes::set(const t_theme& theme, bool instant) {
 	target = theme;
+	version++;
 	active.name = theme.name;
 	active.fonts = theme.fonts;
 	active.icons = theme.icons;
@@ -142,6 +143,8 @@ void celosia::style::themes::set(const t_theme& theme, bool instant) {
 	if (instant)
 		active = goal_theme();
 }
+
+const celosia::style::themes::t_theme& celosia::style::themes::chosen() { return target; }
 
 void celosia::style::themes::update() {
 	static constexpr t_color t_theme::* colors[] = { // the members that ease, the rest switch at once
@@ -327,5 +330,5 @@ void celosia::style::follow_scale(float from) {
 	last_scaled = sizes_now(scale);
 }
 
-static const celosia::ui::t_kept shared(celosia::ui::of_look, target, exact, last_set, last_scaled, exact_set);
+static const celosia::ui::t_kept shared(celosia::ui::of_look, target, celosia::style::themes::version, exact, last_set, last_scaled, exact_set);
 static const celosia::ui::t_kept kept(exact_window);
