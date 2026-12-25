@@ -33,7 +33,6 @@
 //  2018-02-06: Misc: Removed call to ImGui::Shutdown() which is not available from 1.60 WIP, user needs to call CreateContext/DestroyContext themselves.
 //  2016-05-07: DirectX11: Disabling depth-write.
 
-#include "../imgui.h"
 #ifndef IMGUI_DISABLE
 #include "imgui_impl_dx11.h"
 #include "../../../ui/core/drawing.h"
@@ -421,7 +420,7 @@ bool    ImGui_ImplDX11_Init(ID3D11Device* device, ID3D11DeviceContext* device_co
     IM_ASSERT(BackendData == nullptr && "Already initialized a renderer backend!");
 
     // Setup backend capabilities flags
-    ImGui_ImplDX11_Data* bd = IM_NEW(ImGui_ImplDX11_Data)();
+    ImGui_ImplDX11_Data* bd = new ImGui_ImplDX11_Data();
     BackendData = bd;
 
     // Get factory from device
@@ -455,7 +454,7 @@ void ImGui_ImplDX11_Shutdown()
     if (bd->pd3dDevice)           { bd->pd3dDevice->Release(); }
     if (bd->pd3dDeviceContext)    { bd->pd3dDeviceContext->Release(); }
     BackendData = nullptr;
-    IM_DELETE(bd);
+    delete bd;
 }
 
 void ImGui_ImplDX11_NewFrame()

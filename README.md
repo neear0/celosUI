@@ -1,5 +1,5 @@
 # CelosUI
-A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GLFW + Vulkan). CelosUI has its own core (input, ids, layout, and the window, scroll areas and popups items go on), widgets, themes, animations, shader effects, font and image handling, and the window itself. Its draw lists are its own too, Dear ImGui's D3D11 and Vulkan renderers draw them.
+A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GLFW + Vulkan). CelosUI has its own core (input, ids, layout, and the window, scroll areas and popups items go on), widgets, themes, animations, shader effects, font and image handling, and the window itself. Its draw lists and fonts are its own too, Dear ImGui's D3D11 and Vulkan renderers are what's left of it.
 
 | | |
 |---|---|
@@ -186,7 +186,8 @@ Where things are:
 * `ui/types.h`: positions, colors, rectangles and ids (`t_vec2`, `t_color`, `t_rect`, `t_id`)
 * `ui/basics.h`: the small functions for them (`lerp()`, `clamp()`, `rgba()`, `hash()`) and for characters
 * `ui/render/draw_list.h`: what everything is drawn into (`t_drawlist`): `fill_rect()`, `line()`, `circle()`, `text()`, `image()`, paths and triangles of your own
-* `ui/old_names.h`: ImGui's names for all three (`ImVec2`, `ImColor`, `ImLerp()`), for code that was written with them
+* `ui/resources/typeface.h`: a font at a size (`t_typeface`), and measuring and wrapping text with it
+* `ui/old_names.h`: ImGui's names for all of these (`ImVec2`, `ImColor`, `ImLerp()`), for code that was written with them
 * `ui/render/`: the window parts (titlebar, tabs, groupboxes, panels, text)
 * `ui/core/`: what the widgets are built on (`core.h`): ids, the mouse over items, layout, and the window, scroll areas and popups. `changes.cpp` finds what's different from the last frame, `drawing.cpp` works out what the renderers draw and copy for it
 * `ui/accessibility/`: what screen readers are told, reduced motion and high contrast
@@ -200,7 +201,7 @@ Where things are:
 * `cmake/`: `celosui_add_shader()`
 * `examples/demo/`: the demo, `examples/shaders/`: the shader gallery, `examples/custom/`: a look of its own, `examples/widgets/`: menus, dialogs, toasts and the like, `examples/own_widgets/`: widgets made by an app, `examples/windows/`: more than one window, `examples/markdown/`: a Markdown file, `examples/testing/`: a form and its test
 * `tests/` and `benchmark/`
-* `external/`: ImGui's font code and its D3D11 and Vulkan renderers, stb_image, the FreeType config
+* `external/`: ImGui's D3D11 and Vulkan renderers, stb_image, the FreeType config
 
 ## Your own look
 A theme is one struct: a palette, and what each widget makes of it (`style::t_look` in `ui/style/tokens.h` lists all of it). Copy one, change it and set it, everything eases over:

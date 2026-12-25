@@ -103,10 +103,6 @@ if(CELOSUI_SCRIPTS)
     endif()
 endif()
 
-set(imgui_sources
-    external/imgui/imgui_draw.cpp
-)
-
 set(font_sources # written by ui/resources/embed_resources.cmake
     ui/resources/font_data/jetbrains_mono.cpp
     ui/resources/font_data/noto_emoji.cpp
@@ -155,6 +151,7 @@ set(celosui_sources
     ui/resources/loading.cpp
     ui/resources/save_png.cpp
     ui/resources/shaping.cpp
+    ui/resources/typeface.cpp
     ui/resources/system_fonts.cpp
     ui/resources/textures.cpp
     ui/resources/words.cpp
@@ -276,7 +273,7 @@ else()
     message(FATAL_ERROR "unknown CELOSUI_PLATFORM '${CELOSUI_PLATFORM}', use win32 or glfw")
 endif()
 
-add_library(celosui STATIC ${celosui_sources} ${font_sources} ${imgui_sources} ${backend_sources})
+add_library(celosui STATIC ${celosui_sources} ${font_sources} ${backend_sources})
 add_library(celosui::celosui ALIAS celosui)
 target_compile_features(celosui PUBLIC cxx_std_20)
 target_include_directories(celosui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}) # #include <ui/ui.h>
@@ -285,9 +282,9 @@ if(WIN32)
     target_link_libraries(celosui PRIVATE dwrite) # ui/resources/system_fonts.cpp
 endif()
 
-# ui/pch.h is force-included into our sources (the vcxproj does the same), ImGui, the backends and the font data build without it
+# ui/pch.h is force-included into our sources (the vcxproj does the same), the backends and the font data build without it
 target_precompile_headers(celosui PRIVATE ui/pch.h)
-set_source_files_properties(${imgui_sources} ${backend_sources} ${font_sources} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+set_source_files_properties(${backend_sources} ${font_sources} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
 include(cmake/celosui_download.cmake)
 include(cmake/celosui_embed_font.cmake)

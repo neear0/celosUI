@@ -1,13 +1,14 @@
 #pragma once
 
-#include "render/draw_list.h"
+#include "resources/typeface.h"
 #include <cstdio>
 
-// Dear ImGui's names for what's in types.h, basics.h and draw_list.h, for code that was written with them. nothing in celosia uses them
+// Dear ImGui's names for what's in types.h, basics.h, draw_list.h and typeface.h, for code that was written with them. nothing in celosia uses them
 
 using ImGuiID = celosia::t_id;
 using ImU32 = celosia::t_rgba;
 using ImTextureID = celosia::t_texture;
+using ImFont = celosia::t_typeface;
 using ImDrawList = celosia::t_drawlist; // its functions go by both names, but its buffers are vertices, indices and draws
 using ImDrawVert = celosia::t_vertex;
 using ImDrawIdx = celosia::t_index;

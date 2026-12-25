@@ -1,4 +1,4 @@
-// precompiled header, force-included into every project source file (ImGui's own sources don't use it)
+// precompiled header, force-included into every project source file (the backends and the font data don't use it)
 // only add headers that rarely change here, editing this file rebuilds everything
 
 #pragma once
@@ -10,6 +10,9 @@
 #include <dwmapi.h>
 #endif
 
+#include <cassert>
+#include <cfloat>
+#include <cstring>
 #include <iostream>
 #include <array>
 #include <cstdint>
@@ -21,11 +24,10 @@
 #include <vector>
 
 #include "basics.h"
-#include "../external/imgui/imgui.h"
-#include "../external/imgui/imgui_internal.h"
+#include "resources/typeface.h"
 
 // the types and the small functions go by their own names in the whole library
-using celosia::t_id, celosia::t_rgba, celosia::t_texture, celosia::t_drawlist, celosia::t_typeface;
+using celosia::t_id, celosia::t_rgba, celosia::t_texture, celosia::t_drawlist, celosia::t_typeface, celosia::t_character;
 using celosia::t_buffer, celosia::t_vertex, celosia::t_index, celosia::t_draw, celosia::t_draw_data, celosia::t_draw_frame, celosia::reset_drawing, celosia::widest_line;
 using celosia::t_vec2, celosia::t_vec4, celosia::t_color, celosia::t_rect;
 using celosia::smaller, celosia::larger, celosia::clamp, celosia::lerp, celosia::saturate;

@@ -28,7 +28,10 @@
 
 #pragma once
 #ifndef IMGUI_DISABLE
-#include "../imgui.h"      // IMGUI_IMPL_API
+#include "../../../ui/old_names.h"
+#include <cfloat>
+#define IMGUI_IMPL_API
+typedef uint64_t ImU64;
 using celosia::t_vertex, celosia::t_index, celosia::t_draw_data, celosia::t_drawlist, celosia::t_draw, celosia::reset_drawing;
 
 // [Configuration] in order to use a custom Vulkan function loader:

@@ -68,9 +68,6 @@
     <ClCompile Include="external\imgui\dx11\imgui_impl_dx11.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="external\imgui\imgui_draw.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="examples\demo\main.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -138,6 +135,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ui\resources\system_fonts.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\resources\typeface.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ui\resources\shaping.cpp">
@@ -370,15 +370,6 @@
     <ClInclude Include="external\imgui\dx11\imgui_impl_dx11.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="external\imgui\imconfig.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="external\imgui\imgui.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="external\imgui\imgui_internal.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="ui\pch.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -404,6 +395,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\resources\system_fonts.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\resources\typeface.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\resources\shaping.h">
