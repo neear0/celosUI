@@ -576,6 +576,14 @@ Rounded corners, smooth edges, clipping, banding and fading along with a tab are
 
 **Parameters** are `float`, `float2`, `float4`, `int`, `bool`, `color`, `image` and `pixels`, a size at scale 1 that arrives as big as the display needs it. A color's default is `float4(red, green, blue, alpha)` or one of the theme's: `accent`, `accent_end`, `background`, `panel` or `text`. Those follow the theme when it changes, in C++ they're `effects::theme::accent` and so on. Files it includes are found by themselves, from the folder the shader is in, and can have parameters too. A mistake in one stops the build and says the line it's on.
 
+For settings and files they have names, and values that are text:
+```cpp
+effects::t_fill fill = shaders::plasma{};
+effects::set_value(fill, "speed", "2"); // false when there's no such parameter or it can't be that
+effects::value(fill, "color_a");        // "accent", one of its own is "#3CAAAA"
+effects::as_code(fill);                 // "shaders::plasma{ .speed = 2.f }"
+```
+
 **What every shader has:**
 | | |
 |---|---|

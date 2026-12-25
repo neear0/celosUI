@@ -1100,6 +1100,49 @@ static std::vector<unsigned char> png_of(const std::vector<unsigned char>& rgba,
     return png;
 }
 
+static void parameters_by_name() { // of a shader, and as text
+    using effects::value, effects::set_value, effects::as_code;
+    static effects::t_fill fill;
+    fill = shaders::probe{};
+    const auto has = [](const char* one, const char* two, const char* yes, const char* four, const char* count, const char* tint, const char* wide) {
+        return value(fill, "one") == one && value(fill, "two") == two && value(fill, "yes") == yes && value(fill, "four") == four && value(fill, "count") == count && value(fill, "tint") == tint && value(fill, "wide") == wide;
+    };
+    report("", has("0.25", "0.5 0.75", "true", "0.1 0.2 0.3 1", "3", "accent", "10") && value(fill, "none").empty() && as_code(fill) == "shaders::probe{}", "a shader's parameters are there by their names, as text");
+    bool all = set_value(fill, "one", "0.9") && set_value(fill, "two", "0.8  0.7 ") && set_value(fill, "yes", "false") && set_value(fill, "count", "5") && set_value(fill, "tint", "#00FF00");
+    report("", all && has("0.9", "0.8 0.7", "false", "0.1 0.2 0.3 1", "5", "#00FF00", "10"), "and can be set like that");
+    const std::vector<unsigned char> changed = picture([] { effects::draw(core::drawlist(), t_vec2(100, 100), t_vec2(200, 200), fill); });
+    report("", is(changed, 150, 105, t_vec4(0.9f, 0.8f, 0.7f, 1.f)) && is(changed, 150, 115, t_vec4(0.f, 0.5f, 0.1f, 1.f)) && is(changed, 150, 135, t_vec4(0.f, 1.f, 0.f, 1.f)), "which is what's drawn then");
+    report("", as_code(fill) == "shaders::probe{ .one = 0.9f, .two = t_vec2(0.8f, 0.7f), .yes = false, .count = 5, .tint = t_color(0, 255, 0) }", "as code it's what one would write");
+
+    all = true;
+    for (const auto& [name, text] : { std::pair("one", ""), { "one", "a" }, { "one", "1 2" }, { "one", "1,5" }, { "one", "nan" }, { "one", "inf" }, { "one", "1e99" }, { "two", "1" }, { "two", "1 2 3" }, { "four", "1 2 3" }, { "yes", "1" }, { "yes", "" },
+        { "count", "1.5" }, { "count", "99999999999" }, { "count", "" }, { "tint", "redish" }, { "tint", "#12" }, { "tint", "accent alpha 0.5" }, { "none", "1" }, { "", "1" } })
+        all &= !set_value(fill, name, text);
+    report("", all && has("0.9", "0.8 0.7", "false", "0.1 0.2 0.3 1", "5", "#00FF00", "10"), "what one can't be changes nothing");
+    all = set_value(fill, "tint", "accent_end") && set_value(fill, "one", "-1000000") && set_value(fill, "wide", "0.1") && set_value(fill, "four", "1 1 1 0.5") && set_value(fill, "two", "0.5 0.75") && set_value(fill, "yes", "true") && set_value(fill, "count", "-3");
+    report("", all && as_code(fill) == "shaders::probe{ .one = " + std::string(value(fill, "one") == "-1000000" ? "-1000000.f" : "-1e+06f") + ", .four = t_vec4(1.f, 1.f, 1.f, 0.5f), .count = -3, .tint = effects::theme::accent_end, .wide = 0.1f }", "a color can be one of the theme's");
+
+    fill = shaders::around{}; // two that the renderer has to know too
+    all = value(fill, "outside") == "20" && set_value(fill, "outside", "50") && fill.outside == 50.f;
+    fill = shaders::moving{};
+    all &= set_value(fill, "fps", "12") && fill.fps == 12.f && as_code(fill) == "shaders::moving{ .fps = 12.f }";
+    fill = shaders::swapped{};
+    all &= value(fill, "reach") == "all" && set_value(fill, "reach", "8") && fill.reach == 8.f && set_value(fill, "reach", "all") && fill.reach == FLT_MAX && as_code(fill) == "shaders::swapped{}";
+    report("", all, "also how far around it one draws, how often it moves and how far it looks");
+
+    fill = shaders::halves{};
+    static const t_rgba yellow = rgba(255, 255, 0);
+    const std::vector<unsigned char> png = png_of({ 255, 255, 0, 255 }, 1, 1);
+    all = value(fill, "left").empty() && !set_value(fill, "left", "yellow") && resources::images::add("yellow", png.data(), (int)png.size()) && set_value(fill, "left", "yellow") && value(fill, "left") == "yellow";
+    all &= fill.image[0] == resources::images::get("yellow").texture && as_code(fill) == "shaders::halves{ .left = resources::images::get(\"yellow\").texture }";
+    const t_texture other = platform::create_texture((const unsigned char*)&yellow, 1, 1);
+    fill = shaders::halves{ .right = other };
+    report("", all && as_code(fill) == "shaders::halves{ .right = /* its picture */ }", "and pictures, by what they're called");
+    platform::destroy_texture(other);
+    fill = {};
+    report("", value(fill, "one").empty() && !set_value(fill, "one", "1") && as_code(fill).empty(), "no shader has none");
+}
+
 static void lost_device() {
     std::vector<unsigned char> dots(32 * 32 * 4);
     for (size_t i = 0; i < dots.size(); i++)
@@ -4446,6 +4489,7 @@ int main(int argc, char** argv) {
     text();
     find_shader();
     shader_parameters();
+    parameters_by_name();
     shader_outside();
     if (!from_the_right) { // what's in a picture or a shader isn't mirrored
         shader_pictures();

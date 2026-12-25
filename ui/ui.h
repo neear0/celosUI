@@ -6,6 +6,7 @@
 #include <iostream>
 #include <array>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <cassert>
 #include <cfloat>
@@ -13,6 +14,7 @@
 #include <climits>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>

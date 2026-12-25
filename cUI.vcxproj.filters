@@ -152,6 +152,9 @@
     <ClCompile Include="ui\effects\effects.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\effects\parameters.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\effects\reload.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

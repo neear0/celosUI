@@ -124,6 +124,7 @@ set(celosui_sources
     ui/core/drawing.cpp
     ui/debug/debug.cpp
     ui/effects/effects.cpp
+    ui/effects/parameters.cpp
     ui/effects/reload.cpp
     ui/functions.cpp
     ui/idle.cpp
