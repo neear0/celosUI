@@ -161,6 +161,20 @@ bool celosia::platform::create_offscreen(t_vec2 size) {
     return true;
 }
 
+bool celosia::platform::resize_offscreen(t_vec2 size) {
+    if (glfw_window || size.x < 1.f || size.y < 1.f)
+        return false;
+    if (size.x == window_size.x && size.y == window_size.y)
+        return true;
+    celosia_glfw::vulkan::destroy_frames();
+    window_size = framebuffer_size = size;
+    if (!celosia_glfw::vulkan::create_frames(nullptr, size))
+        return false;
+    celosia_glfw::effect_renderer::create_backdrop();
+    ui::redraw();
+    return true;
+}
+
 bool celosia::platform::open_window(const char* title, t_vec2 pos, t_vec2 size, float zoom, bool apart, ui::t_state* state) {
     if (device_lost) // the first one's next frame makes it again, this one is tried again after it
         return false;

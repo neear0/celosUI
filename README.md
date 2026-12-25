@@ -85,7 +85,7 @@ testing::check(app.has("Welcome, Ada"), "a filled in form makes an account");
 app.same_as("tests/welcome.png");     // compares it with a picture from before, and saves a different one next to it
 return testing::finish();
 ```
-There's also `press()`, `type()`, `set()`, `hover()`, `drag()`, `wheel()`, `value()`, `everything()` and more, and `app.window("Settings").click("Wifi")` does it in another window the app opened. Each `t_app` starts from nothing, `variables::config` included. Time goes on frame by frame and animations are off, so a test takes milliseconds and comes out the same every time. `examples/testing/` is a small app with its test. With a test framework of your own, `testing::on_broken` gets what went wrong instead of it being printed.
+There's also `press()`, `type()`, `set()`, `hover()`, `drag()`, `wheel()`, `value()`, `resize()`, `everything()` and more, and `app.window("Settings").click("Wifi")` does it in another window the app opened. Each `t_app` starts from nothing, `variables::config` included. Time goes on frame by frame and animations are off, so a test takes milliseconds and comes out the same every time. `examples/testing/` is a small app with its test. With a test framework of your own, `testing::on_broken` gets what went wrong instead of it being printed.
 
 Underneath, `ui::fixed_step` makes every frame take the same time, `input::add_*()` feeds in input, `ui::build()` makes a frame without showing it and `platform::capture()` reads back the last one drawn.
 

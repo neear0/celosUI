@@ -197,6 +197,17 @@ bool celosia::platform::create_offscreen(t_vec2 size) {
     return true;
 }
 
+bool celosia::platform::resize_offscreen(t_vec2 size) {
+    if (hwnd || size.x < 1.f || size.y < 1.f)
+        return false;
+    if (size.x == client_size.x && size.y == client_size.y)
+        return true;
+    celosia_win32::d3d::destroy_frames();
+    client_size = size;
+    ui::redraw();
+    return celosia_win32::d3d::create_canvas(size);
+}
+
 bool celosia::platform::open_window(const char* title, t_vec2 pos, t_vec2 size, float zoom, bool apart, ui::t_state* its_state) {
     if (device_lost) // the first one's next frame makes it again, this one is tried again after it
         return false;
