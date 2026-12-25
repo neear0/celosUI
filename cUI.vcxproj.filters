@@ -224,6 +224,12 @@
     <ClCompile Include="ui\widgets\list.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\markdown\read.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\markdown\read_text.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\open_link.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -401,6 +407,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\style\style.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\markdown\markdown.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\style\tokens.h">
