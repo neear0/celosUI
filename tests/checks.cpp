@@ -2418,7 +2418,7 @@ static void scripts() {
         float right = -FLT_MAX;
         for (const t_drawlist* list : core::draw_data()->lists)
             for (const t_vertex& v : list->vertices)
-                if (v.col == rgba(1, 2, 3, 255))
+                if (v.color == rgba(1, 2, 3, 255))
                     right = larger(right, v.pos.x);
         return right - (core::in_window(t_rect(rect.Min, t_vec2(rect.Min.x + across, rect.Max.y))).Max.x - pad.x);
     };
