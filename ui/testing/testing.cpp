@@ -172,10 +172,12 @@ const t_node* testing::t_app::get(const t_what& what, const char* action, const 
     if (!node || node->floating)
         return node;
     const t_id id = node->id;
-    use([id] { accessibility::perform({ .what = e_action::show, .id = id }); });
-    settle();
-    node = nullptr;
-    use([&] { node = accessibility::tree().find(id); });
+    for (int i = 0; i < 2 && node && (i == 0 || node->state & accessibility::state_hidden); i++) { // again when it was elsewhere by then, the app changed its scale for example
+        use([id] { accessibility::perform({ .what = e_action::show, .id = id }); });
+        settle();
+        node = nullptr;
+        use([&] { node = accessibility::tree().find(id); });
+    }
     if (!node)
         fail(std::string(action) + ": " + quoted(what) + " went away", where);
     return node;
