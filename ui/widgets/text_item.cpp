@@ -21,5 +21,5 @@ void celosia::widgets::paragraph(const char* text) {
     const bool visible = core::add(t_rect(pos, pos + size), 0);
     accessibility::item(accessibility::e_role::text, text);
     if (visible)
-        core::drawlist()->AddText(nullptr, 0.f, pos, celosia::style::t_tone(celosia::style::tones::text), text, nullptr, width);
+        core::drawlist()->text(pos, celosia::style::t_tone(celosia::style::tones::text), text, nullptr, { .wrap_width = width });
 }

@@ -29,6 +29,7 @@
 #pragma once
 #ifndef IMGUI_DISABLE
 #include "../imgui.h"      // IMGUI_IMPL_API
+using celosia::t_vertex, celosia::t_index, celosia::t_draw_data, celosia::t_drawlist, celosia::t_draw, celosia::reset_drawing;
 
 // [Configuration] in order to use a custom Vulkan function loader:
 // (1) You'll need to disable default Vulkan function prototypes.
@@ -90,7 +91,7 @@ struct ImGui_ImplVulkanH_FrameRenderBuffers
 IMGUI_IMPL_API bool         ImGui_ImplVulkan_Init(ImGui_ImplVulkan_InitInfo* info, VkRenderPass render_pass);
 IMGUI_IMPL_API void         ImGui_ImplVulkan_Shutdown();
 IMGUI_IMPL_API void         ImGui_ImplVulkan_NewFrame();
-IMGUI_IMPL_API void         ImGui_ImplVulkan_RenderDrawData(ImDrawData* draw_data, VkCommandBuffer command_buffer, ImGui_ImplVulkanH_FrameRenderBuffers* buffers, VkPipeline pipeline);
+IMGUI_IMPL_API void         ImGui_ImplVulkan_RenderDrawData(t_draw_data* draw_data, VkCommandBuffer command_buffer, ImGui_ImplVulkanH_FrameRenderBuffers* buffers, VkPipeline pipeline);
 
 // Register a texture (VkDescriptorSet == ImTextureID)
 // FIXME: This is experimental in the sense that we are unsure how to best design/tackle this problem

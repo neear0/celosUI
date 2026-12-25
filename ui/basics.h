@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.h"
+#include <bit>
 #include <cassert>
 #include <cstdint>
 #include <cstring>
@@ -42,8 +43,15 @@ namespace celosia {
 
 	// ids. each one goes on from another, the seed. of "label###id" only what's from ### on counts, so the label can change
 	t_id hash(std::string_view text, t_id seed = 0);
+	t_id hash(const char* text, t_id seed = 0);
+	t_id hash_number(uint32_t number, t_id seed = 0);
 	t_id hash_bytes(const void* data, size_t size, t_id seed = 0);
-	template<class T> t_id hash_of(const T& value, t_id seed = 0) { return hash_bytes(&value, sizeof(value), seed); } // of a number
+	template<class T> t_id hash_of(const T& value, t_id seed = 0) { // of a number
+		if constexpr (sizeof(T) == 4)
+			return hash_number(std::bit_cast<uint32_t>(value), seed);
+		else
+			return hash_bytes(&value, sizeof(value), seed);
+	}
 
 	inline constexpr unsigned int last_character = 0x10FFFF; // unicode's
 	inline constexpr unsigned int no_character = 0xFFFD;     // what stands for one that isn't valid

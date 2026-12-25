@@ -91,11 +91,11 @@ void celosia::core::scrollbar(t_surface* s) {
     const style::t_look::t_scrollbar& look = style::themes::active.scrollbar;
     t_drawlist* drawlist = s->parent ? &s->parent->drawlist : &s->drawlist; // a scroll area's goes into what it's in, before its content
     const float rounding = s->kind == t_surface::popup ? (float)style::general::rounding_popup : 0.f;
-    drawlist->AddRectFilled(frame.Min, frame.Max, look.track, rounding, ImDrawFlags_RoundCornersTopRight | ImDrawFlags_RoundCornersBottomRight);
+    drawlist->fill_rect(frame.Min, frame.Max, look.track, rounding, corners::top_right | corners::bottom_right);
     t_vec4 grab = look.grab.get(hovered, held).get();
     grab.w *= alpha;
     const t_rect grab_rect(bb.Min.x, lerp(bb.Min.y, bb.Max.y, grab_v), bb.Max.x, lerp(bb.Min.y, bb.Max.y, grab_v) + grab_height);
-    drawlist->AddRectFilled(grab_rect.Min, grab_rect.Max, t_color(animations::set(animations::key("scrollbar_grab", s->id), grab, style::themes::active.color_speed)), style::scrollbar::rounding);
+    drawlist->fill_rect(grab_rect.Min, grab_rect.Max, t_color(animations::set(animations::key("scrollbar_grab", s->id), grab, style::themes::active.color_speed)), style::scrollbar::rounding);
 }
 
 void celosia::popup::open(t_id id) {
@@ -143,16 +143,16 @@ void celosia::popup::glass(t_surface* surface) { // frosted, over whatever is be
     t_drawlist* drawlist = &surface->drawlist;
     const t_vec2 min = surface->pos, max = surface->pos + surface->size;
     const float rounding = (float)style::general::rounding_popup;
-    drawlist->PushClipRect(min, max);
+    drawlist->push_clip(min, max);
     if (accessibility::more_contrast || !effects::draw(drawlist, min, max, style::fills::popup, { rounding }))
         effects::blur(drawlist, min, max, style::themes::active.popup.tint, rounding, style::window::glass_blur);
     effects::noise(drawlist, min, max, style::window::noise, rounding);
-    drawlist->PopClipRect();
+    drawlist->pop_clip();
 }
 
 void celosia::popup::border(t_surface* surface) {
     const style::t_look::t_popup& look = style::themes::active.popup;
-    surface->drawlist.AddRect(surface->pos, surface->pos + surface->size, look.border, (float)style::general::rounding_popup, 0, larger(1.f, rounded(look.border_size * style::scale)));
+    surface->drawlist.rect(surface->pos, surface->pos + surface->size, look.border, (float)style::general::rounding_popup, larger(1.f, rounded(look.border_size * style::scale)));
 }
 
 t_vec2 celosia::popup::place(const t_rect& anchor, t_vec2 size) { return ::place(anchor, size); }

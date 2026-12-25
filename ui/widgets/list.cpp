@@ -163,11 +163,11 @@ void celosia::widgets::list(const char* label, int count, void (*row)(void* data
         std::sort(std::begin(hidden), std::end(hidden)); // tab goes through items in the order they're built
         const t_rect clip = s->clip;
         s->clip = t_rect();
-        s->drawlist.PushClipRect(t_vec2(0.f, 0.f), t_vec2(0.f, 0.f));
+        s->drawlist.push_clip(t_vec2(0.f, 0.f), t_vec2(0.f, 0.f));
         for (int k = 0; k < (int)std::size(hidden); k++)
             if (hidden[k] >= from && hidden[k] < to && (k == 0 || hidden[k] != hidden[k - 1]))
                 build(hidden[k], first_y + heights.top(hidden[k]) - heights.top(first));
-        s->drawlist.PopClipRect();
+        s->drawlist.pop_clip();
         s->clip = clip;
     };
 

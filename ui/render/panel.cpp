@@ -2,8 +2,8 @@
 
 void celosia::render::panel(t_drawlist* drawlist, t_vec2 min, t_vec2 max, t_color color, float rounding) {
 	if (accessibility::more_contrast) {
-		drawlist->AddRectFilled(min, max, color, rounding);
-		drawlist->AddRect(min, max, style::t_tone(style::tones::text), rounding, 0, larger(1.f, rounded(style::scale)));
+		drawlist->fill_rect(min, max, color, rounding);
+		drawlist->rect(min, max, style::t_tone(style::tones::text), rounding, larger(1.f, rounded(style::scale)));
 	}
 	else if (effects::draw(drawlist, min, max, style::fills::panel, { rounding }))
 		; // the shader is all of it
@@ -13,7 +13,7 @@ void celosia::render::panel(t_drawlist* drawlist, t_vec2 min, t_vec2 max, t_colo
 	}
 	else { // over the os blur, as see-through as the window's background
 		color.Value.w = style::window::glass_alpha(color.Value.w * style::window::glass_cover());
-		drawlist->AddRectFilled(min, max, color, rounding);
+		drawlist->fill_rect(min, max, color, rounding);
 	}
 	effects::noise(drawlist, min, max, style::window::noise, rounding); // grain on the panel as well, with the shader background the blur would smooth the window's away
 }

@@ -2,7 +2,7 @@
 
 static void fade(t_drawlist* drawlist, int vtx_begin, int vtx_end, float alpha) { // scales the alpha of what's already in the draw list
 	for (int i = vtx_begin; i < vtx_end; i++) {
-		t_rgba& col = drawlist->VtxBuffer[i].col;
+		t_rgba& col = drawlist->vertices[i].color;
 		const t_rgba a = (t_rgba)(((col >> 24) & 0xFF) * alpha + 0.5f);
 		col = (col & ~0xFF000000u) | (a << 24);
 	}
@@ -53,7 +53,7 @@ void celosia::animations::functions::tab_switch() {
 		const float alpha = 1.f - amount;
 		fade(render::tab_content.drawlist, render::tab_content.vtx_begin, render::tab_content.vtx_end, alpha);
 		for (t_drawlist* child : render::tab_content.children)
-			fade(child, 0, child->VtxBuffer.Size, alpha);
+			fade(child, 0, child->vertices.size(), alpha);
 	}
 }
 

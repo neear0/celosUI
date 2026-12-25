@@ -3,9 +3,9 @@
 void celosia::render::arrow(t_drawlist* drawlist, t_vec2 center, float radius, t_rgba color, bool sideways) {
 	const t_vec2 tip(0.f, 0.75f), left(-0.866f, -0.75f), right(0.866f, -0.75f);
 	if (sideways)
-		drawlist->AddTriangleFilled(center + t_vec2(tip.y, tip.x) * radius, center + t_vec2(left.y, -left.x) * radius, center + t_vec2(right.y, -right.x) * radius, color);
+		drawlist->fill_triangle(center + t_vec2(tip.y, tip.x) * radius, center + t_vec2(left.y, -left.x) * radius, center + t_vec2(right.y, -right.x) * radius, color);
 	else
-		drawlist->AddTriangleFilled(center + tip * radius, center + left * radius, center + right * radius, color);
+		drawlist->fill_triangle(center + tip * radius, center + left * radius, center + right * radius, color);
 }
 
 void celosia::render::check_mark(t_drawlist* drawlist, t_vec2 pos, float size, t_rgba color) {
@@ -15,7 +15,7 @@ void celosia::render::check_mark(t_drawlist* drawlist, t_vec2 pos, float size, t
 	const float third = size / 3.f;
 	const t_vec2 corner(pos.x + third, pos.y + size - third * 0.5f);
 	const t_vec2 line[] = { { corner.x - third, corner.y - third }, corner, { corner.x + third * 2.f, corner.y - third * 2.f } };
-	drawlist->AddPolyline(line, count(line), color, 0, thickness);
+	drawlist->polyline(line, count(line), color, thickness);
 }
 
 static celosia::t_rgba over(int grey, celosia::t_rgba color) { // color on an opaque grey
@@ -26,10 +26,10 @@ static celosia::t_rgba over(int grey, celosia::t_rgba color) { // color on an op
 
 void celosia::render::checkered(t_drawlist* drawlist, const t_rect& rect, t_rgba color, float cell, float rounding) {
 	if (color >> 24 == 0xFF) {
-		drawlist->AddRectFilled(rect.Min, rect.Max, color, rounding);
+		drawlist->fill_rect(rect.Min, rect.Max, color, rounding);
 		return;
 	}
-	drawlist->AddRectFilled(rect.Min, rect.Max, over(204, color), rounding);
+	drawlist->fill_rect(rect.Min, rect.Max, over(204, color), rounding);
 	const t_rgba dark = over(128, color);
 	bool odd = false;
 	for (float y = rect.Min.y; y < rect.Max.y; y += cell, odd = !odd) {
@@ -40,10 +40,10 @@ void celosia::render::checkered(t_drawlist* drawlist, const t_rect& rect, t_rgba
 				continue;
 			int corners = 0; // the ones that are the whole's too
 			if (y <= rect.Min.y)
-				corners |= (x <= rect.Min.x ? ImDrawFlags_RoundCornersTopLeft : 0) | (right >= rect.Max.x ? ImDrawFlags_RoundCornersTopRight : 0);
+				corners |= (x <= rect.Min.x ? corners::top_left : 0) | (right >= rect.Max.x ? corners::top_right : 0);
 			if (bottom >= rect.Max.y)
-				corners |= (x <= rect.Min.x ? ImDrawFlags_RoundCornersBottomLeft : 0) | (right >= rect.Max.x ? ImDrawFlags_RoundCornersBottomRight : 0);
-			drawlist->AddRectFilled(t_vec2(x, y), t_vec2(right, bottom), dark, rounding, corners ? corners : ImDrawFlags_RoundCornersNone);
+				corners |= (x <= rect.Min.x ? corners::bottom_left : 0) | (right >= rect.Max.x ? corners::bottom_right : 0);
+			drawlist->fill_rect(t_vec2(x, y), t_vec2(right, bottom), dark, rounding, corners ? corners : corners::none);
 		}
 	}
 }

@@ -142,6 +142,7 @@ set(celosui_sources
     ui/render/background.cpp
     ui/render/groupbox.cpp
     ui/render/panel.cpp
+    ui/render/draw_list.cpp
     ui/render/shapes.cpp
     ui/render/tabs.cpp
     ui/render/text.cpp

@@ -68,17 +68,17 @@ bool celosia::widgets::slider_float(const char* label, float* v, float min, floa
     // the track in the text color, faint, so it shows over the os blur and on both themes
     const float track_half = look.track_height * 0.5f * scale;
     const t_color track = celosia::animations::set(celosia::animations::key("slider_track", id), look.track.get(hovered, held).get());
-    drawlist->AddRectFilled(t_vec2(track_min, knob.y - track_half), t_vec2(track_max, knob.y + track_half), track, track_half);
+    drawlist->fill_rect(t_vec2(track_min, knob.y - track_half), t_vec2(track_max, knob.y + track_half), track, track_half);
     if (!celosia::effects::draw(drawlist, t_vec2(track_min, knob.y - track_half), t_vec2(knob.x, knob.y + track_half), celosia::style::fills::accent, { track_half, grow, held ? 1.f : 0.f }))
-        drawlist->AddRectFilled(t_vec2(track_min, knob.y - track_half), t_vec2(knob.x, knob.y + track_half), look.fill, track_half);
+        drawlist->fill_rect(t_vec2(track_min, knob.y - track_half), t_vec2(knob.x, knob.y + track_half), look.fill, track_half);
 
     if (grow > 0.01f) { // glows in the accent like a hovered button
         t_vec4 glow = look.glow.get();
         glow.w *= grow;
         celosia::effects::glow(drawlist, knob - t_vec2(radius, radius), knob + t_vec2(radius, radius), t_color(glow), radius, look.glow_size * scale);
     }
-    drawlist->AddCircleFilled(knob, radius, look.knob);
-    drawlist->AddCircle(knob, radius, look.knob_border, 0, look.knob_border_size * scale);
+    drawlist->fill_circle(knob, radius, look.knob);
+    drawlist->circle(knob, radius, look.knob_border, look.knob_border_size * scale);
 
     const t_vec2 value_size = celosia::render::text::size(value_text);
     celosia::render::text::draw(core::drawlist(), t_vec2(frame.Max.x - value_size.x, knob.y - value_size.y * 0.5f), look.value, value_text);

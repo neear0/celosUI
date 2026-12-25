@@ -45,17 +45,20 @@ static celosia::t_id finish(uint64_t state) {
 	return h ? h : 1u; // 0 is for no item
 }
 
-celosia::t_id celosia::hash(std::string_view text, t_id seed) {
+template<class T> static celosia::t_id hash_text(const char* c, celosia::t_id seed, const T& is_end) {
 	const uint64_t start = (hash_start ^ seed) * hash_prime;
 	uint64_t h = start;
-	const char* const end = text.data() + text.size();
-	for (const char* c = text.data(); c < end; c++) {
-		if (*c == '#' && end - c > 2 && c[1] == '#' && c[2] == '#')
+	for (; !is_end(c); c++) {
+		if (*c == '#' && !is_end(c + 1) && c[1] == '#' && !is_end(c + 2) && c[2] == '#')
 			h = start;
 		h = (h ^ (unsigned char)*c) * hash_prime;
 	}
 	return finish(h);
 }
+celosia::t_id celosia::hash(std::string_view text, t_id seed) { return hash_text(text.data(), seed, [end = text.data() + text.size()](const char* c) { return c == end; }); }
+celosia::t_id celosia::hash(const char* text, t_id seed) { return hash_text(text, seed, [](const char* c) { return !*c; }); }
+
+celosia::t_id celosia::hash_number(uint32_t number, t_id seed) { return finish(((uint64_t)seed << 32 | number) * 0x9E3779B97F4A7C15u); }
 
 celosia::t_id celosia::hash_bytes(const void* data, size_t size, t_id seed) {
 	uint64_t h = (hash_start ^ seed) * hash_prime;

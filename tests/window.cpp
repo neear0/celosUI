@@ -44,7 +44,7 @@ static void draw() {
 
 static void draw_square() { // on the window's see-through background
     window::begin("window checks", t_vec2(0.f, 0.f), ui::size);
-    core::drawlist()->AddRectFilled(t_vec2(100.f, 100.f), t_vec2(200.f, 200.f), rgba(0, 255, 0, 255));
+    core::drawlist()->fill_rect(t_vec2(100.f, 100.f), t_vec2(200.f, 200.f), rgba(0, 255, 0, 255));
     window::end();
 }
 
@@ -52,11 +52,11 @@ static int moved = 0;
 static void draw_moving() { // in front of glass and behind it, nothing's see-through
     window::begin("window checks", t_vec2(0.f, 0.f), ui::size);
     t_drawlist* const list = core::drawlist();
-    list->AddRectFilled(t_vec2(0.f, 0.f), ui::size, rgba(40, 60, 80, 255));
+    list->fill_rect(t_vec2(0.f, 0.f), ui::size, rgba(40, 60, 80, 255));
     const t_vec2 at((float)(moved * 53 % 400), (float)(moved * 31 % 300));
-    list->AddRectFilled(at, at + t_vec2(40.f, 40.f), rgba(255, 200, 0, 255));
+    list->fill_rect(at, at + t_vec2(40.f, 40.f), rgba(255, 200, 0, 255));
     effects::blur(list, t_vec2(120.f, 80.f), t_vec2(360.f, 260.f), t_color(1.f, 1.f, 1.f, 0.1f), 8.f, 14.f);
-    list->AddRectFilled(ui::size - at - t_vec2(60.f, 30.f), ui::size - at - t_vec2(30.f, 10.f), rgba(255, 255, 255, 255));
+    list->fill_rect(ui::size - at - t_vec2(60.f, 30.f), ui::size - at - t_vec2(30.f, 10.f), rgba(255, 255, 255, 255));
     window::end();
 }
 
@@ -391,8 +391,8 @@ static void pull(t_vec2 from, t_vec2 by) {
 
 static void draw_bordered() {
     window::begin("window checks", t_vec2(0.f, 0.f), ui::size);
-    core::drawlist()->AddRectFilled(t_vec2(0.f, 0.f), ui::size, rgba(255, 0, 0, 255));
-    core::drawlist()->AddRectFilled(t_vec2(6.f, 6.f), ui::size - t_vec2(6.f, 6.f), rgba(0, 255, 0, 255));
+    core::drawlist()->fill_rect(t_vec2(0.f, 0.f), ui::size, rgba(255, 0, 0, 255));
+    core::drawlist()->fill_rect(t_vec2(6.f, 6.f), ui::size - t_vec2(6.f, 6.f), rgba(0, 255, 0, 255));
     window::end();
 }
 
@@ -459,7 +459,7 @@ static void square(const t_rect& rect) {
     accessibility::item(accessibility::e_role::toggle, "Square", { .state = switched ? accessibility::state_on : 0u });
     if (core::button(rect, id))
         switched = !switched;
-    core::drawlist()->AddRectFilled(rect.Min, rect.Max, switched ? rgba(0, 255, 0, 255) : rgba(0, 0, 255, 255));
+    core::drawlist()->fill_rect(rect.Min, rect.Max, switched ? rgba(0, 255, 0, 255) : rgba(0, 0, 255, 255));
 }
 
 static void draw_other() {
@@ -470,7 +470,7 @@ static void draw_other() {
     render::titlebar();
     square(other_square);
     if (other_moves)
-        core::drawlist()->AddRectFilled(t_vec2(0.f, 60.f), t_vec2((float)(other_frames % 50), 70.f), white);
+        core::drawlist()->fill_rect(t_vec2(0.f, 60.f), t_vec2((float)(other_frames % 50), 70.f), white);
     window::end();
 }
 

@@ -388,8 +388,8 @@ static void copy_frame(const celosia::core::drawing::t_copy& copy) {
     vulkan::resume(effect_renderer::command_buffer); // bound pipeline, buffers and dynamic state carry over
 }
 
-void celosia::platform::draw_effect(const t_drawlist*, const ImDrawCmd* command) {
-    const size_t index = (size_t)(intptr_t)command->UserCallbackData;
+void celosia::platform::draw_effect(const t_drawlist*, const t_draw* command) {
+    const size_t index = (size_t)(intptr_t)command->data;
     const effects::t_command& effect = effects::commands[index];
     if (effect.copy >= 0)
         copy_frame(core::drawing::copies[effect.copy]);

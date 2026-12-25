@@ -43,17 +43,17 @@ bool celosia::widgets::toggle(const char* label, bool* v) {
         celosia::effects::glow(drawlist, track.Min, track.Max, t_color(glow), radius, look.glow_size * scale);
     }
     if (celosia::style::fills::accent) { // fades in over the faint track
-        drawlist->AddRectFilled(track.Min, track.Max, t_color(off_track), radius);
+        drawlist->fill_rect(track.Min, track.Max, t_color(off_track), radius);
         if (on > 0.01f)
             celosia::effects::draw(drawlist, track.Min, track.Max, celosia::style::fills::accent, { radius, hover, held ? 1.f : 0.f, on });
     }
     else
-        drawlist->AddRectFilled(track.Min, track.Max, t_color(lerp(off_track, look.track_on.get(), on)), radius);
+        drawlist->fill_rect(track.Min, track.Max, t_color(lerp(off_track, look.track_on.get(), on)), radius);
 
     const float knob_radius = radius - look.knob_gap * scale;
     const t_vec2 knob(lerp(track.Min.x + radius, track.Max.x - radius, on), track.GetCenter().y);
     const t_vec4 knob_color = lerp(look.knob.get(), look.knob_on.get(), on);
-    drawlist->AddCircleFilled(knob, knob_radius * (held ? look.knob_held : 1.f), t_color(knob_color));
+    drawlist->fill_circle(knob, knob_radius * (held ? look.knob_held : 1.f), t_color(knob_color));
 
     if (label_size.x > 0.f)
         celosia::render::text::draw(core::drawlist(), t_vec2(track.Max.x + inner.x, pos.y + (frame_height - label_size.y) * 0.5f), look.text, label, celosia::render::text::label_end(label));

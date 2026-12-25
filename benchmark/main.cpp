@@ -270,7 +270,7 @@ static const effects::t_shader* covering = nullptr; // what cover() draws
 
 static void cover() {
 	window::begin("cover", t_vec2(0.f, 0.f), ui::size);
-	core::drawlist()->AddRectFilled(t_vec2(0.f, 0.f), ui::size, style::themes::active.background_darker);
+	core::drawlist()->fill_rect(t_vec2(0.f, 0.f), ui::size, style::themes::active.background_darker);
 	if (covering && covering->make) {
 		effects::t_fill fill(*covering);
 		for (t_texture& image : fill.image)

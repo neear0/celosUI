@@ -130,9 +130,9 @@ static void clear_texture() { // empties it, but for what the draw lists need to
 
     const t_vec2 texel(1.f / width, 1.f / height);
     int x = 0, y = 0;
-    const int lines_width = IM_DRAWLIST_TEX_LINES_WIDTH_MAX + 2; // the widest one with an empty pixel at both ends
-    place(lines_width, IM_DRAWLIST_TEX_LINES_WIDTH_MAX + 1, &x, &y);
-    for (int n = 0; n <= IM_DRAWLIST_TEX_LINES_WIDTH_MAX; n++) {
+    const int lines_width = widest_line + 2; // the widest one with an empty pixel at both ends
+    place(lines_width, widest_line + 1, &x, &y);
+    for (int n = 0; n <= widest_line; n++) {
         const int left = x + (lines_width - n) / 2;
         std::fill_n(&pixels[(size_t)(y + n) * width + left], n, white);
         const float v = (y + n + 0.5f) * texel.y;

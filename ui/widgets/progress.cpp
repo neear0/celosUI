@@ -25,7 +25,7 @@ void celosia::widgets::progress(const char* label, float amount) {
 
     t_drawlist* drawlist = core::drawlist();
     const float rounding = height * 0.5f;
-    drawlist->AddRectFilled(bar.Min, bar.Max, look.track, rounding);
+    drawlist->fill_rect(bar.Min, bar.Max, look.track, rounding);
     float from = 0.f, to;
     float alpha = 1.f;
     if (amount < 0.f && accessibility::less_motion) { // all of it, fading in and out
@@ -41,14 +41,14 @@ void celosia::widgets::progress(const char* label, float amount) {
         to = animations::set(animations::key("progress", id), saturate(amount), style::themes::active.color_speed);
     if (to > from) { // clipped, a bar shorter than it's tall keeps the round end
         const t_vec2 left(bar.Min.x + bar.GetWidth() * from, bar.Min.y), right(bar.Min.x + bar.GetWidth() * to, bar.Max.y);
-        drawlist->PushClipRect(left, right, true);
+        drawlist->push_clip(left, right, true);
         const t_vec2 round_left(smaller(left.x, right.x - height), left.y);
         if (!effects::draw(drawlist, round_left, right, style::fills::accent, { rounding, 0.f, 0.f, alpha })) {
             t_vec4 color = look.fill.get();
             color.w *= alpha;
-            drawlist->AddRectFilled(round_left, right, t_color(color), rounding);
+            drawlist->fill_rect(round_left, right, t_color(color), rounding);
         }
-        drawlist->PopClipRect();
+        drawlist->pop_clip();
     }
     if (label_size.x > 0.f)
         render::text::draw(drawlist, t_vec2(bar.Max.x + inner.x, pos.y), look.text, label, render::text::label_end(label));
@@ -68,14 +68,14 @@ void celosia::widgets::spinner(const char* label, float size) {
     t_drawlist* drawlist = core::drawlist();
     const float thickness = look.thickness * style::scale, radius = (across - thickness) * 0.5f;
     const t_vec2 center(pos.x + across * 0.5f, pos.y + height * 0.5f);
-    drawlist->AddCircle(center, radius, look.track, 0, thickness);
+    drawlist->circle(center, radius, look.track, thickness);
     if (accessibility::less_motion)
-        drawlist->AddCircle(center, radius, look.arc.alpha(pulse()), 0, thickness);
+        drawlist->circle(center, radius, look.arc.alpha(pulse()), thickness);
     else {
         const core::from_left clockwise(pos.x, pos.x + across);
         const float turn = (float)fmod(ui::time * look.speed, 1.0) * pi * 2.f;
-        drawlist->PathArcTo(center, radius, turn, turn + pi * 0.6f);
-        drawlist->PathStroke(look.arc, 0, thickness);
+        drawlist->path_arc(center, radius, turn, turn + pi * 0.6f);
+        drawlist->stroke(look.arc, thickness);
     }
     if (label_size.x > 0.f)
         render::text::draw(drawlist, t_vec2(pos.x + across + inner.x, pos.y + (height - label_size.y) * 0.5f), look.text, label, render::text::label_end(label));

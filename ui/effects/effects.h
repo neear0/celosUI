@@ -110,7 +110,7 @@ namespace celosia::effects {
 	// everything put into the draw list between these two gets its color from the shader, and keeps its own shape: text, icons,
 	// circles, lines. the shader spreads over min-max. begin() returns false when it can't, they have their own color then
 	//   effects::begin(core::drawlist(), center - half, center + half, shaders::aurora{});
-	//   core::drawlist()->AddCircle(center, radius, t_color(255, 255, 255), 0, 6.f);
+	//   core::drawlist()->circle(center, radius, t_color(255, 255, 255), 6.f);
 	//   effects::end(core::drawlist());
 	bool begin(t_drawlist* drawlist, t_vec2 min, t_vec2 max, const t_fill& fill, const t_shape& shape = {});
 	void end(t_drawlist* drawlist);

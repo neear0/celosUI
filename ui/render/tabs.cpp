@@ -2,11 +2,11 @@
 
 void celosia::render::begin_tab_content() {
 	tab_content.drawlist = core::drawlist();
-	tab_content.vtx_begin = tab_content.vtx_end = tab_content.drawlist->VtxBuffer.Size;
+	tab_content.vtx_begin = tab_content.vtx_end = tab_content.drawlist->vertices.size();
 }
 
 void celosia::render::end_tab_content() {
-	tab_content.vtx_end = tab_content.drawlist->VtxBuffer.Size;
+	tab_content.vtx_end = tab_content.drawlist->vertices.size();
 }
 
 int celosia::render::tabs(std::initializer_list<const char*> labels, e_tabs_layout layout) {

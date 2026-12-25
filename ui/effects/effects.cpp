@@ -88,12 +88,12 @@ static float* add_command(const celosia::effects::t_shader& shader, int floats, 
 }
 
 static void start(t_drawlist* drawlist) { // what's put into the draw list from here on is drawn by the last command
-    drawlist->AddCallback(celosia::platform::draw_effect, (void*)(intptr_t)(celosia::effects::commands.size() - 1));
+    drawlist->callback(celosia::platform::draw_effect, (void*)(intptr_t)(celosia::effects::commands.size() - 1));
 }
 
 static void stop(t_drawlist* drawlist) {
     using celosia::effects::commands;
-    drawlist->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
+    drawlist->callback(reset_drawing, nullptr);
     for (size_t i = open.size(); i-- > 0;)
         if (open[i].first == drawlist && open[i].second >= 0) { // it was inside of a begin(), which goes on. as another command, the backdrop it needs is another one
             const celosia::effects::t_command again = commands[open[i].second];
@@ -109,9 +109,9 @@ static void add(t_drawlist* drawlist, const celosia::effects::t_shader& shader, 
         celosia::effects::moving.push_back({ false, celosia::effects::commands.back().first + (int)(offsetof(celosia::effects::t_constants, params.w) / sizeof(float)) });
     start(drawlist);
     if (texture)
-        drawlist->AddImage(texture, min, max); // the renderer binds the texture of the draw, so the blur gets its backdrop
+        drawlist->image(texture, min, max); // the renderer binds the texture of the draw, so the blur gets its backdrop
     else
-        drawlist->AddRectFilled(min, max, white);
+        drawlist->fill_rect(min, max, white);
     stop(drawlist);
 }
 
@@ -125,8 +125,8 @@ static bool inside(const t_drawlist* drawlist) { // of a begin()
 static void add_plain(t_drawlist* drawlist, t_vec2 min, t_vec2 max, t_color color, float rounding) { // in place of an effect
     const bool in_shader = inside(drawlist); // it has a color of its own there, like the effect
     if (in_shader)
-        drawlist->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
-    drawlist->AddRectFilled(min, max, color, rounding);
+        drawlist->callback(reset_drawing, nullptr);
+    drawlist->fill_rect(min, max, color, rounding);
     if (in_shader)
         stop(drawlist);
 }
@@ -142,9 +142,8 @@ static void add_batched(t_drawlist* drawlist, int kind, const celosia::effects::
     if (moves)
         moving.push_back({ true, (int)((batch.size() * sizeof(t_batched) + offsetof(t_batched, params.w)) / sizeof(float)) });
     batch.push_back({ c.rect, c.color_a, c.color_b, c.params });
-    batch_quads.push_back({ drawlist, drawlist->VtxBuffer.Size });
-    drawlist->PrimReserve(6, 4);
-    drawlist->PrimRectUV(min, max, uv, uv, white);
+    batch_quads.push_back({ drawlist, drawlist->vertices.size() });
+    drawlist->quad(min, max, uv, uv, white);
 }
 
 void celosia::effects::new_frame() {
@@ -231,18 +230,18 @@ bool celosia::effects::draw(t_drawlist* drawlist, t_vec2 min, t_vec2 max, const 
         return false;
     const float outside = larger(fill.outside * style::scale, 0.f);
     if (outside > 0.f) { // it may go past the panel it's in, but not where the panel cuts off the shape itself
-        t_vec2 clip_min = drawlist->GetClipRectMin(), clip_max = drawlist->GetClipRectMax();
+        t_vec2 clip_min = drawlist->clip().Min, clip_max = drawlist->clip().Max;
         if (min.x >= clip_min.x) clip_min.x -= outside;
         if (min.y >= clip_min.y) clip_min.y -= outside;
         if (max.x <= clip_max.x) clip_max.x += outside;
         if (max.y <= clip_max.y) clip_max.y += outside;
-        drawlist->PushClipRect(clip_min, clip_max);
+        drawlist->push_clip(clip_min, clip_max);
     }
     start(drawlist);
-    drawlist->AddRectFilled(min - t_vec2(outside, outside), max + t_vec2(outside, outside), white);
+    drawlist->fill_rect(min - t_vec2(outside, outside), max + t_vec2(outside, outside), white);
     stop(drawlist);
     if (outside > 0.f)
-        drawlist->PopClipRect();
+        drawlist->pop_clip();
     return true;
 }
 
@@ -297,9 +296,9 @@ void celosia::effects::glow(t_drawlist* drawlist, t_vec2 min, t_vec2 max, t_colo
     c.params.y = to_pixels(radius);
 
     const t_vec2 reach(radius, radius);
-    drawlist->PushClipRect(drawlist->GetClipRectMin() - reach, drawlist->GetClipRectMax() + reach); // the glow may spill a little past the clip rect
+    drawlist->push_clip(drawlist->clip().Min - reach, drawlist->clip().Max + reach); // the glow may spill a little past the clip rect
     add_batched(drawlist, 1, shaders::glow, c, min - reach, max + reach);
-    drawlist->PopClipRect();
+    drawlist->pop_clip();
 }
 
 void celosia::effects::blur(t_drawlist* drawlist, t_vec2 min, t_vec2 max, t_color tint, float rounding, float radius) {

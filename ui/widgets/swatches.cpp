@@ -61,11 +61,11 @@ bool celosia::widgets::swatches(const char* label, float col[4], const t_color* 
         const float radius = size * 0.5f - look.ring_gap * scale * picked; // shrinks inside the ring once it's picked
         if (glow > 0.01f)
             celosia::effects::glow(drawlist, center - t_vec2(radius, radius), center + t_vec2(radius, radius), t_color(color.x, color.y, color.z, look.glow * glow * style::opacity), radius, look.glow_size * scale);
-        drawlist->AddCircleFilled(center, radius, t_color(color.x, color.y, color.z, style::opacity));
+        drawlist->fill_circle(center, radius, t_color(color.x, color.y, color.z, style::opacity));
         if (picked > 0.01f) {
             t_vec4 ring = look.ring.get();
             ring.w *= picked;
-            drawlist->AddCircle(center, size * 0.5f - look.ring_size * 0.5f * scale, t_color(ring), 0, look.ring_size * scale);
+            drawlist->circle(center, size * 0.5f - look.ring_size * 0.5f * scale, t_color(ring), look.ring_size * scale);
         }
     }
     accessibility::end();

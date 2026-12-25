@@ -43,7 +43,7 @@ namespace celosia_glfw {
 		void destroy_frames();
 		void resize_swapchain(GLFWwindow* window);
 		bool ready(float seconds); // see platform::ready()
-		void render(ImDrawData* draw_data);
+		void render(t_draw_data* draw_data);
 		void resume(VkCommandBuffer commands); // goes on drawing the frame after its render pass was ended, or begins with one that's only drawn in parts
 		void present();
 

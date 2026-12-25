@@ -86,7 +86,7 @@ bool celosia::widgets::combo(const char* label, int* current, const char* const 
         const float value_x2 = larger(frame.Min.x, frame.Max.x - arrow_size);
         const float hover = style::fills::frame ? animations::set(animations::key("combo_hover", id), hovered ? 1.f : 0.f, style::themes::active.color_speed) : 0.f;
         if (!effects::draw(core::drawlist(), frame.Min, frame.Max, style::fills::frame, { rounding, hover, held ? 1.f : 0.f }))
-            core::drawlist()->AddRectFilled(frame.Min, t_vec2(value_x2, frame.Max.y), look.fill, rounding, ImDrawFlags_RoundCornersLeft);
+            core::drawlist()->fill_rect(frame.Min, t_vec2(value_x2, frame.Max.y), look.fill, rounding, corners::left);
         if (value_x2 + arrow_size - padding.x <= frame.Max.x && !render::icon(core::drawlist(), style::themes::active.icons.down, t_vec2(value_x2 + arrow_size * 0.5f, frame.GetCenter().y), core::font_size(), arrow))
             render::arrow(core::drawlist(), t_vec2(value_x2 + padding.y, frame.Min.y + padding.y) + t_vec2(core::font_size() * 0.5f, core::font_size() * 0.5f), core::font_size() * 0.4f, arrow);
         if (!style::fills::frame.has_edge())

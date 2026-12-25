@@ -21,7 +21,7 @@ bool celosia::widgets::underline_tabs(const char* label, int* current, const cha
 
     t_drawlist* drawlist = core::drawlist();
     const float hairline = larger(1.f, rounded(style::scale));
-    drawlist->AddRectFilled(t_vec2(total.Min.x, total.Max.y - hairline), total.Max, look.track);
+    drawlist->fill_rect(t_vec2(total.Min.x, total.Max.y - hairline), total.Max, look.track);
     bool changed = false;
     float x = pos.x, picked_x = -1.f, picked_width = 0.f;
     for (int i = 0; i < count; i++) {
@@ -50,7 +50,7 @@ bool celosia::widgets::underline_tabs(const char* label, int* current, const cha
     accessibility::end();
     if (picked_x >= 0.f && visible) {
         const float left = animations::set(animations::key("underline_x", id), picked_x, look.speed), wide = animations::set(animations::key("underline_width", id), picked_width, look.speed);
-        drawlist->AddRectFilled(t_vec2(pos.x + left, total.Max.y - thickness), t_vec2(pos.x + left + wide, total.Max.y), look.line, thickness * 0.5f);
+        drawlist->fill_rect(t_vec2(pos.x + left, total.Max.y - thickness), t_vec2(pos.x + left + wide, total.Max.y), look.line, thickness * 0.5f);
     }
     core::last = tabs;
     return changed;

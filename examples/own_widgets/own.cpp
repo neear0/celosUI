@@ -14,7 +14,7 @@ bool lamp(const char* label, bool* on) {
 	if (w.pressed) // clicked, or enter or space
 		*on = !*on;
 	if (w.visible)
-		w.drawlist->AddCircleFilled(w.frame.GetCenter(), 10.f * style::scale, w.ease("light", *on ? style::tones::accent : style::tones::idle));
+		w.drawlist->fill_circle(w.frame.GetCenter(), 10.f * style::scale, w.ease("light", *on ? style::tones::accent : style::tones::idle));
 	return w.pressed;
 }
 
@@ -33,7 +33,7 @@ void sparkline(const char* label, const float* values, int count) {
 	const float range = larger(highest - lowest, 0.001f);
 	const auto at = [&](int i) { return t_vec2(box.Min.x + box.GetWidth() * i / (count - 1), box.Max.y - box.GetHeight() * (values[i] - lowest) / range); };
 	for (int i = 1; i < count; i++)
-		w.drawlist->AddLine(at(i - 1), at(i), style::t_tone(style::tones::accent), 1.5f * style::scale);
+		w.drawlist->line(at(i - 1), at(i), style::t_tone(style::tones::accent), 1.5f * style::scale);
 }
 
 // 3. it's clicked, and each part of it does something else. the arrow keys work as well
@@ -80,8 +80,8 @@ bool knob(const char* label, float* v, float min, float max, const char* format)
 	const float at = from + (to - from) * w.ease("turn", (*v - min) / (max - min), 20.f);
 	const t_vec2 center = w.frame.GetCenter();
 	const auto arc = [&](float end, const t_color& color, float thick) {
-		w.drawlist->PathArcTo(center, radius, from, end, 32);
-		w.drawlist->PathStroke(color, 0, thick);
+		w.drawlist->path_arc(center, radius, from, end, 32);
+		w.drawlist->stroke(color, thick);
 	};
 	const core::from_left clockwise(w.frame.Min.x, w.frame.Max.x); // in a ui from the right too
 	arc(to, knob_look.track, thickness);

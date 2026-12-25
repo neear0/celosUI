@@ -23,7 +23,7 @@ bool celosia::dialog::begin(const char* title, float width) {
     behind->shown = true;
     t_vec4 color = style::themes::active.dialog.behind.get();
     color.w *= animations::set(dim_id, 1.f, style::themes::active.color_speed);
-    behind->drawlist.AddRectFilled(window.Min, window.Max, t_color(color), style::window::rounding());
+    behind->drawlist.fill_rect(window.Min, window.Max, t_color(color), style::window::rounding());
     core::end_surface();
 
     const t_vec2 padding = style::frame::size_padding * 2.f;
