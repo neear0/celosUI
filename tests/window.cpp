@@ -16,8 +16,8 @@
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/extensions/sync.h>
+#include "desktop.h"
 #include "input_method.h"
-#include "screen_reader.h"
 #endif
 
 // checks a real window: its size, maximized and full screen, and moving and resizing it with the real mouse. it takes the
@@ -443,7 +443,7 @@ static void report_fits(const t_rect& rect, bool left) { // pulls an edge back a
 }
 
 #ifndef _WIN32
-static t_screen_reader* reader = nullptr;
+static t_desktop* reader = nullptr;
 #endif
 
 // another window of the app, both show and switch the same thing
@@ -686,6 +686,64 @@ static void typing(const t_rect& rect) {
     report(run([] { return texts[0] == "ab" && texts[2] == "cd"; }), "what's typed after tab goes to the next text box, however fast that comes");
     accessibility::listen(false);
 }
+
+static void files_to_pick(const t_rect& rect) { // in windows' own window
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / L"celosui fil\xEBs", file = folder / L"a pict\xFCre.png";
+    fs::create_directories(folder);
+    std::ofstream(file) << "a picture";
+    const auto utf8 = [](const fs::path& path) {
+        const std::u8string text = path.u8string();
+        return std::string(text.begin(), text.end());
+    };
+    platform::set_window_rect(rect);
+    settle();
+    const auto opens = [] { // and it has the keyboard, in the box for the name
+        const auto window = [] { return FindWindowW(L"#32770", L"CelosUI picks"); };
+        const bool open = run([&] { return window() && GetForegroundWindow() == window(); }, 15.f);
+        run([] { return false; }, 1.f);
+        return open;
+    };
+    const auto key = [](WORD key, wchar_t letter = 0) {
+        for (const DWORD up : { (DWORD)0, (DWORD)KEYEVENTF_KEYUP }) {
+            INPUT in = {};
+            in.type = INPUT_KEYBOARD;
+            in.ki.wVk = key;
+            in.ki.wScan = letter;
+            in.ki.dwFlags = up | (letter ? KEYEVENTF_UNICODE : 0);
+            SendInput(1, &in, sizeof(in));
+        }
+    };
+    const auto picked = [](const char* name) {
+        const bool done = run([&] { return !dialog::picking(name); }, 10.f);
+        const std::vector<std::string> all = done ? dialog::picked(name) : std::vector<std::string> { "never" };
+        for (const std::string& path : all)
+            printf("         picked: %s\n", path.c_str());
+        settle();
+        return all;
+    };
+    const auto is = [](const std::vector<std::string>& paths, const fs::path& path) {
+        std::error_code error;
+        const fs::path got = paths.size() == 1 ? fs::path(std::u8string(paths[0].begin(), paths[0].end())) : fs::path();
+        return got.filename() == path.filename() && fs::equivalent(got.parent_path(), path.parent_path(), error);
+    };
+
+    dialog::open_file("picture", { .title = "CelosUI picks", .kinds = { { "Pictures", "png" }, { "Everything", "" } } });
+    report(opens() && dialog::picking("picture"), "windows has a window to pick files in, and this one goes on");
+    for (const wchar_t letter : file.wstring())
+        key(0, letter);
+    key(VK_RETURN);
+    report(is(picked("picture"), file), "what's picked there arrives");
+    dialog::save_file("drawing", { .title = "CelosUI picks", .kinds = { { "Drawings", "draw" }, { "Pictures", "png" } }, .folder = utf8(folder), .name = "flower" });
+    const bool open = opens();
+    key(VK_RETURN);
+    report(open && is(picked("drawing"), folder / "flower.draw"), "where to save it to as well, with an ending");
+    dialog::open_folder("project", { .title = "CelosUI picks", .folder = utf8(folder) });
+    const bool open_again = opens();
+    key(VK_ESCAPE);
+    report(open_again && picked("project").empty(), "nothing when it's closed");
+    fs::remove_all(folder);
+}
 #else
 static t_input_method* method = nullptr;
 
@@ -774,6 +832,40 @@ static void input_methods(const t_rect& rect) { // like the ones for chinese, ja
     settle();
     accessibility::listen(false);
 }
+static void files_to_pick(const t_rect& rect) { // in the desktop's own window, see desktop.h
+    platform::set_window_rect(rect);
+    settle();
+    const auto asks = [](const std::string& what) {
+        const bool ok = run([&] { return reader->asks(what); });
+        if (!ok)
+            printf("         asked for: %s\n", reader->asked_for.c_str());
+        return ok;
+    };
+    const auto picked = [](const char* name) {
+        const bool done = run([&] { return !dialog::picking(name); });
+        return done ? dialog::picked(name) : std::vector<std::string> { "never" };
+    };
+    using t_paths = std::vector<std::string>;
+    char window[32];
+    snprintf(window, sizeof(window), "\"x11:%lx\"", (unsigned long)(uintptr_t)platform::native_window());
+    const std::string ours = window;
+
+    dialog::open_file("pictures", { .title = "Some pictures", .kinds = { { "Pictures", "png jp2" }, { "Everything", "" } }, .several = true, .folder = "/usr/share", .button = "Take_them" });
+    report(asks("OpenFile(" + ours + " \"Some pictures\" [accept_label=\"Take__them\", multiple=1, current_folder=\"/usr/share\", filters=[(\"Pictures\" [(0 \"*.[pP][nN][gG]\"), (0 \"*.[jJ][pP]2\")]), (\"Everything\" [(0 \"*\")])]])")
+        && dialog::picking("pictures"), "the desktop is asked for a window to pick files in, over this one");
+    settle();
+    report(dialog::picking("pictures") && dialog::picked("pictures").empty(), "nothing arrives while it's open");
+    reader->pick({ "file:///usr/share/a%20picture.png", "file:///tmp/two.png" });
+    report(picked("pictures") == t_paths { "/usr/share/a picture.png", "/tmp/two.png" } && dialog::picked("pictures").empty(), "then all of them do");
+    dialog::open_folder("project");
+    report(asks("OpenFile(" + ours + " \"Open a folder\" [directory=1])"), "a folder");
+    reader->pick({});
+    report(picked("project").empty(), "closed without picking any");
+    dialog::save_file("drawing", { .kinds = { { "Drawings", "draw" }, { "Pictures", "png" } }, .folder = "/tmp", .name = "flower" });
+    report(asks("SaveFile(" + ours + " \"Save\" [current_name=\"flower\", current_folder=\"/tmp\", filters=[(\"Drawings\" [(0 \"*.[dD][rR][aA][wW]\")]), (\"Pictures\" [(0 \"*.[pP][nN][gG]\")])]])"), "where to save");
+    reader->pick({ "file:///tmp/celosui%20flower" }, "Pictures");
+    report(picked("drawing") == t_paths { "/tmp/celosui flower.png" }, "with the ending of the kind that was picked");
+}
 static void screen_readers(const t_rect& rect) { // like orca, see screen_reader.h
     shown = draw_form;
     platform::set_window_rect(rect);
@@ -842,7 +934,7 @@ int main() {
 #else
     t_input_method types;
     method = &types;
-    t_screen_reader reads;
+    t_desktop reads;
     reader = &reads;
 #endif
     initialize::context();
@@ -1173,8 +1265,10 @@ int main() {
     links(rect);
 #ifdef _WIN32
     typing(rect);
+    files_to_pick(rect);
 #else
     input_methods(rect);
+    files_to_pick(rect);
     screen_readers(rect);
 #endif
     several_windows(rect);

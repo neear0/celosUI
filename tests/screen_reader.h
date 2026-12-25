@@ -175,7 +175,7 @@ public:
     }
     std::vector<std::string> events;
 
-private:
+protected:
     static inline const std::string family = "org.a11y.atspi.", properties = "org.freedesktop.DBus.Properties", registry = "org.a11y.atspi.Registry";
 
     template<class T> static t_writer number(T value) {
@@ -276,17 +276,6 @@ private:
     void gone(int from) override {
         user = from == user ? -1 : user;
         app = from == app ? -1 : app;
-    }
-    void signal(int to, const char* path, const std::string& interface, const char* member, const char* signature, const t_writer& values) {
-        t_message out;
-        out.type = t_message::signal;
-        out.sender = ":1.0";
-        out.path = path;
-        out.interface = interface;
-        out.member = member;
-        out.signature = signature;
-        out.body = values.bytes;
-        tell(to, out);
     }
 
     int user = -1, app = -1; // its connection to the user's bus, and the one for readers

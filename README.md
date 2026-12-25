@@ -29,6 +29,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * A whole UI from right to left with one setting, for Arabic and Hebrew
 * Fonts and images compiled into the executable
 * Smooth scrolling
+* The system's own window to pick files, folders and where to save, without the app standing still
 * Idles when nothing moves: a frame that would look the same isn't drawn, and the window then waits for an event
 * Tools in the app itself, like a browser's: what its frames cost, what keeps it awake, and its look and its shaders to change while it runs
 * Keyboard navigation: tab and shift+tab go through the items, the arrows to the nearest one that way, page up, page down, home and end scroll and take it along, enter and space press it, the menu key opens what a right click does, escape closes a popup. A ring in the accent slides to the item the keyboard is on, what it moves to scrolls into view, and a slider takes left and right, the color picker all four (shift for bigger steps). `core::keyboard_nav` turns it off
@@ -378,6 +379,22 @@ windows::open("Note##" + std::to_string(note->number), { 420.f, 340.f }, [note] 
 });
 ```
 A click or key in one of them shows in all, and a window is only drawn when it looks different than before. One that moves takes nothing from the others: next to five windows at rest it draws as many frames as alone. `examples/windows/` (`build/celos_windows`) has notes that open in a window each.
+
+## What else the system has
+### Picking files
+A file to open or a place to save to is picked in the system's own window, the one that looks and works like in every other program there. The app goes on meanwhile, and what was picked is there once it was:
+```cpp
+if (widgets::button("Open..."))
+    dialog::open_file("pictures", { .kinds = { { "Pictures", "png jpg jpeg" }, { "Everything", "" } }, .several = true });
+for (const std::string& path : dialog::picked("pictures"))
+    show(path);
+
+if (widgets::button("Save as..."))
+    dialog::save_file("drawing", { .kinds = { { "Drawings", "draw" } }, .name = "flower" });
+for (const std::string& path : dialog::picked("drawing"))
+    write(path); // flower.draw, the ending is added when the user left it out
+```
+It goes by a name of yours, so it can be opened from anywhere, also from inside a menu, and each name starts in the folder where it was the last time. `dialog::open_folder()` picks a folder. Paths are UTF-8 like all text, on Windows too: `std::filesystem::path(std::u8string(path.begin(), path.end()))` is what C++ opens. On Linux it's the desktop's portal that shows the window, over D-Bus. That's the one that's there for sandboxed programs as well, and GTK or Qt aren't needed for it.
 
 ## More than one UI
 The globals belong to one UI. For another that shares nothing with it but the window, fonts, images and shaders, a test that shouldn't affect the next one for example, keep a `ui::t_state`:

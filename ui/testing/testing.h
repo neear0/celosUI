@@ -64,6 +64,7 @@ namespace celosia::testing {
 		bool click(t_vec2 pos, int button = 0, int times = 1, at where = at::current());
 		bool type(std::string_view text, at where = at::current());
 		bool press(int key, std::initializer_list<int> held = {}, at where = at::current()); // press('S', { keys::control })
+		bool pick(std::string_view name, const std::vector<std::string>& paths, at where = at::current()); // what the user picks in the window that dialog::open_file(name) and the others open, which there is none of here. nothing is closing it
 		void wait(double seconds);
 		void frames(int count = 1);
 		bool settle(); // false when it still moves after 3 seconds

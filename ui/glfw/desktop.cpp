@@ -5,8 +5,10 @@ void celosia_glfw::desktop::ask() {}
 const celosia::platform::t_preferences& celosia_glfw::desktop::preferences() { static const celosia::platform::t_preferences none; return none; }
 bool celosia_glfw::desktop::readers_moved(std::string*) { return false; }
 void celosia_glfw::desktop::close() {}
+celosia_glfw::dbus::t_connection* celosia_glfw::desktop::connection() { return nullptr; }
+void celosia_glfw::desktop::hear(void (*)(dbus::t_message&)) {}
 #else
-#include "dbus.h"
+#include <algorithm>
 #include <cstdlib>
 
 // programs ask for what the user set up over the user's d-bus, and hear there when it changes. nothing waits for the answers:
@@ -26,6 +28,9 @@ static std::mutex guard;                    // of the next two
 static std::string address;                 // of the bus that readers are on
 static platform::t_preferences chosen;
 static std::atomic<bool> moved = false;     // the address is another one
+static std::mutex hearing;                  // of the next one
+static std::vector<void (*)(t_message&)> others;
+static std::atomic<bool> reached = false;   // somebody's on the other side
 static t_connection session;                // last, so it's closed before the rest is gone
 
 static void move_to(std::string_view where) {
@@ -110,6 +115,13 @@ static void take_settings(t_reader& in) {
 }
 
 static void take(t_message& message) {
+    if (message.type == t_message::gone)
+        reached = false;
+    {
+        const std::lock_guard lock(hearing);
+        for (const auto other : others)
+            other(message);
+    }
     t_reader in = { .bytes = message.body };
     if (message.type == t_message::gone)
         move_to("");
@@ -153,7 +165,17 @@ void celosia_glfw::desktop::ask() {
     direct = given && *given;
     if (direct)
         move_to(given);
-    session.open(session_address(), take, rest);
+    reached = true; // before the thread says otherwise
+    if (!session.open(session_address(), take, rest))
+        reached = false;
+}
+
+t_connection* celosia_glfw::desktop::connection() { return reached ? &session : nullptr; }
+
+void celosia_glfw::desktop::hear(void (*take)(t_message&)) {
+    const std::lock_guard lock(hearing);
+    if (std::find(others.begin(), others.end(), take) == others.end())
+        others.push_back(take);
 }
 
 const platform::t_preferences& celosia_glfw::desktop::preferences() {
@@ -172,6 +194,7 @@ bool celosia_glfw::desktop::readers_moved(std::string* to) {
 
 void celosia_glfw::desktop::close() {
     session.close();
+    reached = false;
     status_asked = address_asked = settings_asked = 0;
     enabled = reads = moved = false;
     address.clear();

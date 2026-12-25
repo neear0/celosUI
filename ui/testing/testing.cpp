@@ -293,6 +293,16 @@ bool testing::t_app::click(t_vec2 pos, int button, int times, at where) {
     return true;
 }
 
+bool testing::t_app::pick(std::string_view name, const std::vector<std::string>& paths, at where) {
+    std::shared_ptr<dialog::t_pick> open;
+    use([&] { open = dialog::pick_of(name); });
+    if (!open)
+        return fail("pick: nothing asked for \"" + std::string(name) + "\"", where);
+    dialog::answer(*open, paths);
+    settle();
+    return true;
+}
+
 bool testing::t_app::type(std::string_view text, at where) {
     if (!there("type", where))
         return false;
