@@ -19,6 +19,8 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * Themes: dark, light and graphite, a flat one without any effects, eased between when switched
 * Text boxes with selection, undo, the clipboard and input methods, that stay fast with a megabyte of text in them
 * Markdown with headings, lists, tables, code and links, also while it's still being written, like an assistant's answer
+* Code in 69 languages with its words in colors, and what changed between two versions of it
+* The rest of a chat with an assistant: a message box with commands, rows for what it does, cards that ask before it changes something
 * Every color, size and speed of the widgets can be changed, in a theme, for a part of the window or for one widget, and an app can draw a widget itself
 * Shader effects: gradients, glow, frosted glass blur, an animated background and film grain
 * Shaders of your own on any widget, from one function in one file, reloaded while the app runs in debug builds
@@ -153,7 +155,18 @@ widgets::text_box("Password", &password, { .password = true });
 widgets::text_area("Notes", &notes, 6);          // 6 lines, it wraps and scrolls. 0 is as many as there's room for
 widgets::number("Port", &port, 1, 65535);        // int or float, typed or stepped with the up and down arrows
 ```
-The cursor stays where it was in the text when the app changes it, so it can put the spaces into a card number while that's typed in. A megabyte in a `text_area()` costs a frame about as much as a short text, only the lines around what changed are worked out again.
+The cursor stays where it was in the text when the app changes it, and goes behind what's put in right there, so it can put the spaces into a card number while that's typed in. A megabyte in a `text_area()` costs a frame about as much as a short text, only the lines around what changed are worked out again.
+`widgets::t_text_options` has the rest: a limit, which characters are allowed, read only. `core::edit(core::id("Search"))` puts the keyboard in one, and while `core::typing()` is true an app's own shortcuts are best left alone. What an input method puts together (Chinese, Japanese, Korean) shows where it's typed, with its list next to it. On Linux that goes for IBus and Fcitx.
+
+The message box of a chat gets taller with its text, and commands or names can be picked while they're typed:
+```cpp
+const widgets::t_text_result typed = widgets::text_area("##message", &message, 1, { .hint = "Type / for commands", .enter_submits = true, .max_lines = 8 });
+const std::vector<const char*> fitting = commands_like(typed.word);  // what's before the cursor up to a space, "/he" or "@an"
+if (const int i = widgets::suggestions("Commands", fitting.data(), (int)fitting.size()); i >= 0) // a list under or over it. up and down go through it, enter picks
+    widgets::complete(fitting[i]);                                   // in place of that word, ctrl+z takes it back
+if (typed.submitted) send(message), message.clear();
+```
+`suggestions()` can say more about each of them, and `widgets::type()` puts in anything else where the cursor is, like an emoji. See A chat for what's over it.
 
 Widgets go under each other, or in rows, columns and grids. A size is fixed, grows with the room there is or fits what's in the cell, and widgets are as wide as their cell:
 ```cpp
@@ -178,8 +191,12 @@ if (menu::begin("file")) {                        // menu::context() instead ope
 }
 if (dialog::confirm("Delete the file?", "There's no way back.", "Delete")) widgets::toast("It's gone"); // dialog::begin() for one with anything in it
 ```
-`widgets::toast()` can be called from any thread (from another one it shows in the app's first window). There's also `widgets::suggestions()` (a list under a text box that up, down and enter go through while it's typed into), `progress()`, `spinner()`, `underline_tabs()`, `icon_button()` and `paragraph()`. `examples/widgets/` (`build/celos_widgets`) has all of them.
-`widgets::t_text_options` has the rest: a limit, which characters are allowed, read only. `core::edit(core::id("Search"))` puts the keyboard in one, and while `core::typing()` is true an app's own shortcuts are best left alone. What an input method puts together (Chinese, Japanese, Korean) shows where it's typed, with its list next to it. On Linux that goes for IBus and Fcitx.
+`widgets::toast()` can be called from any thread (from another one it shows in the app's first window). There's also `widgets::progress()`, `spinner()`, `underline_tabs()`, `icon_button()` and `paragraph()`. `examples/widgets/` (`build/celos_widgets`) has all of them.
+
+What isn't needed all the time goes in a row that opens, and only runs while it's open:
+```cpp
+widgets::fold("Advanced", [&] { widgets::slider_float("Softness", &softness, 0.f, 1.f); });
+```
 
 Where things are:
 * `ui/ui.h`: the public namespaces (`platform`, `effects`, `resources`, `animations`, `variables`, ...)
@@ -193,13 +210,14 @@ Where things are:
 * `ui/accessibility/`: what screen readers are told, reduced motion and high contrast
 * `ui/layout/`: rows, columns, grids and measuring
 * `ui/markdown/`: reading Markdown and where all of it goes, `ui/widgets/markdown.cpp` draws it
+* `ui/code/`: what the words in code are, the languages, what changed between two texts and reading patches. `ui/widgets/diff.cpp` shows all of that
 * `ui/widgets/`: our widgets (`celosia::widgets`, `widgets.h`)
 * `ui/style/`: style values, themes, accents and animations
 * `ui/win32/` and `ui/glfw/`: the two platform layers (window, device, textures, effects)
 * `ui/shaders/`: the effect shaders
 * `ui/resources/`: fonts compiled into the binary, drawing their characters, loading images
 * `cmake/`: `celosui_add_shader()`
-* `examples/demo/`: the demo, `examples/shaders/`: the shader gallery, `examples/custom/`: a look of its own, `examples/widgets/`: menus, dialogs, toasts and the like, `examples/own_widgets/`: widgets made by an app, `examples/windows/`: more than one window, `examples/markdown/`: a Markdown file, `examples/testing/`: a form and its test
+* `examples/demo/`: the demo, `examples/chat/`: a chat with an assistant that's made up, `examples/shaders/`: the shader gallery, `examples/custom/`: a look of its own, `examples/widgets/`: menus, dialogs, toasts and the like, `examples/own_widgets/`: widgets made by an app, `examples/windows/`: more than one window, `examples/markdown/`: a Markdown file, `examples/testing/`: a form and its test
 * `tests/` and `benchmark/`
 * `external/`: stb_image, the FreeType config, what's changed in GLFW
 
@@ -431,6 +449,7 @@ widgets::markdown("Answer", answer, { .growing = !done });
 It's read by the rules of [CommonMark](https://spec.commonmark.org), with GitHub's tables, tasks, crossed out text and links without brackets. HTML isn't made into anything, it shows the way it's written.
 
 * **Growing:** the text can be another one in every frame. When there's more of it only that is read and laid out, so an answer of 150 KB that gets six letters longer with every frame takes 13 microseconds of it, like a short one. With `.growing` what isn't finished yet looks the way it's going to, `some **bo` is bold already and a link's address doesn't show, so nothing jumps once the rest is there.
+* **Code** has its words in colors when it says what it's written in (```` ```cpp ````), see Code and what changed.
 * **Selecting:** with the mouse, words with a double click, paragraphs with a third one, and all of it with Ctrl+A. The copy has the bullets and numbers. `widgets::selected_text()` is for a menu of your own, `menu::context()` after `markdown()` opens it with a right click. Code has a button that copies it.
 * **Links** into the web and mail addresses open by themselves, `#from-right-to-left` scrolls to the heading. The one that was clicked is returned, for everything else a link can mean to an app, and `.opens_links = false` leaves all of them to it. `platform::open_link()` opens one from somewhere else. It takes nothing but web and mail addresses, a text can come from anybody.
 * **Pictures:** `![a chart](chart)` is what `resources::images::add("chart", ...)` has. Without one its description is a link. Nothing is loaded from the web or from a file unless the app does it, the example does for files.
@@ -438,6 +457,43 @@ It's read by the rules of [CommonMark](https://spec.commonmark.org), with GitHub
 * **Screen readers** are told what's a heading, a link, a task or a table.
 
 It works in a `widgets::list()`, a thousand answers cost what the two that show do. `examples/markdown/` (`build/celos_markdown README.md`) shows a file and follows it while it's edited. `markdown::t_document` (`ui/markdown/markdown.h`) only reads a text, to show it in another way.
+
+## Code and what changed
+```cpp
+widgets::code("main.cpp", text, { .numbers = true }); // the name of the file says what it's written in
+widgets::diff("src/main.cpp", before, after);         // the lines that are gone and new, and the words in them that are others
+widgets::patch("Changes", patch);                     // the same for what git diff prints, each file has a card
+```
+They can be selected and copied like Markdown, without the numbers and signs, and readers are told what was added and what was removed.
+
+* **Languages:** 69 of them, found by their name (`.language = "python"`) or by what a file ends with. One that's missing takes a few lines with its keywords, `code::add()` in `ui/code/code.h`. It's not a compiler, it goes by words, quotes and comments. That's enough for the colors, and it reads about 200 MB in a second.
+* **What didn't change** is folded away but for three lines around each change, a click shows it. `.around` says how many, -1 shows all of it.
+* **Long ones** are cut after `.max_lines`, with a row under them that shows the rest.
+* **While it's written:** with `.growing` what isn't in the second text yet doesn't count as gone.
+* **Its look** is in the theme, `mine.code` has the colors of the words and `mine.diff` the ones of the lines.
+
+It's all worked out once. Two files with 1,300 lines take 0.2 ms to compare, a frame with a diff of 1,000 lines 0.04 ms, and one with a patch of 144 files and 25,000 lines 0.25 ms. `code::read()`, `code::compare()` and `code::read_patch()` do it without showing it.
+
+## A chat
+What an assistant says is a `widgets::markdown()`. This is for what it does, and for what it has to ask before:
+```cpp
+widgets::fold("Ran the tests", { .state = widgets::fold_done, .about = "ctest", .value = "12 s" }, [&] { widgets::code("##output", output); });
+
+switch (widgets::ask("Change main.cpp?", { "Allow", "Always allow", "Deny" }, [&] { widgets::diff("main.cpp", before, after); })) {
+    case 0: change(); break;
+    case 1: change(), always = true; break;
+    case 2: leave_it(); break; // -1 until there's an answer
+}
+```
+![a question with what it would change, under the rows with what the assistant did](assets/preview_chat.png)
+
+* **Rows that open** show how far it is: `fold_busy` has a spinner in front, `fold_done` a check mark and `fold_failed` a cross. `.icon` puts a character of your own there. What's in one that's opened scrolls into view, and `.is_open` lets the app open and close it.
+* **Questions** can't be answered in their first half second (`mine.ask.wait`), so a click that was meant for something else doesn't allow anything. Screen readers say when one comes up.
+* **Cards:** `widgets::card()` puts anything on one. In a `layout::fit()` it's as wide as what's in it, like the user's messages: `layout::row({ layout::grow(), layout::fit(0.f, 520.f) }, [] {}, [&] { widgets::card([&] { widgets::markdown("##text", text); }); });`
+* **All of the messages** go in a `widgets::list()` with `.follow`, which stays at its end while there's more. Only the ones that show are built: a chat with 10,000 messages takes a frame 0.03 ms, as much as one with 4.
+* **The box for the next one** is a `text_area()` that gets taller with its text, with a list of commands over it, see Using it.
+
+`examples/chat/` (`build/celos_chat`) is a whole one to start from. Its assistant is made up, so it needs no network and no key: `assistant.cpp` says what it does, and is what to replace. When an answer comes in on another thread, `ui::wake()` shows what's new of it.
 
 ## From right to left
 For Arabic, Hebrew and other languages that are read from the right, one setting lays out the whole UI from there:

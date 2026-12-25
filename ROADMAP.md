@@ -205,10 +205,13 @@ Its own core and keyboard navigation, fonts only from memory compiled into the b
 
 A lot of apps now include an assistant, so what Merope has around its chat becomes a part of CelosUI, a piece at a time. They're widgets like the others, and an app that doesn't use them doesn't have them in its executable.
 
-- **The Markdown view.** *Done (`widgets::markdown()`).* Written new, without a library. All but 42 of the 652 examples in CommonMark's specification come out the same, and those are HTML, which is shown as text, and bare links, which are links like on GitHub. All of a text can be selected and copied, Arabic and Hebrew go from right to left in it, and screen readers know what's a heading, a link or a table. Code has only one color so far.
-- **The message box**, which grows with its text, and the slash menu over it.
-- **The approval card** with its diff.
-- **The tool rows**, which open and close.
+- **The Markdown view.** *Done (`widgets::markdown()`).* Written new, without a library. All but 42 of the 652 examples in CommonMark's specification come out the same, and those are HTML, which is shown as text, and bare links, which are links like on GitHub. All of a text can be selected and copied, Arabic and Hebrew go from right to left in it, and screen readers know what's a heading, a link or a table.
+- **Code in colors.** *Done.* 69 languages, for code in Markdown and on its own (`widgets::code()`). On 1,300 files from real projects it was compared with Pygments: in most languages fewer than 20 of 10,000 letters have another color, at 170 to 280 MB a second.
+- **The message box**, which grows with its text, and the slash menu over it. *Done.* It's a `text_area()` with `max_lines`, which has its new size in the same frame a line comes in. `widgets::suggestions()` takes the word at the cursor, for "/command" as well as "@name" in the middle of a text, says more about each of them, and only builds the rows that show. What's picked is put in with `widgets::complete()`, undo takes it back. `widgets::type()` does the same for an emoji or a quote.
+- **What changed.** *Done (`widgets::diff()`, `widgets::patch()`).* Two texts are compared line by line, and in lines that only changed a little the words are marked. On 1,000 changes from this repository it finds slightly smaller ones than git does. The second text can still be coming in, and what `git diff` prints is shown the same way.
+- **The approval card** with its diff. *Done (`widgets::ask()`).* It can't be answered in its first half second, a click that was meant for something else would allow it otherwise.
+- **The tool rows**, which open and close. *Done (`widgets::fold()`).* With a spinner, a check mark or a cross for how far it is, and without them for everything else that isn't needed all the time.
+- **All of it together** is in `examples/chat/`, with an assistant that's made up. A chat with 10,000 messages costs a frame as much as one with 4. *Left:* Merope using them, and what that shows is missing.
 
 ## Where to start
 
