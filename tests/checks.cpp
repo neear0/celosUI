@@ -134,6 +134,18 @@ static void late_font() {
     report("A7", resources::fonts::add("late", { poppins_light, poppins_light_size, 30.f }) != nullptr, "a font added after the first frame works");
 }
 
+static void titles() {
+    const auto letters = [](const char* title) {
+        frame([title] {
+            render::groupbox::begin(title);
+            render::groupbox::end();
+        });
+        return core::draw_data()->TotalVtxCount;
+    };
+    const int shown = letters("A title");
+    report("", letters("A title##and more") == shown && letters("A title and more") > shown, "what's after ## in a groupbox's title doesn't show");
+}
+
 static void picker_keyboard() {
     float color[4] = { 0.5f, 0.2f, 0.9f, 1.f };
     const t_ui items = [&] { widgets::color_edit("Color", color); };
@@ -3869,6 +3881,7 @@ int main(int argc, char** argv) {
     same_title();
     slider_out_of_range();
     late_font();
+    titles();
     picker_keyboard();
     scale_round_trip();
     scrolled_at_another_scale();
