@@ -270,11 +270,23 @@ bool celosia_win32::wait(HANDLE object, float seconds, bool messages) {
     return MsgWaitForMultipleObjectsEx(count, objects, timeout, messages ? QS_ALLINPUT : 0, MWMO_INPUTAVAILABLE) == WAIT_OBJECT_0 && object;
 }
 
+static bool key_waits() { // the next one, until it's known where it goes (input::settled()). input methods see a key once it's taken from the queue, and a password isn't for them
+    MSG key;
+    if (!PeekMessageW(&key, nullptr, WM_KEYFIRST, WM_KEYLAST, PM_NOREMOVE) || key.lParam & 1 << 30) // that was down before: it repeats, or it's let go of
+        return false;
+    if ((key.message == WM_KEYDOWN || key.message == WM_SYSKEYDOWN) && (key.wParam == VK_SHIFT || key.wParam == VK_CONTROL || key.wParam == VK_MENU))
+        return false;
+    bool settled = true;
+    celosia::windows::each([&] { settled &= !celosia::input::focused() || celosia::input::settled(); });
+    return !settled;
+}
+
 void celosia::platform::handle_events(float seconds) {
     if (seconds > 0.f)
         celosia_win32::wait(nullptr, seconds, true);
     MSG msg;
-    while (PeekMessageW(&msg, nullptr, 0U, 0U, PM_REMOVE)) {
+    const auto next = [&](UINT from, UINT to) { return PeekMessageW(&msg, nullptr, from, to, PM_REMOVE) != 0; };
+    while (key_waits() ? next(0, WM_KEYFIRST - 1) || next(WM_KEYLAST + 1, 0xFFFFFFFF) : next(0, 0)) {
         if (msg.message == WM_QUIT) { // the app's PostQuitMessage()
             const ui::meanwhile in(nullptr);
             closing = true;

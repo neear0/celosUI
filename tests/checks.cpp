@@ -1360,10 +1360,17 @@ static void drawing(const char* save_to) { // through the renderer and back
         report("", resources::images::save(save_to, pixels, width, height), std::string("saved ") + save_to);
 }
 
-static void type(const char* text, const t_ui& items) {
+static void type(const char* text, const t_ui& items) { // all at once, \t and \n are the keys
     for (; *text; text++)
-        input::add_char((unsigned char)*text);
-    frame(items);
+        if (const int key = *text == '\t' ? keys::tab : *text == '\n' ? keys::enter : 0) {
+            input::add_key(key, true);
+            input::add_key(key, false);
+        }
+        else
+            input::add_char((unsigned char)*text);
+    do
+        frame(items);
+    while (input::pending());
 }
 
 static void press_with(std::initializer_list<int> held, int key, const t_ui& items) { // ctrl+a and the like
@@ -1489,6 +1496,38 @@ static void typing() {
     type("z", items);
     report("", text == "y" && !core::typing(), "so does a click elsewhere");
 
+    // everything before the next frame, a password manager is that fast
+    click(first, items);
+    press_with({ keys::control }, 'A', items);
+    type("name\tword\t\t\tsecret", items);
+    report("", text == "name" && other == "word" && secret == "secret", "what comes after tab goes to the next text box, however fast");
+    mouse_to(first);
+    frame(items);
+    for (const t_vec2 pos : { first, second }) { // and after a click
+        input::add_mouse_pos(core::in_window(pos));
+        input::add_mouse_button(input::left, true);
+        input::add_mouse_button(input::left, false);
+        press_with({}, keys::end, items);
+        type("!", items);
+    }
+    report("", text == "name!" && other == "word!", "so it does after a click");
+    static bool renames;
+    static std::string name;
+    renames = false;
+    const t_ui rename = [] { // it's only there in the frame after enter
+        core::set_cursor(t_vec2(10, 10));
+        if (renames) {
+            widgets::text_box("Name", &name);
+            if (!core::typing())
+                core::focus(core::last.id);
+        }
+        renames |= widgets::button("Rename");
+    };
+    press_key(keys::tab, rename);
+    type("\nAda", rename);
+    report("", name == "Ada", "and after enter, that may open one");
+    text = "y", other = "tab", secret = "";
+
     // an input method: nothing is typed until it's done
     click(second, items);
     press_key(keys::end, items);
@@ -1591,7 +1630,9 @@ static void both_areas() {
 }
 
 static bool draw_the_same() {
-    frame(both_areas);
+    do
+        frame(both_areas);
+    while (input::pending()); // what comes after enter waits for a frame
     if (!input::composition().empty())
         frame(both_areas); // where the cursor is comes from the frame before
     std::vector<t_vec4> letters[2];

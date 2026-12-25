@@ -260,10 +260,12 @@ namespace celosia {
 		void add_char(unsigned int character); // typed, a unicode code point. with the keyboard's layout and dead keys worked out already
 		void add_composition(const std::string& text, int cursor); // what an input method is putting together (utf-8, the cursor in bytes), it isn't typed until it arrives by add_char(). empty when there's nothing
 		void add_focus(bool focused);     // losing it lets go of the keys and buttons, without them counting as released
+		bool settled();                   // it's known where the next key goes. not after tab, enter, escape or a click, until the ui showed where that led
 
 		// applies the events since the last frame, ui::begin() calls it. a button that went down and up between two frames
 		// is down for this one and up for the next, a quick click isn't lost
 		void new_frame();
+		void settle(bool stayed); // at a frame's end, whether the keyboard is where it was after the one before
 
 		// the ui's side, the same answers for the whole frame
 		t_vec2 mouse_pos();              // where it is for what's being drawn, from the right in a ui that's laid out from there
@@ -273,7 +275,7 @@ namespace celosia {
 		bool mouse_released(int button); // went up this frame
 		int mouse_clicks(int button);    // on the frame it went down: 1 for a click, 2 for a double click, 3 for a triple one and so on. 0 otherwise
 		float wheel();                   // notches this frame
-		bool pending();                  // events are left for the next frame
+		bool pending();                  // events are left for the next frame, or it still has to show where one led
 		bool used();                     // a button, a key or the wheel, or the mouse moved while a button is held. what an app shows elsewhere may have changed by it
 		bool key_down(int key);
 		bool key_pressed(int key, bool repeat = true); // went down this frame, or repeated unless repeat is false
