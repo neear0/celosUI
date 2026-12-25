@@ -1,4 +1,5 @@
 #include "testing.h"
+#include "../system/given.h"
 #include "../system/paths.h"
 #include <fstream>
 
@@ -311,6 +312,48 @@ bool testing::t_app::pick(std::string_view name, const std::vector<std::string>&
     dialog::answer(*open, paths);
     settle();
     return true;
+}
+
+static given::t_offer offer_of(const testing::t_things& things) {
+    given::t_offer out = { .paths = things.paths, .text = !things.paths.empty() };
+    if (!things.contents.empty())
+        out.names.push_back(things.name);
+    return out;
+}
+
+bool testing::t_app::drag_over(const t_what& what, const t_things& things, at where) {
+    const t_node* const node = get(what, "drag_over", where);
+    if (!node)
+        return false;
+    bool taken = false;
+    for (int i = 0; i < 2; i++) { // where it's going to be taken may only come up by it
+        use([&, pos = node->shown.center()] { taken = given::drag(pos, offer_of(things)); });
+        settle();
+    }
+    return taken;
+}
+
+bool testing::t_app::drop(const t_what& what, const t_things& things, at where) {
+    const bool taken = drag_over(what, things, where);
+    use([&] {
+        if (taken)
+            given::drop(given::just(things.contents));
+        given::drag_ends();
+    });
+    settle();
+    return taken;
+}
+
+bool testing::t_app::paste(const t_things& things, at where) {
+    use([&] {
+        std::string text; // file managers have the paths as text as well
+        for (const std::string& path : things.paths)
+            text += (text.empty() ? "" : "\n") + path;
+        platform::set_clipboard(text);
+        given::offscreen = offer_of(things);
+        given::offscreen_file = things.contents;
+    });
+    return press('V', { keys::control }, where);
 }
 
 bool testing::t_app::type(std::string_view text, at where) {

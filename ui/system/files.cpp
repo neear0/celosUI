@@ -6,6 +6,9 @@
 #include <cstring>
 #include <system_error>
 #include <utility>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 // dialog::open_file() and the others. a window that was asked for is known by its name, until picked() was told what's the answer
 
@@ -129,6 +132,14 @@ void celosia::dialog::each_ending(std::string_view endings, const std::function<
     }
 }
 
+static std::string this_computer() {
+    char name[256] = "";
+#ifndef _WIN32
+    gethostname(name, sizeof(name) - 1);
+#endif
+    return name;
+}
+
 std::string celosia::platform::file_at(std::string_view address) {
     constexpr std::string_view begins = "file:";
     if (!address.starts_with(begins))
@@ -137,7 +148,7 @@ std::string celosia::platform::file_at(std::string_view address) {
     if (address.starts_with("//")) { // the computer it's on comes first
         const size_t path = address.find('/', 2);
         const std::string_view computer = address.substr(2, path == std::string_view::npos ? path : path - 2);
-        if (path == std::string_view::npos || (!computer.empty() && computer != "localhost"))
+        if (path == std::string_view::npos || (!computer.empty() && computer != "localhost" && computer != this_computer()))
             return "";
         address.remove_prefix(path);
     }

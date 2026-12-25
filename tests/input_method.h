@@ -48,7 +48,7 @@ private:
             const uint32_t symbol = in.number<uint32_t>();
             in.number<uint32_t>();
             const uint32_t state = in.number<uint32_t>();
-            values.number((uint32_t)press(app, message.path, symbol, (state & 1u << 30) != 0));
+            values.number((uint32_t)(!(state & 1u << 2) && press(app, message.path, symbol, (state & 1u << 30) != 0))); // with ctrl it's no letter
             kind = "b";
         }
         answer(app, message, kind, values);

@@ -32,13 +32,14 @@ namespace celosia::dialog {
 	bool picking(std::string_view name); // it's open
 
 	inline bool own_file_window = false; // celosui's own in place of the system's, it looks like the app. it's what comes when the system has none too
-	inline struct t_words { // what that says, for apps in another language
+	inline struct t_words { // what that says, for apps in another language. drop is for widgets::takes_files()
 		const char* open_file = "Open a file", * open_files = "Open files", * open_folder = "Open a folder", * save_file = "Save a file";
 		const char* open = "Open", * save = "Save", * cancel = "Cancel", * new_folder = "New folder", * create = "Create", * back = "Back", * up = "The folder this one is in";
 		const char* files = "Files", * places = "Places", * name = "Name", * size = "Size", * changed = "Changed", * kind = "Kind", * find = "Find", * home = "Home", * computer = "Computer";
 		const char* empty = "There's nothing in this folder", * none = "Nothing in this folder fits", * unreadable = "This folder can't be opened", * missing = "There's no such place", * not_created = "The folder can't be made here";
 		const char* time = "%Y-%m-%d %H:%M"; // of the last change, the way strftime() writes it
 		const char* replace_title = "Replace the file?", * replace_text = "There's a file called \"%s\" already. What's in it is lost then.", * replace = "Replace";
+		const char* drop = "Drop it here";
 	} words;
 
 	// for the platform and tests

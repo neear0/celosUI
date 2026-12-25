@@ -1,3 +1,4 @@
+#include <ui/system/given.h>
 #include <ui/testing/testing.h>
 #include <cstring>
 #include <filesystem>
@@ -344,6 +345,146 @@ static void places() { // the folders the user has, those of windows are in the 
 }
 #endif
 
+// files and pictures from other programs
+
+static std::string message, plain, came; // came: to what, and what it was
+static bool more, off;
+
+static void take(const char* where, const std::vector<widgets::t_file>& files) {
+    for (const widgets::t_file& file : files) {
+        const bool fits = file.path.empty() ? file.contents.size() == 3 && file.contents[1] == 2 : file.contents.empty() && file.path.ends_with(file.name);
+        came += (came.empty() ? "" : ", ") + std::string(where) + ": " + (fits ? file.name : "?") + (file.path.empty() ? " (new)" : "");
+    }
+}
+
+static void given_files() {
+    t_folder folder;
+    const std::string cat = folder.make("cat.PNG"), note = folder.make("note \xC3\xBC.txt"), deep = text_of((path_of(folder.path) / "deep").make_preferred());
+    std::filesystem::create_directory(path_of(deep));
+    const std::vector<unsigned char> picture = { 1, 2, 3 };
+    message = plain = came = "", more = off = false;
+    t_page app([] {
+        in_window([] {
+            widgets::text_box("Message", &message);
+            take("message", widgets::takes_files());
+            widgets::text_box("Plain", &plain);
+            {
+                const widgets::disabled no(off);
+                widgets::button("Pictures");
+                take("pictures", widgets::takes_files({ .endings = "jpg png", .text = "Only pictures" }));
+            }
+            if (widgets::button("Settings"))
+                dialog::open("Sure?");
+            widgets::button("Folders");
+            take("folders", widgets::takes_files({ .endings = "png", .folders = true }));
+            if (more)
+                take("window", widgets::takes_files({ .endings = "txt", .anywhere = true }));
+            dialog::confirm("Sure?", "It's a question.");
+            for (int i = 0; i < 40; i++)
+                widgets::text("a line");
+            widgets::button("Far down");
+            take("far", widgets::takes_files());
+        });
+    });
+    const auto took = [] { return std::exchange(came, {}); };
+
+    const std::vector<unsigned char> before = app.picture();
+    check(app.drag_over("Message", { { note } }) && app.picture() != before && took().empty(), "what's dragged over a widget that takes files shows that it can go there");
+    const std::vector<unsigned char> over = app.picture();
+    check(!app.drag_over("Plain", { { note } }) && app.picture() != before && app.picture() != over, "over another widget it only shows where it can");
+    app.use([] { celosia::given::drag_ends(); });
+    app.settle();
+    check(app.picture() == before && took().empty(), "nothing is left of it when it's gone");
+    check(app.drop("Message", { { note, cat } }) && took() == "message: note \xC3\xBC.txt, message: cat.PNG" && app.picture() == before && message.empty(), "dropped on it they arrive");
+    app.settle();
+    check(came.empty() && !app.drop("Plain", { { note } }) && came.empty(), "once, and not from where they aren't taken");
+    check(app.drop("Pictures", { { note, cat, deep } }) && took() == "pictures: cat.PNG" && !app.drop("Pictures", { { note } }) && !app.drop("Message", { { deep } }) && came.empty(), "only the ones that fit");
+    check(app.drop("Folders", { { deep, note } }) && took() == "folders: deep", "folders where they're wanted");
+    check(app.drop("Message", { .contents = picture }) && took() == "message: picture.png (new)" && app.drop("Pictures", { .contents = picture }) && took() == "pictures: picture.png (new)", "a picture that isn't a file");
+    check(!app.drop("Pictures", { .contents = picture, .name = "a.txt" }) && app.drop("Message", { .contents = picture, .name = "../..\\a?.txt" }) && took() == "message: a_.txt (new)" && app.drop("Message", { .contents = picture, .name = ".." }) && took() == "message: file (new)",
+        "or any other file that isn't there yet, by a name that leads nowhere else");
+    app.show("Far down");
+    check(app.drop("Far down", { { note } }) && took() == "far: note \xC3\xBC.txt", "further down");
+    app.show("Message");
+
+    more = true;
+    app.settle();
+    check(app.drop("Message", { { note } }) && took() == "message: note \xC3\xBC.txt" && app.drop("Plain", { { note, cat } }) && took() == "window: note \xC3\xBC.txt", "all of the window can take them, but what's in it goes first");
+    check(app.drop("Pictures", { { note } }) && took() == "window: note \xC3\xBC.txt", "with what it takes");
+    app.click("Settings");
+    check(!app.drop("OK", { { note } }) && came.empty(), "not while a question has to be answered");
+    app.click("Cancel");
+    off = true;
+    app.settle();
+    check(!app.drop("Pictures", { { cat } }) && came.empty(), "one that's disabled takes none");
+    off = more = false;
+
+    app.click("Message");
+    app.type("a");
+    app.paste({ { note } });
+    check(took() == "message: note \xC3\xBC.txt" && message == "a", "files that are pasted arrive like that too, and not as a text");
+    app.paste({ .contents = picture });
+    check(took() == "message: picture.png (new)" && message == "a", "and so does a picture");
+    app.use([] { platform::set_clipboard("b"); });
+    app.press('V', { keys::control });
+    check(came.empty() && message == "ab", "a text is one for the box");
+    app.use([&] {
+        given::offscreen = { .names = { "picture.png" }, .text = true };
+        given::offscreen_file = picture;
+    });
+    app.press('V', { keys::control });
+    check(came.empty() && message == "abb", "also when there's a picture of it");
+    app.click("Plain");
+    app.paste({ { note } });
+    check(came.empty() && plain == note, "a box that takes no files gets their paths as text");
+    app.click("Pictures");
+    app.paste({ { cat } });
+    const std::string first = took();
+    app.press(keys::insert, { keys::shift });
+    check(first == "pictures: cat.PNG" && took() == first, "a widget that has the keyboard");
+    app.paste({ { note } });
+    more = true;
+    app.settle();
+    check(came.empty(), "what doesn't fit isn't");
+    app.click("Settings");
+    app.click("Cancel");
+    app.paste({ { note } });
+    check(took() == "window: note \xC3\xBC.txt", "the window takes it from wherever the keyboard is");
+    app.click("Plain");
+    plain.clear();
+    app.paste({ { note } });
+    check(came.empty() && plain == note, "but not from a text box");
+    more = false;
+
+    const auto slow = std::make_shared<celosia::given::t_contents>();
+    app.use([&, at = app.find("Message")->shown.center()] {
+        celosia::given::drag(at, { .names = { "a.jpg", "b.pdf", "c.jpg" } });
+        celosia::given::drop(slow);
+    });
+    app.settle();
+    const bool waits = came.empty();
+    slow->files = { picture, picture, {} };
+    slow->there = true;
+    app.settle();
+    check(waits && took() == "message: a.jpg (new), message: b.pdf (new)", "those that take a while come when they're there, and one that never does isn't there");
+    app.use([&, at = app.find("Pictures")->shown.center()] {
+        celosia::given::drag(at, { .names = { "b.pdf", "c.jpg" } });
+        celosia::given::drop(slow);
+    });
+    slow->files = { { 4 }, picture };
+    app.settle();
+    check(took() == "pictures: c.jpg (new)", "each with what's in it");
+    more = true;
+    app.settle();
+    app.use([&, at = app.find("Plain")->shown.center()] {
+        celosia::given::drag(at, { .names = { "a.txt" } });
+        celosia::given::drop(slow);
+    });
+    more = false;
+    app.settle();
+    check(came.empty(), "nothing arrives where nothing is anymore");
+}
+
 static void addresses() {
     const auto both = [](const char* path, const char* address) { return platform::address_of(path) == address && platform::file_at(address) == path; };
 #ifdef _WIN32
@@ -364,6 +505,7 @@ int main(int argc, char** argv) {
 #ifndef _WIN32
     places();
 #endif
+    given_files();
     addresses();
     return testing::finish();
 }

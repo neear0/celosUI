@@ -411,6 +411,7 @@
     <ClCompile Include="ui\system\file_window.cpp" />
     <ClCompile Include="ui\system\files.cpp" />
     <ClCompile Include="ui\system\folders.cpp" />
+    <ClCompile Include="ui\system\take_files.cpp" />
     <ClCompile Include="ui\tools\code_places.cpp" />
     <ClCompile Include="ui\tools\costs_page.cpp" />
     <ClCompile Include="ui\tools\inspect.cpp" />
@@ -424,6 +425,7 @@
     <ClCompile Include="ui\win32\d3d_create.cpp" />
     <ClCompile Include="ui\win32\effects_d3d11.cpp" />
     <ClCompile Include="ui\win32\file_dialog.cpp" />
+    <ClCompile Include="ui\win32\given_win32.cpp" />
     <ClCompile Include="ui\win32\renderer_d3d11.cpp" />
     <ClCompile Include="ui\win32\window_effects.cpp" />
     <ClCompile Include="ui\win32\window_functions.cpp" />
@@ -481,6 +483,7 @@
     <ClInclude Include="external\freetype_config\freetype\config\ftmodule.h" />
     <ClInclude Include="ui\system\files.h" />
     <ClInclude Include="ui\system\folders.h" />
+    <ClInclude Include="ui\system\given.h" />
     <ClInclude Include="ui\system\paths.h" />
     <ClInclude Include="ui\tools\inspect.h" />
     <ClInclude Include="ui\tools\pages.h" />

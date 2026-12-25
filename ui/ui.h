@@ -310,6 +310,7 @@ namespace celosia {
 		int composition_cursor();
 		void composition_marked(int* from, int* to); // the same when there's none
 		void end_composition();           // it's dropped, the platform's input method starts over
+		inline bool (*paste_first)(t_id text_box) = nullptr; // see widgets::takes_files(). true when what's in the clipboard went there, so it isn't text for the box
 
 		// for tools::open(): while it's on, the mouse points at what's in the window instead of using it. nothing there sees it but the wheel
 		struct t_pointing {

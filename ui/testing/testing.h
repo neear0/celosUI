@@ -43,6 +43,12 @@ namespace celosia::testing {
 		t_what(std::string_view name, accessibility::e_role role) : name(name), role(role) {}
 	};
 
+	struct t_things { // of another program: files, or one that isn't on the computer
+		std::vector<std::string> paths;
+		std::vector<unsigned char> contents;
+		std::string name = "picture.png"; // of that one
+	};
+
 	class t_app { // a ui of its own (ui::t_state), so one test doesn't change what the next one starts with
 	public:
 		explicit t_app(void (*window)());
@@ -66,6 +72,10 @@ namespace celosia::testing {
 		bool type(std::string_view text, at where = at::current());
 		bool press(int key, std::initializer_list<int> held = {}, at where = at::current()); // press('S', { keys::control })
 		bool pick(std::string_view name, const std::vector<std::string>& paths, at where = at::current()); // what the user picks in the window that dialog::open_file(name) and the others open, which there is none of here. nothing is closing it
+		// what the user drags here from another program, see widgets::takes_files(). false when it isn't taken there, which isn't broken
+		bool drag_over(const t_what& what, const t_things& things, at where = at::current()); // it stays there until it's dropped or somewhere else
+		bool drop(const t_what& what, const t_things& things, at where = at::current());
+		bool paste(const t_things& things, at where = at::current()); // copied elsewhere, and pasted where the keyboard is
 		void wait(double seconds);
 		void frames(int count = 1);
 		bool settle(); // false when it still moves after 3 seconds

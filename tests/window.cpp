@@ -12,11 +12,13 @@
 #include <UIAutomation.h>
 #include <dwmapi.h>
 #include <wrl/client.h>
+#include "giver_win32.h"
 #else
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/extensions/sync.h>
 #include "desktop.h"
+#include "giver.h"
 #include "input_method.h"
 #endif
 
@@ -672,6 +674,20 @@ static void links(const t_rect& rect) { // in a text, they open in the browser
     accessibility::listen(false);
 }
 
+static std::vector<widgets::t_file> came;
+
+static void draw_takes() { // files, in the first box
+    window::begin("window checks", t_vec2(0.f, 0.f), ui::size);
+    render::titlebar();
+    render::groupbox::begin("Files");
+    widgets::text_box("Message", &texts[0]);
+    const std::vector<widgets::t_file> files = widgets::takes_files();
+    came.insert(came.end(), files.begin(), files.end());
+    widgets::text_box("Another", &texts[1]);
+    render::groupbox::end();
+    window::end();
+}
+
 #ifdef _WIN32
 static void typing(const t_rect& rect) {
     accessibility::listen(true);
@@ -743,6 +759,133 @@ static void files_to_pick(const t_rect& rect) { // in windows' own window
     key(VK_ESCAPE);
     report(open_again && picked("project").empty(), "nothing when it's closed");
     fs::remove_all(folder);
+}
+
+static void given_files(const t_rect& rect) { // by other programs, see giver_win32.h
+    platform::set_window_rect(rect);
+    accessibility::listen(true);
+    shown = draw_takes;
+    texts[0].clear();
+    settle();
+    const t_rect box = box_of("Message"), another = box_of("Another");
+    t_giver other;
+    const auto over = [&other](const t_rect& where) { // whether it's taken there
+        const int before = other.answers;
+        int frames = 0;
+        return run([&] {
+            move_mouse(where.center() + t_vec2((float)(frames++ % 3), 0.f)); // a hand is never still
+            return other.answers > before + 2; // the first one is about where it was
+        }) && other.taken;
+    };
+    const auto begins = [&other](const std::vector<t_giver::t_thing>& things, bool can_wait = false) {
+        other.has(things, can_wait);
+        came.clear();
+        move_mouse(t_vec2(5.f, 5.f));
+        other.drag();
+        mouse_button(true);
+        run([&] { return other.begun.load(); });
+    };
+    const auto ends = [&other](bool drops) {
+        drops ? other.drop() : other.leave();
+        mouse_button(false);
+        if (!run([&] { return other.finished.load(); }))
+            printf("         it's still dragged, begun %d, %d answers\n", other.begun.load(), other.answers.load());
+        settle();
+        return other.taken.load();
+    };
+    const auto is = [](size_t i, const char* name, const std::string& contents) { return i < came.size() && came[i].path.empty() && came[i].name == name && std::string(came[i].contents.begin(), came[i].contents.end()) == contents; };
+    const std::string text = t_giver::wide(L"\xE4");
+    const wchar_t* const as_text = MAKEINTRESOURCEW(CF_UNICODETEXT);
+
+    begins({ t_giver::files({ L"C:\\a b.txt", L"C:\\\xE4.png" }), { as_text, text } });
+    report(!over(another) && over(box) && !over(another) && over(box), "another program hears where its files can go");
+    report(ends(true) && came.size() == 2 && came[0].path == "C:\\a b.txt" && came[1].path == "C:\\\xC3\xA4.png" && came[1].name == "\xC3\xA4.png", "they arrive when they're dropped there, and it hears that too");
+    begins({ t_giver::files({ L"C:\\a.txt" }) });
+    over(another);
+    report(!ends(true) && came.empty(), "not elsewhere");
+    begins({ { as_text, text } });
+    const bool takes_text = over(box);
+    report(!ends(false) && !takes_text, "a text isn't a file");
+
+    std::string picture(3000000, '\0');
+    for (size_t i = 0; i < picture.size(); i++)
+        picture[i] = (char)(i * 7 + i / 1000);
+    begins({ { L"PNG", picture }, { as_text, text } });
+    report(over(box) && ends(true) && is(0, "picture.png", picture), "a large picture");
+    for (const bool can_wait : { false, true }) {
+        begins({ t_giver::names({ { L"\xE4.txt", 0 }, { L"a folder\\b.txt", 3 }, { L"A website.url", 0 } }), { L"FileContents", picture, 0, true }, { L"FileContents", "abc and more", 1 }, { L"FileContents", "[InternetShortcut]", 2 }, { L"PNG", "a preview" } }, can_wait);
+        const bool ok = over(box) && ends(true) && run([] { return !came.empty(); }) && came.size() == 2 && is(0, "\xC3\xA4.txt", picture) && is(1, "b.txt", "abc");
+        report(ok && other.waited == can_wait, can_wait ? "a program that can wait goes on, and hears when they were read" : "files of a mail or a website, which aren't on the computer yet");
+    }
+
+    click(box.center());
+    const auto pasted = [&](const std::vector<t_giver::t_thing>& things) {
+        other.has(things);
+        other.copy();
+        texts[0].clear();
+        came.clear();
+        keybd_event(VK_CONTROL, 0, 0, 0);
+        keybd_event('V', 0, 0, 0);
+        keybd_event('V', 0, KEYEVENTF_KEYUP, 0);
+        keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0);
+        run([] { return !came.empty() || !texts[0].empty(); });
+        settle();
+        return came.size();
+    };
+    report(pasted({ t_giver::files({ L"C:\\a.txt" }), { as_text, text } }) == 1 && came[0].path == "C:\\a.txt" && texts[0].empty(), "files that were copied elsewhere are pasted");
+    report(pasted({ t_giver::names({ { L"a.txt", 0 } }), { L"FileContents", "abc", 0, true } }) == 1 && is(0, "a.txt", "abc"), "those of a mail too");
+    report(pasted({ { as_text, text }, { L"PNG", picture } }) == 0 && texts[0] == "\xC3\xA4", "a text is one, also when there's a picture of it");
+
+    // a screenshot is a bitmap, there are many kinds of them
+    const auto bitmap = [](const BITMAPV5HEADER& header, size_t size, const std::vector<unsigned char>& rest) {
+        std::string out((const char*)&header, size);
+        return out.append(rest.begin(), rest.end());
+    };
+    const auto pixels = [](const std::string& what) { // in the png that comes
+        std::string out;
+        int width = 0, height = 0;
+        const std::vector<unsigned char> rgba = came.size() == 1 ? resources::images::decode(came[0].contents.data(), (int)came[0].contents.size(), &width, &height) : std::vector<unsigned char>();
+        for (size_t i = 0; i < rgba.size(); i++) {
+            char one[8];
+            snprintf(one, sizeof(one), "%02x", rgba[i]);
+            out += one + std::string(i % 4 == 3 ? " " : "");
+        }
+        const bool ok = width == 2 && height == 2 && out == what;
+        if (!ok)
+            printf("         %dx%d %s\n", width, height, out.c_str());
+        return ok;
+    };
+    BITMAPV5HEADER header = {};
+    header.bV5Size = sizeof(BITMAPINFOHEADER);
+    header.bV5Width = header.bV5Height = 2;
+    header.bV5Planes = 1;
+    header.bV5BitCount = 24;
+    const wchar_t* const dib = MAKEINTRESOURCEW(CF_DIB), * const dibv5 = MAKEINTRESOURCEW(CF_DIBV5);
+    pasted({ { dib, bitmap(header, sizeof(BITMAPINFOHEADER), { 1, 2, 3, 4, 5, 6, 0, 0, 7, 8, 9, 10, 11, 12, 0, 0 }) } });
+    report(pixels("090807ff 0c0b0aff 030201ff 060504ff "), "a screenshot is a png then, the last row comes first");
+    header.bV5BitCount = 8;
+    header.bV5ClrUsed = 3;
+    header.bV5Height = -2;
+    pasted({ { dib, bitmap(header, sizeof(BITMAPINFOHEADER), { 0, 0, 0, 0, 1, 2, 3, 0, 4, 5, 6, 0, 1, 2, 0, 0, 2, 0, 0, 0 }) } });
+    report(pixels("030201ff 060504ff 060504ff 000000ff "), "one with a list of colors, and the first row first");
+    header.bV5Size = sizeof(BITMAPV5HEADER);
+    header.bV5BitCount = 32;
+    header.bV5ClrUsed = 0;
+    header.bV5Compression = BI_BITFIELDS;
+    header.bV5RedMask = 0xFF0000, header.bV5GreenMask = 0xFF00, header.bV5BlueMask = 0xFF, header.bV5AlphaMask = 0xFF000000;
+    std::vector<unsigned char> rows = { 1, 2, 3, 255, 4, 5, 6, 128, 7, 8, 9, 0, 10, 11, 12, 1 };
+    pasted({ { dibv5, bitmap(header, sizeof(header), rows) } });
+    report(pixels("030201ff 06050480 09080700 0c0b0a01 "), "one that's see-through");
+    rows.insert(rows.begin(), { 0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0, 0 });
+    for (const size_t i : { 15, 19, 23, 27 })
+        rows[i] = 0;
+    pasted({ { dibv5, bitmap(header, sizeof(header), rows) } });
+    report(pixels("030201ff 060504ff 090807ff 0c0b0aff "), "and one that only says so");
+    header.bV5Width = 30000;
+    pasted({ { dibv5, bitmap(header, sizeof(header), rows) } });
+    report(came.empty(), "one that's cut off isn't there");
+    accessibility::listen(false);
+    shown = draw;
 }
 #else
 static t_input_method* method = nullptr;
@@ -883,6 +1026,109 @@ static void files_to_pick(const t_rect& rect) { // in the desktop's own window, 
     windows::close(own);
     picked("pictures");
 }
+
+static void given_files(const t_rect& rect) { // by other programs, see giver.h
+    const Window window = (Window)platform::native_window();
+    platform::set_window_rect(rect);
+    shown = draw;
+    settle();
+    report(property<Atom>(window, "XdndAware").empty(), "a window that takes no files doesn't say that it does");
+    shown = draw_takes;
+    accessibility::listen(true);
+    texts[0].clear();
+    settle();
+    report(property<Atom>(window, "XdndAware") == std::vector<Atom> { 5 }, "one that does says so");
+
+    t_giver other;
+    const t_rect box = box_of("Message"), another = box_of("Another");
+    const auto over = [&other](const t_rect& where) { // whether it's taken there
+        const int before = other.answers;
+        other.drag((Window)platform::native_window(), (int)where.center().x, (int)where.center().y);
+        return run([&] { return other.answers > before; }) && other.taken;
+    };
+    const auto arrives = [&other](const std::string& name, const std::string& contents) { // dropped where it was last
+        other.drop();
+        const bool ok = run([] { return !came.empty(); }) && run([&] { return other.finished.load(); }) && other.taken && came.size() == 1 && came[0].name == name && std::string(came[0].contents.begin(), came[0].contents.end()) == contents;
+        came.clear();
+        return ok;
+    };
+    other.has({ { "text/plain", "file:///tmp/a%20b.txt" }, { "text/uri-list", "file:///tmp/a%20b.txt\r\nhttps://example.com\r\nfile:///tmp/\xC3\xA4.png\r\n" } });
+    report(!over(another) && over(box) && !over(another) && over(box), "another program hears where its files can go");
+    other.drop();
+    report(run([] { return !came.empty(); }) && came.size() == 2 && came[0].path == "/tmp/a b.txt" && came[1].path == "/tmp/\xC3\xA4.png" && came[1].name == "\xC3\xA4.png" && run([&] { return other.finished && other.taken; }), "they arrive when they're dropped there, and it hears that too");
+    came.clear();
+    other.has({ { "text/uri-list", "file:///tmp/a.txt" } });
+    over(another);
+    other.drop();
+    report(run([&] { return other.finished.load(); }) && !other.taken && came.empty(), "not elsewhere");
+    other.has({ { "text/plain", "a" }, { "UTF8_STRING", "a" } });
+    const bool text = over(box);
+    other.leave();
+    report(!text, "a text isn't a file");
+
+    std::string picture(3000000, '\0');
+    for (size_t i = 0; i < picture.size(); i++)
+        picture[i] = (char)(i * 7 + i / 1000);
+    other.has({ { "text/uri-list", "https://example.com/a.png" }, { "image/jpeg", "a jpeg" }, { "image/png", picture }, { "text/html", "<img>" } });
+    report(over(box) && arrives("picture.png", picture), "a large picture comes in parts");
+    other.has({}, t_giver::saves_at_once, "a flower.jpg");
+    report(over(box) && arrives("a flower.jpg", "at once"), "one of a website is saved by the browser");
+    other.has({}, t_giver::saves_later, "../\xC3\xA4.txt");
+    report(over(box) && arrives("\xC3\xA4.txt", "a while later"), "also by a program that only begins once it's dropped");
+    other.has({ { "application/octet-stream", "all of it" } }, t_giver::cannot, "a.txt");
+    report(over(box) && arrives("a.txt", "all of it"), "or it gives what's in it");
+
+    click(box.center());
+        const auto pasted = [&](const std::vector<t_giver::t_thing>& things) {
+        other.has(things);
+        other.copy();
+        texts[0].clear();
+        came.clear();
+        key("ctrl+v");
+        settle();
+        return came.size();
+    };
+    report(pasted({ { "UTF8_STRING", "/tmp/a" }, { "x-special/gnome-copied-files", "copy\nfile:///tmp/a\nfile:///tmp/b" } }) == 2 && came[1].path == "/tmp/b" && texts[0].empty(), "files that were copied elsewhere are pasted");
+    report(pasted({ { "image/png", picture }, { "text/html", "<img>" } }) == 1 && came[0].name == "picture.png" && came[0].contents.size() == picture.size(), "and a picture");
+    report(pasted({ { "UTF8_STRING", "\xC3\xA4" }, { "image/png", picture } }) == 0 && texts[0] == "\xC3\xA4", "a text is one, also when there's a picture of it");
+    const std::string words = std::string(500000, 'a') + "b";
+    pasted({ { "UTF8_STRING", words } });
+    report(run([&] { return texts[0] == words; }), "a long one comes in parts too");
+
+    other.has({ { "text/uri-list", "file:///tmp/a.txt" } });
+    other.hangs = true;
+    const auto takes = [](const std::function<void()>& what) { // seconds
+        const auto start = std::chrono::steady_clock::now();
+        what();
+        return std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
+    };
+    const float dragging = takes([&] {
+        other.drag(window, (int)box.center().x, (int)box.center().y);
+        run([] { return false; }, 0.1f);
+    });
+    other.leave();
+    const float pasting = takes([&] { pasted({ { "UTF8_STRING", "a" } }); });
+    report(dragging < 1.f && pasting < 2.f, "one that hangs is only waited for for a moment");
+    other.hangs = false;
+    settle();
+    {
+        t_giver crashes;
+        crashes.has({ { "image/png", picture } });
+        crashes.drag(window, (int)box.center().x, (int)box.center().y);
+        run([&] { return crashes.answers > 0; });
+        crashes.drop();
+        crashes.crash();
+    }
+    settle();
+    came.clear();
+    other.has({ { "text/uri-list", "file:///tmp/a.txt" } });
+    report(over(box) && run([&] { return other.answers > 0; }), "one that crashes does no harm");
+    other.leave();
+    settle();
+    accessibility::listen(false);
+    shown = draw;
+}
+
 static void screen_readers(const t_rect& rect) { // like orca, see screen_reader.h
     shown = draw_form;
     platform::set_window_rect(rect);
@@ -1283,9 +1529,11 @@ int main() {
 #ifdef _WIN32
     typing(rect);
     files_to_pick(rect);
+    given_files(rect);
 #else
     input_methods(rect);
     files_to_pick(rect);
+    given_files(rect);
     screen_readers(rect);
 #endif
     several_windows(rect);

@@ -402,6 +402,23 @@ Where there's no portal, as with many small window managers, or when it doesn't 
 
 It has the look of the app (`files` in the theme), the folders and drives that the desktop knows, and it reads folders in the background. Typing finds something in the folder or goes to a path, the arrows and enter pick and open, backspace goes up and Ctrl+H shows hidden files. `dialog::own_file_window = true` always takes it, on Windows too, and `dialog::words` has its words for another language. In a test there's no window, `app.pick("pictures", { path })` is the user.
 
+### Files from other programs
+A line after any widget, and it takes files: those that are dropped on it, and those that are pasted while the keyboard is on it.
+```cpp
+widgets::text_area("##message", &message);
+for (const widgets::t_file& file : widgets::takes_files())
+    attach(file);
+
+if (widgets::button("Choose a picture..."))
+    dialog::open_file("picture");
+widgets::takes_files({ .endings = "png jpg jpeg", .text = "Only pictures" });
+```
+While something is dragged over the window, whatever would take it has an outline, and what's under the mouse says so (`drop` in the theme). Everything else tells the other program no. `.anywhere = true` is for the whole window, smaller places in it still go first, and `.folders = true` takes those as well.
+
+A file has a `path`, or its `contents` when it isn't on the computer yet. That's a picture dragged off a website, which arrives as the file it is there with its own name, one that was copied or a screenshot, which are PNGs, and what came with a mail. They're read in the background and come when they're there, so the window doesn't wait for the other program, and one that hangs can't take the app with it. Text goes into the text box like before.
+
+A test is the other program: `app.drop("Message", { { path } })`, `app.paste({ .contents = png })`. An app that doesn't use any of it doesn't have it in its executable.
+
 ## More than one UI
 The globals belong to one UI. For another that shares nothing with it but the window, fonts, images and shaders, a test that shouldn't affect the next one for example, keep a `ui::t_state`:
 ```cpp

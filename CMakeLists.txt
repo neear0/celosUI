@@ -168,6 +168,7 @@ set(celosui_sources
     ui/system/files.cpp
     ui/system/folders.cpp
     ui/system/file_window.cpp
+    ui/system/take_files.cpp
     ui/layout/layout.cpp
     ui/tools/code_places.cpp
     ui/tools/costs_page.cpp
@@ -229,6 +230,7 @@ if(CELOSUI_PLATFORM STREQUAL "win32")
         ui/win32/d3d_create.cpp
         ui/win32/effects_d3d11.cpp
         ui/win32/file_dialog.cpp
+        ui/win32/given_win32.cpp
         ui/win32/platform_win32.cpp
         ui/win32/preview.cpp
         ui/win32/renderer_d3d11.cpp
@@ -279,6 +281,7 @@ elseif(CELOSUI_PLATFORM STREQUAL "glfw")
         ui/glfw/desktop.cpp
         ui/glfw/drag_x11.cpp
         ui/glfw/effects_vulkan.cpp
+        ui/glfw/given_x11.cpp
         ui/glfw/ibus.cpp
         ui/glfw/input_method_x11.cpp
         ui/glfw/offscreen_vulkan.cpp

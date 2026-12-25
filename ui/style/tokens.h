@@ -297,6 +297,15 @@ namespace celosia::style {
 			t_tone folder = tones::accent;              // the icons
 			t_tone file = t(tones::text).alpha(0.55f);
 		} files;
+		struct t_drop { // on what takes files, while some are dragged over the window
+			t_tone fill = t(tones::accent).alpha(0.08f);
+			t_tone border = t(tones::accent).alpha(0.5f);
+			t_tone fill_over = t(tones::panel).mix(tones::accent, 0.25f).alpha(0.92f); // where the mouse is
+			t_tone border_over = tones::accent;
+			t_tone text = tones::text; // is only there
+			float border_size = 2.f;
+			float speed = 16.f; // it fades in and out
+		} drop;
 		struct t_scrollbar {
 			t_tone track = tones::panel;
 			t_states grab = { tones::idle, t_vec4(0.41f, 0.41f, 0.41f, 1.f), t_vec4(0.51f, 0.51f, 0.51f, 1.f) };

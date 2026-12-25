@@ -7,6 +7,8 @@
 #include <GLFW/glfw3.h>
 
 namespace celosia_glfw {
+	GLFWwindow* current_window(); // the one that's worked with, null off-screen
+
 	namespace vulkan {
 		inline VkInstance instance = VK_NULL_HANDLE;
 		inline VkPhysicalDevice physical_device = VK_NULL_HANDLE;
@@ -123,6 +125,10 @@ namespace celosia_glfw {
 		void draws();  // the window's next frame begins
 		bool drawn();  // that was built, and it's waited for
 		void answer(); // it's on the screen
+		// things from other programs, see given_x11.cpp
+		bool listen(); // x11's events come by here before glfw has them. false with a glfw that isn't patched
+		inline bool (*drag_event)(GLFWwindow* window, const void* event) = nullptr; // true when it was one of those, glfw doesn't get it then
+		void refuse_drops(GLFWwindow* window); // nothing in it takes any, glfw says that it does
 		// input methods, see input_method_x11.cpp
 		void follow_input_method();           // before glfwInit()
 		void open_input_method();             // reads x11's accents as well, a key that goes down calls it at the latest
