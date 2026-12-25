@@ -461,7 +461,7 @@ void t_drawlist::image(t_texture texture, const t_vec2 (&points)[4], const t_vec
 
 void t_drawlist::text(const t_vec2& pos, t_rgba color, const char* text, const char* end, const t_text_style& style) {
 	if (!end)
-		end = text + strlen(text);
+		end = text ? text + strlen(text) : text; // an empty string_view has none
 	if (invisible(color) || text == end)
 		return;
 	const t_typeface* const font = style.font ? style.font : frame.font;

@@ -90,7 +90,7 @@ const char* t_typeface::wrap(const char* text, const char* end, float width) con
 
 t_vec2 t_typeface::measure(const char* text, const char* end, float height, float wrap_width) const {
 	if (!end)
-		end = text + strlen(text);
+		end = text ? text + strlen(text) : text; // an empty string_view has none
 	if (height <= 0.f)
 		height = size;
 	const float scale = height / size;
