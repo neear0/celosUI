@@ -165,6 +165,7 @@ set(celosui_sources
     ui/style/tokens.cpp
     ui/layout/layout.cpp
     ui/tools/costs_page.cpp
+    ui/tools/look_page.cpp
     ui/tools/tools.cpp
     ui/code/compare.cpp
     ui/code/languages.cpp

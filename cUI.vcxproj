@@ -407,6 +407,7 @@
     <ClCompile Include="ui\effects\effects.cpp" />
     <ClCompile Include="ui\effects\reload.cpp" />
     <ClCompile Include="ui\tools\costs_page.cpp" />
+    <ClCompile Include="ui\tools\look_page.cpp" />
     <ClCompile Include="ui\tools\tools.cpp" />
     <ClCompile Include="$(IntDir)shaders\register_shaders.cpp" /> <!-- written by the RegisterShaders target below -->
     <ClCompile Include="ui\win32\d3d_create.cpp" />

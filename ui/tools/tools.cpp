@@ -5,11 +5,12 @@
 
 using namespace celosia;
 
+static const struct { const char* name; std::unique_ptr<tools::t_page> (*make)(); } all_pages[] = { { "Costs", tools::costs_page }, { "Look", tools::look_page } };
+
 namespace {
     struct t_session { // for as long as it's open
         std::string about; // which window, see windows::name()
-        std::unique_ptr<tools::t_page> pages[1] = { tools::costs_page() };
-        int page = 0;
+        std::unique_ptr<tools::t_page> pages[count(all_pages)]; // once they showed
 
         ~t_session() { leave(); }
         void leave();
@@ -18,14 +19,15 @@ namespace {
 }
 static const std::string* about_window = nullptr; // while a page does something
 static std::weak_ptr<t_session> current;
-static const ui::t_kept kept(ui::of_app, current);
+static int page = 0; // the one that shows, also when they're opened again
+static const ui::t_kept kept(ui::of_app, current, page);
 
 static ui::t_state* there() { return !about_window || about_window->empty() ? nullptr : windows::state(*about_window); }
 tools::t_there::t_there() : in(there()) {}
 
 void t_session::leave() {
     const style::scoped about_it(about_window, &about);
-    if (about.empty() || windows::state(about))
+    if (pages[page] && (about.empty() || windows::state(about)))
         pages[page]->leave();
 }
 
@@ -39,6 +41,7 @@ void t_session::draw() {
         style::themes::t_theme theme = style::themes::graphite;
         theme.sizes.titlebar = 34.f;
         theme.sizes.spacing_y = 6.f;
+        theme.sizes.frame_padding_y = 6.f; // there's a lot to show
         style::themes::set(theme, true);
         style::titlebar::buttons = true;
         style::titlebar::button_size = 26.f * style::scale;
@@ -50,13 +53,18 @@ void t_session::draw() {
     render::titlebar();
     const float side = whole(14.f * style::scale), top = style::titlebar::height + whole(4.f * style::scale);
     const core::t_cell_before before = core::begin_cell(t_rect(t_vec2(side, top), t_vec2(ui::size.x - side, ui::size.y)), true);
-    static const char* const names[] = { "Costs" };
+    const char* names[count(all_pages)];
+    for (int i = 0; i < count(names); i++)
+        names[i] = all_pages[i].name;
     int next = page;
     widgets::underline_tabs("##pages", &next, names, count(names));
     if (next != page) {
-        pages[page]->leave();
+        leave();
         page = next;
     }
+    if (!pages[page])
+        pages[page] = all_pages[page].make();
+    pages[page]->top();
     scroll_area::begin(names[page], core::available() + t_vec2(side, 0.f)); // the scrollbar goes to the window's edge
     const core::t_cell_before all = core::begin_cell(t_rect(core::cursor(), core::cursor() + core::room() - t_vec2(side, 0.f)), true); // everything is as wide as the window
     pages[page]->draw();

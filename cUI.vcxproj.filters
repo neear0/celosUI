@@ -401,6 +401,9 @@
     <ClCompile Include="ui\tools\costs_page.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\tools\look_page.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\tools\tools.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

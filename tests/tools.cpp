@@ -1,5 +1,7 @@
 #include <ui/testing/testing.h>
+#include <algorithm>
 #include <cstring>
+#include <filesystem>
 
 // the tools' window (tools::open()), about an app that does what they have to find out
 
@@ -160,10 +162,183 @@ static void costs() {
     check(!counts && !platform::measure_gpu && !app.is_open(tools::title), "once they're closed nothing is counted anymore");
 }
 
+// how it looks
+
+namespace themes = style::themes;
+
+static int theme_wanted = 0; // what somebody picked in the app
+
+static void themed_window() {
+    in_window([] {
+        const char* const names[] = { "Dark", "Light" };
+        if (widgets::segmented("Theme", &theme_wanted, names, 2))
+            themes::set(theme_wanted ? themes::light : themes::dark);
+        if (widgets::button("Tools"))
+            tools::open();
+        widgets::text("Some text");
+    });
+}
+
+static void look() {
+    const themes::t_theme dark = themes::dark, light = themes::light;
+    t_page app(themed_window);
+    app.click("Tools");
+    testing::t_app& tools = app.tools;
+    tools.click({ "Look", accessibility::e_role::tab });
+    const auto in_app = [&](const char* name) {
+        std::string value;
+        app.use([&] { value = themes::value(themes::chosen(), name); });
+        return value;
+    };
+    const auto search = [&](const char* text) { tools.fill("Search", text); };
+
+    check(tools.value("Theme") == "dark" && tools.value("background") == "#0C0C0CB4" && tools.has("0 changed") && tools.disabled("0 changed"), "the theme of the app's window shows");
+    search("glow button");
+    check(tools.has("button.glow") && tools.has({ "button.glow_size", accessibility::e_role::slider }) && !tools.has("tab.glow") && !tools.has("button.text"), "values are found by their names");
+    search("#dc4646");
+    const bool none = tools.has("There's nothing by that name");
+    search("#DC4646");
+    check(none && tools.has("toast.error") && tools.has("fold.failed") && !tools.has("toast.info"), "and by their color");
+
+    search("button.");
+    tools.set("button.glow_size", 12);
+    float size = 0.f, own_size = 0.f;
+    app.use([&] { size = themes::active.button.glow_size; });
+    tools.use([&] { own_size = themes::active.button.glow_size; });
+    check(size == 12.f && own_size == 8.f && in_app("button.glow_size") == "12" && tools.has("1 changed"), "a slider changes it in the app, right away, and not in the tools");
+    tools.fill({ "button.glow_size", accessibility::e_role::number }, "40");
+    tools.press(keys::enter);
+    check(in_app("button.glow_size") == "40" && tools.value({ "button.glow_size", accessibility::e_role::slider }) == "", "a number can be more than the slider goes to");
+
+    tools.fill("button.fill.idle", "accent alpha 0.3");
+    const std::string right = in_app("button.fill.idle");
+    tools.type(" mix");
+    const std::string wrong = tools.value("button.fill.idle"), still = in_app("button.fill.idle");
+    tools.click({ "Look", accessibility::e_role::tab });
+    check(right == "accent alpha 0.3" && wrong == "accent alpha 0.3 mix" && still == right && tools.value("button.fill.idle") == right, "a color is typed the way it is in a file, what isn't one yet changes nothing");
+    tools.fill("button.fill.hovered", "acc");
+    tools.press(keys::enter);
+    tools.type("alpha 0.5");
+    check(in_app("button.fill.hovered") == "accent alpha 0.5", "names are completed");
+
+    tools.click("Pick button.text");
+    const bool all_there = tools.has("on_accent") && tools.has("Opacity");
+    tools.click({ "accent", accessibility::e_role::choice });
+    const bool follows = in_app("button.text") == "accent" && tools.on("accent");
+    tools.set("Opacity", 40);
+    const bool covers = in_app("button.text") == "accent alpha 0.4";
+    tools.click({ "text", accessibility::e_role::choice });
+    const bool kept = in_app("button.text") == "text alpha 0.4";
+    tools.set("Hue", 50);
+    const accessibility::t_node* const shade = tools.find("Saturation and brightness");
+    if (check(shade, "there's a square to pick from"))
+        tools.click(shade->rect.center());
+    const std::string own = in_app("button.text");
+    tools.press(keys::escape);
+    check(all_there && follows && covers && kept && own.size() == 9 && own[0] == '#', "one of the theme's colors can be picked, how much it covers, and any other");
+
+    check(tools.has("4 changed"), "it says how many are different");
+    search("");
+    tools.click("4 changed");
+    const bool only = tools.has("button.fill.idle") && tools.has("button.glow_size") && !tools.has("background");
+    tools.click("Put button.fill.idle back");
+    check(only && in_app("button.fill.idle") == "idle mix panel 0.25" && !tools.has("button.fill.idle") && tools.has("3 changed"), "they can be looked at alone, and be put back one by one");
+
+    app.click("Light");
+    app.show(3);
+    const bool other = tools.value("Theme") == "light" && tools.has("0 changed");
+    app.click("Dark");
+    app.show(3);
+    check(other && tools.value("Theme") == "dark" && tools.has("3 changed") && in_app("button.glow_size") == "40", "changes stay when the app goes to another theme and back");
+    tools.click("Copy as text");
+    std::string text, error;
+    tools.use([&] { text = platform::clipboard(); });
+    themes::t_theme read = dark;
+    check(text.starts_with("name = dark\nbase = dark\n") && std::count(text.begin(), text.end(), '\n') == 5 && themes::read(read, text, &error) && read.button.glow_size == 40.f, "all of it is a theme's file");
+    tools.click("Put all back");
+    app.use([&] { text = themes::write(themes::chosen(), dark); });
+    check(text == "name = dark\nbase = dark\n" && tools.has("0 changed") && themes::write(themes::dark, dark) == text, "all of them can be put back");
+
+    // the accent is the one the user picked, until the theme has one
+    app.use([] { style::general::main_color = t_color(0, 200, 100); });
+    app.show(3);
+    search("accent");
+    const bool users = tools.value("accent").empty();
+    tools.fill("accent", "#FF8000");
+    t_color accent, after;
+    app.use([&] { accent = style::general::main_color; });
+    tools.click("Put accent back");
+    app.use([&] { after = style::general::main_color; });
+    check(users && packed(accent) == rgba(255, 128, 0) && packed(after) == rgba(0, 200, 100) && in_app("accent") == "#00000000", "the user's accent comes back");
+
+    // where it is
+    search("");
+    app.use([&] { text = themes::value(themes::active, "text"); });
+    accessibility::reduced_motion = accessibility::off;
+    tools.hover("Where text is");
+    tools.use([] { input::add_mouse_button(input::left, true); });
+    int lit = 0, unlit = 0, switched = 0;
+    std::string last = text;
+    for (int i = 0; i < 60; i++) {
+        app.show(1);
+        const std::string now = in_app("text");
+        lit += now == "#FF00FF";
+        unlit += now == text;
+        switched += now != last;
+        last = now;
+    }
+    tools.use([] { input::add_mouse_button(input::left, false); });
+    app.show(2);
+    check(lit > 20 && unlit > 20 && lit + unlit == 60 && switched >= 2 && switched <= 4 && in_app("text") == text && tools.has("0 changed"), "a name that's held down makes it blink where it is, not too fast");
+    accessibility::reduced_motion = accessibility::on;
+
+    tools.click("colors");
+    tools.click("font");
+    tools.click({ "font.code", accessibility::e_role::combo });
+    tools.click({ "default", accessibility::e_role::option });
+    const bool other_font = in_app("font.code") == "default 14" || in_app("font.code") == "default";
+    tools.fill("font.code, size", "18");
+    tools.press(keys::enter);
+    check(other_font && in_app("font.code") == "default 18", "a font is picked by its name, and how large it is");
+    tools.click("font");
+    tools.click("size");
+    tools.fill("size.padding, up and down", "3");
+    tools.press(keys::enter);
+    check(in_app("size.padding") == "10 3", "a size with two numbers has two");
+
+    // to a file
+    const std::filesystem::path path = std::filesystem::temp_directory_path() / "celosui_tools.theme";
+    const std::u8string full = path.u8string();
+    const std::string file(full.begin(), full.end());
+    std::filesystem::remove(path);
+    tools.click("Save");
+    tools.fill("Name", "Mine");
+    const bool named = tools.value("File") == "Mine.theme";
+    tools.fill("File", file);
+    tools.click({ "Save", accessibility::e_role::button });
+    themes::t_theme saved = dark;
+    check(named && tools.has("Saved as " + file) && themes::load(file, saved, &error) && saved.name == "Mine" && saved.sizes.padding_y == 3.f && saved.fonts.code.name == "default", ("it's saved as a file " + error).c_str());
+    app.use([&] { themes::watch(file); });
+    app.show(3);
+    const bool watched = tools.value("Theme") == "Mine" && tools.has("0 changed");
+    tools.fill("size.padding, sideways", "4");
+    tools.click("Save");
+    check(watched && themes::load(file, saved, &error) && saved.sizes.padding_x == 4.f, "one the app watches is saved right where it is");
+    app.use([] { themes::watch(""); });
+    std::filesystem::remove(path);
+
+    tools.click("Close");
+    app.click("Tools");
+    check(tools.has("Theme") && tools.value("Theme") == "Mine", "opened again it's where it was");
+    themes::dark = dark;
+    themes::light = light;
+}
+
 int main(int argc, char** argv) {
     from_the_right = argc > 1 && !strcmp(argv[1], "--from-the-right");
     if (!testing::start({ 800.f, 600.f }))
         return 1;
     costs();
+    look();
     return testing::finish();
 }
