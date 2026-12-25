@@ -322,7 +322,7 @@ static bool make_swapchain(GLFWwindow* window) { // as big as the window is now,
     return false;
 }
 
-bool celosia_glfw::vulkan::create_frames(GLFWwindow* window, ImVec2 size) {
+bool celosia_glfw::vulkan::create_frames(GLFWwindow* window, t_vec2 size) {
     if (!window)
         return offscreen::create((int)size.x, (int)size.y);
     if (!create_surface(window))
@@ -341,7 +341,7 @@ bool celosia_glfw::vulkan::create_frames(GLFWwindow* window, ImVec2 size) {
     }
     const VkFormat formats[] = { VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_B8G8R8_UNORM, VK_FORMAT_R8G8B8_UNORM };
     const bool is_first = frame_format == VK_FORMAT_UNDEFINED;
-    window_data.SurfaceFormat = ImGui_ImplVulkanH_SelectSurfaceFormat(physical_device, window_data.Surface, is_first ? formats : &frame_format, is_first ? IM_ARRAYSIZE(formats) : 1, VK_COLORSPACE_SRGB_NONLINEAR_KHR);
+    window_data.SurfaceFormat = ImGui_ImplVulkanH_SelectSurfaceFormat(physical_device, window_data.Surface, is_first ? formats : &frame_format, is_first ? count(formats) : 1, VK_COLORSPACE_SRGB_NONLINEAR_KHR);
     if (is_first)
         frame_format = window_data.SurfaceFormat.format;
     if (window_data.SurfaceFormat.format != frame_format) {
@@ -349,7 +349,7 @@ bool celosia_glfw::vulkan::create_frames(GLFWwindow* window, ImVec2 size) {
         return false;
     }
     VkPresentModeKHR present_modes[] = { VK_PRESENT_MODE_FIFO_KHR }; // vsync, same as the d3d11 swapchain
-    window_data.PresentMode = ImGui_ImplVulkanH_SelectPresentMode(physical_device, window_data.Surface, present_modes, IM_ARRAYSIZE(present_modes));
+    window_data.PresentMode = ImGui_ImplVulkanH_SelectPresentMode(physical_device, window_data.Surface, present_modes, count(present_modes));
     window_data.ClearValue = {}; // fully transparent, like the d3d11 clear
     swapchain_rebuild = !make_swapchain(window);
     return !celosia::platform::device_lost;
@@ -368,11 +368,11 @@ static void rebuild_later() { // before the next frame, this one may not have be
     celosia::ui::redraw();
 }
 
-VkRect2D celosia_glfw::vulkan::to_vulkan(const ImRect& rect) {
+VkRect2D celosia_glfw::vulkan::to_vulkan(const t_rect& rect) {
     return { { (int32_t)rect.Min.x, (int32_t)rect.Min.y }, { (uint32_t)rect.GetWidth(), (uint32_t)rect.GetHeight() } };
 }
 
-VkImageCopy celosia_glfw::vulkan::to_copy(const ImRect& rect) {
+VkImageCopy celosia_glfw::vulkan::to_copy(const t_rect& rect) {
     const VkImageSubresourceLayers level = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
     const VkOffset3D at = { (int32_t)rect.Min.x, (int32_t)rect.Min.y, 0 };
     return { level, at, level, at, { (uint32_t)rect.GetWidth(), (uint32_t)rect.GetHeight(), 1 } };
@@ -456,7 +456,7 @@ bool celosia_glfw::vulkan::ready(float seconds) {
     if (!celosia::platform::low_latency || !window_data.Swapchain || swapchain_rebuild || celosia::platform::device_lost)
         return true;
     const float left = longest - std::chrono::duration<float>(std::chrono::steady_clock::now() - presented_at).count();
-    const uint64_t timeout = (uint64_t)(ImClamp(seconds, 0.f, ImMax(left, 0.f)) * 1e9f);
+    const uint64_t timeout = (uint64_t)(clamp(seconds, 0.f, larger(left, 0.f)) * 1e9f);
     if (can_wait && !shown)
         shown = vkWaitForPresentKHR(device, window_data.Swapchain, presented, timeout) != VK_TIMEOUT;
     else
@@ -468,7 +468,7 @@ bool celosia_glfw::vulkan::ready(float seconds) {
 
 void celosia_glfw::vulkan::resume(VkCommandBuffer commands) {
     const celosia::core::changes::t_region& region = celosia::core::drawing::region;
-    const ImRect area = region.whole ? ImRect(0.f, 0.f, (float)window_data.Width, (float)window_data.Height) : region.bounds();
+    const t_rect area = region.whole ? t_rect(0.f, 0.f, (float)window_data.Width, (float)window_data.Height) : region.bounds();
     VkRenderPassBeginInfo info = {};
     info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
     info.renderPass = resume_pass;
@@ -515,7 +515,7 @@ static void end_drawing(VkCommandBuffer commands) {
 static void copy_to_window(VkCommandBuffer commands) { // what its image missed. the frame waits for the image here
     using namespace celosia_glfw::vulkan;
     celosia::core::changes::t_region& parts = missed[window_data.FrameIndex];
-    const ImRect all(0.f, 0.f, (float)window_data.Width, (float)window_data.Height);
+    const t_rect all(0.f, 0.f, (float)window_data.Width, (float)window_data.Height);
     VkImageCopy copies[celosia::core::changes::t_region::most];
     uint32_t count = 0;
     const bool whole = parts.whole;
@@ -568,7 +568,7 @@ void celosia_glfw::vulkan::render(ImDrawData* draw_data) {
     for (celosia::core::changes::t_region& image : missed)
         image.add(changed);
     changed.whole |= blank;
-    celosia::core::drawing::plan(draw_data, changed, ImVec2((float)wd->Width, (float)wd->Height)); // while the window is resized the canvas can be ahead of its events
+    celosia::core::drawing::plan(draw_data, changed, t_vec2((float)wd->Width, (float)wd->Height)); // while the window is resized the canvas can be ahead of its events
 
     if (slots.size() < wd->ImageCount)
         slots.resize(wd->ImageCount);
@@ -622,7 +622,7 @@ void celosia_glfw::vulkan::present() {
     VkPresentRegionKHR part = { 0, parts };
     const VkPresentRegionsKHR new_parts = { VK_STRUCTURE_TYPE_PRESENT_REGIONS_KHR, info.pNext, 1, &part };
     celosia::core::changes::t_region changed = celosia::core::changes::to_draw(); // since the last one that was presented, the image may have been older
-    changed.clip(ImRect(0.f, 0.f, (float)wd->Width, (float)wd->Height));
+    changed.clip(t_rect(0.f, 0.f, (float)wd->Width, (float)wd->Height));
     if (can_tell && !changed.whole && !changed.empty()) {
         for (int i = 0; i < changed.count; i++) {
             const VkRect2D rect = to_vulkan(changed.rects[i]);

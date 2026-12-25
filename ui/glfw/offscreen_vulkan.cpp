@@ -24,8 +24,8 @@ bool celosia_glfw::offscreen::create(int width, int height) {
     wd->SurfaceFormat = { vulkan::frame_format, VK_COLORSPACE_SRGB_NONLINEAR_KHR };
     wd->RenderPass = ImGui_ImplVulkanH_CreateRenderPass(vulkan::device, wd->SurfaceFormat.format, true, false, nullptr);
     wd->ImageCount = frame_count;
-    wd->Frames = (ImGui_ImplVulkanH_Frame*)IM_ALLOC(sizeof(ImGui_ImplVulkanH_Frame) * frame_count);
-    wd->FrameSemaphores = (ImGui_ImplVulkanH_FrameSemaphores*)IM_ALLOC(sizeof(ImGui_ImplVulkanH_FrameSemaphores) * frame_count);
+    wd->Frames = (ImGui_ImplVulkanH_Frame*)malloc(sizeof(ImGui_ImplVulkanH_Frame) * frame_count);
+    wd->FrameSemaphores = (ImGui_ImplVulkanH_FrameSemaphores*)malloc(sizeof(ImGui_ImplVulkanH_FrameSemaphores) * frame_count);
     memset(wd->Frames, 0, sizeof(ImGui_ImplVulkanH_Frame) * frame_count);
     memset(wd->FrameSemaphores, 0, sizeof(ImGui_ImplVulkanH_FrameSemaphores) * frame_count);
     ImGui_ImplVulkanH_CreateWindowCommandBuffers(vulkan::physical_device, vulkan::device, wd, vulkan::queue_family, nullptr);
@@ -41,8 +41,8 @@ void celosia_glfw::offscreen::destroy() { // the device has to be idle
         vkDestroySemaphore(vulkan::device, wd->FrameSemaphores[i].ImageAcquiredSemaphore, nullptr);
         vkDestroySemaphore(vulkan::device, wd->FrameSemaphores[i].RenderCompleteSemaphore, nullptr);
     }
-    IM_FREE(wd->Frames);
-    IM_FREE(wd->FrameSemaphores);
+    free(wd->Frames);
+    free(wd->FrameSemaphores);
     vkDestroyRenderPass(vulkan::device, wd->RenderPass, nullptr);
     *wd = ImGui_ImplVulkanH_Window();
     drawn = false;

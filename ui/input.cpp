@@ -10,14 +10,14 @@
 
 struct t_event {
     enum e_kind { mouse_pos, mouse_button, wheel, key, character, focus } kind;
-    ImVec2 pos;   // mouse_pos
+    t_vec2 pos;   // mouse_pos
     int code;     // mouse_button: the button, key: the key, character: its code point
     bool down;    // mouse_button, key, focus: focused
     float amount; // wheel
 };
 static std::vector<t_event> events;
 
-static ImVec2 mouse(-FLT_MAX, -FLT_MAX);
+static t_vec2 mouse(-FLT_MAX, -FLT_MAX);
 static std::array<bool, celosia::input::button_count> buttons_down{}, buttons_clicked{}, buttons_released{};
 static float wheel_notches = 0.f;
 static bool was_used = false;
@@ -38,7 +38,7 @@ static t_composition composed, composed_next; // the second one is what the plat
 
 struct t_last_click { // for double clicks
     double time = -1.0;
-    ImVec2 pos;
+    t_vec2 pos;
     int count = 0;
 };
 static std::array<t_last_click, celosia::input::button_count> last_click{};
@@ -48,34 +48,34 @@ static constexpr float click_distance = 5.f; // and how far apart they are at mo
 
 static void count_click(int button) {
     t_last_click& last = last_click[button];
-    const ImVec2 moved = mouse - last.pos;
+    const t_vec2 moved = mouse - last.pos;
     const float distance = click_distance * celosia::style::scale;
-    const bool again = last.count > 0 && celosia::ui::time - last.time < click_time && ImFabs(moved.x) <= distance && ImFabs(moved.y) <= distance;
+    const bool again = last.count > 0 && celosia::ui::time - last.time < click_time && fabsf(moved.x) <= distance && fabsf(moved.y) <= distance;
     last = { celosia::ui::time, mouse, again ? last.count + 1 : 1 };
     clicks[button] = last.count;
 }
 
-void celosia::input::add_mouse_pos(ImVec2 pos) { events.push_back({ t_event::mouse_pos, pos, 0, false, 0.f }); }
+void celosia::input::add_mouse_pos(t_vec2 pos) { events.push_back({ t_event::mouse_pos, pos, 0, false, 0.f }); }
 
 void celosia::input::add_mouse_button(int button, bool down) {
     if (button >= 0 && button < button_count)
-        events.push_back({ t_event::mouse_button, ImVec2(), button, down, 0.f });
+        events.push_back({ t_event::mouse_button, t_vec2(), button, down, 0.f });
 }
 
-void celosia::input::add_wheel(float notches) { events.push_back({ t_event::wheel, ImVec2(), 0, false, notches }); }
-void celosia::input::add_key(int key, bool down) { events.push_back({ t_event::key, ImVec2(), key & 0xFF, down, 0.f }); }
+void celosia::input::add_wheel(float notches) { events.push_back({ t_event::wheel, t_vec2(), 0, false, notches }); }
+void celosia::input::add_key(int key, bool down) { events.push_back({ t_event::key, t_vec2(), key & 0xFF, down, 0.f }); }
 void celosia::input::add_char(unsigned int character) {
     if (character >= 32 && character != 127 && character <= 0x10FFFF && (character < 0xD800 || character > 0xDFFF)) // enter, backspace and the like are keys
-        events.push_back({ t_event::character, ImVec2(), (int)character, false, 0.f });
+        events.push_back({ t_event::character, t_vec2(), (int)character, false, 0.f });
 }
 
 void celosia::input::add_composition(const std::string& text, int cursor, int marked_from, int marked_to) {
     const int size = (int)text.size();
-    marked_from = ImClamp(marked_from, 0, size);
-    composed_next = { text, ImClamp(cursor, 0, size), marked_from, ImClamp(marked_to, marked_from, size) };
+    marked_from = clamp(marked_from, 0, size);
+    composed_next = { text, clamp(cursor, 0, size), marked_from, clamp(marked_to, marked_from, size) };
 }
 
-void celosia::input::add_focus(bool focused) { events.push_back({ t_event::focus, ImVec2(), 0, focused, 0.f }); }
+void celosia::input::add_focus(bool focused) { events.push_back({ t_event::focus, t_vec2(), 0, focused, 0.f }); }
 
 static bool leads_on(const t_event& e) {
     using namespace celosia;
@@ -160,15 +160,15 @@ void celosia::input::new_frame() {
             if (!has_focus) { // what goes up while another window has the focus never arrives. let go of, not released: no click
                 keys_down.fill(false);
                 buttons_down.fill(false);
-                mouse = ImVec2(-FLT_MAX, -FLT_MAX);
+                mouse = t_vec2(-FLT_MAX, -FLT_MAX);
             }
         }
     }
     events.erase(events.begin(), events.begin() + applied);
 }
 
-ImVec2 celosia::input::mouse_pos() { return core::from_window(mouse); }
-ImVec2 celosia::input::mouse_in_window() { return mouse; }
+t_vec2 celosia::input::mouse_pos() { return core::from_window(mouse); }
+t_vec2 celosia::input::mouse_in_window() { return mouse; }
 bool celosia::input::mouse_down(int button) { return button >= 0 && button < button_count && buttons_down[button]; }
 bool celosia::input::mouse_clicked(int button) { return button >= 0 && button < button_count && buttons_clicked[button]; }
 bool celosia::input::mouse_released(int button) { return button >= 0 && button < button_count && buttons_released[button]; }

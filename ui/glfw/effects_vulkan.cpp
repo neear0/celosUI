@@ -213,7 +213,7 @@ bool celosia_glfw::effect_renderer::upload_constants(uint32_t slot, uint32_t slo
 bool celosia_glfw::effect_renderer::create() {
     VkPhysicalDeviceProperties properties;
     vkGetPhysicalDeviceProperties(celosia_glfw::vulkan::physical_device, &properties);
-    alignment = ImMax(properties.limits.minUniformBufferOffsetAlignment, (VkDeviceSize)16);
+    alignment = larger(properties.limits.minUniformBufferOffsetAlignment, (VkDeviceSize)16);
 
     level_pass = ImGui_ImplVulkanH_CreateRenderPass(celosia_glfw::vulkan::device, celosia_glfw::vulkan::frame_format, false, false, nullptr);
     pipelines.emplace_back([] { return make_pipeline(celosia_glfw::vulkan::resume_pass); });
@@ -388,7 +388,7 @@ static void copy_frame(const celosia::core::drawing::t_copy& copy) {
     vulkan::resume(effect_renderer::command_buffer); // bound pipeline, buffers and dynamic state carry over
 }
 
-void celosia::platform::draw_effect(const ImDrawList*, const ImDrawCmd* command) {
+void celosia::platform::draw_effect(const t_drawlist*, const ImDrawCmd* command) {
     const size_t index = (size_t)(intptr_t)command->UserCallbackData;
     const effects::t_command& effect = effects::commands[index];
     if (effect.copy >= 0)
@@ -397,13 +397,13 @@ void celosia::platform::draw_effect(const ImDrawList*, const ImDrawCmd* command)
     bind(shaders + effect.shader->index);
     VkDescriptorSet sets[1 + effects::max_textures] = { current_constants };
     uint32_t count = 1;
-    for (const ImTextureID texture : effect.textures)
+    for (const t_texture texture : effect.textures)
         if (texture)
             sets[count++] = *(const VkDescriptorSet*)texture;
     vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, ImGui_ImplVulkan_GetPipelineLayout(), 1, count, sets, 1, &offsets[index]);
 }
 
-ImTextureID celosia::platform::backdrop_texture() {
+t_texture celosia::platform::backdrop_texture() {
     return backdrop_set ? &backdrop_set : nullptr;
 }
 

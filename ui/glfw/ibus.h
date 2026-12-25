@@ -16,7 +16,7 @@ namespace celosia_glfw::ibus {
 	bool may_lead();                                   // one that they're asked about, when they have no use for it
 	inline bool gives = false;                         // glfw gets a key, nobody is asked about it any more
 	void listen(int milliseconds);                     // takes what they said, and gives them that long to answer for the keys
-	void set_text_input(const ImRect* cursor);         // see platform::set_text_input()
+	void set_text_input(const t_rect* cursor);         // see platform::set_text_input()
 	void end_composition();
 	void forget(GLFWwindow* window);                   // the keys of its that they're still asked about
 	void close_window(GLFWwindow* window);

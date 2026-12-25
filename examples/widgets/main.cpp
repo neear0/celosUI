@@ -58,7 +58,7 @@ static void working() {
 	widgets::underline_tabs("##tabs", &tab, tabs, count(tabs));
 	if (tab == 0) {
 		const float done = (float)fmod(ui::time * 0.1, 1.2);
-		widgets::progress("Copying", ImMin(done, 1.f));
+		widgets::progress("Copying", smaller(done, 1.f));
 		widgets::tooltip("Starts over once it's done");
 	}
 	else {
@@ -106,7 +106,7 @@ static void draw_window() {
 	window::begin("widgets", t_vec2(0.f, 0.f), ui::size);
 	render::background();
 	render::titlebar();
-	const float half = IM_TRUNC(ui::size.x * 0.5f);
+	const float half = whole(ui::size.x * 0.5f);
 	render::groupbox::area(t_rect(t_vec2(0.f, style::titlebar::height), t_vec2(half, ui::size.y)));
 	files();
 	working();

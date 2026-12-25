@@ -129,7 +129,7 @@ static void read(std::string_view text, int from, int to) {
         unsigned int c = (unsigned char)text[at];
         if (c == '\n')
             break;
-        const int length = c < 0x80 ? 1 : ImTextCharFromUtf8(&c, text.data() + at, text.data() + text.size());
+        const int length = c < 0x80 ? 1 : read_character(&c, text.data() + at, text.data() + text.size());
         unsigned char kind = c < 0x80 ? ascii[c] : look_up(c);
         if (kind == mark || kind == joiner) {
             if (chars.empty() || chars.back().kind == blank || chars.back().kind == zero_space)
@@ -234,9 +234,9 @@ int breaks::last(std::string_view text, int line, int at) {
             return word;
     }
 
-    const int end = ImMin(at + 12, (int)text.size()); // it goes by what comes after it too
+    const int end = smaller(at + 12, (int)text.size()); // it goes by what comes after it too
     for (int room = 24; ; room *= 4) { // and what comes before it, that's rarely much
-        int from = ImMax(at - room, line);
+        int from = larger(at - room, line);
         while (from > line && (text[from] & 0xC0) == 0x80)
             from--;
         read(text, from, end);

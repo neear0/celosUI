@@ -24,7 +24,7 @@ static t_file_time last_saved(const celosia::effects::t_reload& reload) {
         std::error_code missing; // an editor may be replacing it right now
         const t_file_time saved = std::filesystem::last_write_time(reload.files[i], missing);
         if (!missing)
-            latest = ImMax(latest, saved);
+            latest = larger(latest, saved);
     }
     return latest;
 }

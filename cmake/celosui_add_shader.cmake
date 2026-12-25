@@ -147,7 +147,7 @@ function(celosui_add_shader target source)
 
 #ifdef CELOSUI_SHADER_RELOAD
 @watched@
-static const celosia::effects::t_reload reload = { @files@, IM_ARRAYSIZE(@files@), R"~(@reload@)~", R"~(@CMAKE_CURRENT_BINARY_DIR@/shaders/@name@.reload)~", @main@ };
+static const celosia::effects::t_reload reload = { @files@, celosia::count(@files@), R"~(@reload@)~", R"~(@CMAKE_CURRENT_BINARY_DIR@/shaders/@name@.reload)~", @main@ };
 #define RELOAD &reload
 #else
 #define RELOAD nullptr

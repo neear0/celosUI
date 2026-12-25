@@ -66,7 +66,7 @@ namespace celosia::markdown {
 		std::vector<float> indents;    // of what's in each place, from the side it begins on
 		float width = -1.f;            // what it's laid out for
 
-		void changed(int block) { ready = ImMin(ready, block); } // that one and what's after it, see t_document::read()
+		void changed(int block) { ready = smaller(ready, block); } // that one and what's after it, see t_document::read()
 		void update(const t_document& document, float width, bool from_right); // makes what isn't there. all of it when the width, the fonts or the look are others
 		float height() const { return boxes.empty() ? 0.f : boxes.back().y + boxes.back().height; }
 		float used() const { return boxes.empty() ? 0.f : boxes.back().used; }

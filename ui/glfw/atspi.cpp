@@ -3,7 +3,7 @@
 #ifdef _WIN32 // it's linux' own
 void celosia_glfw::atspi::follow(int) {}
 void celosia_glfw::atspi::describe(GLFWwindow*) {}
-void celosia_glfw::atspi::typed_at(GLFWwindow*, const ImRect*) {}
+void celosia_glfw::atspi::typed_at(GLFWwindow*, const t_rect*) {}
 void celosia_glfw::atspi::announce(GLFWwindow*, const char*, bool) {}
 void celosia_glfw::atspi::close_window(GLFWwindow*) {}
 void celosia_glfw::atspi::close() {}
@@ -41,15 +41,15 @@ namespace {
         GLFWwindow* handle;
         int number; // in the paths
         std::shared_ptr<accessibility::t_description> description;
-        ImVec2 pos;            // on the screen
-        ImRect cursor;         // where text is typed, in the window
+        t_vec2 pos;            // on the screen
+        t_rect cursor;         // where text is typed, in the window
         bool active = false;   // it has the keyboard
         unsigned int frame = 0; // how many were described
     };
     struct t_known { // what the readers were told about one, for the connection's thread
         t_tree tree, next;     // the last one that was compared, and the one to compare it with
         bool active = false;
-        ImGuiID focus = 0;
+        t_id focus = 0;
         unsigned int frame = 0;
         clock_type::time_point when;
     };
@@ -77,7 +77,7 @@ static t_connection readers;               // last, so it's closed before the re
 
 static const char* const root_path = "/org/a11y/atspi/accessible/root", * const nobody = "/org/a11y/atspi/null", * const cache_path = "/org/a11y/atspi/cache";
 static constexpr std::string_view family = "org.a11y.atspi.", path_begin = "/org/a11y/atspi/accessible/";
-static const ImGuiID window_id = 1; // the first node, see accessibility.cpp
+static const t_id window_id = 1; // the first node, see accessibility.cpp
 
 // what something is to them
 
@@ -205,7 +205,7 @@ static int index_of(const t_tree& tree, const t_node& node) { // in what it's in
     return index;
 }
 
-static std::string path_of(int window, ImGuiID id) { return std::string(path_begin) + std::to_string(window) + "/" + std::to_string(id); }
+static std::string path_of(int window, t_id id) { return std::string(path_begin) + std::to_string(window) + "/" + std::to_string(id); }
 
 static void write_object(t_writer& out, const std::string& path) { // (so)
     out.align(8);
@@ -251,19 +251,19 @@ static int child_at(const t_question& q, int index) { // -1: there's none
     return index < 0 ? -1 : i;
 }
 
-static ImVec2 corner_of(const t_question& q, uint32_t kind) { // where the places they ask for are counted from: the screen, the window or what it's in
+static t_vec2 corner_of(const t_question& q, uint32_t kind) { // where the places they ask for are counted from: the screen, the window or what it's in
     if (kind == 0)
-        return ImVec2(0.f, 0.f) - q.window->pos;
-    return kind == 2 && q.node->parent >= 0 ? q.tree->nodes[q.node->parent].rect.Min : ImVec2(0.f, 0.f);
+        return t_vec2(0.f, 0.f) - q.window->pos;
+    return kind == 2 && q.node->parent >= 0 ? q.tree->nodes[q.node->parent].rect.Min : t_vec2(0.f, 0.f);
 }
-static void answer_rect(t_question& q, const ImRect& rect, uint32_t kind) {
-    const ImVec2 from = corner_of(q, kind);
+static void answer_rect(t_question& q, const t_rect& rect, uint32_t kind) {
+    const t_vec2 from = corner_of(q, kind);
     for (const float value : { rect.Min.x - from.x, rect.Min.y - from.y, rect.GetWidth(), rect.GetHeight() })
         q.answer((int)value);
 }
-static ImVec2 place_asked(t_question& q) { // x, y and what they're counted from
+static t_vec2 place_asked(t_question& q) { // x, y and what they're counted from
     const float x = (float)q.number(), y = (float)q.number();
-    return ImVec2(x, y) + corner_of(q, q.in.number<uint32_t>());
+    return t_vec2(x, y) + corner_of(q, q.in.number<uint32_t>());
 }
 
 // text: they count letters, the ui bytes
@@ -273,7 +273,7 @@ static bool select(t_question& q, int from, int to) {
 }
 static bool replace(t_question& q, int from, int to, std::string_view with) {
     std::string text = q.node->value;
-    const int begin = bytes_of(text, ImMin(from, to)), end = bytes_of(text, ImMax(from, to));
+    const int begin = bytes_of(text, smaller(from, to)), end = bytes_of(text, larger(from, to));
     if (is(*q.node, accessibility::state_password)) // what's in there isn't known here
         return false;
     text.replace((size_t)begin, (size_t)(end - begin), with);
@@ -423,7 +423,7 @@ static const t_known_question questions[] = { // the app has no node
 
     { "Component", "Contains", "iiu", "b", [](t_question& q) { q.answer(q.node->rect.Contains(place_asked(q))); } },
     { "Component", "GetAccessibleAtPoint", "iiu", "(so)", [](t_question& q) {
-        const ImVec2 pos = place_asked(q);
+        const t_vec2 pos = place_asked(q);
         const t_node* const found = q.tree->at(pos);
         q.answer_node(found ? (int)(found - q.tree->nodes.data()) : q.node->rect.Contains(pos) ? (int)(q.node - q.tree->nodes.data()) : -1);
     } },
@@ -432,7 +432,7 @@ static const t_known_question questions[] = { // the app has no node
         answer_rect(q, q.node->rect, q.in.number<uint32_t>());
     } },
     { "Component", "GetPosition", "u", "ii", [](t_question& q) {
-        const ImVec2 pos = q.node->rect.Min - corner_of(q, q.in.number<uint32_t>());
+        const t_vec2 pos = q.node->rect.Min - corner_of(q, q.in.number<uint32_t>());
         q.answer((int)pos.x);
         q.answer((int)pos.y);
     } },
@@ -479,7 +479,7 @@ static const t_known_question questions[] = { // the app has no node
     { "Text", "GetText", "ii", "s", [](t_question& q) {
         const std::string& text = q.node->value;
         const int from = bytes_of(text, q.number()), to = q.number(), end = to < 0 ? (int)text.size() : bytes_of(text, to);
-        q.answer(std::string_view(text).substr((size_t)from, (size_t)ImMax(end - from, 0)));
+        q.answer(std::string_view(text).substr((size_t)from, (size_t)larger(end - from, 0)));
     } },
     { "Text", "GetStringAtOffset", "iu", "sii", answer_text<0> },
     { "Text", "GetTextAtOffset", "iu", "sii", [](t_question& q) {
@@ -493,7 +493,7 @@ static const t_known_question questions[] = { // the app has no node
         const int at = bytes_of(text, q.number());
         unsigned int c = 0;
         if (at < (int)text.size())
-            ImTextCharFromUtf8(&c, text.data() + at, text.data() + text.size());
+            read_character(&c, text.data() + at, text.data() + text.size());
         q.answer((int)c);
     } },
     { "Text", "SetCaretOffset", "i", "b", [](t_question& q) {
@@ -503,8 +503,8 @@ static const t_known_question questions[] = { // the app has no node
     { "Text", "GetNSelections", "", "i", [](t_question& q) { q.answer(q.node->cursor >= 0 && q.node->cursor != q.node->anchor ? 1 : 0); } },
     { "Text", "GetSelection", "i", "ii", [](t_question& q) {
         const bool there = q.number() == 0 && q.node->cursor >= 0;
-        q.answer(there ? letters_of(q.node->value, ImMin(q.node->cursor, q.node->anchor)) : 0);
-        q.answer(there ? letters_of(q.node->value, ImMax(q.node->cursor, q.node->anchor)) : 0);
+        q.answer(there ? letters_of(q.node->value, smaller(q.node->cursor, q.node->anchor)) : 0);
+        q.answer(there ? letters_of(q.node->value, larger(q.node->cursor, q.node->anchor)) : 0);
     } },
     { "Text", "SetSelection", "iii", "b", [](t_question& q) {
         const bool first = q.number() == 0;
@@ -586,7 +586,7 @@ static bool look_up(t_question& q, std::string_view path) { // what it's about, 
     if (path == root_path)
         return true;
     int window = 0;
-    ImGuiID id = 0;
+    t_id id = 0;
     if (!path.starts_with(path_begin))
         return false;
     const char* const end = path.data() + path.size();
@@ -622,7 +622,7 @@ static void set_property(t_question& q) { // the two that can be
         app_id = q.number();
     else if (q.node && q.node->role != e_role::progress && find_question(q.node, interface, name, true) && name == "CurrentValue" && type == "d")
         if (const double value = q.in.number<double>(); value == value) // as far as it goes
-            q.perform({ .what = accessibility::e_action::set_number, .number = ImClamp(value, (double)q.node->min, (double)q.node->max) });
+            q.perform({ .what = accessibility::e_action::set_number, .number = clamp(value, (double)q.node->min, (double)q.node->max) });
 }
 
 static const char* answer(t_question& q, const t_message& message, std::string& kind) { // what's wrong with it. kind: of what's in the answer
@@ -880,7 +880,7 @@ static void tell_changes(int window, const t_node& old, bool was_active, const t
             tell_typed(path, old.value, node.value);
         if (node.cursor >= 0 && node.cursor != old.cursor)
             tell(path, "Object", "TextCaretMoved", "", cursor_of(node), 0, "i", [](t_writer& out) { out.number((int32_t)0); });
-        const auto selected = [](const t_node& n) { return n.cursor < 0 || n.cursor == n.anchor ? std::pair(0, 0) : std::pair(ImMin(n.cursor, n.anchor), ImMax(n.cursor, n.anchor)); };
+        const auto selected = [](const t_node& n) { return n.cursor < 0 || n.cursor == n.anchor ? std::pair(0, 0) : std::pair(smaller(n.cursor, n.anchor), larger(n.cursor, n.anchor)); };
         if (node.cursor >= 0 && selected(node) != selected(old)) // once the keyboard is gone nothing is, but that isn't said
             tell(path, "Object", "TextSelectionChanged", "", 0, 0, "i", [](t_writer& out) { out.number((int32_t)0); });
     }
@@ -890,7 +890,7 @@ static void tell_what_is_new(int window, t_known& told, bool active) { // tree i
     const t_tree& before = told.tree, & now = told.next;
     const std::string whole = path_of(window, window_id);
     const t_node* const focused = active ? now.focused() : nullptr;
-    const ImGuiID focus = focused ? focused->id : 0;
+    const t_id focus = focused ? focused->id : 0;
     // where the keyboard is comes first. what's said about something that has it already is news about that to orca, and when
     // what had it is gone it looks for it itself. only what's new has to be known before the keyboard can be on it
     const t_node* const known_already = before.find(focus);
@@ -909,8 +909,8 @@ static void tell_what_is_new(int window, t_known& told, bool active) { // tree i
         tell_state(path_of(window, focus), "focused", true);
     if (known_already)
         tell_places(window, before, now);
-    const ImGuiID suggestions = row ? now.nodes[row->parent].id : 0;
-    ImGuiID picked_from = suggestions;
+    const t_id suggestions = row ? now.nodes[row->parent].id : 0;
+    t_id picked_from = suggestions;
     for (int i = 0; i < now.count; i++) {
         const t_node& node = now.nodes[i];
         const t_node* const old = before.find(node.id);
@@ -1049,12 +1049,12 @@ void celosia_glfw::atspi::describe(GLFWwindow* handle) {
     readers.poke();
 }
 
-void celosia_glfw::atspi::typed_at(GLFWwindow* handle, const ImRect* cursor) {
+void celosia_glfw::atspi::typed_at(GLFWwindow* handle, const t_rect* cursor) {
     if (!accessibility::active)
         return;
     const std::lock_guard lock(accessibility::tree_mutex);
     if (t_window* const window = window_of(handle))
-        window->cursor = cursor ? *cursor : ImRect();
+        window->cursor = cursor ? *cursor : t_rect();
 }
 
 void celosia_glfw::atspi::announce(GLFWwindow* handle, const char* text, bool now) {

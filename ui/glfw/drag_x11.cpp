@@ -7,7 +7,7 @@
 // gnome and kde stop a window that moves itself
 
 #ifdef _WIN32
-bool celosia_glfw::x11::drag(GLFWwindow*, int, ImVec2) { return false; }
+bool celosia_glfw::x11::drag(GLFWwindow*, int, t_vec2) { return false; }
 void celosia_glfw::x11::took(GLFWwindow*) {}
 void celosia_glfw::x11::mouse_moved() {}
 void celosia_glfw::x11::mouse_button(GLFWwindow*, bool) {}
@@ -145,7 +145,7 @@ namespace {
 static t_drag last;
 static bool refuses = false; // it says that it can but doesn't, like hyprland
 
-static void send(Display* display, Window window, long direction, ImVec2 at) {
+static void send(Display* display, Window window, long direction, t_vec2 at) {
     XEvent event = {};
     event.xclient.type = ClientMessage;
     event.xclient.window = window;
@@ -172,7 +172,7 @@ static bool can_take(Display* display, bool moves) {
     return true;
 }
 
-bool celosia_glfw::x11::drag(GLFWwindow* window, int edges, ImVec2 from) {
+bool celosia_glfw::x11::drag(GLFWwindow* window, int edges, t_vec2 from) {
     using namespace celosia;
     if (glfwGetPlatform() != GLFW_PLATFORM_X11)
         return false;

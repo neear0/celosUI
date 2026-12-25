@@ -3,29 +3,29 @@
 // swatches(): a row of round color choices, as tall as a frame, with the label after it. the one col is set to has a ring
 // in the text color, hovered ones glow in their own color like color_edit()'s swatch
 
-static bool same_color(const float col[4], ImColor color) { // to an 8 bit step
-    const ImVec4 c = color.Value;
+static bool same_color(const float col[4], t_color color) { // to an 8 bit step
+    const t_vec4 c = color.Value;
     return fabsf(col[0] - c.x) < 0.5f / 255.f && fabsf(col[1] - c.y) < 0.5f / 255.f && fabsf(col[2] - c.z) < 0.5f / 255.f;
 }
 
-static std::array<char, 8> hex(ImColor color) { // what it's called
+static std::array<char, 8> hex(t_color color) { // what it's called
     std::array<char, 8> out;
-    const ImU32 rgba = color;
-    ImFormatString(out.data(), out.size(), "#%02X%02X%02X", rgba & 0xFF, (rgba >> 8) & 0xFF, (rgba >> 16) & 0xFF);
+    const t_rgba rgba = color;
+    snprintf(out.data(), out.size(), "#%02X%02X%02X", rgba & 0xFF, (rgba >> 8) & 0xFF, (rgba >> 16) & 0xFF);
     return out;
 }
 
-bool celosia::widgets::swatches(const char* label, float col[4], const ImColor* colors, int count) {
+bool celosia::widgets::swatches(const char* label, float col[4], const t_color* colors, int count) {
     if (count <= 0)
         return false;
 
-    const ImGuiID id = core::id(label);
-    const ImVec2 label_size = celosia::render::text::size(label, celosia::render::text::label_end(label));
+    const t_id id = core::id(label);
+    const t_vec2 label_size = celosia::render::text::size(label, celosia::render::text::label_end(label));
     const float size = core::frame_height();
     const float gap = style::general::inner_spacing.x;
-    const ImVec2 pos = core::cursor();
+    const t_vec2 pos = core::cursor();
     const float row = size * count + gap * (count - 1);
-    const ImRect total(pos, pos + ImVec2(row + (label_size.x > 0.f ? gap + label_size.x : 0.f), size));
+    const t_rect total(pos, pos + t_vec2(row + (label_size.x > 0.f ? gap + label_size.x : 0.f), size));
     core::layout(total, style::frame::size_padding.y);
     core::add(total, id, core::item_no_focus); // the swatches take the keyboard, also when they don't show
     if (core::measuring())
@@ -33,13 +33,13 @@ bool celosia::widgets::swatches(const char* label, float col[4], const ImColor* 
     const core::t_last whole = core::last; // a tooltip after it is about all of it
     accessibility::begin(id, accessibility::e_role::choices, label);
 
-    ImDrawList* drawlist = core::drawlist();
+    t_drawlist* drawlist = core::drawlist();
     const style::t_look::t_swatch& look = style::themes::active.swatch;
     const float scale = celosia::style::scale;
     bool changed = false;
     for (int i = 0; i < count; i++) {
-        const ImRect rect(ImVec2(pos.x + (size + gap) * i, pos.y), ImVec2(pos.x + (size + gap) * i + size, pos.y + size));
-        const ImGuiID item = ImHashData(&i, sizeof(i), id); // from the row's id, two rows in one window don't share their swatches
+        const t_rect rect(t_vec2(pos.x + (size + gap) * i, pos.y), t_vec2(pos.x + (size + gap) * i + size, pos.y + size));
+        const t_id item = hash_of(i, id); // from the row's id, two rows in one window don't share their swatches
         const bool visible = core::add(rect, item);
         if (accessibility::active)
             accessibility::item(accessibility::e_role::choice, hex(colors[i]).data(), { .state = same_color(col, colors[i]) ? accessibility::state_picked : 0u });
@@ -54,23 +54,23 @@ bool celosia::widgets::swatches(const char* label, float col[4], const ImColor* 
             changed = true;
         }
 
-        const ImVec4 color = colors[i].Value;
-        const ImVec2 center = rect.GetCenter();
+        const t_vec4 color = colors[i].Value;
+        const t_vec2 center = rect.GetCenter();
         const float picked = celosia::animations::set(celosia::animations::key("swatch_picked", item), same_color(col, colors[i]) ? 1.f : 0.f, celosia::style::themes::active.color_speed);
         const float glow = celosia::animations::set(celosia::animations::key("swatch_glow", item), hovered ? 1.f : 0.f);
         const float radius = size * 0.5f - look.ring_gap * scale * picked; // shrinks inside the ring once it's picked
         if (glow > 0.01f)
-            celosia::effects::glow(drawlist, center - ImVec2(radius, radius), center + ImVec2(radius, radius), ImColor(color.x, color.y, color.z, look.glow * glow * style::opacity), radius, look.glow_size * scale);
-        drawlist->AddCircleFilled(center, radius, ImColor(color.x, color.y, color.z, style::opacity));
+            celosia::effects::glow(drawlist, center - t_vec2(radius, radius), center + t_vec2(radius, radius), t_color(color.x, color.y, color.z, look.glow * glow * style::opacity), radius, look.glow_size * scale);
+        drawlist->AddCircleFilled(center, radius, t_color(color.x, color.y, color.z, style::opacity));
         if (picked > 0.01f) {
-            ImVec4 ring = look.ring.get();
+            t_vec4 ring = look.ring.get();
             ring.w *= picked;
-            drawlist->AddCircle(center, size * 0.5f - look.ring_size * 0.5f * scale, ImColor(ring), 0, look.ring_size * scale);
+            drawlist->AddCircle(center, size * 0.5f - look.ring_size * 0.5f * scale, t_color(ring), 0, look.ring_size * scale);
         }
     }
     accessibility::end();
     if (label_size.x > 0.f)
-        celosia::render::text::draw(core::drawlist(), ImVec2(pos.x + row + gap, pos.y + (size - label_size.y) * 0.5f), look.text, label, celosia::render::text::label_end(label));
+        celosia::render::text::draw(core::drawlist(), t_vec2(pos.x + row + gap, pos.y + (size - label_size.y) * 0.5f), look.text, label, celosia::render::text::label_end(label));
 
     core::last = whole;
     return changed;

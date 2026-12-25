@@ -10,18 +10,18 @@ static float popup_height(int items, float padding) { // of a popup that shows t
 
 static bool selectable(const char* label, bool selected) { // an item in the popup, as wide as it, highlighted when picked or hovered
     using namespace celosia;
-    const ImVec2 spacing = style::general::spacing;
-    const ImGuiID id = core::id(label);
-    const ImVec2 label_size = render::text::size(label, render::text::label_end(label));
-    const ImVec2 pos = core::cursor() + ImVec2(0.f, core::text_offset());
+    const t_vec2 spacing = style::general::spacing;
+    const t_id id = core::id(label);
+    const t_vec2 label_size = render::text::size(label, render::text::label_end(label));
+    const t_vec2 pos = core::cursor() + t_vec2(0.f, core::text_offset());
     core::layout(label_size, 0.f);
 
     // the text stays where it is, the box spans the rest of the line and the spacing around it, the items meet without a gap to click into
-    const ImVec2 text_min = pos, text_max(pos.x + ImMax(label_size.x, core::line_end() - pos.x), pos.y + label_size.y);
-    ImRect bb(text_min, text_max);
-    const float spacing_left = IM_TRUNC(spacing.x * 0.5f), spacing_up = IM_TRUNC(spacing.y * 0.5f);
-    bb.Min -= ImVec2(spacing_left, spacing_up);
-    bb.Max += ImVec2(spacing.x - spacing_left, spacing.y - spacing_up);
+    const t_vec2 text_min = pos, text_max(pos.x + larger(label_size.x, core::line_end() - pos.x), pos.y + label_size.y);
+    t_rect bb(text_min, text_max);
+    const float spacing_left = whole(spacing.x * 0.5f), spacing_up = whole(spacing.y * 0.5f);
+    bb.Min -= t_vec2(spacing_left, spacing_up);
+    bb.Max += t_vec2(spacing.x - spacing_left, spacing.y - spacing_up);
     const bool visible = core::add(bb, id);
     accessibility::item(accessibility::e_role::option, label, { .state = selected ? accessibility::state_picked : 0u });
     if (!visible)
@@ -31,16 +31,16 @@ static bool selectable(const char* label, bool selected) { // an item in the pop
     const bool pressed = core::button(bb, id, &hovered, &held);
 
     const style::t_look::t_combo& look = style::themes::active.combo;
-    const ImColor col = selected && !hovered && !pressed && !held ? look.row_picked : look.row.get(hovered, pressed || held);
-    ImColor text = look.text;
+    const t_color col = selected && !hovered && !pressed && !held ? look.row_picked : look.row.get(hovered, pressed || held);
+    t_color text = look.text;
     if ((selected && !hovered) || pressed || held) { // on the accent, the theme's text stays unless dark or white is easier to read
-        const ImColor fill = ImLerp(style::themes::active.popup.tint.get(), col.Value, col.Value.w); // as it looks when it's see-through
-        const ImColor on_accent = celosia::style::themes::text_on(fill);
+        const t_color fill = lerp(style::themes::active.popup.tint.get(), col.Value, col.Value.w); // as it looks when it's see-through
+        const t_color on_accent = celosia::style::themes::text_on(fill);
         if (celosia::style::themes::contrast(on_accent, fill) > celosia::style::themes::contrast(text, fill)) text = on_accent;
     }
-    text = ImColor(celosia::animations::set(celosia::animations::key("selectable_text", id), ImVec4(text), celosia::style::themes::active.color_speed)); // eases along with the box
+    text = t_color(celosia::animations::set(celosia::animations::key("selectable_text", id), t_vec4(text), celosia::style::themes::active.color_speed)); // eases along with the box
     celosia::widgets::render_frame_animated(id, bb.Min, bb.Max, col);
-    celosia::render::text::draw_aligned(core::drawlist(), text_min, text_max, ImVec2(0.f, 0.f), text, label, celosia::render::text::label_end(label), &label_size, &bb);
+    celosia::render::text::draw_aligned(core::drawlist(), text_min, text_max, t_vec2(0.f, 0.f), text, label, celosia::render::text::label_end(label), &label_size, &bb);
 
     if (pressed && core::popup_level() > 0)
         popup::close_current();
@@ -48,15 +48,15 @@ static bool selectable(const char* label, bool selected) { // an item in the pop
 }
 
 bool celosia::widgets::combo(const char* label, int* current, const char* const items[], int count, int max_items) {
-    const ImVec2 padding = style::frame::size_padding, inner = style::general::inner_spacing;
+    const t_vec2 padding = style::frame::size_padding, inner = style::general::inner_spacing;
     const float rounding = (float)style::general::rounding;
-    const ImGuiID id = core::id(label);
+    const t_id id = core::id(label);
     const float arrow_size = core::frame_height();
-    const ImVec2 label_size = render::text::size(label, render::text::label_end(label));
-    const ImRect frame(core::cursor(), core::cursor() + ImVec2(core::item_width(label_size.x), label_size.y + padding.y * 2.f));
-    const ImRect total(frame.Min, frame.Max + ImVec2(label_size.x > 0.f ? inner.x + label_size.x : 0.f, 0.f));
+    const t_vec2 label_size = render::text::size(label, render::text::label_end(label));
+    const t_rect frame(core::cursor(), core::cursor() + t_vec2(core::item_width(label_size.x), label_size.y + padding.y * 2.f));
+    const t_rect total(frame.Min, frame.Max + t_vec2(label_size.x > 0.f ? inner.x + label_size.x : 0.f, 0.f));
     core::layout(total, padding.y);
-    const ImGuiID popup_id = ImHashStr("##ComboPopup", 0, id);
+    const t_id popup_id = hash("##ComboPopup", id);
     const bool visible = core::add(total, id);
     const char* const picked_item = *current >= 0 && *current < count ? items[*current] : nullptr;
     accessibility::item(accessibility::e_role::combo, label, { .value = picked_item, .state = accessibility::state_opens | (popup::is_open(popup_id) ? accessibility::state_open : 0u) });
@@ -73,8 +73,8 @@ bool celosia::widgets::combo(const char* label, int* current, const char* const 
 
     // outlined like a button, the outline and the arrow in the accent while it's open
     const style::t_look::t_combo& look = style::themes::active.combo;
-    const ImColor border = held ? look.border.held : popup_open ? look.border_open : look.border.get(hovered, false);
-    const ImColor arrow = popup_open ? look.arrow_open : look.arrow;
+    const t_color border = held ? look.border.held : popup_open ? look.border_open : look.border.get(hovered, false);
+    const t_color arrow = popup_open ? look.arrow_open : look.arrow;
 
     if (style::drawing::combo) {
         t_item custom = item(id, label, total, frame, hovered, held);
@@ -83,23 +83,23 @@ bool celosia::widgets::combo(const char* label, int* current, const char* const 
         style::drawing::combo(custom);
     }
     else {
-        const float value_x2 = ImMax(frame.Min.x, frame.Max.x - arrow_size);
+        const float value_x2 = larger(frame.Min.x, frame.Max.x - arrow_size);
         const float hover = style::fills::frame ? animations::set(animations::key("combo_hover", id), hovered ? 1.f : 0.f, style::themes::active.color_speed) : 0.f;
         if (!effects::draw(core::drawlist(), frame.Min, frame.Max, style::fills::frame, { rounding, hover, held ? 1.f : 0.f }))
-            core::drawlist()->AddRectFilled(frame.Min, ImVec2(value_x2, frame.Max.y), look.fill, rounding, ImDrawFlags_RoundCornersLeft);
-        if (value_x2 + arrow_size - padding.x <= frame.Max.x && !render::icon(core::drawlist(), style::themes::active.icons.down, ImVec2(value_x2 + arrow_size * 0.5f, frame.GetCenter().y), core::font_size(), arrow))
-            ImGui::RenderArrow(core::drawlist(), ImVec2(value_x2 + padding.y, frame.Min.y + padding.y), arrow, ImGuiDir_Down, 1.f);
+            core::drawlist()->AddRectFilled(frame.Min, t_vec2(value_x2, frame.Max.y), look.fill, rounding, ImDrawFlags_RoundCornersLeft);
+        if (value_x2 + arrow_size - padding.x <= frame.Max.x && !render::icon(core::drawlist(), style::themes::active.icons.down, t_vec2(value_x2 + arrow_size * 0.5f, frame.GetCenter().y), core::font_size(), arrow))
+            render::arrow(core::drawlist(), t_vec2(value_x2 + padding.y, frame.Min.y + padding.y) + t_vec2(core::font_size() * 0.5f, core::font_size() * 0.5f), core::font_size() * 0.4f, arrow);
         if (!style::fills::frame.has_edge())
             render_frame_border_animated(id, frame.Min, frame.Max, border, rounding);
 
         if (picked_item)
-            render::text::draw_aligned(core::drawlist(), frame.Min + padding, ImVec2(value_x2, frame.Max.y), ImVec2(0.f, 0.f), look.text, picked_item, render::text::label_end(picked_item));
+            render::text::draw_aligned(core::drawlist(), frame.Min + padding, t_vec2(value_x2, frame.Max.y), t_vec2(0.f, 0.f), look.text, picked_item, render::text::label_end(picked_item));
         if (label_size.x > 0.f)
-            render::text::draw(core::drawlist(), ImVec2(frame.Max.x + inner.x, frame.Min.y + padding.y), look.text, label, render::text::label_end(label));
+            render::text::draw(core::drawlist(), t_vec2(frame.Max.x + inner.x, frame.Min.y + padding.y), look.text, label, render::text::label_end(label));
     }
 
     // at least as wide as the frame, with the items' text lined up with the frame's
-    const ImVec2 popup_padding(padding.x, 0.f);
+    const t_vec2 popup_padding(padding.x, 0.f);
     if (!popup_open || !popup::begin(popup_id, frame, popup_padding, frame.GetWidth(), popup_height(max_items > 0 ? max_items : 8, popup_padding.y)))
         return false;
 

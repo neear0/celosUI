@@ -32,13 +32,13 @@ namespace celosia_glfw {
 		inline t_image canvas; // every frame is drawn into it. it always has the last one, so only what changed is drawn, and the window's images, which take turns, get what they missed copied from it
 
 		void check_result(VkResult err);
-		VkRect2D to_vulkan(const ImRect& rect); // of whole pixels
-		VkImageCopy to_copy(const ImRect& rect); // to the same place in the other image
+		VkRect2D to_vulkan(const t_rect& rect); // of whole pixels
+		VkImageCopy to_copy(const t_rect& rect); // to the same place in the other image
 		VkImageMemoryBarrier barrier(VkImage image, VkImageLayout from, VkImageLayout to, VkAccessFlags src_access, VkAccessFlags dst_access, uint32_t level = 0, uint32_t level_count = VK_REMAINING_MIP_LEVELS);
 		uint32_t memory_type(uint32_t type_bits, VkMemoryPropertyFlags properties); // index of a memory type with those properties, -1 if there's none
 		bool create_device(GLFWwindow* window); // instance and device, one that can draw to the window. null when there's none
 		void destroy_device();
-		bool create_frames(GLFWwindow* window, ImVec2 size); // the window's swapchain and canvas, or only that one with that size off-screen
+		bool create_frames(GLFWwindow* window, t_vec2 size); // the window's swapchain and canvas, or only that one with that size off-screen
 		bool create_canvas(); // as big as window_data says
 		void destroy_frames();
 		void resize_swapchain(GLFWwindow* window);
@@ -71,12 +71,12 @@ namespace celosia_glfw {
 	namespace x11 { // the compositor blurring the desktop behind the window (kwin), see blur_x11.cpp
 		bool blur_supported(GLFWwindow* window);
 		void* handle(GLFWwindow* window); // x11's Window, null on another platform
-		bool place(GLFWwindow* window, ImRect rect); // moves and resizes it at once, false on another platform
+		bool place(GLFWwindow* window, t_rect rect); // moves and resizes it at once, false on another platform
 		bool map(GLFWwindow* window); // brings back a minimized one without waiting for it, false on another platform
 		void keep_above(GLFWwindow* window, GLFWwindow* other); // the window stays above the other one and goes along with it, before it's shown
 		void set_blur(GLFWwindow* window, bool enabled, float rounding); // rounding: the window's corners, the blur stays inside them
-		void show_preview(const celosia::platform::t_preview& preview, const ImRect& over); // over: the app's window. see preview_x11.cpp
-		bool drag(GLFWwindow* window, int edges, ImVec2 from); // see platform::drag() and drag_x11.cpp
+		void show_preview(const celosia::platform::t_preview& preview, const t_rect& over); // over: the app's window. see preview_x11.cpp
+		bool drag(GLFWwindow* window, int edges, t_vec2 from); // see platform::drag() and drag_x11.cpp
 		void took(GLFWwindow* window); // the mouse left the window or it moved, which is the window manager when it was asked
 		void mouse_moved();
 		void mouse_button(GLFWwindow* window, bool down); // the left one
@@ -92,7 +92,7 @@ namespace celosia_glfw {
 		void open_input_method();             // reads x11's accents as well, a key that goes down calls it at the latest
 		bool asks_about_keys();               // some wait until one said whether it uses them
 		void settle_keys(int milliseconds);   // the ones it said it about, and gives it that long for the rest
-		void set_text_input(GLFWwindow* window, const ImRect* cursor); // see platform::set_text_input()
+		void set_text_input(GLFWwindow* window, const t_rect* cursor); // see platform::set_text_input()
 		void focus_changed(GLFWwindow* window, bool focused);
 		void end_composition();
 		void forget_input_method(GLFWwindow* window); // the window is closed, null when the last one was

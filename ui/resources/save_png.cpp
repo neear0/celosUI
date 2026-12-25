@@ -63,7 +63,7 @@ static void deflate(std::vector<unsigned char>& out, const std::vector<unsigned 
             const uint32_t three = from[i] | from[i + 1] << 8 | from[i + 2] << 16;
             int& last = seen[three * 2654435761u >> 17];
             if (last >= 0 && i - last <= 32768) {
-                const int most = ImMin(size - i, 258);
+                const int most = smaller(size - i, 258);
                 while (length < most && from[last + length] == from[i + length])
                     length++;
                 distance = i - last;

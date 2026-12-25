@@ -12,7 +12,7 @@ bool celosia_glfw::x11::blur_supported(GLFWwindow*) {
 
 void celosia_glfw::x11::set_blur(GLFWwindow*, bool, float) {}
 void* celosia_glfw::x11::handle(GLFWwindow*) { return nullptr; }
-bool celosia_glfw::x11::place(GLFWwindow*, ImRect) { return false; }
+bool celosia_glfw::x11::place(GLFWwindow*, t_rect) { return false; }
 bool celosia_glfw::x11::map(GLFWwindow*) { return false; }
 void celosia_glfw::x11::keep_above(GLFWwindow*, GLFWwindow*) {}
 #else
@@ -24,7 +24,7 @@ void* celosia_glfw::x11::handle(GLFWwindow* window) {
     return glfwGetPlatform() == GLFW_PLATFORM_X11 ? (void*)(uintptr_t)glfwGetX11Window(window) : nullptr;
 }
 
-bool celosia_glfw::x11::place(GLFWwindow* window, ImRect rect) { // glfw can only do one after the other, the window would jump when its left or top edge is pulled
+bool celosia_glfw::x11::place(GLFWwindow* window, t_rect rect) { // glfw can only do one after the other, the window would jump when its left or top edge is pulled
     if (glfwGetPlatform() != GLFW_PLATFORM_X11)
         return false;
     XMoveResizeWindow(glfwGetX11Display(), glfwGetX11Window(window), (int)rect.Min.x, (int)rect.Min.y, (unsigned int)rect.GetWidth(), (unsigned int)rect.GetHeight());
@@ -86,7 +86,7 @@ void celosia_glfw::x11::set_blur(GLFWwindow* window, bool enabled, float roundin
     // rounded corners as one rectangle per row of pixels in them, kept inside the window's own curve
     int width, height;
     glfwGetWindowSize(window, &width, &height);
-    const int radius = ImMin((int)rounding, ImMin(width, height) / 2);
+    const int radius = smaller((int)rounding, smaller(width, height) / 2);
     std::vector<long> region; // xlib wants format 32 properties as longs
     for (int y = 0; y < radius; y++) {
         const float dy = radius - y - 0.5f;

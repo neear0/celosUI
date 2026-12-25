@@ -7,7 +7,7 @@ void celosia::ui::build(void (*window)()) {
     render::tab_content.children.resize(0);
 
     if (ui::active) {
-        render::groupbox::area(ImRect(ImVec2(0.f, 0.f), ui::size));
+        render::groupbox::area(t_rect(t_vec2(0.f, 0.f), ui::size));
         window();
     }
     window::drag();

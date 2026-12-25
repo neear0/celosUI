@@ -29,7 +29,7 @@ namespace {
         return x;
     }
 
-    float code_room() { return IM_ROUND(style::themes::active.markdown.code_gap * style::scale); }
+    float code_room() { return rounded(style::themes::active.markdown.code_gap * style::scale); }
 
     struct t_text { // a paragraph, a heading, what's in a table's cell, or a line of code
         int begin, end, runs, runs_end;
@@ -52,7 +52,7 @@ namespace {
         const std::string& text = document.text;
         float widest = 0.f;    // of all that was laid out so far
 
-        static float pixels(float size) { return IM_ROUND(size * style::scale); }
+        static float pixels(float size) { return rounded(size * style::scale); }
         const t_run& run(int i) const { return document.runs[i]; }
 
         bool goes_left(int runs, int runs_end, bool otherwise) const { // by the first letter that isn't in code
@@ -79,7 +79,7 @@ namespace {
             *size = found->size * style::scale;
             if (size->x > width)
                 *size = t_vec2(width, size->y * width / size->x);
-            *size = ImTrunc(*size);
+            *size = whole(*size);
             return found->texture != nullptr;
         }
 
@@ -88,7 +88,7 @@ namespace {
             const bool same = link >= 0 && (int)out.stops.size() > out.boxes[block].stops && out.stops.back().link == link;
             if (!same)
                 out.stops.push_back({ link, block, (int)out.rects.size(), (int)out.rects.size() });
-            else if (t_rect& last = out.rects.back(); last.Min.y < rect.Max.y && last.Max.y > rect.Min.y && ImFabs(last.Max.x - rect.Min.x) < 0.5f) { // in another font
+            else if (t_rect& last = out.rects.back(); last.Min.y < rect.Max.y && last.Max.y > rect.Min.y && fabsf(last.Max.x - rect.Min.x) < 0.5f) { // in another font
                 last.Add(rect);
                 return;
             }
@@ -105,18 +105,18 @@ namespace {
             for (int n = line.pieces; n < line.pieces_end; n++) {
                 const t_run& of = run(out.pieces[n].run);
                 if (t_vec2 size; shown(of, room.width, &size)) {
-                    line.baseline = ImMax(line.baseline, size.y);
+                    line.baseline = larger(line.baseline, size.y);
                     continue;
                 }
                 const t_face& face = out.face(what.level, of.style | what.style);
-                line.baseline = ImMax(line.baseline, face.baseline);
-                under = ImMax(under, face.size - face.baseline);
+                line.baseline = larger(line.baseline, face.baseline);
+                under = larger(under, face.size - face.baseline);
             }
             line.y = y;
             line.height = line.baseline + under;
             const e_align align = room.align != e_align::none ? room.align : back ? e_align::right : e_align::left;
-            const float left = align == e_align::left ? 0.f : ImMax(room.width - line.width, 0.f) * (align == e_align::middle ? 0.5f : 1.f);
-            line.x = room.x + IM_TRUNC(left);
+            const float left = align == e_align::left ? 0.f : larger(room.width - line.width, 0.f) * (align == e_align::middle ? 0.5f : 1.f);
+            line.x = room.x + whole(left);
             for (int n = line.pieces; n < line.pieces_end; n++) {
                 t_piece& piece = out.pieces[n];
                 piece.x += line.x;
@@ -126,7 +126,7 @@ namespace {
                     add_stop(link, t_rect(piece.x, line.y, piece.x + piece.width, line.y + line.height));
             }
             if (!room.cell)
-                widest = ImMax(widest, align == e_align::right ? out.width - line.x : line.x + line.width);
+                widest = larger(widest, align == e_align::right ? out.width - line.x : line.x + line.width);
             out.lines.push_back(line);
             return line.y + line.height + pixels(what.code ? look.code_line_gap : look.line_gap);
         }
@@ -149,7 +149,7 @@ namespace {
                     if ((int)out.pieces.size() == line.pieces || out.pieces.back().run != in)
                         out.pieces.push_back({ begin, end, part.left, 0.f, in, n });
                     t_piece& piece = out.pieces.back();
-                    piece.begin = ImMin(piece.begin, begin), piece.end = ImMax(piece.end, end);
+                    piece.begin = smaller(piece.begin, begin), piece.end = larger(piece.end, end);
                     piece.width = part.right - piece.x;
                     piece.part_end = n + 1;
                 }
@@ -177,11 +177,11 @@ namespace {
                     const float right = n + 1 < open.size() ? open[n + 1].x : x;
                     float width = right - open[n].x;
                     if (!shown(of, room.width, &size)) {
-                        const int known = ImMin(of.end, at);
-                        width -= width_of(out.face(what.level, of.style | what.style).font, text, ImMin(end, known), known); // only the last word, or the space after it
+                        const int known = smaller(of.end, at);
+                        width -= width_of(out.face(what.level, of.style | what.style).font, text, smaller(end, known), known); // only the last word, or the space after it
                         width += has(of.style, code) && known < of.end ? edge : 0.f;
                     }
-                    out.pieces.push_back({ open[n].begin, ImMin(of.end, end), open[n].x, width, open[n].run });
+                    out.pieces.push_back({ open[n].begin, smaller(of.end, end), open[n].x, width, open[n].run });
                 }
                 if ((int)out.pieces.size() > line.pieces)
                     line.width = out.pieces.back().x + out.pieces.back().width;
@@ -269,16 +269,16 @@ namespace {
                 }
                 x += has(now.style, code) ? code_room() * 2.f : 0.f;
                 for (int i = now.begin; i < now.end; ) {
-                    const int end = ImMin((int)text.find('\n', i), now.end);
+                    const int end = smaller((int)text.find('\n', i), now.end);
                     x += width_of(out.face(what.level, now.style | what.style).font, text, i, end);
                     if (end < now.end) {
-                        widest = ImMax(widest, x);
+                        widest = larger(widest, x);
                         x = 0.f;
                     }
                     i = end + 1;
                 }
             }
-            return ImMax(widest, x);
+            return larger(widest, x);
         }
 
         float longest_word(const t_text& what, float most) { // and when it breaks wherever it can
@@ -287,7 +287,7 @@ namespace {
             for (int in = what.runs; in < what.runs_end; in++) {
                 const t_run& now = run(in);
                 if (t_vec2 size; shown(now, most, &size)) {
-                    widest = ImMax(widest, size.x);
+                    widest = larger(widest, size.x);
                     x = 0.f;
                     continue;
                 }
@@ -300,7 +300,7 @@ namespace {
                         x = around;
                     if (c != ' ' && c != '\n') {
                         x += out.face(what.level, now.style | what.style).font->GetCharAdvance(c);
-                        widest = ImMax(widest, x + around);
+                        widest = larger(widest, x + around);
                     }
                     i += length;
                 }
@@ -311,30 +311,30 @@ namespace {
 
         void add_table(const t_block& block, t_box& box) {
             const int columns = block.columns_end - block.columns;
-            const float side = ImMin(pixels(look.cell_padding), IM_TRUNC(box.width / (columns * 6.f))), above = pixels(look.cell_gap); // a third of it at most
+            const float side = smaller(pixels(look.cell_padding), whole(box.width / (columns * 6.f))), above = pixels(look.cell_gap); // a third of it at most
             const auto cell = [&](int row, int column) -> t_text {
                 const t_cell& in = document.cells[block.cells + row * columns + column];
                 return { .begin = in.begin, .end = in.end, .runs = in.runs, .runs_end = in.runs_end, .style = (unsigned char)(row == 0 ? bold : 0) };
             };
-            const float room = ImMax(box.width - side * 2.f * columns, (float)columns); // for what's in it
+            const float room = larger(box.width - side * 2.f * columns, (float)columns); // for what's in it
             float all = 0.f, words = 0.f;
             widths.assign(columns, 0.f);
             for (int column = 0; column < columns; column++) {
                 for (int row = 0; row < block.rows; row++)
-                    widths[column] = ImMax(widths[column], ceilf(measure(cell(row, column), room)));
+                    widths[column] = larger(widths[column], ceilf(measure(cell(row, column), room)));
                 all += widths[column];
             }
             if (all > room) {
                 least.assign(columns, 0.f);
                 for (int column = 0; column < columns; column++) {
                     for (int row = 0; row < block.rows; row++)
-                        least[column] = ImMax(least[column], ceilf(longest_word(cell(row, column), room)));
-                    least[column] = ImMin(least[column], widths[column]);
+                        least[column] = larger(least[column], ceilf(longest_word(cell(row, column), room)));
+                    least[column] = smaller(least[column], widths[column]);
                     words += least[column];
                 }
                 if (words < room)
                     for (int column = 0; column < columns; column++)
-                        widths[column] = IM_TRUNC(least[column] + (widths[column] - least[column]) * (room - words) / (all - words));
+                        widths[column] = whole(least[column] + (widths[column] - least[column]) * (room - words) / (all - words));
                 else { // some words have to be cut, the longest ones: the others get what they need
                     by_least.resize(columns);
                     for (int column = 0; column < columns; column++)
@@ -343,7 +343,7 @@ namespace {
                     float left = room;
                     for (int i = 0; i < columns; i++) {
                         const int column = by_least[i];
-                        widths[column] = ImMax(1.f, IM_TRUNC(ImMin(least[column], left / (columns - i))));
+                        widths[column] = larger(1.f, whole(smaller(least[column], left / (columns - i))));
                         left -= widths[column];
                     }
                 }
@@ -362,7 +362,7 @@ namespace {
                     const float width = widths[column] + side * 2.f, left = box.back ? x - width : x;
                     const int first = (int)out.lines.size();
                     const e_align align = document.columns[block.columns + column];
-                    bottom = ImMax(bottom, add_text(cell(row, column), { left + side, widths[column], align != e_align::none ? align : box.back ? e_align::right : e_align::left, box.back, true }, y + above));
+                    bottom = larger(bottom, add_text(cell(row, column), { left + side, widths[column], align != e_align::none ? align : box.back ? e_align::right : e_align::left, box.back, true }, y + above));
                     out.columns.push_back({ left, width, first, (int)out.lines.size() });
                     x = box.back ? left : left + width;
                 }
@@ -370,18 +370,18 @@ namespace {
                 y = bottom + above;
             }
             box.height = y - box.y;
-            widest = ImMax(widest, box.back ? out.width - box.x : box.x + box.width);
+            widest = larger(widest, box.back ? out.width - box.x : box.x + box.width);
         }
 
         void add_code(const t_block& block, t_box& box) { // and html, that has nothing around it
             const bool filled = block.kind == e_block::code;
             const t_face face = out.face(0, code);
-            const float edge = filled ? pixels(look.block_padding) : 0.f, left = box.x + edge, width = ImMax(box.width - edge * 2.f, face.size);
+            const float edge = filled ? pixels(look.block_padding) : 0.f, left = box.x + edge, width = larger(box.width - edge * 2.f, face.size);
             const int first = (int)out.lines.size();
             float needs = 0.f; // of that
             if (filled) {
                 box.header = block.language_end > block.language ? pixels(20.f) : 0.f;
-                const float size = pixels(24.f), down = IM_TRUNC(((box.header > 0.f ? edge + box.header : edge * 2.f + face.size) - size) * 0.5f), right = box.x + box.width - ImMin(down, edge);
+                const float size = pixels(24.f), down = whole(((box.header > 0.f ? edge + box.header : edge * 2.f + face.size) - size) * 0.5f), right = box.x + box.width - smaller(down, edge);
                 add_stop(-1, t_rect(right - size, box.y + down, right, box.y + down + size));
                 const std::string_view language = document.language(block);
                 needs = render::text::size(language.data(), language.data() + language.size(), style::themes::active.fonts.small_text.get()).x + size + edge;
@@ -394,11 +394,11 @@ namespace {
             const float gap = pixels(look.code_line_gap);
             float y = box.y + edge + box.header;
             for (int i = block.begin; i < block.end || i == block.begin; ) {
-                const int end = ImMin((int)text.find('\n', i), block.end);
+                const int end = smaller((int)text.find('\n', i), block.end);
                 unsigned char all = 0, lowest = 0xFF; // of its bytes
                 for (int k = i; k < end && end - i <= fits; k++) {
                     all |= (unsigned char)text[k];
-                    lowest = ImMin(lowest, (unsigned char)text[k]);
+                    lowest = smaller(lowest, (unsigned char)text[k]);
                 }
                 if (end - i <= fits && all < 0x80 && lowest >= ' ') { // nearly all lines are like this
                     out.lines.push_back({ i, end, left, (end - i) * letter, y, face.size, face.baseline, (int)out.pieces.size(), (int)out.pieces.size() });
@@ -411,8 +411,8 @@ namespace {
                 i = end + 1;
             }
             for (int i = first; i < (int)out.lines.size(); i++)
-                needs = ImMax(needs, out.lines[i].width);
-            widest = ImMax(widest, out.width - box.width + edge * 2.f + needs);
+                needs = larger(needs, out.lines[i].width);
+            widest = larger(widest, out.width - box.width + edge * 2.f + needs);
             box.height = y - gap + edge - box.y;
         }
 
@@ -439,7 +439,7 @@ namespace {
                 const int length = character(text, i, end, &c);
                 if (c == '\t') { // up to the next stop, there's one every four letters
                     end_piece(i);
-                    from_x = (IM_TRUNC(x / tab + 0.01f) + 1.f) * tab;
+                    from_x = (whole(x / tab + 0.01f) + 1.f) * tab;
                     out.pieces.push_back({ i, i + 1, left + x, from_x - x, tab_run });
                     x = from_x;
                     from = i += length;
@@ -486,7 +486,7 @@ namespace {
             box.pieces = (int)out.pieces.size(), box.rects = (int)out.rects.size(), box.shaped = (int)out.shaped.size(), box.pictures = (int)out.pictures.size();
             if (b > 0) {
                 const t_box& before = out.boxes[b - 1];
-                box.places = ImMax(before.places, document.blocks[b - 1].place + 1);
+                box.places = larger(before.places, document.blocks[b - 1].place + 1);
                 box.y = before.y + before.height + pixels(gap_before(b));
                 widest = before.used;
             }
@@ -510,7 +510,7 @@ namespace {
             bool in_item = false;
             for (int p = block.place; p >= 0; p = document.places[p].parent)
                 in_item |= !document.places[p].quote;
-            const float indent = block.place >= 0 ? ImMin(out.indents[block.place], IM_TRUNC(out.width * 0.6f)) : 0.f; // far in there's still room for words
+            const float indent = block.place >= 0 ? smaller(out.indents[block.place], whole(out.width * 0.6f)) : 0.f; // far in there's still room for words
             box.x = box.back ? 0.f : indent;
             box.width = out.width - indent;
             out.boxes.push_back(box); // what's added now goes by it
@@ -522,7 +522,7 @@ namespace {
             }
             case e_block::code: case e_block::html: add_code(block, box); break;
             case e_block::table: add_table(block, box); break;
-            case e_block::rule: box.height = ImMax(pixels(1.f), 1.f); break;
+            case e_block::rule: box.height = larger(pixels(1.f), 1.f); break;
             }
             box.lines_end = (int)out.lines.size();
             box.stops_end = (int)out.stops.size();
@@ -546,14 +546,14 @@ const t_face& t_layout::face(int level, unsigned char style) {
         return face;
     const style::t_look::t_markdown& look = style::themes::active.markdown;
     const style::themes::t_fonts& fonts = style::themes::active.fonts;
-    const float text = resources::fonts::size_of(core::font()), larger = level > 0 ? look.headings[level - 1] : 1.f;
+    const float text = resources::fonts::size_of(core::font()), times = level > 0 ? look.headings[level - 1] : 1.f;
     if (level == 0 && which == text_face)
         face = { core::font(), core::font_size() };
     else {
         const bool is_bold = which != code_face && (level > 0 || has(style, bold)), is_italic = has(style, italic);
         const style::themes::t_font& font = which == code_face ? fonts.code : which == bold_italic_face || (level > 0 && which == italic_face) ? fonts.bold_italic : which == italic_face ? fonts.italic : fonts.bold; // headings are bold already
         const float size = font.size > 0.f ? font.size : which == code_face ? text * look.code_size : text;
-        const float whole = ImMax(IM_ROUND(size * larger), 1.f);
+        const float whole = larger(rounded(size * times), 1.f);
         face.font = which == code_face || resources::fonts::has(font.name) ? resources::fonts::get(font.name, whole) : resources::fonts::styled(core::font(), whole, is_bold, is_italic);
         face.size = resources::fonts::line_height(face.font);
     }
@@ -564,7 +564,7 @@ const t_face& t_layout::face(int level, unsigned char style) {
 bool t_layout::same_as_made(bool from_right) const {
     const style::themes::t_theme& theme = style::themes::active;
     const style::themes::t_font* const fonts[] = { &theme.fonts.bold, &theme.fonts.italic, &theme.fonts.bold_italic, &theme.fonts.code };
-    for (int i = 0; i < IM_ARRAYSIZE(fonts); i++)
+    for (int i = 0; i < count(fonts); i++)
         if (made_with.fonts[i].size != fonts[i]->size || made_with.fonts[i].name != fonts[i]->name)
             return false;
     constexpr size_t colors = offsetof(style::t_look::t_markdown, headings); // these don't change where anything is
@@ -631,7 +631,7 @@ std::pair<int, int> t_layout::lines_at(const t_document& document, int block, t_
         row++;
     const t_column* const in = &columns[box.columns + (row - box.rows) * count];
     for (int i = 1; i < count; i++) // the closest one, they can go from right to left
-        if (ImFabs(in[i].x + in[i].width * 0.5f - pos.x) - in[i].width * 0.5f < ImFabs(in[column].x + in[column].width * 0.5f - pos.x) - in[column].width * 0.5f)
+        if (fabsf(in[i].x + in[i].width * 0.5f - pos.x) - in[i].width * 0.5f < fabsf(in[column].x + in[column].width * 0.5f - pos.x) - in[column].width * 0.5f)
             column = i;
     return { in[column].lines, in[column].lines_end };
 }
@@ -639,10 +639,10 @@ std::pair<int, int> t_layout::lines_at(const t_document& document, int block, t_
 float t_layout::place(const t_document& document, const t_line& line, int i) {
     if (line.shaped >= 0) {
         const shaping::t_layout& all = shape(document, shaped[line.shaped]);
-        return line.x + all.place(shaped_line(all, line), ImClamp(i, line.begin, line.end) - shaped[line.shaped].begin);
+        return line.x + all.place(shaped_line(all, line), clamp(i, line.begin, line.end) - shaped[line.shaped].begin);
     }
     if (line.pieces == line.pieces_end)
-        return line.x + width_of(face(0, code).font, document.text, line.begin, ImClamp(i, line.begin, line.end));
+        return line.x + width_of(face(0, code).font, document.text, line.begin, clamp(i, line.begin, line.end));
     int n = line.pieces;
     while (n + 1 < line.pieces_end && pieces[n + 1].begin <= i)
         n++;
@@ -650,12 +650,12 @@ float t_layout::place(const t_document& document, const t_line& line, int i) {
     if (i <= piece.begin || i >= piece.end)
         return i <= piece.begin ? piece.x : piece.x + piece.width;
     const float around = piece.run >= 0 && has(document.runs[piece.run].style, code) ? code_room() : 0.f;
-    return ImMin(piece.x + around + width_of(face(document, line, piece).font, document.text, piece.begin, i), piece.x + piece.width);
+    return smaller(piece.x + around + width_of(face(document, line, piece).font, document.text, piece.begin, i), piece.x + piece.width);
 }
 
 int t_layout::at(const t_document& document, const t_line& line, float x, int* under) {
     const std::string& text = document.text;
-    const auto after = [&](int i, int end) { return ImMin(accessibility::word_at(text, i, true).second, end); };
+    const auto after = [&](int i, int end) { return smaller(accessibility::word_at(text, i, true).second, end); };
     *under = line.begin;
     if (line.begin == line.end)
         return line.begin;
@@ -710,7 +710,7 @@ int t_layout::at(const t_document& document, const t_line& line, float x, int* u
 
 const std::vector<t_vec2>& t_layout::parts(const t_document& document, const t_line& line, int from, int to) {
     parts_found.clear();
-    from = ImMax(from, line.begin), to = ImMin(to, line.end);
+    from = larger(from, line.begin), to = smaller(to, line.end);
     if (from >= to)
         return parts_found;
     if (line.shaped < 0) {
@@ -722,7 +722,7 @@ const std::vector<t_vec2>& t_layout::parts(const t_document& document, const t_l
     from -= shaped[line.shaped].begin, to -= shaped[line.shaped].begin;
     for (int n = in.parts; n < in.parts_end; n++) {
         const shaping::t_part& part = all.parts[n];
-        const int first = ImMax(from, part.begin), last = ImMin(to, part.end);
+        const int first = larger(from, part.begin), last = smaller(to, part.end);
         if (last <= first)
             continue;
         const float each = (part.right - part.left) / (part.end - part.begin);

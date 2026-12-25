@@ -1,8 +1,6 @@
 #include "ui.h"
 
 void celosia::initialize::context() {
-    ImGui::CreateContext(); // the renderers keep their state in it
-
     style::themes::initialize();
     style::themes::set(style::themes::dark, true);
 
@@ -10,10 +8,9 @@ void celosia::initialize::context() {
 }
 
 void celosia::initialize::destroy() {
-    ImGui::DestroyContext();
 }
 
-static ImVec2 last_size; // of the window, ui::size is something else when the app or set_scale() changed it
+static t_vec2 last_size; // of the window, ui::size is something else when the app or set_scale() changed it
 static double last_begun = 0.0; // the last frame of any of the app's windows
 
 void celosia::ui::begin() {

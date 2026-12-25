@@ -29,12 +29,12 @@ t_tone t_tone::brightness(float factor) const {
 	return out;
 }
 
-ImVec4 t_tone::get() const {
-	ImVec4 out(add[0], add[1], add[2], add[3]);
+t_vec4 t_tone::get() const {
+	t_vec4 out(add[0], add[1], add[2], add[3]);
 	for (int i = 0; i < role_count; i++) {
 		if (color[i] == 0.f && opacity[i] == 0.f)
 			continue;
-		const ImVec4& c = tones::colors[i];
+		const t_vec4& c = tones::colors[i];
 		out.x += c.x * color[i];
 		out.y += c.y * color[i];
 		out.z += c.z * color[i];

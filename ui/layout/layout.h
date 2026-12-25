@@ -31,13 +31,13 @@ namespace celosia::layout {
 
 	template<class... T> void row(std::initializer_list<t_size> sizes, T&&... fill) {
 		const t_cell cells[] = { cell(fill)... };
-		IM_ASSERT(sizes.size() == sizeof...(fill) && "a size for each cell");
-		row(sizes.begin(), cells, ImMin((int)sizes.size(), (int)sizeof...(fill)));
+		assert(sizes.size() == sizeof...(fill) && "a size for each cell");
+		row(sizes.begin(), cells, smaller((int)sizes.size(), (int)sizeof...(fill)));
 	}
 	template<class... T> void column(std::initializer_list<t_size> sizes, T&&... fill) {
 		const t_cell cells[] = { cell(fill)... };
-		IM_ASSERT(sizes.size() == sizeof...(fill) && "a size for each cell");
-		column(sizes.begin(), cells, ImMin((int)sizes.size(), (int)sizeof...(fill)), 0.f);
+		assert(sizes.size() == sizeof...(fill) && "a size for each cell");
+		column(sizes.begin(), cells, smaller((int)sizes.size(), (int)sizeof...(fill)), 0.f);
 	}
 
 	// as many columns of the same width as fit without one getting narrower than min_width, filled row by row:

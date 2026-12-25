@@ -47,31 +47,31 @@ void celosia::widgets::draw_toasts() {
         return;
     const style::t_look::t_toast& look = style::themes::active.toast;
     const float scale = style::scale, margin = style::frame::size_padding.x, bar = look.bar * scale;
-    const ImVec2 padding = style::frame::size_padding;
-    const float width = ImMin(IM_TRUNC(look.width * scale), ui::display_size.x - margin * 2.f), text_width = width - padding.x * 3.f - bar;
+    const t_vec2 padding = style::frame::size_padding;
+    const float width = smaller(whole(look.width * scale), ui::display_size.x - margin * 2.f), text_width = width - padding.x * 3.f - bar;
     float up = 0.f;
     for (int i = (int)toasts.size() - 1; i >= 0; i--) { // the newest at the bottom
         t_toast& toast = toasts[i];
         const bool leaving = toast.left <= 0.f;
         toast.in = animations::functions::calc_smooth(toast.in, leaving ? 0.f : 1.f, look.speed);
         toast.up = toast.up < 0.f ? up : animations::functions::calc_smooth(toast.up, up, look.speed);
-        const float height = IM_TRUNC(core::font()->CalcTextSizeA(core::font_size(), FLT_MAX, text_width, toast.text.c_str()).y + padding.y * 2.f);
-        const ImVec2 size(width, height);
-        const ImVec2 pos = ui::display_size - ImVec2(margin, margin) - size - ImVec2((toast.in - 1.f) * (width + margin), toast.up);
+        const float height = whole(core::font()->CalcTextSizeA(core::font_size(), FLT_MAX, text_width, toast.text.c_str()).y + padding.y * 2.f);
+        const t_vec2 size(width, height);
+        const t_vec2 pos = ui::display_size - t_vec2(margin, margin) - size - t_vec2((toast.in - 1.f) * (width + margin), toast.up);
 
-        const ImGuiID id = ImHashData(&toast.number, sizeof(toast.number), ImHashStr("##toast"));
+        const t_id id = hash_of(toast.number, hash("##toast"));
         const core::t_surface* surface = popup::begin_floating(id, pos, size, padding, true);
-        const ImRect rect(surface->pos, surface->pos + size);
+        const t_rect rect(surface->pos, surface->pos + size);
         bool hovered = false;
         const bool visible = core::add(rect, id, core::item_no_focus);
         accessibility::item(accessibility::e_role::message, nullptr);
         accessibility::name(toast.text.c_str());
         if (visible && core::button(rect, id, &hovered, nullptr, core::item_no_focus))
             toast.left = 0.f;
-        ImDrawList* drawlist = core::drawlist();
+        t_drawlist* drawlist = core::drawlist();
         drawlist->PushClipRect(rect.Min, rect.Max);
-        drawlist->AddRectFilled(rect.Min + padding, ImVec2(rect.Min.x + padding.x + bar, rect.Max.y - padding.y), look.kinds[toast.kind], bar * 0.5f);
-        drawlist->AddText(nullptr, 0.f, rect.Min + padding + ImVec2(bar + padding.x, 0.f), look.text, toast.text.c_str(), nullptr, text_width);
+        drawlist->AddRectFilled(rect.Min + padding, t_vec2(rect.Min.x + padding.x + bar, rect.Max.y - padding.y), look.kinds[toast.kind], bar * 0.5f);
+        drawlist->AddText(nullptr, 0.f, rect.Min + padding + t_vec2(bar + padding.x, 0.f), look.text, toast.text.c_str(), nullptr, text_width);
         drawlist->PopClipRect();
         core::end_surface();
 
@@ -79,7 +79,7 @@ void celosia::widgets::draw_toasts() {
             up += height + look.gap * scale;
             if (!hovered && toast.left > 0.f) {
                 toast.left -= ui::delta_time;
-                ui::animate_in(ImMax(toast.left, 0.f));
+                ui::animate_in(larger(toast.left, 0.f));
             }
         }
     }

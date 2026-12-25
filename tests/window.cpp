@@ -44,7 +44,7 @@ static void draw() {
 
 static void draw_square() { // on the window's see-through background
     window::begin("window checks", t_vec2(0.f, 0.f), ui::size);
-    core::drawlist()->AddRectFilled(t_vec2(100.f, 100.f), t_vec2(200.f, 200.f), IM_COL32(0, 255, 0, 255));
+    core::drawlist()->AddRectFilled(t_vec2(100.f, 100.f), t_vec2(200.f, 200.f), rgba(0, 255, 0, 255));
     window::end();
 }
 
@@ -52,11 +52,11 @@ static int moved = 0;
 static void draw_moving() { // in front of glass and behind it, nothing's see-through
     window::begin("window checks", t_vec2(0.f, 0.f), ui::size);
     t_drawlist* const list = core::drawlist();
-    list->AddRectFilled(t_vec2(0.f, 0.f), ui::size, IM_COL32(40, 60, 80, 255));
+    list->AddRectFilled(t_vec2(0.f, 0.f), ui::size, rgba(40, 60, 80, 255));
     const t_vec2 at((float)(moved * 53 % 400), (float)(moved * 31 % 300));
-    list->AddRectFilled(at, at + t_vec2(40.f, 40.f), IM_COL32(255, 200, 0, 255));
+    list->AddRectFilled(at, at + t_vec2(40.f, 40.f), rgba(255, 200, 0, 255));
     effects::blur(list, t_vec2(120.f, 80.f), t_vec2(360.f, 260.f), t_color(1.f, 1.f, 1.f, 0.1f), 8.f, 14.f);
-    list->AddRectFilled(ui::size - at - t_vec2(60.f, 30.f), ui::size - at - t_vec2(30.f, 10.f), IM_COL32(255, 255, 255, 255));
+    list->AddRectFilled(ui::size - at - t_vec2(60.f, 30.f), ui::size - at - t_vec2(30.f, 10.f), rgba(255, 255, 255, 255));
     window::end();
 }
 
@@ -131,7 +131,7 @@ static t_rgba on_screen(t_vec2 pos) { // red first, like windows has it
     XImage* image = XGetImage(display, DefaultRootWindow(display), (int)pos.x, (int)pos.y, 1, 1, AllPlanes, ZPixmap);
     const unsigned long pixel = XGetPixel(image, 0, 0);
     XDestroyImage(image);
-    return IM_COL32(pixel >> 16 & 0xFF, pixel >> 8 & 0xFF, pixel & 0xFF, 0);
+    return rgba(pixel >> 16 & 0xFF, pixel >> 8 & 0xFF, pixel & 0xFF, 0);
 }
 static std::vector<t_rgba> on_screen(const t_rect& rect) { // 0xRRGGBB, a row after the other
     XImage* image = XGetImage(display, DefaultRootWindow(display), (int)rect.Min.x, (int)rect.Min.y, (unsigned int)rect.GetWidth(), (unsigned int)rect.GetHeight(), AllPlanes, ZPixmap);
@@ -391,8 +391,8 @@ static void pull(t_vec2 from, t_vec2 by) {
 
 static void draw_bordered() {
     window::begin("window checks", t_vec2(0.f, 0.f), ui::size);
-    core::drawlist()->AddRectFilled(t_vec2(0.f, 0.f), ui::size, IM_COL32(255, 0, 0, 255));
-    core::drawlist()->AddRectFilled(t_vec2(6.f, 6.f), ui::size - t_vec2(6.f, 6.f), IM_COL32(0, 255, 0, 255));
+    core::drawlist()->AddRectFilled(t_vec2(0.f, 0.f), ui::size, rgba(255, 0, 0, 255));
+    core::drawlist()->AddRectFilled(t_vec2(6.f, 6.f), ui::size - t_vec2(6.f, 6.f), rgba(0, 255, 0, 255));
     window::end();
 }
 
@@ -428,7 +428,7 @@ static void report_fits(const t_rect& rect, bool left) { // pulls an edge back a
                 fits = pixels[i] == (i < first + 6 || i > last - 6 ? red : green);
             looks++;
             fit += fits;
-            furthest = ImMax(furthest, off);
+            furthest = larger(furthest, off);
         }
     });
     run([&] { return done.load(); }, 20.f);
@@ -438,7 +438,7 @@ static void report_fits(const t_rect& rect, bool left) { // pulls an edge back a
     shown = draw;
     settle();
     char text[160];
-    snprintf(text, sizeof(text), "pulled by its %s edge %d%% of %d looks at the screen show a frame that fits, the other edge moves by %d pixels at most", left ? "left" : "right", fit * 100 / ImMax(looks, 1), looks, furthest);
+    snprintf(text, sizeof(text), "pulled by its %s edge %d%% of %d looks at the screen show a frame that fits, the other edge moves by %d pixels at most", left ? "left" : "right", fit * 100 / larger(looks, 1), looks, furthest);
     report(!waits || fit * 100 >= looks * 90, text);
 }
 
@@ -459,7 +459,7 @@ static void square(const t_rect& rect) {
     accessibility::item(accessibility::e_role::toggle, "Square", { .state = switched ? accessibility::state_on : 0u });
     if (core::button(rect, id))
         switched = !switched;
-    core::drawlist()->AddRectFilled(rect.Min, rect.Max, switched ? IM_COL32(0, 255, 0, 255) : IM_COL32(0, 0, 255, 255));
+    core::drawlist()->AddRectFilled(rect.Min, rect.Max, switched ? rgba(0, 255, 0, 255) : rgba(0, 0, 255, 255));
 }
 
 static void draw_other() {
@@ -470,7 +470,7 @@ static void draw_other() {
     render::titlebar();
     square(other_square);
     if (other_moves)
-        core::drawlist()->AddRectFilled(t_vec2(0.f, 60.f), t_vec2((float)(other_frames % 50), 70.f), IM_COL32_WHITE);
+        core::drawlist()->AddRectFilled(t_vec2(0.f, 60.f), t_vec2((float)(other_frames % 50), 70.f), white);
     window::end();
 }
 
@@ -505,7 +505,7 @@ static std::string other_title() { // as the system knows it
 
 static void several_windows(const t_rect& rect) { // the first one is there
     const auto shows = [](bool on) { // both of them, on the screen
-        const t_rgba color = on ? IM_COL32(0, 255, 0, 0) : IM_COL32(0, 0, 255, 0);
+        const t_rgba color = on ? rgba(0, 255, 0, 0) : rgba(0, 0, 255, 0);
         return on_screen(platform::window_rect().Min + first_square.GetCenter()) == color && on_screen(other_rect().Min + other_square.GetCenter()) == color;
     };
     const auto report_both = [&](bool ok, const char* what) {
@@ -561,13 +561,13 @@ static void several_windows(const t_rect& rect) { // the first one is there
     windows::open("Second", t_vec2(320.f, 200.f), [] {});
     windows::open("Third", t_vec2(320.f, 200.f), [] {});
     run([] { return windows::state("Second") && windows::state("Third"); });
-    const float down = IM_TRUNC(style::titlebar::height);
+    const float down = whole(style::titlebar::height);
     report(close_to(rect_of("Second"), before) && close_to(rect_of("Third").Min, before.Min + t_vec2(down, down)), "one that would open right over another goes a little further down");
     windows::close("Second");
     windows::close("Third");
     settle();
 
-    const float size = IM_TRUNC(style::titlebar::button_size), gap = IM_TRUNC((style::titlebar::height - size) * 0.5f);
+    const float size = whole(style::titlebar::button_size), gap = whole((style::titlebar::height - size) * 0.5f);
     click(t_vec2(moved.Max.x - gap - size * 0.5f, moved.Min.y + gap + size * 0.5f));
     report(run([] { return !windows::is_open(other_name); }), "its button closes it, the first goes on");
     open();
@@ -857,7 +857,7 @@ int main() {
     const bool hidden = !shows() && platform::poll() && !shows();
     ui::render(draw_square);
     const bool shown_then = shows();
-    const auto square = [] { return (on_screen(platform::window_rect().Min + t_vec2(150.f, 150.f)) & 0xFFFFFF) == IM_COL32(0, 255, 0, 0); };
+    const auto square = [] { return (on_screen(platform::window_rect().Min + t_vec2(150.f, 150.f)) & 0xFFFFFF) == rgba(0, 255, 0, 0); };
     report(hidden && shown_then && run(square, 3.f, draw_square), "a window opens with its first frame in it");
     settle();
     report(is(platform::window_normal) && close_to(ui::size, t_vec2(500.f, 400.f) * style::scale), "at its size");
@@ -898,7 +898,7 @@ int main() {
             moved++;
             ui::render(shown);
             platform::poll();
-            most = ImMax(most, platform::frame_stats.drawn_pixels);
+            most = larger(most, platform::frame_stats.drawn_pixels);
         }
         const auto rest = [] { run([] { return false; }, 0.15f); }; // it's on the screen then
         rest();
@@ -1009,7 +1009,7 @@ int main() {
         mouse_to(rect.Min + t_vec2(350.f, 170.f));
         settle();
         const t_vec2 off = platform::window_rect().Min - rect.Min;
-        furthest = ImMax(furthest, ImMax(fabsf(off.x), fabsf(off.y)));
+        furthest = larger(furthest, larger(fabsf(off.x), fabsf(off.y)));
     }
     report(furthest <= 12.f && platform::window_rect().GetSize().x == rect.GetWidth(), "let go of right away it doesn't stick to the mouse");
     platform::set_window_rect(rect);
@@ -1029,7 +1029,7 @@ int main() {
 
     // held at the edge of the screen
     const platform::t_screen screen = platform::screen_at(rect.Min);
-    const t_vec2 center(IM_TRUNC(screen.work.GetCenter().x), IM_TRUNC(screen.work.GetCenter().y));
+    const t_vec2 center(whole(screen.work.GetCenter().x), whole(screen.work.GetCenter().y));
     if (!ours)
         printf("this window manager snaps windows its own way, that isn't checked\n");
     else {
@@ -1058,7 +1058,7 @@ int main() {
                 printf("         on the screen: %06x became %06x at its border, %06x became %06x inside\n", border_before, on_screen(border), inside_before, on_screen(inside));
         };
         report_colors(run([&] { return tinted(on_screen(border), border_before, look.border.get(), true) && tinted(on_screen(inside), inside_before, look.fill.get()); }), "held at the right edge a preview shows that half");
-        report(on_screen(platform::window_rect().Min + t_vec2(150.f, 150.f)) == IM_COL32(0, 255, 0, 0), "under the window, not over it");
+        report(on_screen(platform::window_rect().Min + t_vec2(150.f, 150.f)) == rgba(0, 255, 0, 0), "under the window, not over it");
         mouse_to(screen.all.GetCenter());
         report_colors(run([&] { return tinted(on_screen(border), border_before, {}) && tinted(on_screen(inside), inside_before, {}); }), "pulled away it's gone");
         mouse_button(false);
@@ -1119,9 +1119,9 @@ int main() {
     // the titlebar's buttons
     style::titlebar::buttons = true;
     const auto button = [](int from_right) {
-        const float size = IM_TRUNC(style::titlebar::button_size), gap = IM_TRUNC((style::titlebar::height - size) * 0.5f);
+        const float size = whole(style::titlebar::button_size), gap = whole((style::titlebar::height - size) * 0.5f);
         const t_rect now = platform::window_rect();
-        return t_vec2(now.Max.x - gap - size * 0.5f - from_right * (size + IM_TRUNC(gap * 0.5f)), now.Min.y + gap + size * 0.5f);
+        return t_vec2(now.Max.x - gap - size * 0.5f - from_right * (size + whole(gap * 0.5f)), now.Min.y + gap + size * 0.5f);
     };
     const auto press = [&](int from_right) { click(button(from_right)); };
 #ifdef _WIN32

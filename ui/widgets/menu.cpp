@@ -3,9 +3,9 @@
 // menus are popups with rows as wide as the widest. a sub menu is a popup opened from inside one, core keeps the stack
 
 static int depth = 0; // menus being drawn, each in the one before
-static struct { ImGuiID row = 0; int frame = -1; double since = 0.0; } resting; // the row the mouse is on
+static struct { t_id row = 0; int frame = -1; double since = 0.0; } resting; // the row the mouse is on
 
-static bool rested(ImGuiID row) { // the mouse was on it for long enough to mean it
+static bool rested(t_id row) { // the mouse was on it for long enough to mean it
     using namespace celosia;
     if (resting.row != row || resting.frame < core::frame() - 1)
         resting = { row, core::frame(), ui::time };
@@ -16,35 +16,35 @@ static bool rested(ImGuiID row) { // the mouse was on it for long enough to mean
     return left <= 0.0;
 }
 
-static bool begin(ImGuiID id, const char* label, const ImRect& anchor) {
+static bool begin(t_id id, const char* label, const t_rect& anchor) {
     using namespace celosia;
-    const ImVec2 padding = style::frame::size_padding;
-    if (!popup::begin(id, anchor, ImVec2(padding.x, IM_TRUNC(padding.y * 0.8f)), IM_TRUNC(core::font_size() * 10.f)))
+    const t_vec2 padding = style::frame::size_padding;
+    if (!popup::begin(id, anchor, t_vec2(padding.x, whole(padding.y * 0.8f)), whole(core::font_size() * 10.f)))
         return false;
     depth++;
     accessibility::begin(id, accessibility::e_role::menu, label, {}, accessibility::place_on_top);
     return true;
 }
 
-struct t_row { bool pressed, hovered; ImRect rect; ImGuiID id; };
+struct t_row { bool pressed, hovered; t_rect rect; t_id id; };
 
 static t_row row(const char* label, const char* right, bool checked, bool arrow, bool open) { // arrow: it opens a sub menu
     using namespace celosia;
     const style::t_look::t_menu& look = style::themes::active.menu;
-    const ImGuiID id = core::id(label);
+    const t_id id = core::id(label);
     const char* end = render::text::label_end(label);
-    const ImVec2 size = render::text::size(label, end), spacing = style::general::spacing;
+    const t_vec2 size = render::text::size(label, end), spacing = style::general::spacing;
     const float line = core::font_size(), gap = line * 1.5f;
     const float right_width = right ? render::text::size(right).x : checked || arrow ? line : 0.f;
-    const ImVec2 pos = core::cursor();
-    core::layout(ImVec2(size.x + (right_width > 0.f ? gap + right_width : 0.f), size.y), 0.f);
+    const t_vec2 pos = core::cursor();
+    core::layout(t_vec2(size.x + (right_width > 0.f ? gap + right_width : 0.f), size.y), 0.f);
 
     // the box goes past the text to the sides, and to the next one without a gap
-    ImRect rect(pos, ImVec2(ImMax(pos.x + size.x, core::line_end()), pos.y + size.y));
-    const float side = IM_TRUNC(style::frame::size_padding.x * 0.5f);
-    rect.Expand(ImVec2(side, 0.f));
-    rect.Min.y -= IM_TRUNC(spacing.y * 0.5f);
-    rect.Max.y += spacing.y - IM_TRUNC(spacing.y * 0.5f);
+    t_rect rect(pos, t_vec2(larger(pos.x + size.x, core::line_end()), pos.y + size.y));
+    const float side = whole(style::frame::size_padding.x * 0.5f);
+    rect.Expand(t_vec2(side, 0.f));
+    rect.Min.y -= whole(spacing.y * 0.5f);
+    rect.Max.y += spacing.y - whole(spacing.y * 0.5f);
     t_row out = { false, false, rect, id };
     const bool visible = core::add(rect, id);
     accessibility::item(accessibility::e_role::menu_item, label, { .help = right, .state = (checked ? accessibility::state_on | accessibility::state_checkable : 0u) | (arrow ? accessibility::state_opens : 0u) | (open ? accessibility::state_open : 0u) });
@@ -53,17 +53,17 @@ static t_row row(const char* label, const char* right, bool checked, bool arrow,
     bool held;
     out.pressed = core::button(rect, id, &out.hovered, &held);
     widgets::render_frame_animated(id, rect.Min, rect.Max, look.row.get(out.hovered || open, held), (float)style::general::rounding * 0.5f);
-    ImDrawList* drawlist = core::drawlist();
+    t_drawlist* drawlist = core::drawlist();
     render::text::draw(drawlist, pos, look.text, label, end);
-    const ImVec2 at(rect.Max.x - side - right_width, pos.y), center = at + ImVec2(line, line) * 0.5f;
+    const t_vec2 at(rect.Max.x - side - right_width, pos.y), center = at + t_vec2(line, line) * 0.5f;
     const style::themes::t_icons& icons = style::themes::active.icons;
     if (right)
         render::text::draw(drawlist, at, look.shortcut, right);
     else if (arrow && !render::icon(drawlist, icons.right, center, line, look.shortcut, true))
-        ImGui::RenderArrow(drawlist, at + ImVec2(line * 0.15f, 0.f), look.shortcut, ImGuiDir_Right, 0.8f);
+        render::arrow(drawlist, at + t_vec2(line * 0.15f, 0.f) + t_vec2(line * 0.5f, line * 0.5f * 0.8f), line * 0.4f * 0.8f, look.shortcut, true);
     else if (!arrow && checked && !render::icon(drawlist, icons.check, center, line, look.check)) {
         const core::from_left as_it_is(at.x, at.x + line);
-        ImGui::RenderCheckMark(drawlist, at + ImVec2(line * 0.15f, line * 0.2f), look.check, line * 0.7f);
+        render::check_mark(drawlist, at + t_vec2(line * 0.15f, line * 0.2f), line * 0.7f, look.check);
     }
     return out;
 }
@@ -71,25 +71,22 @@ static t_row row(const char* label, const char* right, bool checked, bool arrow,
 void celosia::menu::open(const char* label) { core::open_popup(core::id(label)); }
 
 bool celosia::menu::begin(const char* label) {
-    ImRect anchor = core::last.rect;
-    anchor.Expand(ImVec2(0.f, IM_TRUNC(4.f * style::scale)));
+    t_rect anchor = core::last.rect;
+    anchor.Expand(t_vec2(0.f, whole(4.f * style::scale)));
     return ::begin(core::id(label), label, anchor);
 }
 
 bool celosia::menu::context(const char* label) {
-    const ImGuiID id = core::id(label), at = ImHashStr("at", 0, id);
-    ImGuiStorage* storage = core::storage();
+    const t_id id = core::id(label), at = hash("at", id);
     const bool keyboard = core::last.id != 0 && core::focused(core::last.id) && (input::key_pressed(keys::menu, false) || (input::key_down(keys::shift) && input::key_pressed(keys::f1 + 9, false))); // or shift+f10
     if (keyboard || (core::over_last() && input::mouse_clicked(input::right))) {
-        const ImVec2 pos = keyboard ? core::last.rect.GetBL() : input::mouse_pos();
-        storage->SetFloat(at, pos.x);
-        storage->SetFloat(at + 1, pos.y);
+        core::keep(at, keyboard ? core::last.rect.GetBL() : input::mouse_pos());
         core::open_popup(id, keyboard);
     }
     if (!core::popup_open(id))
         return false;
-    const ImVec2 pos(storage->GetFloat(at), storage->GetFloat(at + 1));
-    return ::begin(id, label, ImRect(pos, pos));
+    const t_vec2 pos = core::kept(at, t_vec2());
+    return ::begin(id, label, t_rect(pos, pos));
 }
 
 bool celosia::menu::item(const char* label, const char* shortcut, bool checked, bool enabled) {
@@ -103,7 +100,7 @@ bool celosia::menu::item(const char* label, const char* shortcut, bool checked, 
 }
 
 bool celosia::menu::sub(const char* label) {
-    const ImGuiID id = ImHashStr("##sub", 0, core::id(label));
+    const t_id id = hash("##sub", core::id(label));
     const t_row r = row(label, nullptr, false, true, core::popup_open(id));
     const bool key = core::focus_key(r.id, keys::right);
     if (!core::popup_open(id) && (r.pressed || key || (r.hovered && rested(r.id))))
@@ -114,10 +111,10 @@ bool celosia::menu::sub(const char* label) {
     // to the right of the row, its first one level with it. to the left when there's no room
     const core::t_surface* parent = core::surface();
     const core::t_surface* existing = core::find(id);
-    const float width = existing ? existing->size.x : 0.f, top = r.rect.Min.y - IM_TRUNC(style::frame::size_padding.y * 0.8f);
+    const float width = existing ? existing->size.x : 0.f, top = r.rect.Min.y - whole(style::frame::size_padding.y * 0.8f);
     const bool fits = parent->pos.x + parent->size.x + width <= core::window_rect().Max.x - style::general::popup_margin;
     const float x = fits ? parent->pos.x + parent->size.x : parent->pos.x - width;
-    if (!::begin(id, label, ImRect(x, top, x, top)))
+    if (!::begin(id, label, t_rect(x, top, x, top)))
         return false;
     if (core::popup_count() == core::popup_level() && input::key_pressed(core::arrow(keys::left), false) && input::focused())
         popup::close_current();
@@ -125,10 +122,10 @@ bool celosia::menu::sub(const char* label) {
 }
 
 void celosia::menu::separator() {
-    const ImVec2 pos = core::cursor();
-    const float thickness = ImMax(1.f, IM_ROUND(style::scale));
-    core::layout(ImVec2(0.f, thickness));
-    core::drawlist()->AddRectFilled(pos, ImVec2(core::line_end(), pos.y + thickness), style::themes::active.menu.separator);
+    const t_vec2 pos = core::cursor();
+    const float thickness = larger(1.f, rounded(style::scale));
+    core::layout(t_vec2(0.f, thickness));
+    core::drawlist()->AddRectFilled(pos, t_vec2(core::line_end(), pos.y + thickness), style::themes::active.menu.separator);
 }
 
 void celosia::menu::end() {

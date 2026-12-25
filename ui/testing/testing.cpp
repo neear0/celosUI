@@ -17,7 +17,7 @@ static const char* role_name(e_role role) {
     static const char* const names[] = { "window", "group", "text", "image", "button", "checkbox", "toggle", "slider", "number", "text box", "progress",
         "combo", "color", "list", "option", "row", "choices", "choice", "tabs", "tab", "menu", "menu item", "dialog", "message",
         "heading", "link" };
-    static_assert(IM_ARRAYSIZE(names) == (int)e_role::link + 1);
+    static_assert(count(names) == (int)e_role::link + 1);
     return names[(int)role];
 }
 
@@ -36,7 +36,7 @@ static std::string quoted(const testing::t_what& what) {
     return "\"" + std::string(what.name) + "\"" + (what.role ? std::string(" (") + role_name(*what.role) + ")" : std::string());
 }
 
-bool celosia::testing::start(ImVec2 size) {
+bool celosia::testing::start(t_vec2 size) {
     initialize::context();
     ui::size = size;
     if (!platform::create_offscreen(size)) {
@@ -127,7 +127,7 @@ void testing::t_app::frames(int count) {
         step();
 }
 
-void testing::t_app::wait(double seconds) { frames(ImMax((int)(seconds / ui::fixed_step + 0.5), 1)); }
+void testing::t_app::wait(double seconds) { frames(larger((int)(seconds / ui::fixed_step + 0.5), 1)); }
 
 const t_node* testing::t_app::find(const t_what& what) {
     const t_in in(*this);
@@ -171,7 +171,7 @@ const t_node* testing::t_app::get(const t_what& what, const char* action, const 
     const t_node* node = look(what, action, where);
     if (!node || node->floating)
         return node;
-    const ImGuiID id = node->id;
+    const t_id id = node->id;
     use([id] { accessibility::perform({ .what = e_action::show, .id = id }); });
     settle();
     node = nullptr;
@@ -195,9 +195,9 @@ bool testing::t_app::mouse(const t_what& what, int button, int times, const char
         return fail(start + " is disabled", where);
     if (node->state & accessibility::state_hidden)
         return fail(start + " can't be scrolled into view", where);
-    const ImGuiID id = node->id;
+    const t_id id = node->id;
     const bool is_item = node->is_item;
-    const ImVec2 pos = node->shown.GetCenter();
+    const t_vec2 pos = node->shown.GetCenter();
     to_front();
     use([pos] { input::add_mouse_pos(pos); });
     step();
@@ -225,10 +225,10 @@ bool testing::t_app::double_click(const t_what& what, at where) { return mouse(w
 bool testing::t_app::right_click(const t_what& what, at where) { return mouse(what, input::right, 1, "right_click", where); }
 bool testing::t_app::hover(const t_what& what, at where) { return mouse(what, input::left, 0, "hover", where); }
 
-bool testing::t_app::drag(const t_what& what, ImVec2 by, at where) {
+bool testing::t_app::drag(const t_what& what, t_vec2 by, at where) {
     if (!mouse(what, input::left, 0, "drag", where))
         return false;
-    ImVec2 from;
+    t_vec2 from;
     use([&from] {
         from = input::mouse_in_window();
         input::add_mouse_button(input::left, true);
@@ -275,7 +275,7 @@ bool testing::t_app::set(const t_what& what, double number, at where) {
     return true;
 }
 
-bool testing::t_app::click(ImVec2 pos, int button, int times, at where) {
+bool testing::t_app::click(t_vec2 pos, int button, int times, at where) {
     if (!there("click", where))
         return false;
     to_front();
@@ -297,7 +297,7 @@ bool testing::t_app::type(std::string_view text, at where) {
     to_front();
     for (const char* at = text.data(), *end = at + text.size(); at < end;) {
         unsigned int character = 0;
-        at += ImTextCharFromUtf8(&character, at, end);
+        at += read_character(&character, at, end);
         use([character] {
             if (character == '\n') {
                 input::add_key(keys::enter, true);
@@ -379,7 +379,7 @@ testing::t_app::t_picture testing::t_app::take() {
     step(true);
     t_picture picture;
     use([&picture] {
-        const ImVec2 size = platform::display_size() * platform::framebuffer_scale();
+        const t_vec2 size = platform::display_size() * platform::framebuffer_scale();
         picture = { platform::capture(), (int)size.x, (int)size.y };
     });
     return picture;
@@ -410,12 +410,12 @@ bool testing::t_app::same_as(const std::string& png, int tolerance, int pixels_o
     if (before_width != width || before_height != height)
         return fail("same_as: " + png + " is " + std::to_string(before_width) + "x" + std::to_string(before_height) + " and this is " + std::to_string(width) + "x" + std::to_string(height) + ", saved to " + keep(another), where);
     int off = 0;
-    ImRect part(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
+    t_rect part(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
     for (int i = 0; i < width * height; i++)
         for (int channel = 0; channel < 4; channel++)
             if (abs(now[i * 4 + channel] - before[i * 4 + channel]) > tolerance) {
                 off++;
-                part.Add(ImVec2((float)(i % width), (float)(i / width)));
+                part.Add(t_vec2((float)(i % width), (float)(i / width)));
                 break;
             }
     std::error_code ignored;

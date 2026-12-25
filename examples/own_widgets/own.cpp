@@ -27,10 +27,10 @@ void sparkline(const char* label, const float* values, int count) {
 	const t_rect& box = w.frame;
 	float highest = values[0], lowest = values[0];
 	for (int i = 1; i < count; i++) {
-		highest = ImMax(highest, values[i]);
-		lowest = ImMin(lowest, values[i]);
+		highest = larger(highest, values[i]);
+		lowest = smaller(lowest, values[i]);
 	}
-	const float range = ImMax(highest - lowest, 0.001f);
+	const float range = larger(highest - lowest, 0.001f);
 	const auto at = [&](int i) { return t_vec2(box.Min.x + box.GetWidth() * i / (count - 1), box.Max.y - box.GetHeight() * (values[i] - lowest) / range); };
 	for (int i = 1; i < count; i++)
 		w.drawlist->AddLine(at(i - 1), at(i), style::t_tone(style::tones::accent), 1.5f * style::scale);
@@ -48,8 +48,8 @@ bool rating(const char* label, int* stars) {
 	if (w.pressed)
 		*stars = under;
 	if (double given; accessibility::given_number(w.id, &given))
-		*stars = ImClamp((int)given, 0, most);
-	*stars = ImClamp(*stars + core::focus_key(w.id, keys::right) - core::focus_key(w.id, keys::left), 0, most);
+		*stars = clamp((int)given, 0, most);
+	*stars = clamp(*stars + core::focus_key(w.id, keys::right) - core::focus_key(w.id, keys::left), 0, most);
 
 	const float each = w.frame.GetWidth() / most;
 	for (int i = 0; i < most; i++) {

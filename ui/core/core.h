@@ -84,7 +84,21 @@ namespace celosia::core {
 	inline bool disabled = false; // items being added can't be used, see widgets::disabled
 	bool activated(t_id id); // it was clicked this frame
 	void hover(t_id id); // hovered whatever button() said, for one dragged outside of itself (the scrollbar)
-	ImGuiStorage* storage(); // values items keep between frames, by id
+
+	// what items remember between frames, by an id. a number, a position or something as small
+	void keep_bytes(t_id id, uint64_t bytes);
+	bool kept_bytes(t_id id, uint64_t* bytes);
+	template<class T> void keep(t_id id, const T& value) {
+		static_assert(sizeof(T) <= 8 && std::is_trivially_copyable_v<T>);
+		uint64_t bytes = 0;
+		memcpy(&bytes, &value, sizeof(T));
+		keep_bytes(id, bytes);
+	}
+	template<class T> T kept(t_id id, T otherwise) { // otherwise when nothing was kept for it
+		if (uint64_t bytes; kept_bytes(id, &bytes))
+			memcpy((void*)&otherwise, &bytes, sizeof(T));
+		return otherwise;
+	}
 
 	// the keyboard: tab and shift+tab go through the items in the order they're drawn, the arrows to the nearest one that way,
 	// enter and space press the one it's on, escape closes the popup it's in and goes back to what opened it. it scrolls what

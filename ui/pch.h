@@ -20,5 +20,16 @@
 #include <map>
 #include <vector>
 
+#include "basics.h"
 #include "../external/imgui/imgui.h"
 #include "../external/imgui/imgui_internal.h"
+
+// the types and the small functions go by their own names in the whole library
+using celosia::t_id, celosia::t_rgba, celosia::t_texture, celosia::t_drawlist, celosia::t_typeface;
+using celosia::t_vec2, celosia::t_vec4, celosia::t_color, celosia::t_rect;
+using celosia::smaller, celosia::larger, celosia::clamp, celosia::lerp, celosia::saturate;
+using celosia::whole, celosia::rounded, celosia::floored, celosia::length_squared, celosia::dot, celosia::pi;
+using celosia::rgba, celosia::white, celosia::packed, celosia::to_hsv, celosia::from_hsv;
+using celosia::hash, celosia::hash_bytes, celosia::hash_of;
+using celosia::last_character, celosia::no_character, celosia::read_character;
+using celosia::count;

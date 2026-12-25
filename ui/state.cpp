@@ -47,8 +47,8 @@ void ui::t_state::leave() {
 }
 
 ui::within::within(t_state& state) : state(state) {
-    IM_ASSERT(!core::surface() && "between frames, not while one is built");
-    IM_ASSERT(!state.inside && "it's the one being worked with already");
+    assert(!core::surface() && "between frames, not while one is built");
+    assert(!state.inside && "it's the one being worked with already");
     state.inside = true;
     const bool is_new = state.slots.empty();
     const float scale = style::scale;
@@ -62,7 +62,7 @@ ui::within::within(t_state& state) : state(state) {
 }
 
 ui::within::~within() {
-    IM_ASSERT(!core::surface() && "its frame isn't finished");
+    assert(!core::surface() && "its frame isn't finished");
     state.leave();
     state.inside = false;
 }

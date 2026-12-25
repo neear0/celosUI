@@ -18,7 +18,7 @@ namespace {
     };
 }
 static t_window asked_for; // the one being worked with, when it was
-static ImGuiID focus_before = 0; // in it
+static t_id focus_before = 0; // in it
 static int asked_count = 0; // of all of them
 static platform::t_preferences preferences;
 
@@ -28,7 +28,7 @@ static std::wstring wide(std::string_view text) {
     return out;
 }
 static int narrow_length(const std::wstring& text, int length) { return length <= 0 ? 0 : WideCharToMultiByte(CP_UTF8, 0, text.data(), length, nullptr, 0, nullptr, nullptr); }
-static int wide_length(std::string_view text, int length) { return length <= 0 ? 0 : MultiByteToWideChar(CP_UTF8, 0, text.data(), ImMin(length, (int)text.size()), nullptr, 0); }
+static int wide_length(std::string_view text, int length) { return length <= 0 ? 0 : MultiByteToWideChar(CP_UTF8, 0, text.data(), smaller(length, (int)text.size()), nullptr, 0); }
 static std::string narrow(const wchar_t* text) {
     const int length = (int)wcslen(text);
     std::string out((size_t)WideCharToMultiByte(CP_UTF8, 0, text, length, nullptr, 0, nullptr, nullptr), '\0');
@@ -78,7 +78,7 @@ static long control_type(const t_node& node) {
 namespace {
     struct t_place { // something in a window
         const t_window window;
-        const ImGuiID id;
+        const t_id id;
 
         template<class F> HRESULT look_up(const F& with) const { // with(tree, node), the tree stays as it is meanwhile
             const std::lock_guard lock(accessibility::tree_mutex);
@@ -101,7 +101,7 @@ namespace {
             return S_OK;
         }
 
-        UiaRect on_screen(const ImRect& rect) const {
+        UiaRect on_screen(const t_rect& rect) const {
             POINT corner = {};
             ClientToScreen(window.hwnd, &corner);
             return { corner.x + (double)rect.Min.x, corner.y + (double)rect.Min.y, (double)rect.GetWidth(), (double)rect.GetHeight() };
@@ -128,19 +128,19 @@ template<class... T> struct t_object : T... { // counts who holds it
     }
 };
 
-static IRawElementProviderSimple* element_of(const t_window& window, ImGuiID id);
+static IRawElementProviderSimple* element_of(const t_window& window, t_id id);
 
 // a part of a text box's text, in utf-16 like all of ui automation
 struct t_range : t_object<ITextRangeProvider>, t_place {
     int from, to;
     t_range(const t_place& place, int from, int to) : t_place(place), from(from), to(to) {}
 
-    struct t_text { std::wstring text; ImRect rect; };
+    struct t_text { std::wstring text; t_rect rect; };
     HRESULT read(t_text& out) { // the text may have become shorter
         const HRESULT found = look_up([&](const t_tree&, const t_node& node) { out = { wide(node.value), node.rect }; });
         const int size = (int)out.text.size();
-        from = ImClamp(from, 0, size);
-        to = ImClamp(to, from, size);
+        from = clamp(from, 0, size);
+        to = clamp(to, from, size);
         return found;
     }
 
@@ -158,7 +158,7 @@ struct t_range : t_object<ITextRangeProvider>, t_place {
     static int step(const std::wstring& text, TextUnit unit, int i, int by) { // to the start of the next or the last one
         const int size = (int)text.size();
         do i += by; while (i > 0 && i < size && !starts(text, unit, i));
-        return ImClamp(i, 0, size);
+        return clamp(i, 0, size);
     }
 
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID wanted, void** out) override {
@@ -235,7 +235,7 @@ struct t_range : t_object<ITextRangeProvider>, t_place {
     HRESULT STDMETHODCALLTYPE GetText(int longest, BSTR* out) override {
         t_text now;
         const HRESULT found = read(now);
-        *out = SysAllocStringLen(now.text.data() + from, (UINT)(longest < 0 ? to - from : ImMin(longest, to - from)));
+        *out = SysAllocStringLen(now.text.data() + from, (UINT)(longest < 0 ? to - from : smaller(longest, to - from)));
         return found;
     }
     HRESULT STDMETHODCALLTYPE Move(TextUnit unit, int count, int* moved) override {
@@ -300,8 +300,8 @@ struct t_range : t_object<ITextRangeProvider>, t_place {
 
 struct t_element : t_object<IRawElementProviderSimple, IRawElementProviderFragment, IRawElementProviderFragmentRoot, IInvokeProvider, IToggleProvider, IValueProvider,
     IRangeValueProvider, IExpandCollapseProvider, ISelectionItemProvider, ISelectionProvider, IScrollItemProvider, ITextProvider>, t_place {
-    static const ImGuiID root = 1;
-    t_element(const t_window& window, ImGuiID id) : t_place{ window, id } {}
+    static const t_id root = 1;
+    t_element(const t_window& window, t_id id) : t_place{ window, id } {}
 
     IRawElementProviderFragment* fragment() { return this; }
 
@@ -394,7 +394,7 @@ struct t_element : t_object<IRawElementProviderSimple, IRawElementProviderFragme
     // IRawElementProviderFragment
     HRESULT STDMETHODCALLTYPE Navigate(NavigateDirection direction, IRawElementProviderFragment** out) override {
         *out = nullptr;
-        ImGuiID to = 0;
+        t_id to = 0;
         look_up([&](const t_tree& tree, const t_node& node) {
             const int index = direction == NavigateDirection_Parent ? node.parent : direction == NavigateDirection_NextSibling ? node.next
                 : direction == NavigateDirection_PreviousSibling ? node.previous : direction == NavigateDirection_FirstChild ? node.first : node.last;
@@ -434,8 +434,8 @@ struct t_element : t_object<IRawElementProviderSimple, IRawElementProviderFragme
         *out = nullptr;
         POINT corner = {};
         ClientToScreen(window.hwnd, &corner);
-        const ImVec2 pos((float)(x - corner.x), (float)(y - corner.y));
-        ImGuiID at = 0;
+        const t_vec2 pos((float)(x - corner.x), (float)(y - corner.y));
+        t_id at = 0;
         look_up([&](const t_tree& tree, const t_node&) {
             if (const t_node* node = tree.at(pos))
                 at = node->id;
@@ -446,7 +446,7 @@ struct t_element : t_object<IRawElementProviderSimple, IRawElementProviderFragme
     }
     HRESULT STDMETHODCALLTYPE GetFocus(IRawElementProviderFragment** out) override {
         *out = nullptr;
-        ImGuiID focused = 0;
+        t_id focused = 0;
         look_up([&](const t_tree& tree, const t_node&) {
             if (const t_node* node = tree.focused())
                 focused = node->id;
@@ -516,7 +516,7 @@ struct t_element : t_object<IRawElementProviderSimple, IRawElementProviderFragme
     }
     HRESULT STDMETHODCALLTYPE get_SelectionContainer(IRawElementProviderSimple** out) override {
         *out = nullptr;
-        ImGuiID parent = 0;
+        t_id parent = 0;
         const HRESULT found = look_up([&](const t_tree& tree, const t_node& node) {
             if (node.parent >= 0 && is_picked_from(tree.nodes[node.parent].role))
                 parent = tree.nodes[node.parent].id;
@@ -536,12 +536,12 @@ struct t_element : t_object<IRawElementProviderSimple, IRawElementProviderFragme
     HRESULT STDMETHODCALLTYPE GetSelection(SAFEARRAY** out) override { // of a list, and of a text box
         *out = nullptr;
         IUnknown* selected = nullptr;
-        ImGuiID picked = 0;
+        t_id picked = 0;
         int from = -1, to = -1;
         const HRESULT found = look_up([&](const t_tree& tree, const t_node& node) {
             if (tells_text(node) && node.cursor >= 0) {
-                from = wide_length(node.value, ImMin(node.cursor, node.anchor));
-                to = wide_length(node.value, ImMax(node.cursor, node.anchor));
+                from = wide_length(node.value, smaller(node.cursor, node.anchor));
+                to = wide_length(node.value, larger(node.cursor, node.anchor));
             }
             for (int i = is_picked_from(node.role) ? node.first : -1; i >= 0; i = tree.nodes[i].next)
                 if (tree.nodes[i].state & accessibility::state_picked)
@@ -590,7 +590,7 @@ struct t_element : t_object<IRawElementProviderSimple, IRawElementProviderFragme
     }
 };
 
-static IRawElementProviderSimple* element_of(const t_window& window, ImGuiID id) { return static_cast<IRawElementProviderSimple*>(new t_element(window, id)); }
+static IRawElementProviderSimple* element_of(const t_window& window, t_id id) { return static_cast<IRawElementProviderSimple*>(new t_element(window, id)); }
 
 LRESULT celosia_win32::ui_automation::asked(HWND hwnd, WPARAM w_param, LPARAM l_param) {
     if (!asked_for.hwnd) {
@@ -629,7 +629,7 @@ void celosia_win32::ui_automation::refresh_preferences() {
     preferences.high_contrast = SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(contrast), &contrast, 0) && contrast.dwFlags & HCF_HIGHCONTRASTON;
     const auto color = [](int which) {
         const COLORREF c = GetSysColor(which);
-        return ImColor((int)GetRValue(c), (int)GetGValue(c), (int)GetBValue(c));
+        return t_color((int)GetRValue(c), (int)GetGValue(c), (int)GetBValue(c));
     };
     preferences.background = color(COLOR_WINDOW);
     preferences.text = color(COLOR_WINDOWTEXT);
@@ -641,18 +641,18 @@ const platform::t_preferences& celosia::platform::preferences() { return ::prefe
 void celosia::platform::describe(const t_tree& before, const t_tree& now) { // on the ui's thread, the only one that changes them
     if (!asked_for.hwnd || !UiaClientsAreListening())
         return;
-    const auto with = [](ImGuiID id, const auto& raise) {
+    const auto with = [](t_id id, const auto& raise) {
         IRawElementProviderSimple* element = element_of(asked_for, id);
         raise(element);
         element->Release();
     };
-    const auto changed = [&](ImGuiID id, PROPERTYID property, VARIANT to) {
+    const auto changed = [&](t_id id, PROPERTYID property, VARIANT to) {
         VARIANT from;
         VariantInit(&from);
         with(id, [&](IRawElementProviderSimple* element) { UiaRaiseAutomationPropertyChangedEvent(element, property, from, to); });
         VariantClear(&to);
     };
-    const auto happened = [&](ImGuiID id, EVENTID event) { with(id, [&](IRawElementProviderSimple* element) { UiaRaiseAutomationEvent(element, event); }); };
+    const auto happened = [&](t_id id, EVENTID event) { with(id, [&](IRawElementProviderSimple* element) { UiaRaiseAutomationEvent(element, event); }); };
     const auto text = [](const std::string& value) {
         VARIANT out;
         VariantInit(&out);
@@ -716,7 +716,7 @@ void celosia::platform::describe(const t_tree& before, const t_tree& now) { // o
     }
 
     const t_node* focused = input::focused() ? now.focused() : nullptr;
-    const ImGuiID focus = focused ? focused->id : 0;
+    const t_id focus = focused ? focused->id : 0;
     if (focus && focus != focus_before)
         happened(focus, UIA_AutomationFocusChangedEventId);
     focus_before = focus;

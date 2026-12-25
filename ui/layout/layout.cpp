@@ -16,21 +16,21 @@ static void fill_in(const t_cell& cell, int index) { // index: its ids are its o
         celosia::core::pop_id();
 }
 
-static ImVec2 measure_in(const t_cell& cell, int index, ImVec2 size, bool fills) { // in a cell that big at the cursor
+static t_vec2 measure_in(const t_cell& cell, int index, t_vec2 size, bool fills) { // in a cell that big at the cursor
     using namespace celosia;
     core::begin_measure();
-    const ImVec2 pos = core::cursor();
-    const core::t_cell_before before = core::begin_cell(ImRect(pos, pos + size), fills);
+    const t_vec2 pos = core::cursor();
+    const core::t_cell_before before = core::begin_cell(t_rect(pos, pos + size), fills);
     fill_in(cell, index);
-    const ImVec2 out = core::end_cell(before);
+    const t_vec2 out = core::end_cell(before);
     core::end_measure();
-    return ImMax(out, ImVec2(0.f, 0.f));
+    return larger(out, t_vec2(0.f, 0.f));
 }
 
 // what each gets of room. the ones that grow share what's left, one that hits its limit leaves the rest to the others
 static void share(const t_size* sizes, int count, float room, float* out) {
     const float scale = celosia::style::scale;
-    const auto at_scale = [&](float size) { return size == FLT_MAX ? FLT_MAX : IM_ROUND(size * scale); };
+    const auto at_scale = [&](float size) { return size == FLT_MAX ? FLT_MAX : rounded(size * scale); };
     float left = room;
     bool settled[max_cells] = {};
     for (int i = 0; i < count; i++)
@@ -48,12 +48,12 @@ static void share(const t_size* sizes, int count, float room, float* out) {
         const auto get = [&](int i) { return left * sizes[i].grows / shares; };
         for (int i = 0; i < count; i++)
             if (!settled[i])
-                over += ImClamp(get(i), at_scale(sizes[i].min), ImMax(at_scale(sizes[i].min), at_scale(sizes[i].max))) - get(i);
+                over += clamp(get(i), at_scale(sizes[i].min), larger(at_scale(sizes[i].min), at_scale(sizes[i].max))) - get(i);
         float taken = 0.f;
         for (int i = 0; i < count; i++) { // too much: the ones at their least are settled, too little: the ones at their most
             if (settled[i])
                 continue;
-            const float least = at_scale(sizes[i].min), most = ImMax(least, at_scale(sizes[i].max));
+            const float least = at_scale(sizes[i].min), most = larger(least, at_scale(sizes[i].max));
             const bool at_least = over > 0.f && get(i) < least, at_most = over < 0.f && get(i) > most;
             if (at_least || at_most) {
                 out[i] = at_least ? least : most;
@@ -68,97 +68,97 @@ static void share(const t_size* sizes, int count, float room, float* out) {
         float at = 0.f; // on whole pixels, the last one ends where the room does
         for (int i = 0; i < count; i++)
             if (!settled[i]) {
-                const float least = at_scale(sizes[i].min), most = ImMax(least, at_scale(sizes[i].max));
-                const float to = at + ImClamp(get(i), least, most);
-                out[i] = ImMax(IM_ROUND(to) - IM_ROUND(at), 0.f);
+                const float least = at_scale(sizes[i].min), most = larger(least, at_scale(sizes[i].max));
+                const float to = at + clamp(get(i), least, most);
+                out[i] = larger(rounded(to) - rounded(at), 0.f);
                 at = to;
             }
     }
 }
 
-static void sizes_of(const t_size* sizes, const t_cell* cells, int count, ImVec2 room, bool across, float* out) {
+static void sizes_of(const t_size* sizes, const t_cell* cells, int count, t_vec2 room, bool across, float* out) {
     const float scale = celosia::style::scale;
     std::fill_n(out, count, 0.f);
     for (int i = 0; i < count; i++) {
         if (sizes[i].fits) {
-            const ImVec2 size = measure_in(cells[i], i, room, !across);
-            const float fitting = ceilf(across ? size.x : size.y), least = IM_ROUND(sizes[i].min * scale);
-            out[i] = ImMax(least, sizes[i].max == FLT_MAX ? fitting : ImMin(fitting, IM_ROUND(sizes[i].max * scale)));
+            const t_vec2 size = measure_in(cells[i], i, room, !across);
+            const float fitting = ceilf(across ? size.x : size.y), least = rounded(sizes[i].min * scale);
+            out[i] = larger(least, sizes[i].max == FLT_MAX ? fitting : smaller(fitting, rounded(sizes[i].max * scale)));
         }
         else if (sizes[i].grows <= 0.f)
-            out[i] = IM_ROUND(sizes[i].size * scale);
+            out[i] = rounded(sizes[i].size * scale);
     }
-    share(sizes, count, (across ? room.x : room.y) - IM_ROUND(celosia::style::layout::gap) * (count - 1), out);
+    share(sizes, count, (across ? room.x : room.y) - rounded(celosia::style::layout::gap) * (count - 1), out);
 }
 
 void celosia::layout::row(const t_size* sizes, const t_cell* cells, int count) {
-    IM_ASSERT(count <= max_cells);
-    count = ImMin(count, max_cells);
+    assert(count <= max_cells);
+    count = smaller(count, max_cells);
     if (count <= 0)
         return;
-    const ImVec2 pos = core::cursor(), room = core::room();
-    const float gap = IM_ROUND(style::layout::gap);
+    const t_vec2 pos = core::cursor(), room = core::room();
+    const float gap = rounded(style::layout::gap);
     float widths[max_cells], heights[max_cells] = {};
     sizes_of(sizes, cells, count, room, true, widths);
     float tallest = 0.f;
     if (style::layout::align > 0.f)
         for (int i = 0; i < count; i++) {
-            heights[i] = measure_in(cells[i], i, ImVec2(widths[i], room.y), !sizes[i].fits).y;
-            tallest = ImMax(tallest, heights[i]);
+            heights[i] = measure_in(cells[i], i, t_vec2(widths[i], room.y), !sizes[i].fits).y;
+            tallest = larger(tallest, heights[i]);
         }
     float x = pos.x, bottom = pos.y;
     for (int i = 0; i < count; i++) {
-        const ImVec2 at(x, pos.y + IM_TRUNC((tallest - heights[i]) * style::layout::align));
-        const core::t_cell_before before = core::begin_cell(ImRect(at, ImVec2(x + widths[i], pos.y + room.y)), !sizes[i].fits);
+        const t_vec2 at(x, pos.y + whole((tallest - heights[i]) * style::layout::align));
+        const core::t_cell_before before = core::begin_cell(t_rect(at, t_vec2(x + widths[i], pos.y + room.y)), !sizes[i].fits);
         fill_in(cells[i], i);
-        bottom = ImMax(bottom, at.y + core::end_cell(before).y);
+        bottom = larger(bottom, at.y + core::end_cell(before).y);
         x += widths[i] + gap;
     }
-    core::layout(ImVec2(x - gap - pos.x, bottom - pos.y));
+    core::layout(t_vec2(x - gap - pos.x, bottom - pos.y));
 }
 
 void celosia::layout::column(const t_size* sizes, const t_cell* cells, int count, float height) {
-    IM_ASSERT(count <= max_cells);
-    count = ImMin(count, max_cells);
+    assert(count <= max_cells);
+    count = smaller(count, max_cells);
     if (count <= 0)
         return;
-    const ImVec2 pos = core::cursor(), room(core::room().x, height > 0.f ? height : core::room().y);
-    const float gap = IM_ROUND(style::layout::gap);
+    const t_vec2 pos = core::cursor(), room(core::room().x, height > 0.f ? height : core::room().y);
+    const float gap = rounded(style::layout::gap);
     float heights[max_cells];
     sizes_of(sizes, cells, count, room, false, heights);
     float y = pos.y;
     for (int i = 0; i < count; i++) {
-        const core::t_cell_before before = core::begin_cell(ImRect(ImVec2(pos.x, y), ImVec2(pos.x + room.x, y + heights[i])), true);
+        const core::t_cell_before before = core::begin_cell(t_rect(t_vec2(pos.x, y), t_vec2(pos.x + room.x, y + heights[i])), true);
         fill_in(cells[i], i);
         core::end_cell(before);
         y += heights[i] + gap;
     }
-    core::layout(ImVec2(room.x, y - gap - pos.y));
+    core::layout(t_vec2(room.x, y - gap - pos.y));
 }
 
 void celosia::layout::grid(float min_width, int count, void (*fill)(void* data, int index), void* data) {
     if (count <= 0)
         return;
-    const ImVec2 pos = core::cursor(), room = core::room();
-    const float gap = IM_ROUND(style::layout::gap), least = ImMax(IM_ROUND(min_width * style::scale), 1.f);
-    const int columns = ImMax((int)((room.x + gap) / (least + gap)), 1);
+    const t_vec2 pos = core::cursor(), room = core::room();
+    const float gap = rounded(style::layout::gap), least = larger(rounded(min_width * style::scale), 1.f);
+    const int columns = larger((int)((room.x + gap) / (least + gap)), 1);
     const float width = (room.x - gap * (columns - 1)) / columns;
     float y = pos.y;
     for (int i = 0; i < count; i += columns) {
         float bottom = y;
-        for (int k = i; k < ImMin(i + columns, count); k++) {
-            const float left = pos.x + IM_ROUND((width + gap) * (k - i)), right = pos.x + IM_ROUND((width + gap) * (k - i) + width);
-            const core::t_cell_before before = core::begin_cell(ImRect(left, y, right, pos.y + room.y), true);
+        for (int k = i; k < smaller(i + columns, count); k++) {
+            const float left = pos.x + rounded((width + gap) * (k - i)), right = pos.x + rounded((width + gap) * (k - i) + width);
+            const core::t_cell_before before = core::begin_cell(t_rect(left, y, right, pos.y + room.y), true);
             core::push_id(k);
             fill(data, k);
             core::pop_id();
-            bottom = ImMax(bottom, y + core::end_cell(before).y);
+            bottom = larger(bottom, y + core::end_cell(before).y);
         }
         y = bottom + gap;
     }
-    core::layout(ImVec2(room.x, y - gap - pos.y));
+    core::layout(t_vec2(room.x, y - gap - pos.y));
 }
 
-ImVec2 celosia::layout::measure_cell(const t_cell& fill, float width) {
-    return measure_in(fill, -1, ImVec2(width > 0.f ? width : core::room().x, core::room().y), core::fill_width(-1.f) >= 0.f);
+t_vec2 celosia::layout::measure_cell(const t_cell& fill, float width) {
+    return measure_in(fill, -1, t_vec2(width > 0.f ? width : core::room().x, core::room().y), core::fill_width(-1.f) >= 0.f);
 }

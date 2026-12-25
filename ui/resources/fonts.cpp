@@ -9,7 +9,7 @@
 #include "system_fonts.h"
 #include <algorithm>
 
-// freetype draws a character into the texture the first time an ImFont is asked for it, and present() sends the part that
+// freetype draws a character into the texture the first time an t_typeface is asked for it, and present() sends the part that
 // changed to the gpu. when the texture is full the next frame starts with a bigger, empty one, and only the characters
 // still in use come back into it. fonts only come from memory compiled into the binary, the font parser isn't safe to run
 // on files someone else could have placed. what they don't have windows can draw (system_fonts.h)
@@ -28,12 +28,12 @@ namespace {
         float scale;
         e_hinting hinting;
     };
-    struct t_size : ImFont { // the characters of a font at a size it isn't used at right now, another ui may have another scale
+    struct t_size : t_typeface { // the characters of a font at a size it isn't used at right now, another ui may have another scale
         float ascent, em;
 
-        t_size(ImFontAtlas* atlas, float size, float ascent, float em) : ImFont(atlas, size), ascent(ascent), em(em) {}
+        t_size(ImFontAtlas* atlas, float size, float ascent, float em) : t_typeface(atlas, size), ascent(ascent), em(em) {}
     };
-    struct t_added : ImFont { // what add() and get() return
+    struct t_added : t_typeface { // what add() and get() return
         std::string name;
         t_font font;
         t_face* face;
@@ -41,7 +41,7 @@ namespace {
         float em = 0.f;     // the size fallbacks are given to look as big
         std::vector<std::unique_ptr<t_size>> sizes; // the other ones
 
-        t_added(ImFontAtlas* atlas) : ImFont(atlas, 1.f) {}
+        t_added(ImFontAtlas* atlas) : t_typeface(atlas, 1.f) {}
     };
     struct t_shelf { // a row of characters about as tall as each other
         int y, height, used;
@@ -57,7 +57,7 @@ namespace {
     int width = 1024, height = 512;
     constexpr int largest = 4096; // what every gpu takes
     constexpr int gap = 1;        // between characters, so they don't bleed into each other
-    std::vector<ImU32> pixels;
+    std::vector<t_rgba> pixels;
     std::vector<t_shelf> shelves;
     int shelves_end = 0;
     bool send_all = false;        // the texture has nothing of it
@@ -70,7 +70,7 @@ namespace {
         float scale = 1.f;
         celosia::resources::emoji::t_joined joined;
     } colors;
-    constexpr unsigned int first_joined = IM_UNICODE_CODEPOINT_MAX + 1;
+    constexpr unsigned int first_joined = last_character + 1;
     constexpr size_t most_joined = 4096;
     struct t_together {
         std::string text;
@@ -113,7 +113,7 @@ static bool place(int w, int h, int* x, int* y) { // finds room in the texture
 }
 
 static void clear_texture() { // empties it, but for what the draw lists need to be there: a white pixel and lines of every width
-    pixels.assign((size_t)width * height, IM_COL32(255, 255, 255, 0));
+    pixels.assign((size_t)width * height, rgba(255, 255, 255, 0));
     shelves.clear();
     shelves_end = gap;
     full = false;
@@ -128,20 +128,20 @@ static void clear_texture() { // empties it, but for what the draw lists need to
     shaped_by_word.clear();
     celosia::resources::shaping::clear();
 
-    const ImVec2 texel(1.f / width, 1.f / height);
+    const t_vec2 texel(1.f / width, 1.f / height);
     int x = 0, y = 0;
     const int lines_width = IM_DRAWLIST_TEX_LINES_WIDTH_MAX + 2; // the widest one with an empty pixel at both ends
     place(lines_width, IM_DRAWLIST_TEX_LINES_WIDTH_MAX + 1, &x, &y);
     for (int n = 0; n <= IM_DRAWLIST_TEX_LINES_WIDTH_MAX; n++) {
         const int left = x + (lines_width - n) / 2;
-        std::fill_n(&pixels[(size_t)(y + n) * width + left], n, IM_COL32_WHITE);
+        std::fill_n(&pixels[(size_t)(y + n) * width + left], n, white);
         const float v = (y + n + 0.5f) * texel.y;
-        atlas.TexUvLines[n] = ImVec4((left - 1) * texel.x, v, (left + n + 1) * texel.x, v);
+        atlas.TexUvLines[n] = t_vec4((left - 1) * texel.x, v, (left + n + 1) * texel.x, v);
     }
     place(2, 2, &x, &y);
     for (int i = 0; i < 4; i++)
-        pixels[(size_t)(y + i / 2) * width + x + i % 2] = IM_COL32_WHITE;
-    atlas.TexUvWhitePixel = ImVec2((x + 0.5f) * texel.x, (y + 0.5f) * texel.y);
+        pixels[(size_t)(y + i / 2) * width + x + i % 2] = white;
+    atlas.TexUvWhitePixel = t_vec2((x + 0.5f) * texel.x, (y + 0.5f) * texel.y);
 
     send_all = true;
     celosia::ui::redraw(); // the same place in it isn't the same picture anymore
@@ -176,11 +176,11 @@ static void set_size(t_face* face, float size) { // the height of a line, or the
     face->size = size;
     FT_Size_RequestRec request = {};
     request.type = size < 0.f ? FT_SIZE_REQUEST_TYPE_NOMINAL : FT_SIZE_REQUEST_TYPE_REAL_DIM;
-    request.height = (FT_Long)(ImFabs(size) * 64.f);
+    request.height = (FT_Long)(fabsf(size) * 64.f);
     FT_Request_Size(face->face, &request);
 }
 
-static float size_now(const t_added* font) { return ImMax(1.f, IM_TRUNC(font->font.size * celosia::style::scale)); } // whole pixels, lines are laid out on them
+static float size_now(const t_added* font) { return larger(1.f, whole(font->font.size * celosia::style::scale)); } // whole pixels, lines are laid out on them
 
 static void measure(t_added* font) { // for its size at the current scale
     font->FontSize = size_now(font);
@@ -232,7 +232,7 @@ static void put(t_added* font, ImFontGlyph* glyph, int w, int h, int left, int t
         return;
     }
     for (int row = 0; row < h; row++) {
-        ImU32* to = &pixels[(size_t)(y + row) * width + x];
+        t_rgba* to = &pixels[(size_t)(y + row) * width + x];
         for (int i = 0; i < w; i++)
             to[i] = color(i, row);
     }
@@ -251,17 +251,17 @@ static void put(t_added* font, ImFontGlyph* glyph, FT_GlyphSlot slot) { // what 
     const FT_Bitmap& bitmap = slot->bitmap;
     glyph->AdvanceX = (float)((slot->advance.x + 63) >> 6);
     glyph->Colored = bitmap.pixel_mode == FT_PIXEL_MODE_BGRA;
-    put(font, glyph, (int)bitmap.width, (int)bitmap.rows, slot->bitmap_left, slot->bitmap_top, [&](int x, int y) -> ImU32 {
+    put(font, glyph, (int)bitmap.width, (int)bitmap.rows, slot->bitmap_left, slot->bitmap_top, [&](int x, int y) -> t_rgba {
         const unsigned char* row = bitmap.buffer + y * bitmap.pitch;
         if (bitmap.pixel_mode == FT_PIXEL_MODE_MONO)
-            return IM_COL32(255, 255, 255, (row[x >> 3] >> (7 - (x & 7)) & 1) * 255);
+            return rgba(255, 255, 255, (row[x >> 3] >> (7 - (x & 7)) & 1) * 255);
         if (bitmap.pixel_mode != FT_PIXEL_MODE_BGRA)
-            return IM_COL32(255, 255, 255, row[x]);
+            return rgba(255, 255, 255, row[x]);
         const unsigned char* from = row + x * 4; // multiplied by its alpha
         const int alpha = from[3];
         if (alpha == 0)
-            return IM_COL32(255, 255, 255, 0);
-        return IM_COL32(ImMin(from[2] * 255 / alpha, 255), ImMin(from[1] * 255 / alpha, 255), ImMin(from[0] * 255 / alpha, 255), alpha);
+            return rgba(255, 255, 255, 0);
+        return rgba(smaller(from[2] * 255 / alpha, 255), smaller(from[1] * 255 / alpha, 255), smaller(from[0] * 255 / alpha, 255), alpha);
     });
 }
 
@@ -275,7 +275,7 @@ static bool draw_system(t_added* font, std::string_view text, bool color, ImFont
     glyph->Colored = drawn.colored;
     put(font, glyph, drawn.width, drawn.height, drawn.left, drawn.top, [&](int x, int y) {
         const unsigned char* at = &drawn.pixels[((size_t)y * drawn.width + x) * 4];
-        return IM_COL32(at[0], at[1], at[2], at[3]);
+        return rgba(at[0], at[1], at[2], at[3]);
     });
     return true;
 }
@@ -386,7 +386,7 @@ static bool draw_shaped(t_added* font, const t_shaped& what, ImFontGlyph* glyph)
     return draw(font, face, fallback_with(font, face), what.index, glyph);
 }
 
-celosia::resources::shaping::t_source celosia::resources::shaping::source(ImFont* im, unsigned int c) {
+celosia::resources::shaping::t_source celosia::resources::shaping::source(t_typeface* im, unsigned int c) {
     const t_added* font = static_cast<t_added*>(im);
     const t_face* face = FT_Get_Char_Index(font->face->face, c) ? font->face : nullptr;
     for (size_t i = 0; !face && i < fallbacks.size(); i++)
@@ -410,7 +410,7 @@ unsigned int celosia::resources::shaping::glyph(int face, unsigned int index) {
     return number;
 }
 
-unsigned int celosia::resources::shaping::word(ImFont* im, std::string_view text) {
+unsigned int celosia::resources::shaping::word(t_typeface* im, std::string_view text) {
     if (!system_fonts::available())
         return 0;
     const auto known = shaped_by_word.find(text);
@@ -426,7 +426,7 @@ unsigned int celosia::resources::shaping::word(ImFont* im, std::string_view text
     return shaped_by_word[text] = drawn ? number : 0;
 }
 
-static void load(ImFont* im, unsigned int c) { // ImFontAtlas::LoadGlyph
+static void load(t_typeface* im, unsigned int c) { // ImFontAtlas::LoadGlyph
     t_added* font = static_cast<t_added*>(im);
     ImFontGlyph glyph = {};
     if (c == '\t')
@@ -441,14 +441,14 @@ static void load(ImFont* im, unsigned int c) { // ImFontAtlas::LoadGlyph
         ;
     else if (char text[4]; c > 32 && c < first_joined && draw_system(font, celosia::resources::emoji::utf8(c, text), false, &glyph))
         ;
-    else if (c != IM_UNICODE_CODEPOINT_INVALID && c != '?') // the replacement character, a question mark if there's none either
-        glyph = *font->FindGlyph(IM_UNICODE_CODEPOINT_INVALID);
+    else if (c != no_character && c != '?') // the replacement character, a question mark if there's none either
+        glyph = *font->FindGlyph(no_character);
     else if (c != '?')
         glyph = *font->FindGlyph('?');
     font->AddGlyph(c, glyph);
 }
 
-static ImFont* add_new(const std::string& name, const t_font& font, t_face* face) {
+static t_typeface* add_new(const std::string& name, const t_font& font, t_face* face) {
     if (pixels.empty()) {
         atlas.LoadGlyph = load;
         atlas.LastLineBreak = [](const char* line, const char* at, const char* end) { return line + celosia::resources::breaks::last({ line, (size_t)(end - line) }, 0, (int)(at - line)); };
@@ -464,13 +464,13 @@ static ImFont* add_new(const std::string& name, const t_font& font, t_face* face
     return added;
 }
 
-ImFont* celosia::resources::fonts::add(const std::string& name, const t_font& font) {
+t_typeface* celosia::resources::fonts::add(const std::string& name, const t_font& font) {
     t_face* face = open(font.data, font.data_size);
     if (!face) {
         std::cerr << "[fonts] \"" << name << "\" isn't a font that can be used" << std::endl;
         return nullptr;
     }
-    ImFont* replaced = nullptr;
+    t_typeface* replaced = nullptr;
     const std::string styled = name + "##";
     for (const auto& added : list)
         if (const bool made = added->name.starts_with(styled); made || added->name == name) { // the first is the one add() made, the ones after it are other sizes of it, bold or slanted
@@ -490,15 +490,15 @@ ImFont* celosia::resources::fonts::add(const std::string& name, const t_font& fo
     return replaced ? replaced : add_new(name, font, face);
 }
 
-ImFont* celosia::resources::fonts::get(std::string_view name) {
+t_typeface* celosia::resources::fonts::get(std::string_view name) {
     for (const auto& font : list)
         if (font->name == name)
             return font.get();
-    IM_ASSERT(!list.empty() && "add a font first, initialize::fonts() has the default ones");
+    assert(!list.empty() && "add a font first, initialize::fonts() has the default ones");
     return list[0].get();
 }
 
-ImFont* celosia::resources::fonts::get(std::string_view name, float size) {
+t_typeface* celosia::resources::fonts::get(std::string_view name, float size) {
     const t_added* named = static_cast<t_added*>(get(name));
     for (const auto& font : list)
         if (font->font.size == size && font->name == named->name)
@@ -512,7 +512,7 @@ bool celosia::resources::fonts::has(std::string_view name) {
     return std::any_of(list.begin(), list.end(), [name](const auto& font) { return font->name == name; });
 }
 
-ImFont* celosia::resources::fonts::styled(const ImFont* of, float size, bool bold, bool italic) {
+t_typeface* celosia::resources::fonts::styled(const t_typeface* of, float size, bool bold, bool italic) {
     const t_added* const from = static_cast<const t_added*>(of);
     const std::string_view name = from->name;
     const char* const as = bold && italic ? "##bold italic" : bold ? "##bold" : italic ? "##italic" : "";
@@ -526,9 +526,9 @@ ImFont* celosia::resources::fonts::styled(const ImFont* of, float size, bool bol
     return add_new(from->name + as, font, from->face);
 }
 
-float celosia::resources::fonts::size_of(const ImFont* font) { return static_cast<const t_added*>(font)->font.size; }
-float celosia::resources::fonts::line_height(const ImFont* font) { return font->FontSize; }
-float celosia::resources::fonts::baseline(const ImFont* font) { return static_cast<const t_added*>(font)->ascent; }
+float celosia::resources::fonts::size_of(const t_typeface* font) { return static_cast<const t_added*>(font)->font.size; }
+float celosia::resources::fonts::line_height(const t_typeface* font) { return font->FontSize; }
+float celosia::resources::fonts::baseline(const t_typeface* font) { return static_cast<const t_added*>(font)->ascent; }
 
 bool celosia::resources::fonts::add_fallback(const unsigned char* data, int data_size, float scale, e_hinting hinting) {
     t_face* face = open(data, data_size);
@@ -567,7 +567,7 @@ bool celosia::resources::fonts::use_emoji(const unsigned char* data, int data_si
 }
 
 int celosia::resources::fonts::next(const char* text, const char* end, unsigned int* c) {
-    const int length = ImTextCharFromUtf8(c, text, end);
+    const int length = read_character(c, text, end);
     const int joined = atlas.JoinChars ? join(text, end, c) : 0;
     return joined ? joined : length;
 }
@@ -594,7 +594,7 @@ void celosia::resources::fonts::new_frame() {
 
     if (atlas.TexID && !grows)
         return;
-    const ImTextureID texture = platform::create_texture((const unsigned char*)pixels.data(), width, height, false);
+    const t_texture texture = platform::create_texture((const unsigned char*)pixels.data(), width, height, false);
     if (!texture)
         std::cerr << "[fonts] a texture of " << width << "x" << height << " pixels for the text couldn't be made" << std::endl;
     release();

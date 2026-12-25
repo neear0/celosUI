@@ -164,9 +164,9 @@ void celosia_win32::effect_renderer::upload_batch() {
     d3d::device_context->PSSetConstantBuffers(1, 1, &batch_buffer); // nothing else uses 1, it stays
 }
 
-static D3D11_RECT to_d3d(const ImRect& rect) { return { (LONG)rect.Min.x, (LONG)rect.Min.y, (LONG)rect.Max.x, (LONG)rect.Max.y }; }
+static D3D11_RECT to_d3d(const t_rect& rect) { return { (LONG)rect.Min.x, (LONG)rect.Min.y, (LONG)rect.Max.x, (LONG)rect.Max.y }; }
 
-static void cover_parts(const celosia::core::changes::t_region& parts, ImVec2 size, ID3D11PixelShader* shader) { // of a target that big. cover.hlsl is set
+static void cover_parts(const celosia::core::changes::t_region& parts, t_vec2 size, ID3D11PixelShader* shader) { // of a target that big. cover.hlsl is set
     ID3D11DeviceContext* context = celosia_win32::d3d::device_context;
     const D3D11_VIEWPORT whole = { 0.f, 0.f, size.x, size.y, 0.f, 1.f };
     context->RSSetViewports(1, &whole);
@@ -228,10 +228,10 @@ static void blur_backdrop(const celosia::core::drawing::t_copy& copy) { // after
         const celosia::core::drawing::t_pass& pass = passes[i];
         const t_level& level = levels[pass.level];
         ID3D11ShaderResourceView* none[1 + celosia::effects::max_textures] = {};
-        context->PSSetShaderResources(0, IM_ARRAYSIZE(none), none); // one may still be the level that's drawn into now
+        context->PSSetShaderResources(0, (UINT)std::size(none), none); // one may still be the level that's drawn into now
         context->OMSetRenderTargets(1, &level.target, nullptr);
         context->PSSetShaderResources(0, 1, &levels[pass.level - 1].view);
-        cover_parts(pass.parts, ImVec2((float)level.width, (float)level.height), pass.soften ? soften : halve);
+        cover_parts(pass.parts, t_vec2((float)level.width, (float)level.height), pass.soften ? soften : halve);
     }
 
     context->OMSetRenderTargets(1, &celosia_win32::d3d::canvas_view, nullptr);
@@ -276,11 +276,11 @@ bool celosia::platform::replace_shader(const effects::t_shader& shader, const vo
     return true;
 }
 
-void celosia::platform::draw_effect(const ImDrawList*, const ImDrawCmd* command) {
+void celosia::platform::draw_effect(const t_drawlist*, const ImDrawCmd* command) {
     bind(effects::commands[(size_t)(intptr_t)command->UserCallbackData]);
 }
 
-ImTextureID celosia::platform::backdrop_texture() {
+t_texture celosia::platform::backdrop_texture() {
     return backdrop_view ? &backdrop_view : nullptr;
 }
 

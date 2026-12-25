@@ -14,9 +14,9 @@ static int last_node = -1;
 static t_action action;             // this frame's
 static int waited = 0;              // frames, for what's pressed to scroll into view
 static int passed_over = 0;         // frames in which the keyboard went elsewhere
-static const ImGuiID root_id = 1;
+static const t_id root_id = 1;
 
-const t_node* t_tree::find(ImGuiID id) const {
+const t_node* t_tree::find(t_id id) const {
     const auto at = std::lower_bound(ids.begin(), ids.end(), std::pair(id, 0));
     return at != ids.end() && at->first == id ? &nodes[at->second] : nullptr;
 }
@@ -28,7 +28,7 @@ const t_node* t_tree::focused() const {
     return nullptr;
 }
 
-const t_node* t_tree::at(ImVec2 pos) const {
+const t_node* t_tree::at(t_vec2 pos) const {
     const t_node* found = nullptr;
     int level = -1;
     for (int i = 1; i < count; i++) {
@@ -153,21 +153,21 @@ static void act() { // what a reader asked for, one a frame
         core::press(action.id);
 }
 
-bool celosia::accessibility::given_number(ImGuiID id, double* number) {
+bool celosia::accessibility::given_number(t_id id, double* number) {
     if (action.what != e_action::set_number || action.id != id || core::disabled || core::measuring())
         return false;
     *number = action.number;
     return true;
 }
 
-bool celosia::accessibility::given_text(ImGuiID id, std::string* text) {
+bool celosia::accessibility::given_text(t_id id, std::string* text) {
     if (action.what != e_action::set_text || action.id != id || core::disabled || core::measuring())
         return false;
     *text = action.text;
     return true;
 }
 
-bool celosia::accessibility::given_selection(ImGuiID id, int* from, int* to) {
+bool celosia::accessibility::given_selection(t_id id, int* from, int* to) {
     if (action.what != e_action::select || action.id != id || core::disabled || core::measuring())
         return false;
     *from = action.from;
@@ -177,7 +177,7 @@ bool celosia::accessibility::given_selection(ImGuiID id, int* from, int* to) {
 
 static t_tree& building() { return own->trees[1 - own->current]; }
 
-static int add(ImGuiID id, e_role role, const char* label, const t_about& about, int parent) {
+static int add(t_id id, e_role role, const char* label, const t_about& about, int parent) {
     using namespace celosia;
     t_tree& tree = building();
     if (tree.count == (int)tree.nodes.size())
@@ -186,7 +186,7 @@ static int add(ImGuiID id, e_role role, const char* label, const t_about& about,
     t_node& node = tree.nodes[index];
     t_node* const in = parent >= 0 ? &tree.nodes[parent] : nullptr;
     if (id == 0) // the how manieth of them in there it is
-        id = ImHashData(&in->unnamed, sizeof(in->unnamed), in->id + 1), in->unnamed++;
+        id = hash_of(in->unnamed, in->id + 1), in->unnamed++;
 
     node.id = id;
     node.role = role;
@@ -197,7 +197,7 @@ static int add(ImGuiID id, e_role role, const char* label, const t_about& about,
     node.amount = about.amount, node.min = about.min, node.max = about.max, node.step = about.step;
     node.position = about.position, node.count = about.count;
     node.cursor = node.anchor = -1;
-    node.rect = node.shown = ImRect();
+    node.rect = node.shown = t_rect();
     node.parent = parent;
     node.first = node.last = node.next = node.previous = -1;
     node.is_item = false;
@@ -226,7 +226,7 @@ void celosia::accessibility::item(e_role role, const char* label, const t_about&
     const core::t_last& last = core::last;
     last_node = add(last.id, role, label, about, parents.back());
     t_node& node = building().nodes[last_node];
-    const ImRect clip = core::clip_in_window(last.surface);
+    const t_rect clip = core::clip_in_window(last.surface);
     node.rect = core::in_window(last.rect);
     node.is_item = last.id != 0;
     if (last.takes_focus)
@@ -277,7 +277,7 @@ void celosia::accessibility::text_state(const std::string& text, int cursor, int
     }
 }
 
-void celosia::accessibility::begin(ImGuiID id, e_role role, const char* label, const t_about& about, e_place place) {
+void celosia::accessibility::begin(t_id id, e_role role, const char* label, const t_about& about, e_place place) {
     if (!active || core::measuring() || parents.empty())
         return;
     const int parent = place == place_on_top ? 0 : place == place_in_last && last_node >= 0 ? last_node : parents.back();
@@ -318,7 +318,7 @@ void celosia::accessibility::new_frame() {
         parents.push_back(add(root_id, e_role::window, nullptr, {}, -1));
         t_node& root = building().nodes[0];
         root.name.assign(variables::title.name).append(variables::title.accent);
-        root.rect = ImRect(ImVec2(0.f, 0.f), ui::size);
+        root.rect = t_rect(t_vec2(0.f, 0.f), ui::size);
         root.level = 0;
         root.floating = false;
     }
@@ -335,14 +335,14 @@ void celosia::accessibility::end_frame(bool stayed) {
     }
     passed_over = 0;
     t_tree& tree = building();
-    const ImGuiID keyboard = core::keyboard_item();
+    const t_id keyboard = core::keyboard_item();
     for (int i = tree.count - 1; i > 0; i--) { // from the inside out
         t_node& node = tree.nodes[i];
         if (node.is_item && node.id == keyboard)
             node.state |= state_focused;
         if (node.first >= 0) {
             bool hidden = !node.is_item, only_text = true; // it is when all in it are
-            ImRect all(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX), shown = all;
+            t_rect all(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX), shown = all;
             for (int k = node.first; k >= 0; k = tree.nodes[k].next) {
                 all.Add(tree.nodes[k].rect);
                 if (!(tree.nodes[k].state & state_hidden))
@@ -380,7 +380,7 @@ void celosia::accessibility::end_frame(bool stayed) {
     for (size_t i = 1; i < tree.ids.size(); i++)
         if (tree.ids[i].first == tree.ids[i - 1].first) { // two widgets with one id, only the first can be used
             t_node& node = tree.nodes[tree.ids[i].second];
-            node.id = ImHashData(&i, sizeof(i), node.id);
+            node.id = hash_of(i, node.id);
             node.is_item = false;
             repeated = true;
         }

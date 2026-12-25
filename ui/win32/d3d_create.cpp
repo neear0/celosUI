@@ -63,7 +63,7 @@ static bool create() { // the device
     return true;
 }
 
-bool celosia_win32::d3d::create_canvas(ImVec2 size) {
+bool celosia_win32::d3d::create_canvas(t_vec2 size) {
     D3D11_TEXTURE2D_DESC desc = {};
     desc.Width = (UINT)size.x;
     desc.Height = (UINT)size.y;
@@ -85,7 +85,7 @@ static t_timer timers[4]; // the window's
 static int timer = 0;
 
 void celosia_win32::d3d::begin_timer() {
-    timer = (timer + 1) % IM_ARRAYSIZE(timers);
+    timer = (timer + 1) % count(timers);
     t_timer& t = timers[timer];
     if (!t.disjoint) {
         const D3D11_QUERY_DESC disjoint = { D3D11_QUERY_TIMESTAMP_DISJOINT, 0 }, timestamp = { D3D11_QUERY_TIMESTAMP, 0 };
@@ -117,10 +117,10 @@ void celosia_win32::d3d::end_timer() {
     device_context->End(t.disjoint);
 }
 
-static ImVec2 size_of(ID3D11Texture2D* texture) {
+static t_vec2 size_of(ID3D11Texture2D* texture) {
     D3D11_TEXTURE2D_DESC desc;
     texture->GetDesc(&desc);
-    return ImVec2((float)desc.Width, (float)desc.Height);
+    return t_vec2((float)desc.Width, (float)desc.Height);
 }
 
 static bool fit_canvas() { // to the window's images
@@ -133,7 +133,7 @@ static void destroy_canvas() {
     release(celosia_win32::d3d::canvas);
 }
 
-void celosia_win32::d3d::resize(ImVec2 size) {
+void celosia_win32::d3d::resize(t_vec2 size) {
     DXGI_SWAP_CHAIN_DESC desc;
     if (!swapchain || size.x <= 0.f || size.y <= 0.f || FAILED(swapchain->GetDesc(&desc)) || (desc.BufferDesc.Width == (UINT)size.x && desc.BufferDesc.Height == (UINT)size.y))
         return;
@@ -186,11 +186,11 @@ bool celosia_win32::d3d::create_device(bool compose) {
 
 bool celosia_win32::d3d::composed() { return composition != nullptr; }
 
-static bool create_composed(ImVec2 size) {
+static bool create_composed(t_vec2 size) {
     using namespace celosia_win32;
     DXGI_SWAP_CHAIN_DESC1 desc = {};
-    desc.Width = (UINT)ImMax(size.x, 1.f);
-    desc.Height = (UINT)ImMax(size.y, 1.f);
+    desc.Width = (UINT)larger(size.x, 1.f);
+    desc.Height = (UINT)larger(size.y, 1.f);
     desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
     desc.SampleDesc.Count = 1;
     desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
@@ -215,7 +215,7 @@ static bool create_composed(ImVec2 size) {
     return true;
 }
 
-bool celosia_win32::d3d::create_frames(ImVec2 size) {
+bool celosia_win32::d3d::create_frames(t_vec2 size) {
     if (!composition || create_composed(size)) // the older ones need the window, show_frames() makes them
         return true;
     destroy_frames();
@@ -253,7 +253,7 @@ bool celosia_win32::d3d::ready(float seconds) {
     const float longest = 0.1f; // a window that's covered may never show its frame, events still have to be handled
     const float left = longest - std::chrono::duration<float>(std::chrono::steady_clock::now() - presented_at).count();
     while (frame_shown && frames_waiting > 0) {
-        if (!wait(frame_shown, ImClamp(seconds, 0.f, ImMax(left, 0.f)), false))
+        if (!wait(frame_shown, clamp(seconds, 0.f, larger(left, 0.f)), false))
             return left <= 0.f || celosia::platform::device_lost;
         frames_waiting--;
     }
@@ -276,13 +276,13 @@ void celosia_win32::d3d::begin_frame() {
 
 celosia::core::changes::t_region celosia_win32::d3d::copy_frame() {
     celosia::core::changes::t_region changed = celosia::core::changes::to_draw();
-    changed.clip(ImRect(ImVec2(0.f, 0.f), size_of(canvas)));
+    changed.clip(t_rect(t_vec2(0.f, 0.f), size_of(canvas)));
     if (all_of_it || changed.whole || changed.empty() || !takes_parts) { // empty: it's the same frame once more
         changed.clear();
         device_context->CopyResource(window_image, canvas);
     }
     for (int i = 0; i < changed.count; i++) {
-        const ImRect& part = changed.rects[i];
+        const t_rect& part = changed.rects[i];
         const D3D11_BOX box = { (UINT)part.Min.x, (UINT)part.Min.y, 0, (UINT)part.Max.x, (UINT)part.Max.y, 1 };
         device_context->CopySubresourceRegion(window_image, 0, box.left, box.top, 0, canvas, 0, &box);
     }

@@ -61,7 +61,7 @@ static void image_box() {
 	render::groupbox::begin("With a picture", "", render::groupbox::four);
 	const resources::images::t_image& picture = resources::images::get("test");
 	const t_vec2 room = core::available();
-	const float fit = picture.size.x > 0.f ? ImMin(room.x / picture.size.x, room.y / picture.size.y) : 0.f;
+	const float fit = picture.size.x > 0.f ? smaller(room.x / picture.size.x, room.y / picture.size.y) : 0.f;
 	const t_vec2 min = core::cursor();
 	core::layout(picture.size * fit);
 	effects::draw(core::drawlist(), min, min + picture.size * fit, shaders::ripple{ .image = picture.texture }, { 8.f * style::scale });
@@ -76,7 +76,7 @@ static void glass_box() {
 	int n = 0;
 	for (float y = area.Min.y; y + line < area.Max.y; y += line)
 		render::text::draw(drawlist, t_vec2(area.Min.x, y), style::themes::active.text, n++ % 2 ? "it's bent at the edges of the glass, or by the picture in it" : "a shader can change whatever has been drawn under its shape");
-	const t_vec2 half(70.f * style::scale, 45.f * style::scale), left(ImLerp(area.Min.x, area.Max.x, 0.25f), area.GetCenter().y), right(ImLerp(area.Min.x, area.Max.x, 0.75f), left.y);
+	const t_vec2 half(70.f * style::scale, 45.f * style::scale), left(lerp(area.Min.x, area.Max.x, 0.25f), area.GetCenter().y), right(lerp(area.Min.x, area.Max.x, 0.75f), left.y);
 	effects::draw(drawlist, left - half, left + half, shaders::lens{ .reach = 0.f }, { 24.f * style::scale }); // it only looks inwards
 	effects::draw(drawlist, right - half, right + half, shaders::relief{ .image = resources::images::get("test").texture, .reach = 14.f }, { 24.f * style::scale });
 	render::groupbox::end();

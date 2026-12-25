@@ -1,9 +1,9 @@
 #include "../ui.h"
 
-void celosia::render::panel(ImDrawList* drawlist, ImVec2 min, ImVec2 max, ImColor color, float rounding) {
+void celosia::render::panel(t_drawlist* drawlist, t_vec2 min, t_vec2 max, t_color color, float rounding) {
 	if (accessibility::more_contrast) {
 		drawlist->AddRectFilled(min, max, color, rounding);
-		drawlist->AddRect(min, max, style::t_tone(style::tones::text), rounding, 0, ImMax(1.f, IM_ROUND(style::scale)));
+		drawlist->AddRect(min, max, style::t_tone(style::tones::text), rounding, 0, larger(1.f, rounded(style::scale)));
 	}
 	else if (effects::draw(drawlist, min, max, style::fills::panel, { rounding }))
 		; // the shader is all of it

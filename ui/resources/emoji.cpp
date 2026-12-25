@@ -31,7 +31,7 @@ const char* emoji::sequence(const char* text, const char* end, unsigned int (&co
         unsigned int c = 0;
         if (at >= end || n == longest)
             return false;
-        const int length = ImTextCharFromUtf8(&c, at, end);
+        const int length = read_character(&c, at, end);
         if (!wanted(c))
             return false;
         codes[n++] = c;

@@ -13,42 +13,42 @@ using celosia::core::drawing::t_copy;
 using celosia::core::drawing::region;
 namespace effects = celosia::effects;
 
-static ImRect drawn_area(const ImDrawData* data, const ImDrawList* list, const ImDrawCmd& command) { // what a draw covers, in framebuffer pixels
-    ImRect area(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
+static t_rect drawn_area(const ImDrawData* data, const t_drawlist* list, const ImDrawCmd& command) { // what a draw covers, in framebuffer pixels
+    t_rect area(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
     const ImDrawVert* vertices = list->VtxBuffer.Data + command.VtxOffset;
     const ImDrawIdx* indices = list->IdxBuffer.Data + command.IdxOffset;
     for (unsigned int i = 0; i < command.ElemCount; i++)
         area.Add(vertices[indices[i]].pos);
-    area.ClipWithFull(ImRect(command.ClipRect));
-    return ImRect(area.Min * data->FramebufferScale, area.Max * data->FramebufferScale);
+    area.ClipWithFull(t_rect(command.ClipRect));
+    return t_rect(area.Min * data->FramebufferScale, area.Max * data->FramebufferScale);
 }
 
-static bool is_rect(const ImDrawList* list, const ImDrawCmd& command) { // the draw is one, straight up
+static bool is_rect(const t_drawlist* list, const ImDrawCmd& command) { // the draw is one, straight up
     if (command.ElemCount != 6)
         return false;
     const ImDrawVert* vertices = list->VtxBuffer.Data + command.VtxOffset;
     const ImDrawIdx* indices = list->IdxBuffer.Data + command.IdxOffset;
-    const ImVec2 a = vertices[indices[0]].pos, b = vertices[indices[1]].pos, c = vertices[indices[2]].pos, d = vertices[indices[5]].pos;
-    return indices[3] == indices[0] && indices[4] == indices[2] && b == ImVec2(c.x, a.y) && d == ImVec2(a.x, c.y);
+    const t_vec2 a = vertices[indices[0]].pos, b = vertices[indices[1]].pos, c = vertices[indices[2]].pos, d = vertices[indices[5]].pos;
+    return indices[3] == indices[0] && indices[4] == indices[2] && b == t_vec2(c.x, a.y) && d == t_vec2(a.x, c.y);
 }
 
-static ImRect widened(ImRect rect, float by, const ImRect& to) { // to whole pixels, not past to
+static t_rect widened(t_rect rect, float by, const t_rect& to) { // to whole pixels, not past to
     rect.Expand(by);
     rect.ClipWith(to);
-    return ImRect(floorf(rect.Min.x), floorf(rect.Min.y), ceilf(rect.Max.x), ceilf(rect.Max.y));
+    return t_rect(floorf(rect.Min.x), floorf(rect.Min.y), ceilf(rect.Max.x), ceilf(rect.Max.y));
 }
 
-ImRect t_sight::looks_at(const ImRect& part) const {
-    ImRect own = part;
+t_rect t_sight::looks_at(const t_rect& part) const {
+    t_rect own = part;
     own.ClipWith(area);
     return widened(own, reach, needed);
 }
 
-ImRect t_sight::seen_from(const ImRect& part) const { return widened(part, reach, area); }
+t_rect t_sight::seen_from(const t_rect& part) const { return widened(part, reach, area); }
 
-t_sight celosia::core::drawing::sight(const ImDrawData* data, const ImDrawList* list, int callback) {
+t_sight celosia::core::drawing::sight(const ImDrawData* data, const t_drawlist* list, int callback) {
     const effects::t_command& effect = effects::commands[(size_t)(intptr_t)list->CmdBuffer[callback].UserCallbackData];
-    ImRect area(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
+    t_rect area(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
     int draws = 0;
     bool straight = true;
     for (int k = callback + 1; k < list->CmdBuffer.Size && !list->CmdBuffer[k].UserCallback; k++) // up to the next callback, it's what the effect draws
@@ -62,22 +62,22 @@ t_sight celosia::core::drawing::sight(const ImDrawData* data, const ImDrawList* 
     t_sight out = { area };
     if (!(effect.shader->uses & effects::uses_backdrop))
         return out;
-    const ImRect frame(ImVec2(0.f, 0.f), ImFloor(data->DisplaySize * data->FramebufferScale + ImVec2(0.5f, 0.5f)));
+    const t_rect frame(t_vec2(0.f, 0.f), floored(data->DisplaySize * data->FramebufferScale + t_vec2(0.5f, 0.5f)));
     out.needed = frame;
     if (effect.reach < FLT_MAX) {
         out.needed = area;
         out.needed.Expand(effect.reach + 2.f); // and what linear filtering touches
-        out.needed.Min = ImFloor(out.needed.Min);
-        out.needed.Max = ImFloor(out.needed.Max + ImVec2(1.f, 1.f));
+        out.needed.Min = floored(out.needed.Min);
+        out.needed.Max = floored(out.needed.Max + t_vec2(1.f, 1.f));
         out.needed.ClipWithFull(frame);
     }
     out.reach = effect.level > 0 ? effect.reach + 2.f : FLT_MAX; // a shader of an app's own says how far it looks past its shape, not from where
     if (effect.level > 0) { // the shape and what sampling the level reaches past it
         const float margin = (float)(2 << effect.level);
-        out.soft = ImRect(ImFloor(area.Min - ImVec2(margin, margin)), ImFloor(area.Max + ImVec2(margin, margin)));
+        out.soft = t_rect(floored(area.Min - t_vec2(margin, margin)), floored(area.Max + t_vec2(margin, margin)));
         out.soft.ClipWithFull(frame);
         if (straight) // the built-in one, a shader of an app's own may leave out pixels
-            out.covers = ImRect(ceilf(area.Min.x), ceilf(area.Min.y), floorf(area.Max.x), floorf(area.Max.y));
+            out.covers = t_rect(ceilf(area.Min.x), ceilf(area.Min.y), floorf(area.Max.x), floorf(area.Max.y));
     }
     return out;
 }
@@ -102,7 +102,7 @@ static std::vector<char> shows;   // for each of effects::commands: some of it i
 static int from[t_region::most];  // for each part of the region: how many of the frame's commands come before the first that shows in it. what's under glass doesn't
 static int before[t_region::most]; // and which of the commands that one has to be before, because something is copied there
 
-static bool is_drawn(const ImRect& area, int at) {
+static bool is_drawn(const t_rect& area, int at) {
     for (int r = 0; r < region.count; r++)
         if (at >= from[r] && region.rects[r].Overlaps(area))
             return true;
@@ -111,13 +111,13 @@ static bool is_drawn(const ImRect& area, int at) {
 
 // a copy interrupts drawing. so glass shares one with the glass before it when nothing was drawn since where it looks, the picture
 // stays exactly the same
-static void find_glass(const ImDrawData* data, const ImRect& frame) {
-    static ImVector<ImRect> drawn; // since the group's first
+static void find_glass(const ImDrawData* data, const t_rect& frame) {
+    static ImVector<t_rect> drawn; // since the group's first
     drawn.resize(0);
     glass.resize(0);
     int group = -1, blur = -1, at = 0; // blur: the first one in the group
     for (int n = 0; n < data->CmdListsCount; n++) {
-        const ImDrawList* list = data->CmdLists[n];
+        const t_drawlist* list = data->CmdLists[n];
         for (int i = 0; i < list->CmdBuffer.Size; i++, at++) {
             const ImDrawCmd& command = list->CmdBuffer[i];
             if (!command.UserCallback) {
@@ -150,32 +150,32 @@ static void find_glass(const ImDrawData* data, const ImRect& frame) {
 }
 
 // what the frame's commands draw in there from that one on, a rectangle around all of it
-static ImRect drawn_since(const ImDrawData* data, int since, const ImRect& there) {
-    ImRect out(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
-    const ImRect units(there.Min / data->FramebufferScale, there.Max / data->FramebufferScale);
+static t_rect drawn_since(const ImDrawData* data, int since, const t_rect& there) {
+    t_rect out(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
+    const t_rect units(there.Min / data->FramebufferScale, there.Max / data->FramebufferScale);
     int at = 0;
     for (int n = 0; n < data->CmdListsCount; at += data->CmdLists[n++]->CmdBuffer.Size) {
-        const ImDrawList* list = data->CmdLists[n];
-        for (int i = ImMax(since - at, 0); i < list->CmdBuffer.Size; i++) {
+        const t_drawlist* list = data->CmdLists[n];
+        for (int i = larger(since - at, 0); i < list->CmdBuffer.Size; i++) {
             const ImDrawCmd& command = list->CmdBuffer[i];
-            ImRect clip = units;
-            clip.ClipWith(ImRect(command.ClipRect));
+            t_rect clip = units;
+            clip.ClipWith(t_rect(command.ClipRect));
             if (command.UserCallback || clip.Min.x >= clip.Max.x || clip.Min.y >= clip.Max.y)
                 continue;
             const ImDrawVert* vertices = list->VtxBuffer.Data + command.VtxOffset;
             const ImDrawIdx* index = list->IdxBuffer.Data + command.IdxOffset;
             for (const ImDrawIdx* const end = index + command.ElemCount; index < end; index += 3) {
-                const ImVec2 a = vertices[index[0]].pos, b = vertices[index[1]].pos, c = vertices[index[2]].pos;
-                const ImRect triangle(ImMin(ImMin(a, b), c), ImMax(ImMax(a, b), c));
+                const t_vec2 a = vertices[index[0]].pos, b = vertices[index[1]].pos, c = vertices[index[2]].pos;
+                const t_rect triangle(smaller(smaller(a, b), c), larger(larger(a, b), c));
                 if (triangle.Overlaps(clip)) {
-                    ImRect part = triangle;
+                    t_rect part = triangle;
                     part.ClipWith(clip);
                     out.Add(part);
                 }
             }
         }
     }
-    return out.Min.x < out.Max.x && out.Min.y < out.Max.y ? widened(ImRect(out.Min * data->FramebufferScale, out.Max * data->FramebufferScale), 0.f, there) : ImRect();
+    return out.Min.x < out.Max.x && out.Min.y < out.Max.y ? widened(t_rect(out.Min * data->FramebufferScale, out.Max * data->FramebufferScale), 0.f, there) : t_rect();
 }
 
 // the copy for the glass from begin to end, when any of it is drawn that needs it. it's taken from the image, that has it from the
@@ -193,9 +193,9 @@ static bool plan_copy(const ImDrawData* data, int begin, int end) {
         for (int r = 0; r < region.count; r++) {
             if (g.at < from[r] || !region.rects[r].Overlaps(g.sight.area))
                 continue;
-            const ImRect looks_at = g.sight.looks_at(region.rects[r]);
+            const t_rect looks_at = g.sight.looks_at(region.rects[r]);
             for (int l = 0; l < g.lost.count; l++) {
-                ImRect part = g.lost.rects[l];
+                t_rect part = g.lost.rects[l];
                 if (!part.Overlaps(looks_at))
                     continue;
                 part.ClipWith(looks_at);
@@ -249,7 +249,7 @@ static bool plan_copy(const ImDrawData* data, int begin, int end) {
     return true;
 }
 
-static bool plan_copies(const ImDrawData* data, const ImRect& frame) { // for all of the glass in the region. false when it has to begin again with more in it
+static bool plan_copies(const ImDrawData* data, const t_rect& frame) { // for all of the glass in the region. false when it has to begin again with more in it
     if (region.whole || region.pixels() > frame.GetArea() * celosia::core::changes::nearly_all) {
         region.whole = true;
         region.count = 1;
@@ -289,7 +289,7 @@ static void find_shown_effects(const ImDrawData* data) {
         shows[g.effect] = g.drawn;
     int at = 0;
     for (int n = 0; n < data->CmdListsCount; n++) {
-        const ImDrawList* list = data->CmdLists[n];
+        const t_drawlist* list = data->CmdLists[n];
         for (int i = 0; i < list->CmdBuffer.Size; i++, at++)
             if (list->CmdBuffer[i].UserCallback == celosia::platform::draw_effect)
                 if (const int index = (int)(intptr_t)list->CmdBuffer[i].UserCallbackData; !(effects::commands[index].shader->uses & effects::uses_backdrop))
@@ -305,7 +305,7 @@ static void make_steps(const ImDrawData* data) {
     bool hidden = false; // the effect doesn't show, what it draws is left out along with it
     bool changed = false; // a callback did something, ImDrawCallback_ResetRenderState has to undo it
     for (int n = 0; n < data->CmdListsCount; n++) {
-        const ImDrawList* list = data->CmdLists[n];
+        const t_drawlist* list = data->CmdLists[n];
         for (const ImDrawCmd& command : list->CmdBuffer) {
             const int here = at++;
             if (command.UserCallback) {
@@ -319,9 +319,9 @@ static void make_steps(const ImDrawData* data) {
             }
             if (hidden || command.ElemCount == 0 || !command.TextureId)
                 continue;
-            const ImRect clip(ImVec2(command.ClipRect.x, command.ClipRect.y) * data->FramebufferScale, ImVec2(command.ClipRect.z, command.ClipRect.w) * data->FramebufferScale);
+            const t_rect clip(t_vec2(command.ClipRect.x, command.ClipRect.y) * data->FramebufferScale, t_vec2(command.ClipRect.z, command.ClipRect.w) * data->FramebufferScale);
             for (int r = 0; r < region.count; r++) {
-                ImRect part = region.rects[r];
+                t_rect part = region.rects[r];
                 part.ClipWith(clip);
                 const int x = (int)part.Min.x, y = (int)part.Min.y, w = (int)part.Max.x - x, h = (int)part.Max.y - y;
                 if (here >= from[r] && w > 0 && h > 0)
@@ -333,8 +333,8 @@ static void make_steps(const ImDrawData* data) {
     }
 }
 
-void celosia::core::drawing::plan(const ImDrawData* data, const t_region& changed, const ImVec2& image) {
-    const ImRect frame(ImVec2(0.f, 0.f), ImMin(ImFloor(data->DisplaySize * data->FramebufferScale + ImVec2(0.5f, 0.5f)), image));
+void celosia::core::drawing::plan(const ImDrawData* data, const t_region& changed, const t_vec2& image) {
+    const t_rect frame(t_vec2(0.f, 0.f), smaller(floored(data->DisplaySize * data->FramebufferScale + t_vec2(0.5f, 0.5f)), image));
     region = changed;
     region.clip(frame);
     find_glass(data, frame);
@@ -356,15 +356,15 @@ void celosia::core::drawing::plan(const ImDrawData* data, const t_region& change
 int celosia::core::drawing::passes(const t_copy& copy, int width, int height, t_pass (&out)[4]) {
     if (copy.soften < 0)
         return 0;
-    const int last = ImMin(effects::commands[copy.soften].level, effects::backdrop_levels(width, height) - 1);
+    const int last = smaller(effects::commands[copy.soften].level, effects::backdrop_levels(width, height) - 1);
     for (int level = 1; level <= last; level++) {
         const t_region& parts = level == last ? copy.soft : copy.parts;
         const float size = (float)(1 << level);
         t_pass& pass = out[level - 1];
         pass = { level, level == last };
         for (int i = 0; i < parts.count; i++) {
-            const ImRect& part = parts.rects[i];
-            pass.parts.add(widened(ImRect(part.Min / size, part.Max / size), 0.f, ImRect(0.f, 0.f, (float)(width >> level), (float)(height >> level))), true);
+            const t_rect& part = parts.rects[i];
+            pass.parts.add(widened(t_rect(part.Min / size, part.Max / size), 0.f, t_rect(0.f, 0.f, (float)(width >> level), (float)(height >> level))), true);
         }
         if (pass.parts.empty()) // nothing but the last odd row or column of the frame
             return level - 1;
