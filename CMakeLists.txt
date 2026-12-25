@@ -174,6 +174,7 @@ set(celosui_sources
     ui/markdown/view.cpp
     ui/widgets/add_rect_filled_half_rounded.cpp
     ui/widgets/button.cpp
+    ui/widgets/card.cpp
     ui/widgets/checkbox.cpp
     ui/widgets/color_edit.cpp
     ui/widgets/combo.cpp
@@ -185,6 +186,7 @@ set(celosui_sources
     ui/widgets/custom.cpp
     ui/widgets/dialog.cpp
     ui/widgets/diff.cpp
+    ui/widgets/fold.cpp
     ui/widgets/icon_button.cpp
     ui/widgets/menu.cpp
     ui/widgets/progress.cpp

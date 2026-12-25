@@ -337,7 +337,9 @@
     <ClCompile Include="ui\widgets\swatches.cpp" />
     <ClCompile Include="ui\widgets\custom.cpp" />
     <ClCompile Include="ui\widgets\dialog.cpp" />
+    <ClCompile Include="ui\widgets\card.cpp" />
     <ClCompile Include="ui\widgets\diff.cpp" />
+    <ClCompile Include="ui\widgets\fold.cpp" />
     <ClCompile Include="ui\widgets\icon_button.cpp" />
     <ClCompile Include="ui\widgets\menu.cpp" />
     <ClCompile Include="ui\widgets\progress.cpp" />

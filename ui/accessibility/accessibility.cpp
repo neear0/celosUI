@@ -129,18 +129,19 @@ static void act() { // what a reader asked for, one a frame
         core::show(node->surface, node->rect);
         return;
     }
-    if (action.what == e_action::close) {
+    if (action.what == e_action::close && !can_press(*node)) { // what it opened is a popup
         if (node->state & state_open)
             core::close_popups(node->level);
         return;
     }
-    if (!node->is_item || (action.what == e_action::open && node->state & state_open)) {
+    if (!node->is_item || (action.what == e_action::open && node->state & state_open) || (action.what == e_action::close && !(node->state & state_open))) {
         action.what = e_action::none;
         return;
     }
     if (!node->floating) // like a click on it would
         core::close_popups(node->level);
-    if (action.what != e_action::press && action.what != e_action::open)
+    const bool pressed = action.what == e_action::press || action.what == e_action::open || action.what == e_action::close;
+    if (!pressed)
         core::show(node->surface, node->rect);
     if (action.what == e_action::focus) {
         core::focus(action.id);
@@ -149,7 +150,7 @@ static void act() { // what a reader asked for, one a frame
     if (action.what == e_action::select && node->role == e_role::text_box)
         core::edit(action.id);
     core::reached = action.id;
-    if (action.what == e_action::press || action.what == e_action::open)
+    if (pressed)
         core::press(action.id);
 }
 

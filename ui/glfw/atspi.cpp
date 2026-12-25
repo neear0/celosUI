@@ -152,7 +152,7 @@ static uint64_t states_of(const t_node& node, bool active) { // active: the wind
         | has(accessibility::state_on, node.role == e_role::toggle ? state_pressed : state_checked)
         | when(node.role == e_role::progress && !accessibility::has_range(node), state_indeterminate)
         | when(accessibility::can_be_picked(node.role) && !choice, state_selectable) | when(picked && !choice, state_selected)
-        | when(opens, state_expandable) | when(opens, state_has_popup) | has(accessibility::state_open, state_expanded) | when(opens && !is(node, accessibility::state_open), state_collapsed)
+        | when(opens, state_expandable) | when(opens && !accessibility::can_press(node), state_has_popup) | has(accessibility::state_open, state_expanded) | when(opens && !is(node, accessibility::state_open), state_collapsed)
         | when(text && !fixed, state_editable) | when(text && fixed, state_read_only) | when(text, state_selectable_text)
         | when(text, is(node, accessibility::state_lines) ? state_multi_line : state_single_line);
 }
@@ -464,7 +464,7 @@ static const t_known_question questions[] = { // the app has no node
     } },
     { "Action", "DoAction", "i", "b", [](t_question& q) {
         using accessibility::e_action;
-        const bool opens = is(*q.node, accessibility::state_opens) && !accessibility::can_toggle(*q.node);
+        const bool opens = is(*q.node, accessibility::state_opens) && !accessibility::can_toggle(*q.node) && !accessibility::can_press(*q.node);
         q.answer(q.number() == 0 && q.perform({ .what = !opens ? e_action::press : is(*q.node, accessibility::state_open) ? e_action::close : e_action::open }));
     } },
 

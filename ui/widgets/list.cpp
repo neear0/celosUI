@@ -194,7 +194,7 @@ void celosia::widgets::list(const char* label, int count, void (*row)(void* data
     s->scroll_target += heights.top(goal) - goal_top;
 
     // at the end it stays there while the rows' heights turn out, and when some are added if it's to follow
-    if (at_end && (options.follow || (rows_before == count && s->scroll_max > 0.f))) {
+    if (at_end && !s->sent && (options.follow || (rows_before == count && s->scroll_max > 0.f))) {
         s->scroll_target = larger(0.f, s->content.y + total - l.total + s->padding.y * 2.f - s->inner.height()); // content is last frame's
         if (s->scroll_target - s->scroll_eased > s->inner.height()) // far away, it doesn't scroll through all of it
             s->scroll_eased = s->scroll_target;

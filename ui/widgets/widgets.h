@@ -52,6 +52,46 @@ namespace celosia::widgets {
 		list(label, count, [](void* data, int index) { (*(std::remove_reference_t<T>*)data)(index); }, (void*)std::addressof(row), options);
 	}
 
+	// a row that opens and closes what's under it, which only runs while some of it shows. true when a click did either
+	//   widgets::fold("Advanced", [&] { widgets::slider_float("Softness", &softness, 0.f, 1.f); });
+	// with a state it's for what a longer job does, one for each step. one without a function doesn't open
+	//   widgets::fold("Ran the tests", { .state = widgets::fold_done, .about = "ctest", .value = "12 s" }, [&] { widgets::code("##output", output); });
+	enum e_fold { fold_plain, fold_busy, fold_done, fold_failed }; // what's in front of it: nothing, a spinner, a check mark, a cross
+	struct t_fold_options {
+		e_fold state = fold_plain;
+		const char* icon = nullptr;  // in place of the check mark
+		const char* about = nullptr; // after what it's called, fainter: a file, a command. its first line, as much of it as there's room for
+		const char* value = nullptr; // at its end: how long it took
+		bool open = false;           // what it starts as
+		bool* is_open = nullptr;     // for an app that wants to know, or opens and closes it too. otherwise it's remembered here
+	};
+	bool fold(const char* label, const t_fold_options& options, const layout::t_cell* content = nullptr);
+	template<class T> requires std::is_invocable_v<T&>
+	bool fold(const char* label, const t_fold_options& options, T&& content) {
+		const layout::t_cell in = layout::cell(content);
+		return fold(label, options, &in);
+	}
+	template<class T> requires std::is_invocable_v<T&>
+	bool fold(const char* label, T&& content) { return fold(label, t_fold_options(), content); }
+
+	// a card around what's in it, as tall as that is. for one that isn't wider either, a message in a chat, put it in a layout::fit()
+	//   widgets::card([&] { widgets::paragraph(message.c_str()); });
+	void card(const layout::t_cell& content);
+	template<class T> requires std::is_invocable_v<T&>
+	void card(T&& content) { card(static_cast<const layout::t_cell&>(layout::cell(content))); }
+
+	// a question that has to be answered before something goes on, like whether a file may be changed: a card with what it's
+	// about and the answers under it, the first one stands out. which one was picked this frame, otherwise -1. it can't be answered right
+	// when it comes up (t_look::ask.wait), by a click that was meant for something else
+	//   const int answer = widgets::ask("Change shapes.cpp?", { "Allow", "Always allow", "Deny" }, [&] { widgets::diff("shapes.cpp", before, after); });
+	int ask(const char* label, const char* const answers[], int count, const layout::t_cell* content = nullptr);
+	inline int ask(const char* label, std::initializer_list<const char*> answers) { return ask(label, answers.begin(), (int)answers.size()); }
+	template<class T> requires std::is_invocable_v<T&>
+	int ask(const char* label, std::initializer_list<const char*> answers, T&& content) {
+		const layout::t_cell in = layout::cell(content);
+		return ask(label, answers.begin(), (int)answers.size(), &in);
+	}
+
 	// a text written in markdown: headings, bold, italic and struck text, lists, tasks, quotes, tables, code, links and pictures,
 	// see markdown/markdown.h. as wide as the room there is, in the theme's colors (t_look::markdown) and fonts. it's selected
 	// with the mouse and copied with ctrl+c. a picture's address is the name of a resources::images image

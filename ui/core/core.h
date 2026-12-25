@@ -116,7 +116,7 @@ namespace celosia::core {
 	// for accessibility::perform()
 	void press(t_id id);              // like enter on it, in the frame about to start
 	void focus(t_id id);              // the keyboard goes there at the end of the frame
-	void show(t_id surface, const t_rect& rect); // scrolls so that it shows
+	void show(t_id surface, const t_rect& rect); // scrolls so that it shows. a list that would stay at its end doesn't that frame
 	inline t_id reached = 0;          // the item add() is true for this frame wherever it is
 	t_id keyboard_item();             // what it's on, whether the ring shows or not, 0 when that's gone or under a popup
 
@@ -157,6 +157,7 @@ namespace celosia::core {
 		t_vec2 content;
 		float scroll = 0.f, scroll_max = 0.f;
 		float scroll_target = 0.f, scroll_eased = 0.f; // where it's heading and where it is on the way
+		bool sent = false;   // by show(), this frame
 		float scale = 0.f;   // style::scale when it was begun last
 		bool scrollbar = false;
 
