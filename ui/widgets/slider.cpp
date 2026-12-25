@@ -37,16 +37,7 @@ bool celosia::widgets::slider_float(const char* label, float* v, float min, floa
     bool hovered, held;
     core::button(frame, id, &hovered, &held);
     bool changed = false;
-    // the keyboard steps it by a hundredth of its range, a tenth with shift
-    const float key_step = (max - min) * (input::key_down(keys::shift) ? 0.1f : 0.01f);
-    const float steps = (core::focus_key(id, keys::right) ? 1.f : 0.f) - (core::focus_key(id, keys::left) ? 1.f : 0.f);
-    if (steps != 0.f) { // a value outside of the range stays as it is until it's moved
-        const float value = ImClamp(*v + steps * key_step, ImMin(min, max), ImMax(min, max));
-        if (value != *v) {
-            *v = value;
-            changed = true;
-        }
-    }
+    changed |= core::step_value(id, v, min, max, (max - min) * 0.01f);
     if (double given; accessibility::given_number(id, &given)) {
         const float value = ImClamp((float)given, ImMin(min, max), ImMax(min, max));
         changed |= value != *v;

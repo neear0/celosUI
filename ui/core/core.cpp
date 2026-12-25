@@ -1,5 +1,6 @@
 #include "../ui.h"
 #include <unordered_set>
+#include <utility>
 
 // the state behind core.h. the layout follows the rules ImGui's had (where a line ends, how text on a line lines up,
 // what gets rounded to whole pixels) so items land where they did
@@ -62,7 +63,9 @@ static bool edit_cursor_set = false;
 static std::array<size_t, 3> last_place{}; // of the keyboard at the last frame's end: focus_id, edit_id and how many popups there were
 static bool take_next = false;      // take_keys()
 static std::vector<int> taken;
-static std::array<bool, 4> arrows_taken{}; // focus_key() took them this frame, they don't move the keyboard
+static std::array<bool, 8> keys_taken{}; // focus_key() took them this frame, they don't move the keyboard. from page_up to down, their codes are in a row
+static ImGuiID paging = 0;          // the surface that page down and the like sent on, the keyboard goes to what's going to be at paged_to
+static ImVec2 paged_to;             // in the window, once it's there
 
 #ifdef CELOSUI_DEBUG
 static std::unordered_set<ImGuiID> ids_added;                // this frame's items
@@ -218,7 +221,7 @@ void celosia::core::new_frame() {
 	focusables.clear();
 	focus_default = 0;
 	pressed_id = 0;
-	arrows_taken.fill(false);
+	keys_taken.fill(false);
 	edit_cursor_set = false;
 	roots.clear();
 }
@@ -274,17 +277,84 @@ static int nearest(int from, int arrow) { // the closest item that way, by the g
 	return best;
 }
 
-static void scroll_into_view(t_surface* s, const ImRect& rect) { // with a little room around it
-	if (s->kind == t_surface::window)
-		return;
+static void scroll_into_view(t_surface* s, ImRect rect) { // with a little room around it. then what it's in, in what that's in
 	const float room = celosia::style::general::spacing.y + 3.f * celosia::style::scale;
-	float delta = 0.f;
-	if (rect.Min.y - room < s->clip.Min.y)
-		delta = rect.Min.y - room - s->clip.Min.y;
-	else if (rect.Max.y + room > s->clip.Max.y)
-		delta = rect.Max.y + room - s->clip.Max.y;
-	if (delta != 0.f)
-		s->scroll_target = ImClamp(s->scroll + delta, 0.f, s->scroll_max);
+	for (; s && s->kind != t_surface::window; s = s->parent) {
+		const ImRect& view = s->parent ? s->inner : s->clip;
+		const float before = s->scroll_target;
+		rect.TranslateY(s->scroll - before); // it may still be on its way there
+		if (rect.Min.y - room < view.Min.y)
+			s->scroll_target = ImMax(before + rect.Min.y - room - view.Min.y, 0.f);
+		else if (rect.Max.y + room > view.Max.y)
+			s->scroll_target = ImMin(before + rect.Max.y + room - view.Max.y, ImMax(s->scroll_max, before)); // a list may have sent it further already, it grew
+		rect.TranslateY(before - s->scroll_target);
+	}
+}
+
+static bool is_in(const t_surface* s, const t_surface* what) {
+	while (s && s != what)
+		s = s->parent;
+	return s != nullptr;
+}
+
+static t_surface* to_page(const t_focusable* current) { // what page down and the like scroll: what the keyboard is in, the mouse is over, or the largest one that does. null when there's none
+	t_surface* const popup = popups.empty() ? nullptr : celosia::core::find(popups.back().id);
+	if (!popup && !popups.empty()) // it only just opened
+		return nullptr;
+	const auto scrolls = [&](const t_surface* s) { return s->kind != t_surface::window && s->scroll_max > 0.f && s->shown && s->frame == frame_count && (!popup || is_in(s, popup)); };
+	for (t_surface* s : { current ? current->surface : nullptr, hovered })
+		for (; s; s = s->parent)
+			if (scrolls(s))
+				return s;
+	t_surface* largest = nullptr;
+	for (const auto& entry : surfaces)
+		if (scrolls(entry.second.get()) && (!largest || entry.second->clip.GetArea() > largest->clip.GetArea()))
+			largest = entry.second.get();
+	return largest ? largest : popup; // in a menu they still go to the first and the last
+}
+
+static void page(t_surface* s, const t_focusable* current, int key) { // current: the one the keyboard is on, it goes along when that's in there
+	using namespace celosia;
+	const float height = s->inner.GetHeight(), before = s->scroll_target;
+	const bool all = key == keys::home || key == keys::end, down = key == keys::page_down || key == keys::end;
+	const float by = all ? s->scroll_max : ImMax(height - core::font_size() * 2.f, height * 0.5f); // a little of what was there stays
+	s->scroll_target = ImClamp(before + (down ? by : -by), 0.f, s->scroll_max);
+	if (all) // not through all of a long list
+		s->scroll_eased = down ? ImMax(s->scroll_eased, s->scroll_max - height) : ImMin(s->scroll_eased, height);
+	if (!current || !is_in(current->surface, s))
+		return;
+	if (paging != s->id) // otherwise it's still on its way from the last time
+		paged_to = current->rect.GetCenter() + ImVec2(0.f, s->scroll - before);
+	paging = s->id;
+	if (all || s->scroll_target == before) // it goes to the last one, or the first
+		paged_to.y = down ? s->clip.Max.y : s->clip.Min.y;
+	paged_to.y = ImClamp(paged_to.y, s->clip.Min.y, s->clip.Max.y);
+}
+
+static int paged() { // the item that's at paged_to once the surface is there, -1 when that isn't known yet or there's none
+	const t_surface* s = celosia::core::find(paging);
+	if (!s || s->frame != frame_count) {
+		paging = 0;
+		return -1;
+	}
+	int best = -1;
+	float best_gap = FLT_MAX;
+	for (int i = 0; i < (int)focusables.size(); i++) {
+		ImRect rect = focusables[i].rect;
+		rect.TranslateY(s->scroll - s->scroll_target);
+		if (!is_in(focusables[i].surface, s) || rect.Max.y <= s->clip.Min.y || rect.Min.y >= s->clip.Max.y)
+			continue;
+		const float gap = ImFabs(box_gap(rect.Min.x, rect.Max.x, paged_to.x, paged_to.x)) + ImFabs(box_gap(rect.Min.y, rect.Max.y, paged_to.y, paged_to.y));
+		if (gap < best_gap) {
+			best_gap = gap;
+			best = i;
+		}
+	}
+	// a long list only has the rows that show, others may turn up on the way
+	if (ImFabs(s->scroll - s->scroll_target) >= 1.f && (best < 0 || best_gap > focusables[best].rect.GetHeight()))
+		return -1;
+	paging = 0;
+	return best;
 }
 
 static void navigate() {
@@ -345,15 +415,27 @@ static void navigate() {
 	if (next < 0 && input::key_pressed(keys::tab) && !modifier) // the first press only shows where it is
 		next = here && !focus_visible && !typing ? current : step(here ? current : -1, level, backwards ? -1 : 1);
 	for (int arrow = keys::left; next < 0 && !typing && arrow <= keys::down; arrow++)
-		if (input::key_pressed(arrow) && !arrows_taken[arrow - keys::left]) {
+		if (input::key_pressed(arrow) && !keys_taken[arrow - keys::page_up]) {
 			const int found = here && focus_visible ? nearest(current, core::arrow(arrow)) : -1;
 			next = !here ? step(-1, level, 1) : found >= 0 ? found : current;
 		}
+	for (int key = keys::page_up; next < 0 && !typing && !modifier && key <= keys::home; key++)
+		if (input::key_pressed(key) && !keys_taken[key - keys::page_up]) {
+			const t_focusable* const at = here ? &focusables[current] : nullptr;
+			if (t_surface* s = to_page(at))
+				page(s, focus_visible ? at : nullptr, key);
+		}
+	if (next >= 0 || !focus_visible || !here)
+		paging = 0;
+	else if (paging)
+		next = paged();
 	if (next >= 0)
 		go_to(next);
 
-	if (focus_visible && !core::typing() && current >= 0 && focusables[current].level == level && (input::key_pressed(keys::enter, false) || input::key_pressed(keys::space, false)))
+	if (focus_visible && !core::typing() && current >= 0 && focusables[current].level == level && (input::key_pressed(keys::enter, false) || input::key_pressed(keys::space, false))) {
 		activate_id = focus_id;
+		scroll_into_view(focusables[current].surface, focusables[current].rect); // it may have been scrolled away
+	}
 }
 
 static ImRect ring;
@@ -660,8 +742,8 @@ bool celosia::core::add(const ImRect& bb, ImGuiID id, int flags) {
 		active_alive = true;
 	if (takes_focus) // clipped ones too, the keyboard scrolls to them
 		focusables.push_back({ id, in_ui(bb), stack.back(), popup_depth, (flags & item_text) != 0 });
-	// clipped away it's left out, unless it's held: a slider dragged out of view keeps following the mouse
-	return shows_in(bb, stack.back()) || (id != 0 && (id == active_id || id == reached));
+	// clipped away it's left out, unless it's held: a slider dragged out of view keeps following the mouse. or pressed with enter
+	return shows_in(bb, stack.back()) || (id != 0 && (id == active_id || id == activate_id || id == reached));
 }
 
 bool celosia::core::hoverable(const ImRect& bb, ImGuiID id) {
@@ -736,9 +818,29 @@ bool celosia::core::focus_key(ImGuiID id, int key) {
 	key = arrow(key);
 	if (!focused(id) || !input::focused() || !input::key_pressed(key))
 		return false;
-	if (key >= keys::left && key <= keys::down)
-		arrows_taken[key - keys::left] = true;
+	if (key >= keys::page_up && key <= keys::down)
+		keys_taken[key - keys::page_up] = true;
 	return true;
+}
+
+bool celosia::core::step_value(ImGuiID id, float* v, float from, float to, float step, bool upright) {
+	const float ten = step * 10.f, by = input::key_down(keys::shift) ? ten : step;
+	float value = *v;
+	if (focus_key(id, upright ? keys::up : keys::right))
+		value += by;
+	if (focus_key(id, upright ? keys::down : keys::left))
+		value -= by;
+	if (focus_key(id, keys::page_up))
+		value += ten;
+	if (focus_key(id, keys::page_down))
+		value -= ten;
+	if (focus_key(id, keys::home))
+		value = from;
+	if (focus_key(id, keys::end))
+		value = to;
+	if (value != *v) // one outside of the range stays as it is until it's moved
+		value = ImClamp(value, ImMin(from, to), ImMax(from, to));
+	return std::exchange(*v, value) != value;
 }
 
 void celosia::core::edit(ImGuiID id) {
@@ -773,6 +875,12 @@ ImGuiID celosia::core::keyboard_item() { return focus_level == (int)popups.size(
 
 int celosia::core::item_count() { return (int)focusables.size(); }
 int celosia::core::keyboard_from() { return focus_from; }
+bool celosia::core::keyboard_goes(ImGuiID surface, float* y) {
+	const t_surface* s = paging == surface ? find(paging) : nullptr;
+	if (s)
+		*y = paged_to.y + s->scroll_target - s->scroll;
+	return s != nullptr;
+}
 
 bool celosia::core::keyboard_in(int from) {
 	for (int i = from; focus_id != 0 && i < (int)focusables.size(); i++)
@@ -950,4 +1058,4 @@ void celosia::core::begin_popup() {
 void celosia::core::end_popup() { popup_depth--; }
 
 static const celosia::ui::t_kept surfaces_kept(data, surfaces, stack, roots, roots_last, frame_count, default_font, storage_values, from_right, width, active_id, active_alive, active_frame, hovered_id, hovered, wheel_target, popups, popup_depth, scratch, scratch_used, measures, last_before);
-static const celosia::ui::t_kept keyboard_kept(focusables, focus_id, focus_from, focus_level, focus_visible, focus_default, focus_default_level, focus_next, activate_id, pressed_id, pressed_by_key, edit_id, edit_cursor, edit_cursor_set, last_place, take_next, taken, arrows_taken, ring, ring_alpha);
+static const celosia::ui::t_kept keyboard_kept(focusables, focus_id, focus_from, focus_level, focus_visible, focus_default, focus_default_level, focus_next, activate_id, pressed_id, pressed_by_key, edit_id, edit_cursor, edit_cursor_set, last_place, take_next, taken, keys_taken, paging, paged_to, ring, ring_alpha);

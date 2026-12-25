@@ -153,11 +153,13 @@ void celosia::widgets::list(const char* label, int count, void (*row)(void* data
         heights.set(i, height);
         return y + height;
     };
+    float y = 0.f; // where page down or the like sends the keyboard
+    const int sent_to = core::keyboard_goes(s->id, &y) ? heights.at(ImMax(y - start.y, 0.f)) : -1;
     // a few rows that don't show are built without being drawn, for the keyboard to go to: the ones next to those that show
-    // and next to the one it's in, and both ends of the list
+    // and next to the one it's in, where it's sent, and both ends of the list
     const auto build_hidden = [&](int from, int to, int next) {
         const int at = keyboard < 0 ? next : keyboard;
-        int hidden[] = { 0, next, at - 1, at, at + 1, count - 1 };
+        int hidden[] = { 0, next, at - 1, at, at + 1, sent_to < 0 ? next : sent_to, count - 1 };
         std::sort(std::begin(hidden), std::end(hidden)); // tab goes through items in the order they're built
         const ImRect clip = s->clip;
         s->clip = ImRect();

@@ -52,10 +52,7 @@ bool t_custom::slide(float* v, e_slide how) {
     if (!visible)
         return false;
     float value = *v;
-    const float by = step * (input::key_down(keys::shift) ? 10.f : 1.f);
-    const bool more = core::focus_key(id, how == slide_right ? keys::right : keys::up), less = core::focus_key(id, how == slide_right ? keys::left : keys::down);
-    if (more != less) // a value outside of the range stays as it is until it's moved
-        value = ImClamp(value + (more ? by : -by), min, max);
+    core::step_value(id, &value, min, max, step, how != slide_right);
     if (double given; accessibility::given_number(id, &given))
         value = ImClamp((float)given, min, max);
     if (core::active() == id) {

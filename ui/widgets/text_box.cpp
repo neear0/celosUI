@@ -1190,7 +1190,7 @@ static bool number_box(const char* label, T* v, T min, T max, T step, bool (*all
     if (editing && input::focused())
         for (const input::t_typed& typed : input::typed()) {
             reverted |= typed.key == keys::escape;
-            const int by = typed.key == keys::up ? 1 : typed.key == keys::down ? -1 : 0;
+            const int by = typed.key == keys::up ? 1 : typed.key == keys::down ? -1 : typed.key == keys::page_up ? 10 : typed.key == keys::page_down ? -10 : 0;
             if (by == 0)
                 continue;
             given();

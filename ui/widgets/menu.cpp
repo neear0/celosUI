@@ -79,7 +79,7 @@ bool celosia::menu::begin(const char* label) {
 bool celosia::menu::context(const char* label) {
     const ImGuiID id = core::id(label), at = ImHashStr("at", 0, id);
     ImGuiStorage* storage = core::storage();
-    const bool keyboard = core::last.id != 0 && core::focused(core::last.id) && input::key_down(keys::shift) && input::key_pressed(keys::f1 + 9, false); // shift+f10
+    const bool keyboard = core::last.id != 0 && core::focused(core::last.id) && (input::key_pressed(keys::menu, false) || (input::key_down(keys::shift) && input::key_pressed(keys::f1 + 9, false))); // or shift+f10
     if (keyboard || (core::over_last() && input::mouse_clicked(input::right))) {
         const ImVec2 pos = keyboard ? core::last.rect.GetBL() : input::mouse_pos();
         storage->SetFloat(at, pos.x);

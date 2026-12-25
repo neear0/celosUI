@@ -27,7 +27,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * Fonts and images compiled into the executable
 * Smooth scrolling
 * Idles when nothing moves: a frame that would look the same isn't drawn, and the window then waits for an event
-* Keyboard navigation: tab and shift+tab go through the items, the arrows to the nearest one that way, enter and space press it, escape closes a popup. A ring in the accent slides to the item the keyboard is on, what it moves to scrolls into view, and a slider takes left and right, the color picker all four (shift for bigger steps). `core::keyboard_nav` turns it off
+* Keyboard navigation: tab and shift+tab go through the items, the arrows to the nearest one that way, page up, page down, home and end scroll and take it along, enter and space press it, the menu key opens what a right click does, escape closes a popup. A ring in the accent slides to the item the keyboard is on, what it moves to scrolls into view, and a slider takes left and right, the color picker all four (shift for bigger steps). `core::keyboard_nav` turns it off
 * Screen readers can read and use it on Windows and Linux, and it follows the system's reduced motion and high contrast
 * A window without a system frame that can be moved, resized from its edges, maximized and full screen
 * Scales with the display: `platform::create()` sizes the window, fonts and style to the monitor's DPI (`style::scale`)
@@ -169,7 +169,7 @@ What opens over the window goes with the widget before it, or by its name:
 ```cpp
 if (widgets::button("File")) menu::open("file");
 widgets::tooltip("Open and save");                // after the mouse was on the button for a moment
-if (menu::begin("file")) {                        // menu::context() instead opens it with a right click on the widget before it
+if (menu::begin("file")) {                        // menu::context() instead opens it with a right click on the widget before it, or the menu key
     if (menu::item("Save", "Ctrl+S")) save();
     if (menu::sub("Recent")) { recent_files(); menu::end(); }
     if (menu::item("Delete")) dialog::open("Delete the file?");
@@ -288,7 +288,7 @@ It works in rows, lists, popups and disabled scopes like the built-in ones.
 * **Where:** `w.frame` is the part to draw on, `w.rect` has the label too. A size of 0 is as wide as a combo and as tall as a button, one below 0 goes to that far from the end of the room there is.
 * **Reacting:** `w.hovered` and `w.held` go from 0 to 1, eased. `w.ease("name", goal)` eases a number or a color of yours, nothing has to be kept for it. `w.mouse()` is where the mouse is on it.
 * **Colors:** tones follow the theme and fade when the widget is disabled, `style::t_tone(style::tones::accent).alpha(0.5f)`. A struct of tones and sizes gives it a look that `style::scoped` can change.
-* **A value:** give `.about` what it goes from and to, then `w.slide(&value)` has the mouse, the arrow keys and screen readers change it. `slide_up` is for an upright one and `slide_turn` for a knob.
+* **A value:** give `.about` what it goes from and to, then `w.slide(&value)` has the mouse, the keyboard and screen readers change it. `slide_up` is for an upright one and `slide_turn` for a knob.
 * **Other keys:** `core::focus_key(w.id, keys::del)` is true when the keyboard is on it and one is pressed.
 * **Only showing something:** `.shows_only = true`.
 * **From right to left:** it's mirrored like the built-in ones. `core::from_left` keeps a part of it as it is, the arc of a knob for example, see From right to left.

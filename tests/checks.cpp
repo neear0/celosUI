@@ -273,6 +273,76 @@ static void keyboard() {
     report("", pressed[1] == 2, "shift+tab goes back");
 }
 
+static void paging() { // page up, page down, home and end. long_lists() has them too
+    const auto settle = [](const t_ui& items) { for (int i = 0; i < 90; i++) frame(items); };
+    core::t_surface* outer = nullptr;
+    t_rect inside;
+    int pressed = -1;
+    const t_ui page = [&] { // a text with a button before it, and further down an area of its own that doesn't scroll
+        scroll_area::begin("page", t_vec2(300.f, 200.f));
+        outer = core::surface();
+        if (widgets::button("Top"))
+            pressed = 0;
+        for (int i = 0; i < 60; i++)
+            widgets::text(("line " + std::to_string(i)).c_str());
+        scroll_area::begin("inner", t_vec2(200.f, 100.f));
+        if (widgets::button("In there"))
+            pressed = 1;
+        inside = core::last.rect;
+        scroll_area::end();
+        for (int i = 0; i < 20; i++)
+            widgets::text(("end " + std::to_string(i)).c_str());
+        scroll_area::end();
+    };
+    settle(page);
+    press_key(keys::page_down, page);
+    settle(page);
+    const float height = outer->inner.GetHeight(), once = outer->scroll;
+    press_key(keys::page_down, page);
+    press_key(keys::page_down, page);
+    settle(page);
+    const float three = outer->scroll;
+    press_key(keys::page_up, page);
+    settle(page);
+    const float back = outer->scroll;
+    press_key(keys::end, page);
+    settle(page);
+    const bool end = outer->scroll == outer->scroll_max;
+    press_key(keys::home, page);
+    settle(page);
+    report("", once > height * 0.5f && once < height && three == once * 3.f && back == once * 2.f && end && outer->scroll == 0.f, "page up, page down, home and end scroll a page nothing in is used");
+
+    press_key(keys::tab, page);
+    press_key(keys::page_down, page);
+    settle(page);
+    const float down = outer->scroll;
+    press_key(keys::enter, page);
+    settle(page);
+    report("", down == once && pressed == 0 && outer->scroll == 0.f, "with the keyboard on a button that has nothing after it as well, it stays there. enter presses it and scrolls back");
+    press_key(keys::tab, page);
+    settle(page);
+    press_key(keys::enter, page);
+    report("", pressed == 1 && inside.Min.y >= outer->inner.Min.y && inside.Max.y <= outer->inner.Max.y, "tab goes on to one in an area of its own, and that scrolls into view");
+
+    float value = 50.f, own = 50.f, number = 50.f;
+    const t_ui values = [&] {
+        widgets::slider_float("Slider", &value, 0.f, 100.f);
+        widgets::t_custom w = widgets::custom("Own", { .size = { 50.f, 50.f }, .about = { .min = 0.f, .max = 100.f } });
+        w.slide(&own, widgets::slide_up);
+        widgets::number("Number", &number, 0.f, 100.f, 1.f);
+    };
+    frame(values);
+    std::string went;
+    for (float* v : { &value, &own, &number }) {
+        press_key(keys::tab, values);
+        for (const int key : { keys::page_up, keys::page_up, keys::page_down, keys::end, keys::home }) {
+            press_key(key, values);
+            went += std::to_string((int)*v) + " ";
+        }
+    }
+    report("", went == "60 70 60 100 0 60 70 60 100 0 60 70 60 60 60 ", "they move a slider, a knob of an app's own and a number, whose text has home and end: " + went);
+}
+
 static void long_lists() {
     std::vector<float> heights(100000);
     for (size_t i = 0; i < heights.size(); i++)
@@ -368,6 +438,16 @@ static void long_lists() {
     const int around = hold(keys::tab, 14);
     input::add_key(keys::shift, false);
     report("", down == 71 && up == 11 && around == count - 3, "a key that comes with every frame goes from row to row as well, to " + std::to_string(down) + ", " + std::to_string(up) + " and " + std::to_string(around));
+    const auto go = [&](int key) { // enter comes right after it, before it scrolled there
+        press_key(key, items);
+        press_key(keys::enter, items);
+        const int there = pressed;
+        settle();
+        return core::find(area)->clip.Overlaps(shown[there]) && !drawn.empty() && there >= drawn.front() && there <= drawn.back() ? there : -1;
+    };
+    const int first = go(keys::home), page = go(keys::page_down), pages = go(keys::page_down), back = go(keys::page_up), last = go(keys::end), still_last = go(keys::page_down), before_last = go(keys::page_up);
+    report("", first == 0 && page > 3 && pages > page + 3 && abs(back - page) <= 1 && last == count - 1 && still_last == last && before_last < last - 3 && before_last > last - 12,
+        "page down, page up, home and end take the keyboard along: to " + std::to_string(first) + ", " + std::to_string(page) + ", " + std::to_string(pages) + ", " + std::to_string(back) + ", " + std::to_string(last) + " and " + std::to_string(before_last));
 
     follow = true;
     s->scroll_target = 1e9f;
@@ -2685,6 +2765,28 @@ static void menus() {
     click(save.GetCenter(), items);
     frame(items);
     report("", there && saved == 2 && off == 0, "a right click opens a menu where the mouse is, on a line of text too");
+
+    int first = 0, last = 0;
+    const t_ui on_a_button = [&] {
+        widgets::button("With a menu");
+        if (menu::context()) {
+            first += menu::item("First");
+            menu::item("Second");
+            last += menu::item("Last");
+            menu::end();
+        }
+    };
+    frame(on_a_button);
+    press_key(keys::tab, on_a_button);
+    for (const int key : { keys::end, keys::home }) {
+        press_key(keys::menu, on_a_button);
+        for (int i = 0; i < 3; i++) frame(on_a_button);
+        press_key(keys::down, on_a_button);
+        press_key(key, on_a_button);
+        press_key(keys::enter, on_a_button);
+        frame(on_a_button);
+    }
+    report("", first == 1 && last == 1 && core::popup_count() == 0, "the menu key does too, home and end go to its first and last");
 }
 
 static void dialogs() {
@@ -3770,6 +3872,7 @@ int main(int argc, char** argv) {
     cells();
     measuring();
     keyboard();
+    paging();
     long_lists();
     names();
     text();
