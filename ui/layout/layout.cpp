@@ -136,27 +136,30 @@ void celosia::layout::column(const t_size* sizes, const t_cell* cells, int count
     core::layout(t_vec2(room.x, y - gap - pos.y));
 }
 
+celosia::layout::t_columns celosia::layout::columns(float min_width) {
+    const float room = core::room().x, gap = rounded(style::layout::gap), least = larger(rounded(min_width * style::scale), 1.f);
+    const int count = larger((int)((room + gap) / (least + gap)), 1);
+    return { count, (room - gap * (count - 1)) / count, gap };
+}
+
 void celosia::layout::grid(float min_width, int count, void (*fill)(void* data, int index), void* data) {
     if (count <= 0)
         return;
     const t_vec2 pos = core::cursor(), room = core::room();
-    const float gap = rounded(style::layout::gap), least = larger(rounded(min_width * style::scale), 1.f);
-    const int columns = larger((int)((room.x + gap) / (least + gap)), 1);
-    const float width = (room.x - gap * (columns - 1)) / columns;
+    const t_columns all = columns(min_width);
     float y = pos.y;
-    for (int i = 0; i < count; i += columns) {
+    for (int i = 0; i < count; i += all.count) {
         float bottom = y;
-        for (int k = i; k < smaller(i + columns, count); k++) {
-            const float left = pos.x + rounded((width + gap) * (k - i)), right = pos.x + rounded((width + gap) * (k - i) + width);
-            const core::t_cell_before before = core::begin_cell(t_rect(left, y, right, pos.y + room.y), true);
+        for (int k = i; k < smaller(i + all.count, count); k++) {
+            const core::t_cell_before before = core::begin_cell(t_rect(pos.x + all.left(k - i), y, pos.x + all.right(k - i), pos.y + room.y), true);
             core::push_id(k);
             fill(data, k);
             core::pop_id();
             bottom = larger(bottom, y + core::end_cell(before).y);
         }
-        y = bottom + gap;
+        y = bottom + all.gap;
     }
-    core::layout(t_vec2(room.x, y - gap - pos.y));
+    core::layout(t_vec2(room.x, y - all.gap - pos.y));
 }
 
 t_vec2 celosia::layout::measure_cell(const t_cell& fill, float width) {

@@ -3708,6 +3708,100 @@ static void cells() {
     report("", close_to(tiles[columns - 1].max.x, ui::size.x) && close_to(tiles[columns].min.x, 0.f) && tiles[columns].min.y > tiles[0].max.y && tiles[0].width() >= 180.f, "a grid has as many columns as fit");
 }
 
+static void lists_in_columns() { // widgets::list() with a min_width
+    static constexpr int count = 20000;
+    std::vector<t_rect> shown(count), tiles(7);
+    std::vector<int> drawn;
+    int built = 0, pressed = -1, all = count, columns = 0;
+    float across = 400.f;
+    t_id area = 0;
+    const auto add = [&](int i, t_rect* rect) {
+        *rect = t_rect(core::cursor(), core::cursor() + t_vec2(core::fill_width(1.f), 40.f + (float)(i % 3) * 10.f));
+        core::layout(*rect);
+        const t_id id = core::id("tile");
+        if (core::add(*rect, id))
+            drawn.push_back(i);
+        if (core::button(*rect, id))
+            pressed = i;
+    };
+    const t_ui items = [&] {
+        built = 0;
+        drawn.clear();
+        scroll_area::begin("grid", t_vec2(across * style::scale, 300.f * style::scale));
+        layout::grid(90.f, 7, [&](int i) { add(i, &tiles[i]); });
+        scroll_area::end();
+        drawn.clear();
+        scroll_area::begin("list", t_vec2(across * style::scale, 300.f * style::scale));
+        area = core::surface()->id;
+        columns = layout::columns(90.f).count;
+        widgets::list("tiles", all, [&](int i) { built++; add(i, &shown[i]); }, { .min_width = 90.f });
+        scroll_area::end();
+    };
+    const auto settle = [&] { for (int i = 0; i < 90; i++) frame(items); };
+    all = 7;
+    settle();
+    bool same = true;
+    for (int i = 0; i < 7; i++) {
+        const t_vec2 at = shown[i].min - shown[0].min, there = tiles[i].min - tiles[0].min;
+        same &= at.x == there.x && at.y == there.y && shown[i].width() == tiles[i].width();
+    }
+    report("", same && shown[0].width() < 180.f, "a list with several in a row puts them where a grid does");
+
+    all = count;
+    settle();
+    core::t_surface* const s = core::find(area);
+    const auto first = [&] { return drawn.empty() ? -1 : drawn.front(); };
+    const auto gapless = [&] { // one after the other, and nothing's missing at the top or the bottom
+        bool ok = !drawn.empty() && shown[drawn.front()].min.y <= s->clip.min.y + 8.f && (shown[drawn.back()].max.y > s->clip.max.y - 30.f || drawn.back() == count - 1);
+        for (size_t k = 1; k < drawn.size(); k++)
+            ok &= drawn[k] == drawn[k - 1] + 1;
+        return ok;
+    };
+    const int at_start = built;
+    s->scroll_target = s->scroll_eased = 200000.f;
+    settle();
+    report("", at_start < 60 && built < 60 && gapless() && first() > 5000, "of 20,000 it builds the ones that show, " + std::to_string(built) + " far down");
+    int off = 0;
+    const int before = first();
+    for (across = 400.f; across < 780.f; across += 3.f) { // the window gets wider
+        frame(items);
+        off = larger(off, abs(first() - before));
+    }
+    report("", gapless() && off <= 8 && shown[first() + 1].min.y == shown[first()].min.y, "what shows stays there when there's room for more of them in a row, it's off by " + std::to_string(off) + " at most");
+    across = 400.f;
+    settle();
+
+    const int from = first() + columns; // in the second row
+    click(shown[from].center(), items);
+    const int beside = ui::right_to_left ? keys::left : keys::right;
+    press_key(beside, items); // that only shows where the keyboard is
+    press_key(beside, items);
+    press_key(keys::enter, items);
+    const int next = pressed;
+    press_key(keys::down, items);
+    press_key(keys::enter, items);
+    const int under = pressed;
+    for (int i = 0; i < 30; i++) {
+        press_key(keys::down, items);
+        frame(items);
+    }
+    settle();
+    press_key(keys::enter, items);
+    report("", next == from + 1 && under == next + columns && pressed == next + 31 * columns, "the arrows go to the one beside it and the one under it, also through the ones that don't show yet");
+    s->scroll_target = 1e9f;
+    settle();
+    report("", gapless() && drawn.back() == count - 1 && s->scroll == s->scroll_max && shown[count - 1].max.y > s->clip.max.y - 14.f, "it scrolls to the last one");
+
+    accessibility::listen(true);
+    frame(items);
+    frame(items);
+    const accessibility::t_tree& tree = accessibility::tree();
+    const accessibility::t_node& last_row = tree.nodes[tree.count - 1];
+    report("", last_row.role == accessibility::e_role::row && last_row.position == count && last_row.count == count, "readers count them one by one");
+    accessibility::listen(false);
+    frame(items);
+}
+
 static void measuring() {
     int pressed = 0, runs = 0;
     std::string text = "abc";
@@ -4869,6 +4963,7 @@ int main(int argc, char** argv) {
     picked_row_contrast();
     layout_rules();
     cells();
+    lists_in_columns();
     measuring();
     keyboard();
     paging();
