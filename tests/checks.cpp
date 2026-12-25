@@ -95,6 +95,52 @@ static void wheel_backlog() {
     report("A3", late < 5, "300 frames of moving and scrolling at once are handled in time: " + std::to_string(late) + " frames behind at the end");
 }
 
+static void pointing() { // at what's in the window, what tools::point() does
+    bool on = false, hovered = false;
+    float scrolled = 0.f;
+    t_rect box, area;
+    const t_ui items = [&] {
+        widgets::checkbox("Not used", &on);
+        box = core::last.rect;
+        hovered = core::over_last();
+        scroll_area::begin("rows", t_vec2(200.f, 100.f));
+        area = core::surface()->hover_rect;
+        for (int i = 0; i < 20; i++)
+            widgets::text("a row");
+        scrolled = core::surface()->scroll_target;
+        scroll_area::end();
+    };
+    frame(items);
+    mouse_to(box.center());
+    frame(items);
+    frame(items);
+    const bool usual = hovered;
+    input::pointing.on = true;
+    frame(items);
+    const bool passes = !hovered && !input::pointing.clicked && input::pointing.pos.x == core::in_window(box.center()).x;
+    press_mouse(items);
+    report("", usual && passes && input::pointing.clicked && !on, "while the mouse points at things a click says so, and nothing is hovered or used");
+    mouse_to(area.center());
+    input::add_wheel(-1.f);
+    frame(items);
+    frame(items);
+    report("", !input::pointing.clicked && scrolled > 0.f, "the wheel still scrolls what's under it");
+    input::add_mouse_button(input::right, true);
+    input::add_mouse_button(input::right, false);
+    frame(items);
+    frame(items);
+    const bool by_mouse = input::pointing.ended;
+    frame(items);
+    const bool once = !input::pointing.ended;
+    input::add_key(keys::escape, true);
+    frame(items);
+    report("", by_mouse && once && input::pointing.ended && !input::key_pressed(keys::escape), "the right button and escape end it");
+    input::add_key(keys::escape, false);
+    input::pointing = {};
+    click(box.center(), items);
+    report("", on, "then things are used again");
+}
+
 static void same_label() {
     int second = 0;
     click(t_vec2(20, 55), [&] {
@@ -4653,6 +4699,7 @@ int main(int argc, char** argv) {
     frame([] {});
 
     wheel_backlog();
+    pointing();
     same_label();
     same_title();
     slider_out_of_range();

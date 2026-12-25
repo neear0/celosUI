@@ -165,14 +165,18 @@ void celosia::input::new_frame() {
         }
     }
     events.erase(events.begin(), events.begin() + applied);
+    if (pointing.on)
+        pointing = { true, mouse, buttons_released[left], buttons_released[right] || take(keys::escape) };
 }
 
-t_vec2 celosia::input::mouse_pos() { return core::from_window(mouse); }
-t_vec2 celosia::input::mouse_in_window() { return mouse; }
-bool celosia::input::mouse_down(int button) { return button >= 0 && button < button_count && buttons_down[button]; }
-bool celosia::input::mouse_clicked(int button) { return button >= 0 && button < button_count && buttons_clicked[button]; }
-bool celosia::input::mouse_released(int button) { return button >= 0 && button < button_count && buttons_released[button]; }
-int celosia::input::mouse_clicks(int button) { return button >= 0 && button < button_count ? clicks[button] : 0; }
+static bool is_button(int button) { return button >= 0 && button < celosia::input::button_count && !celosia::input::pointing.on; }
+
+t_vec2 celosia::input::mouse_pos() { return core::from_window(mouse_in_window()); }
+t_vec2 celosia::input::mouse_in_window() { return pointing.on ? t_vec2(-FLT_MAX, -FLT_MAX) : mouse; }
+bool celosia::input::mouse_down(int button) { return is_button(button) && buttons_down[button]; }
+bool celosia::input::mouse_clicked(int button) { return is_button(button) && buttons_clicked[button]; }
+bool celosia::input::mouse_released(int button) { return is_button(button) && buttons_released[button]; }
+int celosia::input::mouse_clicks(int button) { return is_button(button) ? clicks[button] : 0; }
 bool celosia::input::pending() { return !events.empty() || way > 0; }
 bool celosia::input::used() { return was_used; }
 float celosia::input::wheel() { return wheel_notches; }
@@ -203,4 +207,4 @@ void celosia::input::end_composition() {
     platform::end_composition();
 }
 
-static const celosia::ui::t_kept kept(events, mouse, buttons_down, buttons_clicked, buttons_released, wheel_notches, was_used, keys_down, keys_pressed, keys_pressed_first, has_focus, typed_now, way, way_key, composed, composed_next, last_click, clicks);
+static const celosia::ui::t_kept kept(events, mouse, buttons_down, buttons_clicked, buttons_released, wheel_notches, was_used, keys_down, keys_pressed, keys_pressed_first, has_focus, typed_now, way, way_key, composed, composed_next, last_click, clicks, celosia::input::pointing);
