@@ -1,0 +1,393 @@
+#include "dbus.h"
+#include <algorithm>
+#include <cstdlib>
+
+using namespace celosia_glfw::dbus;
+
+static size_t alignment_of(char type) {
+    switch (type) {
+    case 'y': case 'g': case 'v': return 1;
+    case 'n': case 'q': return 2;
+    case 'x': case 't': case 'd': case '(': case '{': return 8;
+    }
+    return 4;
+}
+
+static void skip_type(std::string_view& signature) { // the first one in there, with what belongs to it
+    int open = 0;
+    for (bool more = true; more && !signature.empty(); signature.remove_prefix(1)) {
+        const char type = signature.front();
+        open += type == '(' || type == '{' ? 1 : type == ')' || type == '}' ? -1 : 0;
+        more = type == 'a' || open > 0;
+    }
+}
+
+void t_writer::text(std::string_view value) {
+    number((uint32_t)value.size());
+    bytes.append(value);
+    bytes += '\0';
+}
+
+void t_writer::signature(std::string_view value) {
+    bytes += (char)value.size();
+    bytes.append(value);
+    bytes += '\0';
+}
+
+t_writer::t_array t_writer::begin_array(size_t alignment) {
+    number(0u);
+    const size_t length = bytes.size() - 4;
+    align(alignment); // that doesn't count
+    return { length, bytes.size() };
+}
+
+void t_writer::end_array(t_array array) {
+    const uint32_t length = (uint32_t)(bytes.size() - array.begin);
+    memcpy(bytes.data() + array.length, &length, 4);
+}
+
+void t_reader::align(size_t size) {
+    const size_t to = (at + size - 1) / size * size;
+    if (to > bytes.size())
+        broken = true;
+    if (!broken)
+        at = to;
+}
+
+std::string_view t_reader::ended_by_zero(size_t length) {
+    if (broken || bytes.size() - at <= length || bytes[at + length] != '\0') {
+        broken = true;
+        return {};
+    }
+    const std::string_view out = bytes.substr(at, length);
+    at += length + 1;
+    return out;
+}
+
+std::string_view t_reader::text() { return ended_by_zero(number<uint32_t>()); }
+std::string_view t_reader::signature() { return ended_by_zero(number<uint8_t>()); }
+
+size_t t_reader::array(size_t alignment) {
+    const uint32_t length = number<uint32_t>();
+    align(alignment);
+    broken |= !broken && bytes.size() - at < length;
+    return broken ? at : at + length;
+}
+
+void t_reader::skip(std::string_view& signature_left, int depth) {
+    if (signature_left.empty() || depth > 64)
+        broken = true;
+    if (broken)
+        return;
+    const char type = signature_left.front();
+    signature_left.remove_prefix(1);
+    switch (type) {
+    case 'y': number<uint8_t>(); break;
+    case 'n': case 'q': number<uint16_t>(); break;
+    case 'b': case 'i': case 'u': case 'h': number<uint32_t>(); break;
+    case 'x': case 't': case 'd': number<uint64_t>(); break;
+    case 's': case 'o': text(); break;
+    case 'g': signature(); break;
+    case 'v': {
+        std::string_view own = signature();
+        skip(own, depth + 1);
+        break;
+    }
+    case 'a':
+        at = array(signature_left.empty() ? 1 : alignment_of(signature_left.front()));
+        skip_type(signature_left);
+        break;
+    case '(': case '{':
+        align(8);
+        while (!broken && !signature_left.empty() && signature_left.front() != ')' && signature_left.front() != '}')
+            skip(signature_left, depth + 1);
+        broken |= signature_left.empty();
+        if (!broken)
+            signature_left.remove_prefix(1);
+        break;
+    default: broken = true;
+    }
+}
+
+// in front of a message's values: what kind it is, how long, and an array of what else there is to say about it
+enum e_field : uint8_t { field_path = 1, field_interface, field_member, field_error_name, field_answers, field_destination, field_sender, field_signature };
+static const uint16_t endianness = 1;
+static const char byte_order = *(const char*)&endianness ? 'l' : 'B';
+
+std::string celosia_glfw::dbus::pack(const t_message& message) {
+    t_writer out;
+    const bool wants_answer = message.type == t_message::call && message.wants_answer;
+    out.bytes = { byte_order, (char)message.type, (char)((wants_answer ? 0 : 1) | (message.starts ? 0 : 2)), 1 };
+    out.number((uint32_t)message.body.size());
+    out.number(message.serial);
+    const t_writer::t_array fields = out.begin_array(8);
+    const auto field = [&](e_field which, const char* type, const std::string& value) {
+        if (value.empty())
+            return;
+        out.align(8);
+        out.number(which);
+        out.signature(type);
+        if (*type == 'g')
+            out.signature(value);
+        else
+            out.text(value);
+    };
+    field(field_path, "o", message.path);
+    field(field_interface, "s", message.interface);
+    field(field_member, "s", message.member);
+    field(field_error_name, "s", message.error_name);
+    if (message.answers) {
+        out.align(8);
+        out.number(field_answers);
+        out.signature("u");
+        out.number(message.answers);
+    }
+    field(field_destination, "s", message.destination);
+    field(field_signature, "g", message.signature);
+    out.end_array(fields);
+    out.align(8);
+    return out.bytes + message.body;
+}
+
+size_t celosia_glfw::dbus::unpack(std::string_view bytes, t_message& message) {
+    constexpr uint32_t longest = 1 << 26; // of d-bus' own
+    if (bytes.size() < 16)
+        return 0;
+    t_reader in = { .bytes = bytes, .at = 4 };
+    const uint32_t body = in.number<uint32_t>(), serial = in.number<uint32_t>(), fields = in.number<uint32_t>();
+    if (bytes[0] != byte_order || bytes[1] == 0 || bytes[3] != 1 || body > longest || fields > longest)
+        return std::string_view::npos;
+    const size_t header = (16 + (size_t)fields + 7) / 8 * 8;
+    if (bytes.size() < header + body)
+        return 0;
+    message = {};
+    message.type = (t_message::e_type)bytes[1];
+    message.wants_answer = !(bytes[2] & 1);
+    message.serial = serial;
+    in.bytes = bytes.substr(0, header);
+    while (!in.broken && in.at < 16 + (size_t)fields) {
+        in.align(8);
+        const uint8_t which = in.number<uint8_t>();
+        std::string_view type = in.signature();
+        if (which == field_answers && type == "u")
+            message.answers = in.number<uint32_t>();
+        else if (which == field_signature && type == "g")
+            message.signature = in.signature();
+        else if (type == "s" || type == "o") {
+            const std::string_view value = in.text();
+            switch (which) {
+            case field_path: message.path = value; break;
+            case field_interface: message.interface = value; break;
+            case field_member: message.member = value; break;
+            case field_error_name: message.error_name = value; break;
+            case field_destination: message.destination = value; break;
+            case field_sender: message.sender = value; break;
+            }
+        }
+        else
+            in.skip(type);
+    }
+    if (in.broken)
+        return std::string_view::npos;
+    message.body = bytes.substr(header, body);
+    return header + body;
+}
+
+#ifdef _WIN32 // nobody's there
+bool t_connection::open(const std::string&, std::function<void(t_message&)>) { return false; }
+uint32_t t_connection::send(t_message) { return 0; }
+void t_connection::close() {}
+bool celosia_glfw::dbus::runs(const std::string&) { return false; }
+std::string celosia_glfw::dbus::session_address() { return ""; }
+#else
+#include <cerrno>
+#include <cstddef>
+#include <fcntl.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
+
+std::string celosia_glfw::dbus::session_address() {
+    if (const char* const address = getenv("DBUS_SESSION_BUS_ADDRESS"); address && *address)
+        return address;
+    const char* const folder = getenv("XDG_RUNTIME_DIR");
+    return folder && *folder ? std::string("unix:path=") + folder + "/bus" : "";
+}
+
+static int connected_to(const std::string& addresses) { // unix:path=/run/user/1000/bus,guid=...;... a socket, -1 when nobody's there
+    for (size_t at = 0; at < addresses.size(); ) {
+        const size_t end = std::min(addresses.find(';', at), addresses.size());
+        std::string_view address(addresses.data() + at, end - at);
+        at = end + 1;
+        if (!address.starts_with("unix:"))
+            continue;
+        address.remove_prefix(5);
+        sockaddr_un to = {};
+        to.sun_family = AF_UNIX;
+        socklen_t length = 0;
+        while (!address.empty()) {
+            const std::string_view pair = address.substr(0, address.find(','));
+            address.remove_prefix(std::min(pair.size() + 1, address.size()));
+            const bool abstract = pair.starts_with("abstract=");
+            if (!abstract && !pair.starts_with("path="))
+                continue;
+            std::string path(abstract ? 1 : 0, '\0');
+            for (size_t i = pair.find('=') + 1; i < pair.size(); i++)
+                if (pair[i] == '%' && i + 2 < pair.size()) {
+                    path += (char)strtol(std::string(pair.substr(i + 1, 2)).c_str(), nullptr, 16);
+                    i += 2;
+                }
+                else
+                    path += pair[i];
+            if (path.size() >= sizeof(to.sun_path))
+                continue;
+            memcpy(to.sun_path, path.data(), path.size());
+            length = (socklen_t)(offsetof(sockaddr_un, sun_path) + path.size() + (abstract ? 0 : 1));
+        }
+        if (!length)
+            continue;
+        const int made = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+        if (made >= 0 && ::connect(made, (const sockaddr*)&to, length) == 0)
+            return made;
+        if (made >= 0)
+            ::close(made);
+    }
+    return -1;
+}
+
+bool celosia_glfw::dbus::runs(const std::string& addresses) {
+    const int socket = connected_to(addresses);
+    if (socket >= 0)
+        ::close(socket);
+    return socket >= 0;
+}
+
+bool t_connection::open(const std::string& addresses, std::function<void(t_message&)> take) {
+    close();
+    socket = connected_to(addresses);
+    if (socket < 0)
+        return false;
+    if (pipe2(wake, O_CLOEXEC | O_NONBLOCK) != 0) {
+        ::close(socket);
+        return false;
+    }
+    closing = false;
+    thread = std::thread([this, take = std::move(take)] { run(take); });
+    return true;
+}
+
+void t_connection::close() {
+    if (!thread.joinable())
+        return;
+    closing = true;
+    (void)!::write(wake[1], "", 1);
+    thread.join();
+    for (const int file : { socket, wake[0], wake[1] })
+        ::close(file);
+    name.clear();
+    out.clear();
+    last_serial = 0;
+}
+
+uint32_t t_connection::send(t_message message) {
+    const std::lock_guard lock(mutex);
+    if (last_serial == 0) // the first one is hello's, see greet()
+        last_serial = 1;
+    message.serial = ++last_serial;
+    out += pack(message);
+    if (connected)
+        write_out();
+    if (!out.empty())
+        (void)!::write(wake[1], "", 1); // the thread waits until it takes more
+    return message.serial;
+}
+
+void t_connection::write_out() {
+    ssize_t written;
+    while (!out.empty() && (written = ::send(socket, out.data(), out.size(), MSG_NOSIGNAL)) > 0)
+        out.erase(0, (size_t)written);
+}
+
+bool t_connection::wait(short events, int milliseconds) {
+    pollfd both[] = { { socket, events, 0 }, { wake[0], POLLIN, 0 } };
+    if (const int ready = poll(both, 2, milliseconds); ready <= 0)
+        return ready < 0 && errno == EINTR;
+    if (both[1].revents) {
+        char bytes[16];
+        while (::read(wake[0], bytes, sizeof(bytes)) > 0);
+    }
+    return !closing;
+}
+
+bool t_connection::greet() { // says who it is, the bus only lets in the user's own programs
+    std::string id;
+    for (const char digit : std::to_string(getuid()))
+        id += { '3', digit }; // in hexadecimal
+    const std::string who = std::string(1, '\0') + "AUTH EXTERNAL " + id + "\r\n";
+    if (::send(socket, who.data(), who.size(), MSG_NOSIGNAL) != (ssize_t)who.size())
+        return false;
+    std::string line;
+    while (!line.ends_with("\r\n")) {
+        char c;
+        const ssize_t got = ::recv(socket, &c, 1, 0);
+        if (got == 0 || (got < 0 && errno != EAGAIN && errno != EINTR) || line.size() > 1000)
+            return false;
+        if (got > 0)
+            line += c;
+        else if (!wait(POLLIN, 5000))
+            return false;
+    }
+    if (!line.starts_with("OK"))
+        return false;
+    t_message hello;
+    hello.serial = 1;
+    hello.destination = hello.interface = "org.freedesktop.DBus";
+    hello.path = "/org/freedesktop/DBus";
+    hello.member = "Hello";
+    const std::lock_guard lock(mutex);
+    out = "BEGIN\r\n" + pack(hello) + out;
+    last_serial = std::max(last_serial, 1u);
+    connected = true;
+    write_out();
+    return true;
+}
+
+void t_connection::run(const std::function<void(t_message&)>& take) {
+    std::string in;
+    char bytes[16384];
+    for (bool works = greet(); works; ) {
+        const ssize_t got = ::recv(socket, bytes, sizeof(bytes), 0);
+        if (got > 0) {
+            in.append(bytes, (size_t)got);
+            t_message message;
+            size_t from = 0, length;
+            while ((length = unpack(std::string_view(in).substr(from), message)) != 0 && length != std::string::npos) {
+                from += length;
+                if (message.answers == 1)
+                    name = message.type == t_message::answer ? t_reader{ .bytes = message.body }.text() : std::string_view();
+                else
+                    take(message);
+            }
+            in.erase(0, from);
+            works = length != std::string::npos;
+            continue;
+        }
+        if (got == 0 || (errno != EAGAIN && errno != EINTR))
+            break;
+        mutex.lock();
+        write_out();
+        const short events = out.empty() ? POLLIN : POLLIN | POLLOUT;
+        mutex.unlock();
+        works = wait(events, -1);
+    }
+    mutex.lock();
+    connected = false;
+    mutex.unlock();
+    if (!closing) {
+        t_message message;
+        message.type = t_message::gone;
+        take(message);
+    }
+}
+#endif

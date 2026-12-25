@@ -245,6 +245,7 @@ elseif(CELOSUI_PLATFORM STREQUAL "glfw")
 
     list(APPEND celosui_sources
         ui/glfw/blur_x11.cpp
+        ui/glfw/dbus.cpp
         ui/glfw/drag_x11.cpp
         ui/glfw/effects_vulkan.cpp
         ui/glfw/offscreen_vulkan.cpp
