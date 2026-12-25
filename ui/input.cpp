@@ -129,7 +129,8 @@ void celosia::input::new_frame() {
     events.erase(events.begin(), events.begin() + applied);
 }
 
-ImVec2 celosia::input::mouse_pos() { return mouse; }
+ImVec2 celosia::input::mouse_pos() { return core::from_window(mouse); }
+ImVec2 celosia::input::mouse_in_window() { return mouse; }
 bool celosia::input::mouse_down(int button) { return button >= 0 && button < button_count && buttons_down[button]; }
 bool celosia::input::mouse_clicked(int button) { return button >= 0 && button < button_count && buttons_clicked[button]; }
 bool celosia::input::mouse_released(int button) { return button >= 0 && button < button_count && buttons_released[button]; }

@@ -627,19 +627,23 @@ int main() {
     // the mouse
     platform::set_window_rect(rect);
     settle();
-    const auto expect = [&](t_rect goal, const char* what) {
+    const auto expect = [&](t_rect goal, const std::string& what) {
         report(close_to(platform::window_rect(), goal) && close_to(ui::size, goal.GetSize()), what);
         platform::set_window_rect(rect);
         settle();
     };
-    pull(rect.Min + t_vec2(200.f, 20.f), t_vec2(40.f, 60.f));
-    expect(t_rect(rect.Min + t_vec2(40.f, 60.f), rect.Max + t_vec2(40.f, 60.f)), "the titlebar moves it");
-    pull(t_vec2(rect.Max.x - 2.f, rect.Min.y + 200.f), t_vec2(80.f, 30.f));
-    expect(t_rect(rect.Min, rect.Max + t_vec2(80.f, 0.f)), "the right edge makes it wider");
-    pull(rect.Min + t_vec2(2.f, 2.f), t_vec2(-60.f, -40.f));
-    expect(t_rect(rect.Min - t_vec2(60.f, 40.f), rect.Max), "the top left corner pulls both, the others stay");
-    pull(rect.Max - t_vec2(2.f, 2.f), t_vec2(-500.f, -500.f));
-    expect(t_rect(rect.Min, rect.Min + platform::min_size * style::scale), "not smaller than its smallest size");
+    for (const std::string also : { "", ", in a ui from the right too" }) {
+        ui::right_to_left = !also.empty();
+        pull(rect.Min + t_vec2(200.f, 20.f), t_vec2(40.f, 60.f));
+        expect(t_rect(rect.Min + t_vec2(40.f, 60.f), rect.Max + t_vec2(40.f, 60.f)), "the titlebar moves it" + also);
+        pull(t_vec2(rect.Max.x - 2.f, rect.Min.y + 200.f), t_vec2(80.f, 30.f));
+        expect(t_rect(rect.Min, rect.Max + t_vec2(80.f, 0.f)), "the right edge makes it wider" + also);
+        pull(rect.Min + t_vec2(2.f, 2.f), t_vec2(-60.f, -40.f));
+        expect(t_rect(rect.Min - t_vec2(60.f, 40.f), rect.Max), "the top left corner pulls both, the others stay" + also);
+        pull(rect.Max - t_vec2(2.f, 2.f), t_vec2(-500.f, -500.f));
+        expect(t_rect(rect.Min, rect.Min + platform::min_size * style::scale), "not smaller than its smallest size" + also);
+    }
+    ui::right_to_left = false;
 
     mouse_to(rect.Min + t_vec2(200.f, 20.f));
     for (int i = 0; i < 2; i++) {

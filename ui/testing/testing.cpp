@@ -229,7 +229,7 @@ bool testing::t_app::drag(const t_what& what, ImVec2 by, at where) {
         return false;
     ImVec2 from;
     use([&from] {
-        from = input::mouse_pos();
+        from = input::mouse_in_window();
         input::add_mouse_button(input::left, true);
     });
     step();

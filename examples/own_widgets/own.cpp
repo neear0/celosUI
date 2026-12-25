@@ -83,6 +83,7 @@ bool knob(const char* label, float* v, float min, float max, const char* format)
 		w.drawlist->PathArcTo(center, radius, from, end, 32);
 		w.drawlist->PathStroke(color, 0, thick);
 	};
+	const core::from_left clockwise(w.frame.Min.x, w.frame.Max.x); // in a ui from the right too
 	arc(to, knob_look.track, thickness);
 	arc(at, knob_look.fill, thickness + w.hovered * style::scale);
 	render::text::draw_aligned(w.drawlist, w.frame.Min, w.frame.Max, { 0.5f, 0.5f }, style::t_tone(style::tones::text), text);

@@ -1,4 +1,5 @@
 #include "../ui.h"
+#include "../resources/shaping.h"
 
 enum class e_button { minimize, maximize, close };
 
@@ -44,7 +45,7 @@ static void buttons() {
 		if (!visible)
 			continue;
 		if (button == e_button::maximize && core::popup_count() == 0 && platform::window_state() != platform::window_fullscreen)
-			platform::maximize_button = bb;
+			platform::maximize_button = core::in_window(bb);
 		bool hovered, held;
 		const bool pressed = core::button(bb, id, &hovered, &held, core::item_no_focus);
 		widgets::render_frame_animated(id, bb.Min, bb.Max, (button == e_button::close ? look.close : look.button).get(hovered, held && hovered), (float)style::general::rounding);
@@ -66,12 +67,13 @@ void celosia::render::titlebar() {
 	render::panel(drawlist_window, ImVec2(0, 0), ImVec2(ui::size.x, style::titlebar::height), look.fill, style::window::rounding());
 
 	ImFont* font = style::themes::active.fonts.title.get();
-	const char* const name = variables::title.name.c_str();
-	const ImVec2 title_size = render::text::size(name, nullptr, font);
-	const float y_center = (style::titlebar::height - title_size.y) / 2;
+	const char* const name = variables::title.name.c_str(), * const accent = variables::title.accent.c_str();
+	const ImVec2 name_size = render::text::size(name, nullptr, font);
+	const float y_center = (style::titlebar::height - name_size.y) / 2, x = style::frame::size_padding.x;
+	const bool accent_first = resources::shaping::goes_left(variables::title.name, core::mirrored()) != core::mirrored(); // the two read as one, on the side of the ui's that they start at
 
-	render::text::draw(drawlist_window, ImVec2(style::frame::size_padding.x, y_center), look.text, name, nullptr, font);
-	render::text::draw(drawlist_window, ImVec2(style::frame::size_padding.x + title_size.x, y_center), look.accent, variables::title.accent.c_str(), nullptr, font);
+	render::text::draw(drawlist_window, ImVec2(accent_first ? x + render::text::size(accent, nullptr, font).x : x, y_center), look.text, name, nullptr, font);
+	render::text::draw(drawlist_window, ImVec2(accent_first ? x : x + name_size.x, y_center), look.accent, accent, nullptr, font);
 	if (style::titlebar::buttons || !windows::is_first()) // the app's other windows can always be closed
 		buttons();
 }

@@ -72,6 +72,7 @@ void celosia::widgets::spinner(const char* label, float size) {
     if (accessibility::less_motion)
         drawlist->AddCircle(center, radius, look.arc.alpha(pulse()), 0, thickness);
     else {
+        const core::from_left clockwise(pos.x, pos.x + across);
         const float turn = (float)fmod(ui::time * look.speed, 1.0) * IM_PI * 2.f;
         drawlist->PathArcTo(center, radius, turn, turn + IM_PI * 0.6f);
         drawlist->PathStroke(look.arc, 0, thickness);

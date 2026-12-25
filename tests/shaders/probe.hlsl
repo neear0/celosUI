@@ -15,5 +15,6 @@ float4 effect_main(float2 uv, float2 pixel)
     if (pixel.y < 20.0) return float4(yes ? 1.0 : 0.0, count / 10.0, wide / 100.0, 1.0);
     if (pixel.y < 30.0) return four;
     if (pixel.y < 40.0) return tint;
+    if (pixel.y < 50.0) return float4(right_to_left, lerp(uv.x, 1.0 - uv.x, right_to_left), 0.0, 1.0);
     return float4(uv.x, hovered, held, 1.0);
 }

@@ -161,8 +161,7 @@ Merope already had to work around each of these.
    - Add a `celosui_add_shader()` CMake function, so apps can build their own shaders, like Merope's five backgrounds. It's the first step of Shaders.
 2. **A text box of its own.** *Done:* `text_box()`, `text_area()` and `number()`, written new instead of taken from Merope. What's left:
    - on Linux an input method shows what it's putting together in a window of its own, not where it's typed
-3. **Text that covers real text.** *Done.* Each character is drawn the first time it shows, in any size, by a glyph cache of our own on FreeType, so ImGui's font code is gone. Characters Poppins doesn't have come from embedded fallback fonts (Greek, Cyrillic, arrows, math, symbols, emoji), Chinese, Japanese and Korean with `CELOSUI_CJK`. Poppins Italic and JetBrains Mono are embedded, and `celosui_embed_font()` adds an app's own. On Windows DirectWrite draws what no embedded font has, Windows reads its own fonts for that. Emoji can be in color, from Windows or an embedded font, with families, flags and skin tones put together. Text from right to left and scripts whose letters join (Arabic, Hebrew, Hindi and twelve more) come with `CELOSUI_SCRIPTS`, shaped by HarfBuzz once and kept while they show. What's left:
-   - a layout that starts at the right, for a whole UI in Arabic or Hebrew
+3. **Text that covers real text.** *Done.* Each character is drawn the first time it shows, in any size, by a glyph cache of our own on FreeType, so ImGui's font code is gone. Characters Poppins doesn't have come from embedded fallback fonts (Greek, Cyrillic, arrows, math, symbols, emoji), Chinese, Japanese and Korean with `CELOSUI_CJK`. Poppins Italic and JetBrains Mono are embedded, and `celosui_embed_font()` adds an app's own. On Windows DirectWrite draws what no embedded font has, Windows reads its own fonts for that. Emoji can be in color, from Windows or an embedded font, with families, flags and skin tones put together. Text from right to left and scripts whose letters join (Arabic, Hebrew, Hindi and twelve more) come with `CELOSUI_SCRIPTS`, shaped by HarfBuzz once and kept while they show. `ui::right_to_left` lays out a whole UI from the right, an app's own widgets included. What's left:
    - Thai, Lao, Khmer and Burmese wrap between words, which needs dictionaries
    - Merope's own copy of the missing ranges and its `text.cpp` can go
 
@@ -208,4 +207,4 @@ Once the text box and text work are in, Merope's chat pieces could become an opt
 
 ## Where to start
 
-The numbered items above are done but for what they list as left. Next is what's left of the text: a UI laid out from the right, and scripts that need a dictionary to wrap.
+The numbered items above are done but for what they list as left. Next is what's left of the text: scripts that need a dictionary to wrap.

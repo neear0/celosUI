@@ -36,6 +36,7 @@ effect_buffer { // matches celosia::effects::t_inputs, the parameters come after
     float scale;        // of the ui on this display, a line two pixels wide at scale 1 is 2 * scale
     float effect_own_shape; // what's drawn has a shape of its own, see effects::begin()
     float effect_alpha;
+    float right_to_left; // 1 in a ui that's laid out from the right. the shader isn't mirrored, lerp(uv.x, 1.0 - uv.x, right_to_left) is for one that begins at a side
     EFFECT_PARAMETERS
 };
 

@@ -11,3 +11,4 @@
 4 0 0 14 0 in parts, flat
 110 8 82 122 0 in parts, glass
 6 0 0 2 0 in parts, typing
+32 14 558 480 0 from the right

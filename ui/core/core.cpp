@@ -15,6 +15,10 @@ static int frame_count = 0;
 static ImFont* default_font = nullptr;
 static ImGuiStorage storage_values;
 
+// a ui from the right, see core.h. shared.Turned while something in it stays from the left
+static bool from_right = false;  // this frame's ui::right_to_left
+static float width = 0.f;        // the window's, x is width - x in it then
+
 static ImGuiID active_id = 0;    // the item being held
 static bool active_alive = false; // it was there this frame
 static int active_frame = -1;     // the frame it was clicked
@@ -66,6 +70,76 @@ static std::unordered_set<ImGuiID> ids_logged;
 
 celosia::core::t_surface::t_surface() : drawlist(&shared) {}
 
+static ImRect flipped(const ImRect& rect, float about) { return ImRect(about - rect.Max.x, rect.Min.y, about - rect.Min.x, rect.Max.y); }
+static ImRect in_ui(const ImRect& rect) { return shared.Turned ? flipped(rect, shared.TurnedAbout) : rect; } // from where something is being added to where it is in the ui, it's the same back
+static ImRect clip_in_ui(const t_surface* s) { return s->from_left ? flipped(s->clip, s->about) : s->clip; }
+static bool shows_in(const ImRect& rect, const t_surface* s) { return shared.Turned == s->from_left ? rect.Overlaps(s->clip) : in_ui(rect).Overlaps(clip_in_ui(s)); } // both are turned about the same place, or neither is
+
+static ImVec2 window_to_ui(ImVec2 pos) { // the pixel right of there is the one left of it then, so it can't be right on the edge
+	return from_right && pos.x != -FLT_MAX ? ImVec2(std::nextafter(width - pos.x, -FLT_MAX), pos.y) : pos;
+}
+static ImVec2 mouse_in_ui() { return window_to_ui(celosia::input::mouse_in_window()); }
+
+bool celosia::core::mirrored() { return from_right && !shared.Turned; }
+int celosia::core::arrow(int key) { return !mirrored() ? key : key == keys::left ? keys::right : key == keys::right ? keys::left : key; }
+ImVec2 celosia::core::in_window(ImVec2 pos) {
+	if (!from_right || pos.x == -FLT_MAX) // that's nowhere
+		return pos;
+	return ImVec2(shared.Turned ? pos.x + width - shared.TurnedAbout : width - pos.x, pos.y);
+}
+ImRect celosia::core::in_window(const ImRect& rect) { return from_right ? flipped(in_ui(rect), width) : rect; }
+ImVec2 celosia::core::from_window(ImVec2 pos) {
+	return shared.Turned && pos.x != -FLT_MAX ? ImVec2(pos.x - width + shared.TurnedAbout, pos.y) : window_to_ui(pos);
+}
+ImRect celosia::core::clip_in_window(const t_surface* s) { return from_right ? flipped(clip_in_ui(s), width) : s->clip; }
+ImRect celosia::core::window_rect() { return in_ui(ImRect(ImVec2(0.f, 0.f), ui::display_size)); }
+
+celosia::core::from_left::from_left() {
+	if (mirrored())
+		begin(cursor().x, cursor().x + room().x);
+}
+
+celosia::core::from_left::from_left(float left, float right) {
+	if (mirrored())
+		begin(left, right);
+}
+
+void celosia::core::from_left::begin(float left, float right) {
+	drawlist = core::drawlist();
+	vertices = drawlist->VtxBuffer.Size;
+	constants = (int)effects::constants.size();
+	batched = (int)effects::batch.size();
+	shared.Mirrored = false;
+	shared.Turned = true;
+	shared.TurnedAbout = left + right;
+	last.rect = in_ui(last.rect);
+}
+
+static void flip(ImDrawList* drawlist, int from, float about) { // the vertices from that one on
+	for (int i = from; i < drawlist->VtxBuffer.Size; i++)
+		drawlist->VtxBuffer.Data[i].pos.x = about - drawlist->VtxBuffer.Data[i].pos.x;
+}
+
+celosia::core::from_left::~from_left() { // it was drawn as it should look, mirrored it comes out of the frame's mirroring like that
+	if (!drawlist)
+		return;
+	flip(drawlist, vertices, shared.TurnedAbout);
+	effects::mirror(constants, batched, shared.TurnedAbout);
+	last.rect = in_ui(last.rect);
+	shared.Mirrored = true;
+	shared.Turned = false;
+}
+
+static void mirror() { // the finished frame
+	const float scale = data.FramebufferScale.x;
+	for (ImDrawList* list : data.CmdLists) {
+		flip(list, 0, width);
+		for (ImDrawCmd& command : list->CmdBuffer) // cut off at the same pixels as from the left, which one that's in the middle of a pixel leaves out
+			command.ClipRect = ImVec4(width - floorf(command.ClipRect.z * scale) / scale, command.ClipRect.y, width - floorf(command.ClipRect.x * scale) / scale, command.ClipRect.w);
+	}
+	celosia::effects::mirror(0, 0, width);
+}
+
 static t_surface* surface_under(ImVec2 mouse) { // the deepest surface under the mouse, popups blocking the window
 	t_surface* root = nullptr;
 	for (int i = (int)roots_last.size() - 1; i >= 0 && !root; i--)
@@ -105,6 +179,9 @@ void celosia::core::new_frame() {
 	shared.TexUvWhitePixel = atlas->TexUvWhitePixel;
 	shared.TexUvLines = atlas->TexUvLines;
 	shared.ClipRectFullscreen = ImVec4(0.f, 0.f, ui::display_size.x, ui::display_size.y);
+	shared.Mirrored = from_right = ui::right_to_left;
+	shared.Turned = false;
+	width = ui::size.x; // like the display's, but it stays when the window is minimized
 	shared.CurveTessellationTol = 1.25f;
 	shared.SetCircleTessellationMaxError(0.3f);
 	shared.InitialFlags = ImDrawListFlags_AntiAliasedLines | ImDrawListFlags_AntiAliasedFill;
@@ -119,7 +196,7 @@ void celosia::core::new_frame() {
 	active_alive = false;
 	hovered_id = 0;
 
-	hovered = window::over_edge(popups.empty()) ? nullptr : surface_under(input::mouse_pos());
+	hovered = window::over_edge(popups.empty()) ? nullptr : surface_under(mouse_in_ui());
 	wheel_target = 0;
 	if (input::wheel() != 0.f) // the innermost one under the mouse that can scroll, the window doesn't
 		for (t_surface* s = hovered; s && !wheel_target; s = s->parent)
@@ -174,7 +251,7 @@ static int nearest(int from, int arrow) { // the closest item that way, by the g
 		const t_focusable& f = focusables[i];
 		if (i == from || f.level != current.level)
 			continue;
-		if (f.surface != current.surface && !f.rect.Overlaps(f.surface->clip)) // in another surface only what shows, in its own it scrolls into view
+		if (f.surface != current.surface && !f.rect.Overlaps(clip_in_ui(f.surface))) // in another surface only what shows, in its own it scrolls into view
 			continue;
 		// which way it is: along the gap between the boxes, or between the centers when they overlap
 		ImVec2 d(box_gap(current.rect.Min.x, current.rect.Max.x, f.rect.Min.x, f.rect.Max.x), box_gap(current.rect.Min.y, current.rect.Max.y, f.rect.Min.y, f.rect.Max.y));
@@ -267,7 +344,7 @@ static void navigate() {
 		next = here && !focus_visible && !typing ? current : step(here ? current : -1, level, backwards ? -1 : 1);
 	for (int arrow = keys::left; next < 0 && !typing && arrow <= keys::down; arrow++)
 		if (input::key_pressed(arrow) && !arrows_taken[arrow - keys::left]) {
-			const int found = here && focus_visible ? nearest(current, arrow) : -1;
+			const int found = here && focus_visible ? nearest(current, core::arrow(arrow)) : -1;
 			next = !here ? step(-1, level, 1) : found >= 0 ? found : current;
 		}
 	if (next >= 0)
@@ -300,7 +377,7 @@ static void draw_ring() { // around the item the keyboard is on, sliding from th
 		animations::functions::calc_smooth(ring.Max.x, goal.Max.x, speed), animations::functions::calc_smooth(ring.Max.y, goal.Max.y, speed));
 
 	ImDrawList* drawlist = &f.surface->drawlist; // over everything in its surface, a little past its edges
-	ImRect clip = f.surface->clip;
+	ImRect clip = clip_in_ui(f.surface);
 	clip.Expand(margin + thickness);
 	ImVec4 color = look.color.get();
 	color.w *= ring_alpha;
@@ -357,6 +434,8 @@ void celosia::core::end_frame() {
 	for (t_surface* root : roots)
 		if (root->shown)
 			add_to_draw_data(root);
+	if (from_right)
+		mirror();
 	roots_last = roots;
 
 	for (auto& entry : surfaces) { // what hasn't been drawn for a while keeps its scroll, its draw list lets go of its memory
@@ -496,6 +575,8 @@ static t_surface* push_scratch() {
 	s->clip = s->hover_rect = ImRect();
 	s->children.clear();
 	s->shown = false;
+	s->from_left = shared.Turned;
+	s->about = shared.TurnedAbout;
 	stack.push_back(s);
 	return s;
 }
@@ -514,6 +595,7 @@ void celosia::core::begin_measure() {
 	s->item_width = from->item_width;
 	s->margin = from->margin;
 	s->in_cell = from->in_cell, s->cell_fills = from->cell_fills, s->cell = from->cell;
+	s->from_left = from->from_left, s->about = from->about;
 	s->cursor = s->cursor_start = s->cursor_max = s->cursor_line_end = from->cursor;
 	s->line_height = s->line_height_last = s->line_text_offset = s->line_text_offset_last = 0.f;
 	s->same_line = false;
@@ -569,9 +651,9 @@ bool celosia::core::add(const ImRect& bb, ImGuiID id, int flags) {
 	if (id != 0 && id == active_id)
 		active_alive = true;
 	if (takes_focus) // clipped ones too, the keyboard scrolls to them
-		focusables.push_back({ id, bb, stack.back(), popup_depth, (flags & item_text) != 0 });
+		focusables.push_back({ id, in_ui(bb), stack.back(), popup_depth, (flags & item_text) != 0 });
 	// clipped away it's left out, unless it's held: a slider dragged out of view keeps following the mouse
-	return bb.Overlaps(stack.back()->clip) || (id != 0 && (id == active_id || id == reached));
+	return shows_in(bb, stack.back()) || (id != 0 && (id == active_id || id == reached));
 }
 
 bool celosia::core::hoverable(const ImRect& bb, ImGuiID id) {
@@ -580,9 +662,9 @@ bool celosia::core::hoverable(const ImRect& bb, ImGuiID id) {
 	t_surface* s = stack.back();
 	if (s != hovered)
 		return false;
-	ImRect visible = bb;
-	visible.ClipWith(s->clip);
-	if (!visible.Contains(input::mouse_pos()))
+	ImRect visible = in_ui(bb);
+	visible.ClipWith(clip_in_ui(s));
+	if (!visible.Contains(mouse_in_ui()))
 		return false;
 	if ((hovered_id != 0 && hovered_id != id) || (active_id != 0 && active_id != id))
 		return false;
@@ -592,11 +674,11 @@ bool celosia::core::hoverable(const ImRect& bb, ImGuiID id) {
 }
 
 bool celosia::core::over_last() {
-	ImRect visible = last.rect;
 	if (measuring() || !last.surface || last.surface != hovered)
 		return false;
-	visible.ClipWith(last.surface->clip);
-	return visible.Contains(input::mouse_pos()) && (active_id == 0 || (last.id != 0 && active_id == last.id));
+	ImRect visible = in_ui(last.rect);
+	visible.ClipWith(clip_in_ui(last.surface));
+	return visible.Contains(mouse_in_ui()) && (active_id == 0 || (last.id != 0 && active_id == last.id));
 }
 
 bool celosia::core::button(const ImRect& bb, ImGuiID id, bool* out_hovered, bool* out_held, int flags) {
@@ -643,6 +725,7 @@ bool celosia::core::button(const ImRect& bb, ImGuiID id, bool* out_hovered, bool
 bool celosia::core::focused(ImGuiID id) { return keyboard_nav && focus_visible && focus_id == id && !disabled && !measuring(); }
 
 bool celosia::core::focus_key(ImGuiID id, int key) {
+	key = arrow(key);
 	if (!focused(id) || !input::focused() || !input::key_pressed(key))
 		return false;
 	if (key >= keys::left && key <= keys::down)
@@ -668,7 +751,7 @@ void celosia::core::take_keys() { take_next = true; }
 const std::vector<int>& celosia::core::taken_keys() { return taken; }
 
 void celosia::core::text_cursor(const ImRect& rect) {
-	edit_cursor = rect;
+	edit_cursor = in_window(rect);
 	edit_cursor_set = true;
 }
 
@@ -741,6 +824,8 @@ t_surface* celosia::core::begin_surface(ImGuiID id, t_surface::e_kind kind, ImVe
 	s->pos = ImTrunc(pos);
 	s->size = size;
 	s->padding = padding;
+	s->from_left = shared.Turned;
+	s->about = shared.TurnedAbout;
 	s->item_width = kind == t_surface::popup ? IM_TRUNC(font_size() * 16.f) : IM_TRUNC(size.x * 0.65f);
 
 	if (s->scale != style::scale) { // it's on another monitor now, and still scrolled to the same place
@@ -757,9 +842,10 @@ t_surface* celosia::core::begin_surface(ImGuiID id, t_surface::e_kind kind, ImVe
 	s->scroll = ImMin(s->scroll, s->scroll_max);
 
 	// what's around it clips it: the viewport, a scroll area also what it's in. the hover rect is the part that shows
-	const ImRect host = s->parent ? s->parent->clip : ImRect(ImVec2(0.f, 0.f), ui::display_size);
+	const ImRect host = s->parent ? in_ui(clip_in_ui(s->parent)) : window_rect();
 	s->hover_rect = ImRect(s->pos, s->pos + size);
 	s->hover_rect.ClipWith(host);
+	s->hover_rect = in_ui(s->hover_rect);
 
 	ImDrawList& dl = s->drawlist;
 	dl._ResetForNewFrame();
@@ -810,6 +896,8 @@ void celosia::core::end_surface() {
 	s->drawlist.PopClipRect();
 	if (s->kind == t_surface::popup)
 		popup::border(s);
+	if (s->from_left) // its effects are with the ones of what it's in
+		flip(&s->drawlist, 0, s->about);
 	stack.pop_back();
 	last = s->before;
 }
@@ -852,5 +940,5 @@ void celosia::core::begin_popup() {
 
 void celosia::core::end_popup() { popup_depth--; }
 
-static const celosia::ui::t_kept surfaces_kept(data, surfaces, stack, roots, roots_last, frame_count, default_font, storage_values, active_id, active_alive, active_frame, hovered_id, hovered, wheel_target, popups, popup_depth, scratch, scratch_used, measures, last_before);
+static const celosia::ui::t_kept surfaces_kept(data, surfaces, stack, roots, roots_last, frame_count, default_font, storage_values, from_right, width, active_id, active_alive, active_frame, hovered_id, hovered, wheel_target, popups, popup_depth, scratch, scratch_used, measures, last_before);
 static const celosia::ui::t_kept keyboard_kept(focusables, focus_id, focus_level, focus_visible, focus_default, focus_default_level, focus_next, activate_id, pressed_id, pressed_by_key, edit_id, edit_cursor, edit_cursor_set, take_next, taken, arrows_taken, ring, ring_alpha);

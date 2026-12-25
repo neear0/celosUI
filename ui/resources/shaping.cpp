@@ -29,7 +29,32 @@ float t_layout::at(const t_line& line, float x) const {
     return part.begin + (part.back ? 1.f - along : along) * (part.end - part.begin);
 }
 
+static int direction_of(unsigned int c); // 1 for a letter that goes to the right, -1 to the left, 0 for all that isn't one
+
+bool shaping::goes_left(std::string_view paragraph, bool without_letters) {
+    for (const char* at = paragraph.data(), *end = at + paragraph.size(); at < end; ) {
+        unsigned int c = (unsigned char)*at;
+        if (c < 0x80) {
+            at++;
+            if ((c | 32) - 'a' < 26)
+                return false;
+            continue;
+        }
+        at += ImTextCharFromUtf8(&c, at, end);
+        if (const int direction = direction_of(c))
+            return direction < 0;
+    }
+    return without_letters;
+}
+
 #ifndef CELOSUI_SCRIPTS
+
+static int direction_of(unsigned int c) { // about, text from right to left isn't drawn right without it either
+    const auto in = [c](unsigned int first, unsigned int last) { return c >= first && c <= last; };
+    if ((in(0x80, 0xBF) && c != 0xAA && c != 0xB5 && c != 0xBA) || c == 0xD7 || c == 0xF7 || in(0x2000, 0x2BFF) || in(0x2E00, 0x2E7F) || in(0x3000, 0x3020) || in(0xFE00, 0xFE0F) || c >= 0x1F000)
+        return 0;
+    return in(0x590, 0x8FF) || in(0xFB1D, 0xFDFF) || in(0xFE70, 0xFEFC) ? -1 : 1;
+}
 
 bool shaping::needed(const char*, const char*) { return false; }
 const t_layout& shaping::layout(ImFont*, std::string_view, float, e_direction) {
@@ -58,7 +83,7 @@ namespace {
         std::string text;
         ImFont* font;
         float size, wrap_width;
-        e_direction direction;
+        SBLevel direction;
         int used;
         t_layout layout;
     };
@@ -89,6 +114,11 @@ namespace {
     bool is_blank(unsigned int c) { return c == ' ' || c == '\t' || c == 0x3000; }
 
     float whole(float x) { return floorf(x + 0.5f); }
+}
+
+static int direction_of(unsigned int c) {
+    const SBBidiType type = SBCodepointGetBidiType(c);
+    return type == SBBidiTypeL ? 1 : type == SBBidiTypeR || type == SBBidiTypeAL ? -1 : 0;
 }
 
 bool shaping::needed(const char* text, const char* end) {
@@ -221,13 +251,13 @@ static void read(ImFont* font, std::string_view text, int begin, int end) { // a
     }
 }
 
-static void find_levels(std::string_view text, e_direction direction, bool* back) {
-    levels.assign(text.size(), direction == to_left ? 1 : 0);
-    *back = direction == to_left;
+static void find_levels(std::string_view text, SBLevel direction, bool* back) { // 0, 1 or one of the defaults
+    *back = direction == 1 || direction == SBLevelDefaultRTL;
+    levels.assign(text.size(), *back ? 1 : 0);
     const SBCodepointSequence sequence = { SBStringEncodingUTF8, text.data(), text.size() };
     SBAlgorithmRef algorithm = text.empty() ? nullptr : SBAlgorithmCreate(&sequence);
     for (size_t at = 0; algorithm && at < text.size(); ) { // it also ends a paragraph at a few other characters than \n
-        SBParagraphRef paragraph = SBAlgorithmCreateParagraph(algorithm, at, text.size() - at, direction == automatic ? SBLevelDefaultLTR : direction == to_left ? 1 : 0);
+        SBParagraphRef paragraph = SBAlgorithmCreateParagraph(algorithm, at, text.size() - at, direction);
         if (!paragraph)
             break;
         if (at == 0)
@@ -278,7 +308,7 @@ static void add_line(t_layout& layout, int begin, int end, bool back, int first,
     layout.lines.push_back(line);
 }
 
-static void lay_out(t_layout& layout, ImFont* font, std::string_view text, float wrap_width, e_direction direction) {
+static void lay_out(t_layout& layout, ImFont* font, std::string_view text, float wrap_width, SBLevel direction) {
     for (size_t start = 0; ; ) {
         const size_t newline = text.find('\n', start);
         const std::string_view paragraph = text.substr(start, newline == std::string_view::npos ? newline : newline - start);
@@ -341,7 +371,8 @@ static void lay_out(t_layout& layout, ImFont* font, std::string_view text, float
             line.x = layout.width - line.width;
 }
 
-const t_layout& shaping::layout(ImFont* font, std::string_view text, float wrap_width, e_direction direction) {
+const t_layout& shaping::layout(ImFont* font, std::string_view text, float wrap_width, e_direction goes) {
+    const SBLevel direction = goes == automatic ? (core::mirrored() ? SBLevelDefaultRTL : SBLevelDefaultLTR) : goes == to_left ? 1 : 0;
     size_t key = std::hash<std::string_view>()(text);
     const auto mix = [&key](size_t with) { key = (key ^ with) * (size_t)0x9E3779B97F4A7C15ull; };
     mix((size_t)font);

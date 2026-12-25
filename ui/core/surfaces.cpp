@@ -122,7 +122,7 @@ static ImVec2 fit_size(ImVec2 content, ImVec2 padding, float min_width, float ma
 
 static ImVec2 place(const ImRect& anchor, ImVec2 size) { // under the anchor, above it when there's no room below, inside the window's edges
     const float margin = celosia::style::general::popup_margin;
-    ImRect room(ImVec2(0.f, 0.f), celosia::ui::display_size);
+    ImRect room = celosia::core::window_rect();
     room.Expand(ImVec2(room.GetWidth() > margin * 2.f ? -margin : 0.f, room.GetHeight() > margin * 2.f ? -margin : 0.f));
     const ImVec2 tries[] = {
         ImVec2(anchor.Min.x, anchor.Max.y),                   // below, from the left edge
@@ -171,7 +171,7 @@ bool celosia::popup::begin_centered(ImGuiID id, ImVec2 padding, float width) {
     const t_surface* existing = core::find(id);
     const ImVec2 size = fit_size(ImVec2(width - padding.x * 2.f, existing ? existing->content.y : 0.f), padding, 0.f, FLT_MAX);
     core::begin_popup();
-    glass(core::begin_surface(id, t_surface::popup, (ui::display_size - size) * 0.5f, size, padding));
+    glass(core::begin_surface(id, t_surface::popup, core::window_rect().Min + (ui::display_size - size) * 0.5f, size, padding));
     core::surface()->item_width = size.x - padding.x * 2.f;
     return true;
 }

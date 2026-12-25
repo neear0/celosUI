@@ -141,6 +141,7 @@ namespace celosia::effects {
 		float time, rounding, hovered, held, scale;
 		float own_shape; // 1 for what's between begin() and end()
 		float alpha;
+		float right_to_left; // 1 when it is, see core::mirrored()
 	};
 
 	struct t_command {
@@ -174,6 +175,7 @@ namespace celosia::effects {
 	inline std::vector<t_moving> moving;    // all of this frame's. a frame where nothing else changed leaves the window idle, see ui::show()
 
 	void new_frame(); // forgets last frame's effects, called by ui::begin()
+	void mirror(int constants_from, int batched_from, float about); // where those from there on are, x becomes about - x. for a ui from the right
 	int backdrop_levels(int width, int height); // how many the backdrop has, each half as big as the one before it
 	void reload_changed(); // compiles the shaders whose file was saved again and swaps them in, new_frame() calls it in debug builds (CELOSUI_SHADER_RELOAD)
 }
