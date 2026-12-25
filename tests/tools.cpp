@@ -1,9 +1,13 @@
 #include <ui/testing/testing.h>
+#include <shaders/changed.h>
 #include <shaders/ticking.h>
 #include <shaders/tried.h>
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <thread>
 
 // the tools' window (tools::open()), about an app that does what they have to find out
 
@@ -493,6 +497,59 @@ static void shaded() {
     app.use([] { platform::destroy_texture(photo); });
 }
 
+#ifdef CELOSUI_SHADER_RELOAD
+static void changed_window() {
+    in_window([] {
+        if (widgets::button("Tools"))
+            tools::open();
+        effects::draw(core::drawlist(), t_vec2(100.f, 200.f), t_vec2(200.f, 300.f), shaders::changed{ .amount = 0.5f });
+    });
+}
+
+static void changing_shaders() { // while the page shows them
+    t_page app(changed_window);
+    app.click("Tools");
+    testing::t_app& tools = app.tools;
+    tools.click({ "Shaders", accessibility::e_role::tab });
+    app.show(20);
+    const auto save = [](const char* parameters, const char* body) { std::ofstream(CHANGED_SHADER) << parameters << "float4 effect_main(float2 uv, float2 pixel) { " << body << " }\n"; };
+    const auto shows = [&](t_rgba color) { // in the app, once it was looked at the file
+        for (int tries = 0; tries < 200; tries++) {
+            app.show(5);
+            const std::vector<unsigned char> pixels = app.picture();
+            const size_t at = ((size_t)250 * 800 + (from_the_right ? 649 : 150)) * 4;
+            bool same = at + 3 < pixels.size();
+            for (int i = 0; same && i < 3; i++)
+                same = abs((int)pixels[at + i] - (int)(color >> i * 8 & 0xFF)) <= 4;
+            if (same)
+                return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+        return false;
+    };
+    check(tools.value({ "amount", accessibility::e_role::number }) == "0.5" && !tools.has("added") && shows(rgba(128, 0, 0)), "a shader has the parameters it was built with");
+    save("parameter(color, added, float4(0.0, 1.0, 0.0, 1.0)) // what's new\nparameter(float, amount, 1.0)\n", "return float4(amount, added.gb, 1.0);");
+    check(shows(rgba(128, 255, 0)) && tools.value("added") == "#00FF00" && tools.value({ "amount", accessibility::e_role::number }) == "0.5", "one that's written while the app runs shows on the page");
+    tools.fill("added", "#0000FF");
+    std::string code;
+    tools.click("Copy as code");
+    tools.use([&] { code = platform::clipboard(); });
+    check(shows(rgba(128, 0, 255)) && code == "shaders::changed{ .added = t_color(0, 0, 255), .amount = 0.5f }", "and can be tried and copied like the others");
+    save("parameter(float, amount, 1.0)\nparameter(bool, dim, true)\nparameter(color, added, float4(0.0, 0.0, 0.0, 1.0))\n", "return float4(amount * (dim ? 0.5 : 1.0), added.gb, 1.0);");
+    check(shows(rgba(64, 0, 255)) && tools.on("dim") && tools.value("added") == "#0000FF", "what was tried stays when it's saved again");
+
+    save("parameter(float, amount, 1.0)\n\n", "return float4(amnt, 0.0, 0.0, 1.0);");
+    for (int tries = 0; tries < 200 && !tools.has("A mistake in line 3"); tries++) {
+        app.show(5);
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    check(tools.has("A mistake in line 3") && tools.has({ "changed.hlsl", accessibility::e_role::group }) && tools.has("Mistake\nfloat4 effect_main(float2 uv, float2 pixel) { return float4(amnt, 0.0, 0.0, 1.0); }") && shows(rgba(64, 0, 255)),
+        "a mistake is on the page, with the lines around it");
+    save("parameter(float, amount, 1.0) // up to 2\n", "return float4(amount, 0.0, 0.0, 1.0);");
+    check(shows(rgba(128, 0, 0)) && !tools.has("A mistake in line 3") && !tools.has("added"), "until it's right");
+}
+#endif
+
 int main(int argc, char** argv) {
     from_the_right = argc > 1 && !strcmp(argv[1], "--from-the-right");
     if (!testing::start({ 800.f, 600.f }))
@@ -500,5 +557,8 @@ int main(int argc, char** argv) {
     costs();
     look();
     shaded();
+#ifdef CELOSUI_SHADER_RELOAD
+    changing_shaders();
+#endif
     return testing::finish();
 }

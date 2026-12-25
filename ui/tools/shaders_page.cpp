@@ -12,7 +12,6 @@ using style::t_tone;
 namespace {
     struct t_row { // a parameter
         const effects::t_parameter* parameter;
-        std::string comment;
         std::string start, now; // as text, see effects::value(): what the app gives it, and what it's drawn with
         std::string typed;      // what's in its text box, that isn't right until all of it is there
         bool wrong = false;
@@ -28,6 +27,7 @@ namespace {
         std::string place;         // which line that is
         std::vector<t_rect> where; // in the window, none while it isn't there
         std::vector<t_row> rows;
+        int version = -1;          // the t_shader::reloaded they're from
     };
 
     struct t_shown { // all that have their parameters from the same line of code, in a release build all of a shader
@@ -38,8 +38,8 @@ namespace {
     };
 
     struct t_tried { // other values
-        t_fill values;          // for the ones from the same line as this is
-        std::vector<int> which; // of t_shader::parameters
+        t_fill values;                  // for the ones from the same line as this is
+        std::vector<std::string> which; // the names of its parameters that have another one
     };
 
     struct t_put { // on a kind of widget with this page
@@ -64,6 +64,7 @@ namespace {
 
         void look();
         void look_at_kinds();
+        void find_rows(t_group& group);
         void change(t_group& group, t_row& row, const std::string& to);
         void show_where();
 
@@ -119,11 +120,13 @@ static const t_fill& with_tried(const t_fill& fill) { // effects::instead, up to
         return fill;
     static t_fill changed;
     changed = fill;
-    for (const int i : other->which) {
-        const effects::t_parameter& parameter = fill.shader->parameters[i];
-        memcpy(changed.look + parameter.at, other->values.look + parameter.at, parameter.size());
-    }
-    return changed = fill.shader->make(changed.look);
+    if (other->values.version != fill.version)
+        other->values = effects::up_to_date(other->values);
+    for (const effects::t_parameter& parameter : fill.shader->parameters)
+        if (std::find(other->which.begin(), other->which.end(), parameter.name) != other->which.end())
+            memcpy(changed.look + parameter.at, other->values.look + parameter.at, parameter.size());
+    effects::look_changed(changed);
+    return changed;
 }
 
 static void none_tried(std::vector<t_tried>::iterator which) { // anymore
@@ -164,7 +167,7 @@ static void set_range(t_row& row, const std::string& usual) { // of its slider
     read_number(usual, &values[0]);
     read_number(row.start, &values[1]);
     const bool counts = row.parameter->type == parameter_int;
-    if (!read_range(row.comment, &row.from, &row.to)) {
+    if (!read_range(row.parameter->comment, &row.from, &row.to)) {
         const float most = larger(fabsf(values[0]), fabsf(values[1]));
         row.to = !strcmp(row.parameter->name, "fps") ? 60.f : most > 0.f ? tools::scale_end(most * 2.5f) : row.parameter->type == parameter_pixels ? 20.f : counts ? 10.f : 1.f;
         row.from = values[0] < 0.f || values[1] < 0.f ? -row.to : 0.f;
@@ -225,8 +228,7 @@ void t_shaders::look() { // at what the app's window has
             continue;
         }
         auto at = std::find_if(groups.begin(), groups.end(), [&](const t_group& group) { return same_line(group.given, one.given); });
-        const bool first = at == groups.end();
-        if (first) {
+        if (at == groups.end()) {
             at = groups.insert(at, t_group{ one.shader });
             const std::string_view file = one.given.file ? one.given.file : "";
             at->place = one.given.line > 0 ? std::string(file.substr(file.find_last_of("/\\") + 1)) + ", line " + std::to_string(one.given.line) : "";
@@ -236,24 +238,15 @@ void t_shaders::look() { // at what the app's window has
         }
         at->given = one.given;
         at->where = one.places;
-        if (!first)
-            continue;
-        const t_fill usual(*one.shader);
-        for (const effects::t_parameter& parameter : one.shader->parameters) {
-            t_row& row = at->rows.emplace_back(t_row{ &parameter });
-            if (one.shader->reload)
-                row.comment = one.shader->reload->comments[&parameter - one.shader->parameters.data()];
-            row.start = effects::value(at->given, parameter.name);
-            set_range(row, effects::value(usual, parameter.name));
-        }
     }
     for (t_group& group : groups) {
+        if (group.version != group.shader->reloaded)
+            find_rows(group);
         const auto other = find_tried(group.given);
         for (t_row& row : group.rows) {
-            const int index = (int)(&row - group.rows.data());
             const char* const name = row.parameter->name;
             row.start = effects::value(group.given, name);
-            row.now = other != tried.end() && std::find(other->which.begin(), other->which.end(), index) != other->which.end() ? effects::value(other->values, name) : row.start;
+            row.now = other != tried.end() && std::find(other->which.begin(), other->which.end(), name) != other->which.end() ? effects::value(other->values, name) : row.start;
             if (t_tone tone; row.parameter->type == effects::parameter_color && style::tones::read(tone, row.now))
                 row.color = tone.get();
             else if (const size_t second = row.now.find(' '); second != row.now.npos)
@@ -261,6 +254,17 @@ void t_shaders::look() { // at what the app's window has
             else
                 read_number(row.now, &row.numbers[0]);
         }
+    }
+}
+
+void t_shaders::find_rows(t_group& group) { // its file may have been saved with others
+    group.version = group.shader->reloaded;
+    group.rows.clear();
+    const t_fill usual(*group.shader);
+    for (const effects::t_parameter& parameter : group.shader->parameters) {
+        t_row& row = group.rows.emplace_back(t_row{ &parameter });
+        row.start = effects::value(group.given, parameter.name);
+        set_range(row, effects::value(usual, parameter.name));
     }
 }
 
@@ -276,7 +280,6 @@ void t_shaders::leave() {
 }
 
 void t_shaders::change(t_group& group, t_row& row, const std::string& to) {
-    const int index = (int)(&row - group.rows.data());
     auto at = find_tried(group.given);
     t_fill values = at != tried.end() ? at->values : group.given;
     row.wrong = !effects::set_value(values, row.parameter->name, to);
@@ -286,9 +289,9 @@ void t_shaders::change(t_group& group, t_row& row, const std::string& to) {
         at = tried.insert(at, { values, {} });
     effects::instead = with_tried;
     at->values = values;
-    std::erase(at->which, index);
+    std::erase(at->which, row.parameter->name);
     if (effects::value(values, row.parameter->name) != row.start)
-        at->which.push_back(index);
+        at->which.push_back(row.parameter->name);
     else if (at->which.empty())
         none_tried(at);
     wake();
@@ -414,11 +417,11 @@ void t_shaders::value(t_group& group, t_row& row) {
 
 void t_shaders::draw_row(t_group& group, t_row& row) {
     tools::value_row(row.parameter->name,
-        [&] { tools::value_name(row.parameter->name, row.comment.c_str()); },
+        [&] { tools::value_name(row.parameter->name, row.parameter->comment); },
         [&] {
             value(group, row);
-            if (!row.comment.empty())
-                accessibility::help(row.comment.c_str());
+            if (*row.parameter->comment)
+                accessibility::help(row.parameter->comment);
         },
         [&] {
             if (tools::put_back(row.parameter->name, row.now != row.start, row.start.empty() ? "the app's" : row.start.c_str()))
@@ -444,7 +447,7 @@ void t_shaders::draw_group(int index) {
             [&] {
                 if (!widgets::button("Copy as code"))
                     return;
-                const std::string code = effects::as_code(with_tried(group.given));
+                const std::string code = effects::as_code(with_tried(effects::up_to_date(group.given)));
                 platform::set_clipboard(group.given.line > 0 || !group.given.file ? code : std::string(group.given.file) + " = " + code + ";");
                 widgets::toast("Copied", widgets::toast_success, 2.f);
             },

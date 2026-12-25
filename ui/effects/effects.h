@@ -16,8 +16,6 @@ namespace celosia::effects {
 		int count;
 		const char* command;      // compiles <output>.hlsl to <output>, with @output@ where that goes
 		const char* output;
-		const char* main;         // what goes into <output>.hlsl. null: the shader's own file is all of it
-		const char* const* comments; // on its parameters, one for each of them
 	};
 
 	enum e_parameter { parameter_float, parameter_float2, parameter_float4, parameter_int, parameter_bool, parameter_color, parameter_pixels, parameter_image };
@@ -25,8 +23,15 @@ namespace celosia::effects {
 		const char* name;
 		e_parameter type;
 		size_t at; // in the struct
+		const char* comment; // in the shader, empty in a release build
 		size_t size() const;
+		bool same(const void* a, const void* b) const; // two of its values, by where they are
 	};
+#ifdef CELOSUI_SHADER_RELOAD
+#define CELOSUI_COMMENT(text) text
+#else
+#define CELOSUI_COMMENT(text) ""
+#endif
 
 	// a shader compiled into the binary, it registers itself before main() runs. the renderers make theirs from the list
 	struct t_shader {
@@ -34,13 +39,13 @@ namespace celosia::effects {
 		const void* code;  // for the renderer it was built for, d3d11's or vulkan's
 		size_t size;
 		mutable int uses;  // e_uses. a reloaded shader may use more than it did
-		mutable bool reloaded = false; // its file was changed while running
-		t_fill (*make)(const void* look); // of its struct, or with the default parameters when look is null. null for one with its own main()
+		mutable int reloaded = 0; // how often its file was changed while running
+		t_fill (*make)();  // with the default parameters, null for one with its own main()
 		const t_reload* reload;
-		std::span<const t_parameter> parameters; // in the order they have in the struct
+		mutable std::span<const t_parameter> parameters; // in their order. of a reloaded one what its file has by now
 		int index;         // in all()
 
-		t_shader(const char* name, const void* code, size_t size, int uses = 0, t_fill (*make)(const void*) = nullptr, const t_reload* reload = nullptr, std::span<const t_parameter> parameters = {});
+		t_shader(const char* name, const void* code, size_t size, int uses = 0, t_fill (*make)() = nullptr, const t_reload* reload = nullptr, std::span<const t_parameter> parameters = {});
 		t_shader(const t_shader&) = delete;
 	};
 	const std::vector<const t_shader*>& all();
@@ -98,16 +103,17 @@ namespace celosia::effects {
 		const char* file = nullptr; // where in the app's code it was made, for tools::open()
 		int line = 0;
 		bool known = false;         // tools::open() has seen it. the app's next one hasn't been
-		void (*write)(const void* look, float* out) = nullptr;
-		alignas(8) unsigned char look[max_look];
+		int version = 0;            // which t_shader::reloaded its parameters are from, see up_to_date()
+		void (*write)(const t_fill& fill, float* out) = nullptr;
+		alignas(8) unsigned char look[max_look]; // the struct
 
 		t_fill() {}
 		t_fill(const t_shader& shader, CELOSUI_FROM) { // with its default parameters
 			if (shader.make)
-				*this = shader.make(nullptr), this->file = file, this->line = line;
+				*this = shader.make(), this->file = file, this->line = line;
 		}
 		template<class T> requires std::is_same_v<decltype(T::shader), const t_shader>
-		t_fill(const T& from, CELOSUI_FROM) : shader(&T::shader), floats(T::floats), file(file), line(line), write([](const void* look, float* out) { ((const T*)look)->write(out); }) {
+		t_fill(const T& from, CELOSUI_FROM) : shader(&T::shader), floats(T::floats), file(file), line(line), write([](const t_fill& fill, float* out) { ((const T*)fill.look)->write(out); }) {
 			static_assert(std::is_trivially_copyable_v<T> && sizeof(T) <= max_look && T::floats <= max_floats, "the shader has too many parameters");
 			memcpy(look, &from, sizeof(T));
 			if constexpr (T::images > 0) from.put_images(image);
@@ -117,10 +123,14 @@ namespace celosia::effects {
 			if constexpr (requires { from.fps; }) fps = from.fps;
 		}
 		explicit operator bool() const { return shader != nullptr; }
-		bool has_edge() const { return shader && outside > 0.f; } // it draws around its shape, a widget leaves out its own border and glow then
+		bool has_edge() const; // it draws around its shape, a widget leaves out its own border and glow then
 	};
 #undef CELOSUI_FROM
-	template<class T> t_fill made_of(const void* look) { return look ? *(const T*)look : T{}; } // t_shader::make
+
+	// a shader that was changed while the app runs may have other parameters than the program was built with
+	const t_fill& converted(const t_fill& fill); // the same with the ones its file has now, up to the next call
+	inline const t_fill& up_to_date(const t_fill& fill) { return fill.shader && fill.version != fill.shader->reloaded ? converted(fill) : fill; }
+	void look_changed(t_fill& fill); // what's in its struct, some of that it has twice
 
 	// its parameters by their names and as text, for settings and files: "0.5", "true", "1 2", a color is "#3CAAAA" or one of the
 	// theme's like "accent", a picture is what resources::images has it as

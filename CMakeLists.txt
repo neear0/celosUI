@@ -126,6 +126,7 @@ set(celosui_sources
     ui/effects/effects.cpp
     ui/effects/parameters.cpp
     ui/effects/reload.cpp
+    ui/effects/source.cpp
     ui/functions.cpp
     ui/idle.cpp
     ui/state.cpp

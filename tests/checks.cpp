@@ -1,4 +1,5 @@
 #include "../ui/testing/testing.h"
+#include "../ui/effects/source.h"
 #include "../ui/resources/breaks.h"
 #include "../ui/resources/shaping.h"
 
@@ -23,6 +24,8 @@
 #include <atomic>
 #include <fstream>
 #include <functional>
+#include <regex>
+#include <sstream>
 #include <thread>
 
 // checks the ui off-screen, with input fed in and a fixed time step. each line says what should happen and what does, the
@@ -1324,6 +1327,97 @@ static void changed_images() { // a frame's draw lists only say which image it i
     platform::destroy_texture(image);
 }
 
+#ifdef CELOSUI_SHADER_RELOAD
+static effects::t_source as_built(const effects::t_shader& shader) {
+    effects::t_source out;
+    out.parameters.assign(shader.parameters.begin(), shader.parameters.end());
+    out.usual = shader.make();
+    return out;
+}
+
+static std::string text_in(const std::filesystem::path& path) {
+    std::ifstream file(path, std::ios::binary);
+    std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    std::erase(text, '\r');
+    return text;
+}
+
+static void shader_sources() { // debug builds read a shader's files again while they run, that has to come out like in the build
+    std::string wrong;
+    int count = 0;
+    for (const effects::t_shader* shader : effects::all()) {
+        if (!shader->make)
+            continue;
+        const effects::t_source built = as_built(*shader);
+        effects::t_source now;
+        effects::t_mistake mistake;
+        const std::string name = shader->name;
+        if (!effects::read_source(shader->reload->files[0], built, &now, &mistake)) {
+            wrong += name + ": " + mistake.text + ", ";
+            continue;
+        }
+        const auto same = [&](const char* what, bool right) { wrong += right ? "" : name + "'s " + what + ", "; };
+        same("files", now.files.size() == (size_t)shader->reload->count && std::equal(now.files.begin(), now.files.end(), shader->reload->files, [](const std::string& a, const char* b) { return a == std::filesystem::path(b).lexically_normal().generic_string(); }));
+        same("parameters", std::equal(now.parameters.begin(), now.parameters.end(), built.parameters.begin(), built.parameters.end(), [](const effects::t_parameter& a, const effects::t_parameter& b) {
+            return !strcmp(a.name, b.name) && a.type == b.type && a.at == b.at && !strcmp(a.comment, b.comment);
+        }));
+        same("defaults", std::all_of(now.parameters.begin(), now.parameters.end(), [&](const effects::t_parameter& p) { return p.same(now.usual.look + p.at, built.usual.look + p.at); }));
+        same("uses", now.uses == shader->uses && now.usual.floats == built.usual.floats);
+        same("code", now.main == text_in(std::filesystem::path(EDITED_SHADER).parent_path() / "shaders" / (name + "_main.hlsl")));
+        count++;
+    }
+    report("", count == 10 && wrong.empty(), "a shader that's read while the app runs is what the build made of it: " + (wrong.empty() ? std::to_string(count) + " are" : wrong));
+
+    // the same mistakes, and what it says about them
+    const std::filesystem::path folder = std::filesystem::path(EDITED_SHADER).parent_path() / "mistakes_while_running";
+    std::filesystem::create_directories(folder / "parts");
+    const auto unquoted = [](std::string text) {
+        for (const auto& [from, to] : { std::pair("${main}", "float4 effect_main(float2 uv, float2 pixel) { return 1.0; }\n"), { "\\n", "\n" }, { "\\\"", "\"" } })
+            for (size_t at; (at = text.find(from)) != std::string::npos;)
+                text.replace(at, strlen(from), to);
+        return text;
+    };
+    std::istringstream lines(text_in(std::filesystem::path(__FILE__).parent_path() / "shader_mistakes.cmake"));
+    count = 0;
+    for (std::string line; std::getline(lines, line);) {
+        std::smatch parts;
+        if (std::regex_match(line, parts, std::regex("file\\(WRITE \\$\\{FOLDER\\}/(parts/.*) \"(.*)\"\\)")))
+            std::ofstream(folder / parts[1].str(), std::ios::binary) << unquoted(parts[2]);
+        if (!std::regex_match(line, parts, std::regex("says\\((\\S+) (\\d+) \"(.*)\" \"(.*)\"\\)")))
+            continue;
+        std::ofstream(folder / "wrong.hlsl", std::ios::binary) << unquoted(parts[4]);
+        effects::t_source now;
+        effects::t_mistake mistake;
+        const bool found = !effects::read_source((folder / "wrong.hlsl").generic_string(), {}, &now, &mistake) && mistake.file.ends_with("/" + parts[1].str()) && mistake.line == std::stoi(parts[2]) && mistake.text.find(unquoted(parts[3])) != std::string::npos;
+        if (!found)
+            wrong += "\n---- " + line + "\n---- " + mistake.file + ", line " + std::to_string(mistake.line) + ": " + mistake.text;
+        count++;
+    }
+    report("", count == 11 && wrong.empty(), "and finds the same mistakes" + wrong);
+
+    // defaults that are worked out
+    const auto usual = [&](const char* type, const char* text) {
+        std::ofstream(folder / "right.hlsl", std::ios::binary) << "parameter(" << type << ", a, " << text << ")\nfloat4 effect_main(float2 uv, float2 pixel) { return 1.0; }\n";
+        effects::t_source now;
+        effects::t_mistake mistake;
+        if (!effects::read_source((folder / "right.hlsl").generic_string(), {}, &now, &mistake))
+            return mistake.text;
+        effects::t_fill fill = effects::find("probe")->make(); // one that has parameters of these types
+        const char* const name = !strcmp(type, "float") ? "one" : !strcmp(type, "float2") ? "two" : !strcmp(type, "float4") ? "four" : !strcmp(type, "int") ? "count" : !strcmp(type, "bool") ? "yes" : !strcmp(type, "color") ? "tint" : "wide";
+        for (const effects::t_parameter& p : fill.shader->parameters)
+            if (!strcmp(p.name, name))
+                memcpy(fill.look + p.at, now.usual.look + now.parameters[0].at, p.size());
+        return effects::value(fill, name);
+    };
+    report("", usual("float", "1.0 / 4") == "0.25" && usual("float", "-(1 + 2.5) * 2") == "-7" && usual("float", ".5f") == "0.5" && usual("float", "1e3") == "1000" && usual("float2", "float2( 1 , -2.5 )") == "1 -2.5" && usual("float4", "float4(1.0 / 2, 0, 1, 1)") == "0.5 0 1 1" &&
+        usual("int", "2 * 3") == "6" && usual("bool", "false") == "false" && usual("bool", "1") == "true" && usual("color", "float4(1, 0, 0, 1)") == "#FF0000" && usual("color", "panel") == "panel" && usual("pixels", "12") == "12", "it can work out a default");
+    bool all = usual("float", "sin(1.0)").ends_with("needs a build");
+    for (const char* text : { "1.0 +", "(1.0", "1.0)", "1 2", "1.0 / 0.0", "float2(1, 2)", "0.5x", "speed" })
+        all &= usual("float", text).ends_with("needs a build");
+    report("", all && usual("float2", "float2(1)").ends_with("needs a build") && usual("float4", "float2(1, 2)").ends_with("needs a build"), "what it can't is said to need a build");
+}
+#endif
+
 static void shader_reload() {
 #ifdef CELOSUI_SHADER_RELOAD
     const auto shows = [](t_vec4 color, int tries) { // looks at the file a few times a second
@@ -1375,6 +1469,59 @@ static void shader_reload() {
     report("", shows(t_vec4(0.f, 0.f, 1.f, 1.f), 200) && effects::mistakes.empty(), "until all of them are right");
     std::ofstream(EDITED_SHADER "i") << "float4 seen(float4 color) { return color; }\n";
     report("", shows(t_vec4(1.f, 0.f, 0.f, 1.f), 200), "saving a file it includes shows the change too");
+
+    // other parameters than the program was built with
+    static effects::t_fill fill;
+    const auto fills = [](t_vec4 color, int tries) {
+        for (; tries > 0; tries--) {
+            if (is(picture([] {
+                core::drawlist()->fill_rect(t_vec2(90, 90), t_vec2(210, 210), rgba(0, 0, 255));
+                effects::draw(core::drawlist(), t_vec2(100, 100), t_vec2(200, 200), fill);
+            }), 150, 150, color))
+                return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+        return false;
+    };
+    const auto write = [](const std::string& parameters, const char* body) {
+        std::ofstream(EDITED_SHADER) << parameters << "float4 effect_main(float2 uv, float2 pixel) { " << body << " }\n";
+    };
+    const std::string tint = "parameter(color, tint, float4(1.0, 0.0, 0.0, 1.0))\n";
+    write("parameter(float2, two, float2(0.5, 0.25)) // it's new\nparameter(color, tint, float4(0.0, 0.0, 1.0, 1.0))\nparameter(pixels, wide, 20)\n", "return pixel.y < wide ? float4(0.0, 0.0, 0.0, 1.0) : float4(two, tint.b, 1.0);");
+    fill = shaders::edited{};
+    bool all = fills(t_vec4(0.5f, 0.25f, 1.f, 1.f), 200) && is(picture([] { effects::draw(core::drawlist(), t_vec2(100, 100), t_vec2(200, 200), fill); }), 150, 110, t_vec4());
+    report("", all && effects::value(fill, "two") == "0.5 0.25" && effects::value(fill, "tint") == "#0000FF" && shaders::edited::shader.parameters.size() == 3 && !strcmp(shaders::edited::shader.parameters[0].comment, "it's new"), "a new parameter is there while it runs, so is another default");
+    fill = shaders::edited{ .tint = t_color(0, 255, 0) };
+    all = fills(t_vec4(0.5f, 0.25f, 0.f, 1.f), 1) && effects::set_value(fill, "two", "1 0.75") && fills(t_vec4(1.f, 0.75f, 0.f, 1.f), 1);
+    report("", all && effects::as_code(fill) == "shaders::edited{ .two = t_vec2(1.f, 0.75f), .tint = t_color(0, 255, 0) }", "what the app gives it stays, and it can give it the new one");
+    write("parameter(float, more, 1.0 / 2)\n" + tint + "parameter(float2, two, float2(0.0, 0.0))\n", "return float4(two, more, 1.0);");
+    report("", fills(t_vec4(1.f, 0.75f, 0.5f, 1.f), 200) && effects::value(fill, "tint") == "#00FF00" && effects::value(fill, "wide").empty(), "also when the next ones come and go");
+    write(tint + "parameter(float4, two, float4(0.0, 1.0, 1.0, 1.0))\n", "return two;");
+    report("", fills(t_vec4(0.f, 1.f, 1.f, 1.f), 200), "one of another type is another one");
+
+    write(tint, "return float4(behind(uv).b, tint.g, 0.0, 1.0);");
+    all = fills(t_vec4(1.f, 1.f, 0.f, 1.f), 200) && effects::value(fill, "reach") == "all" && effects::set_value(fill, "reach", "4") && fill.reach == 4.f;
+    write(tint, "return float4(0.0, tint.g, 0.0, frac(time));");
+    for (int i = 0; i < 200 && shaders::edited::uses == 0 && shaders::edited::shader.uses != effects::uses_time; i++)
+        fills(t_vec4(), 1);
+    all &= shaders::edited::shader.uses == effects::uses_time && effects::value(fill, "fps") == "0" && !ui::idle();
+    write("parameter(pixels, outside, 10)\n" + tint, "return tint;");
+    all &= fills(t_vec4(0.f, 1.f, 0.f, 1.f), 200);
+    for (int i = 0; i < 200 && shaders::edited::shader.uses != 0; i++)
+        fills(t_vec4(), 1);
+    report("", all && shaders::edited::shader.uses == 0 && fill.has_edge(), "it can begin to use the time and what's behind it, or to draw around its shape");
+
+    write("parameter(image, photo, none)\n" + tint, "return photo(uv);");
+    for (int i = 0; i < 200 && shaders::edited::shader.uses != effects::uses_image; i++)
+        fills(t_vec4(), 1);
+    static bool drawn = true;
+    picture([] { drawn = effects::draw(core::drawlist(), t_vec2(100, 100), t_vec2(200, 200), fill); });
+    all = !drawn && told("edited.hlsl doesn't show without a picture") && effects::set_value(fill, "photo", "yellow");
+    report("", all && fills(t_vec4(1.f, 1.f, 0.f, 1.f), 1), "a new picture is waited for");
+    write(tint + "parameter(float, more, speed)\n", "return tint * more;");
+    report("", mistake("/edited.hlsl", 2, "isn't a number, that needs a build", "parameter(float, more, speed)"), "a default that only c++ knows needs a build");
+    write("#include \"edited.hlsli\"\n" + tint, "return seen(tint);");
+    report("", fills(t_vec4(0.f, 1.f, 0.f, 1.f), 200) && effects::mistakes.empty() && effects::as_code(shaders::edited{}) == "shaders::edited{}", "and everything goes back to how it was");
     for (int i = 0; i < 300; i++) // until the last toast is gone
         frame([] {});
 #endif
@@ -4549,6 +4696,9 @@ int main(int argc, char** argv) {
 #endif
     preferences();
     idling();
+#ifdef CELOSUI_SHADER_RELOAD
+    shader_sources();
+#endif
     shader_reload();
     states();
     in_parts();
