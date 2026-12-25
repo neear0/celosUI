@@ -10,6 +10,7 @@ struct t_held {
     void* native = nullptr; // first, the renderers read it through the t_texture. null while there's no device to have it on, or no pixels
     uint64_t version = 0;   // another one whenever it changes
     int width = 0, height = 0;
+    int bytes = 4;          // of a pixel
     std::vector<unsigned char> pixels; // when it's kept
     std::function<std::vector<unsigned char>()> make; // where they come from otherwise, if it's there
     std::unique_ptr<celosia::t_loading<std::vector<unsigned char>>> loading; // while make() is at it
@@ -29,10 +30,11 @@ uint64_t celosia::platform::texture_version(t_texture texture) {
     return t ? t->version : 0;
 }
 
-celosia::t_texture celosia::platform::create_texture(const unsigned char* rgba, int width, int height, bool keep) {
-    if (!rgba || width <= 0 || height <= 0)
+static celosia::t_texture make(const unsigned char* from, int width, int height, int bytes, bool keep) {
+    using namespace celosia::platform;
+    if (!from || width <= 0 || height <= 0)
         return nullptr;
-    void* const native = device_lost ? nullptr : make_texture(rgba, width, height);
+    void* const native = device_lost ? nullptr : make_texture(from, width, height, bytes);
     if (!native && !device_lost) // otherwise it's made along with the others
         return nullptr;
     auto t = std::make_unique<t_held>();
@@ -40,11 +42,30 @@ celosia::t_texture celosia::platform::create_texture(const unsigned char* rgba, 
     t->version = ++versions;
     t->width = width;
     t->height = height;
+    t->bytes = bytes;
     if (keep)
-        t->pixels.assign(rgba, rgba + (size_t)width * height * 4);
-    const t_texture texture = t.get();
+        t->pixels.assign(from, from + (size_t)width * height * bytes);
+    const celosia::t_texture texture = t.get();
     list[texture] = std::move(t);
     return texture;
+}
+
+celosia::t_texture celosia::platform::create_texture(const unsigned char* rgba, int width, int height, bool keep) { return make(rgba, width, height, 4, keep); }
+
+celosia::t_texture celosia::platform::create_mask(const unsigned char* alpha, int width, int height, bool keep) { return make(alpha, width, height, 1, keep); }
+
+bool celosia::platform::remake_texture(t_texture texture, const unsigned char* pixels, int bytes) {
+    t_held* const t = held(texture);
+    void* const made = t && !device_lost ? make_texture(pixels, t->width, t->height, bytes) : nullptr;
+    if (!made)
+        return false;
+    if (t->native)
+        free_texture(t->native);
+    t->native = made;
+    t->bytes = bytes;
+    if (!t->pixels.empty())
+        t->pixels.assign(pixels, pixels + (size_t)t->width * t->height * bytes);
+    return true;
 }
 
 static void load(t_held& t) {
@@ -60,13 +81,13 @@ static void loaded(t_held& t) { // waits for its pixels when they aren't there y
     t.loading.reset();
     std::erase(waiting, &t);
     pixels.resize((size_t)t.width * t.height * 4); // nothing shows when there are none
-    t.native = platform::make_texture(pixels.data(), t.width, t.height);
+    t.native = platform::make_texture(pixels.data(), t.width, t.height, 4);
     if (t.native || platform::device_lost)
         return;
     std::cerr << "[textures] no room for one of " << t.width << "x" << t.height << std::endl;
     t.make = nullptr; // it's a blank one now
     t.width = t.height = 1;
-    t.native = platform::make_texture(std::array<unsigned char, 4>{}.data(), 1, 1);
+    t.native = platform::make_texture(std::array<unsigned char, 4>{}.data(), 1, 1, 4);
     if (!t.native)
         platform::lose_device("there's no memory left");
 }
@@ -113,7 +134,7 @@ bool celosia::platform::update_texture(t_texture texture, const unsigned char* r
     if (shows)
         t->version = ++versions;
     for (int row = y; row < y + height && !t->pixels.empty(); row++)
-        memcpy(&t->pixels[((size_t)row * t->width + x) * 4], rgba + ((size_t)row * image_width + x) * 4, (size_t)width * 4);
+        memcpy(&t->pixels[((size_t)row * t->width + x) * t->bytes], rgba + ((size_t)row * image_width + x) * t->bytes, (size_t)width * t->bytes);
     return t->native && !device_lost && change_texture(t->native, rgba, image_width, x, y, width, height);
 }
 
@@ -160,10 +181,10 @@ static bool make_again() {
             load(*t);
             continue;
         }
-        const size_t size = (size_t)t->width * t->height * 4;
+        const size_t size = (size_t)t->width * t->height * t->bytes;
         if (t->pixels.empty() && blank.size() < size)
             blank.resize(size);
-        t->native = platform::make_texture(t->pixels.empty() ? blank.data() : t->pixels.data(), t->width, t->height);
+        t->native = platform::make_texture(t->pixels.empty() ? blank.data() : t->pixels.data(), t->width, t->height, t->bytes);
         if (!t->native)
             return false;
     }

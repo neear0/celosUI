@@ -1135,6 +1135,41 @@ static void lost_device() {
     platform::destroy_texture(blank);
 }
 
+static void masks() {
+    static std::vector<unsigned char> alpha(16 * 16), rgba(16 * 16 * 4, 255);
+    const auto fill = [](int step) {
+        for (size_t i = 0; i < alpha.size(); i++)
+            alpha[i] = rgba[i * 4 + 3] = (unsigned char)(i * step);
+    };
+    fill(37);
+    static t_texture shown;
+    const t_texture mask = platform::create_mask(alpha.data(), 16, 16), full = platform::create_texture(rgba.data(), 16, 16);
+    const auto draw = [](t_texture texture) {
+        shown = texture;
+        return picture([] {
+            t_drawlist* const list = core::drawlist();
+            list->image(shown, t_vec2(100, 100), t_vec2(200, 200), t_vec2(0, 0), t_vec2(1, 1), celosia::rgba(90, 200, 255, 220));
+            list->image(shown, t_vec2(210, 100), t_vec2(300, 200), t_vec2(0, 0), t_vec2(1, 1), white, 12.f);
+            render::text::draw(list, t_vec2(100, 220), white, "text in between");
+            effects::begin(list, t_vec2(100, 250), t_vec2(300, 300), shaders::swapped{});
+            list->image(shown, t_vec2(100, 250), t_vec2(300, 300));
+            effects::end(list);
+        });
+    };
+    const std::vector<unsigned char> first = draw(mask);
+    bool same = first == draw(full);
+    report("", same, "a mask looks like a white image with the same alpha, in a color, round and in a shader");
+    fill(91);
+    platform::update_texture(mask, alpha.data(), 16, 3, 2, 9, 11);
+    platform::update_texture(full, rgba.data(), 16, 3, 2, 9, 11);
+    same = draw(mask) == draw(full) && draw(mask) != first;
+    platform::lose_device("a check");
+    same &= draw(mask) == draw(full);
+    report("", same, "also a part of it that changed, and once a lost device is back");
+    platform::destroy_texture(mask);
+    platform::destroy_texture(full);
+}
+
 static void on_their_way() { // nothing waits for the gpu, so what a frame needs goes along with it, and what it used is only freed after it
     static const char* more = "";
     const auto characters = [] {
@@ -1761,7 +1796,7 @@ static bool draw_the_same() {
         for (const t_vertex& v : data->lists[list]->vertices) {
             const bool second = (v.pos.x >= 400.f) != ui::right_to_left;
             const t_vec2 pos(!second ? v.pos.x : ui::right_to_left ? v.pos.x + 400.f : v.pos.x - 400.f, v.pos.y);
-            if ((v.uv.x != fill.x || v.uv.y != fill.y) && both_inner.contains(pos))
+            if (v.uv.x >= 0.f && (v.uv.x != fill.x || v.uv.y != fill.y) && both_inner.contains(pos))
                 letters[second].push_back(t_vec4(pos.x, pos.y, v.uv.x, v.uv.y));
         }
     if (letters[0].size() != letters[1].size())
@@ -2281,6 +2316,20 @@ static void emoji() {
 
     report("", !fonts::use_emoji(resources::font_data::poppins_light, resources::font_data::poppins_light_size) && fonts::use_emoji(resources::font_data::emoji, resources::font_data::emoji_size), "emoji are in color from a font that has some");
     frame([] {});
+    static bool with_smile;
+    const auto text_first = [] {
+        render::text::draw(core::drawlist(), t_vec2(20.f, 60.f), white, "letters");
+        if (with_smile)
+            render::text::draw(core::drawlist(), t_vec2(200.f, 60.f), white, smile);
+    };
+    const std::vector<unsigned char> letters = picture(text_first);
+    with_smile = true;
+    std::vector<unsigned char> both = picture(text_first);
+    const int first_one = colors_in(both);
+    for (int y = 0; y < (int)ui::size.y; y++) // without it, it has to be the same picture
+        for (int x = 190; x < (int)ui::size.x; x++)
+            memcpy(&both[((size_t)y * (int)ui::size.x + x) * 4], &letters[((size_t)y * (int)ui::size.x + x) * 4], 4);
+    report("", first_one > 30 && both == letters, "the first one is in color right away, and the text next to it stays: " + std::to_string(first_one) + " pixels");
     const int colored = colors_in(picture(shown));
     report("", plain == 0 && colored > 300, "they're drawn in its colors: " + std::to_string(colored) + " pixels");
     const float each = width(smile);
@@ -4003,6 +4052,7 @@ int main(int argc, char** argv) {
     old_names();
     round_shapes();
     lost_device();
+    masks();
     on_their_way();
     if (!from_the_right) {
         changed_images();

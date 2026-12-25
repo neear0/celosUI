@@ -22,6 +22,7 @@ enum { drawing, halve, soften, shaders }; // what everything else is drawn with 
 static std::vector<celosia::t_loading<t_pipeline>> pipelines;
 
 static celosia_glfw::vulkan::t_image backdrop;    // copy of the frame the blur reads from. it's kept, a later frame may not need another one
+static bool backdrop_wanted = false;              // by an effect, an app without glass doesn't pay for it
 static bool backdrop_used = false;                // something was copied into it
 struct t_level { // of the backdrop, the blur draws into the smaller ones. see core::drawing::passes()
     VkImageView view = VK_NULL_HANDLE;
@@ -230,7 +231,7 @@ static void destroy_backdrop() { // once the frames on their way don't need it a
 
 void celosia_glfw::effect_renderer::create_backdrop() {
     destroy_backdrop();
-    if (!make_backdrop()) { // the blur draws a plain panel instead, see backdrop_texture()
+    if (backdrop_wanted && !make_backdrop()) { // the blur draws a plain panel instead, see backdrop_texture()
         std::cerr << "[vulkan] couldn't make the blur's copy of the frame, it draws plain panels" << std::endl;
         destroy_backdrop();
     }
@@ -337,7 +338,11 @@ void celosia::platform::draw_effect(const t_drawlist*, const t_draw* command) {
 }
 
 t_texture celosia::platform::backdrop_texture() {
+    if (!backdrop_wanted) {
+        backdrop_wanted = true;
+        celosia_glfw::effect_renderer::create_backdrop();
+    }
     return backdrop_set ? &backdrop_set : nullptr;
 }
 
-static const celosia::ui::t_kept kept(celosia::ui::of_window, backdrop, backdrop_used, levels, backdrop_pool, backdrop_set, constant_buffers, constant_pool);
+static const celosia::ui::t_kept kept(celosia::ui::of_window, backdrop, backdrop_wanted, backdrop_used, levels, backdrop_pool, backdrop_set, constant_buffers, constant_pool);

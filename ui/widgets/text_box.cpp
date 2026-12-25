@@ -1,6 +1,7 @@
 #include "../ui.h"
 #include "../resources/breaks.h"
 #include "../resources/shaping.h"
+#include <algorithm>
 #include <charconv>
 
 // text_box(), text_area() and number(): the text is the app's std::string, what's kept here is where the cursor is, what can

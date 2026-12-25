@@ -1,5 +1,6 @@
 #include "../win32/ui_win32.h"
 #include "shaders/drawing_dxbc.h"
+#include "shaders/drawing_mask_dxbc.h"
 #include "shaders/place_dxbc.h"
 
 // what draws the frames' draw lists. all windows share it, and nothing else draws with the device: what's set stays until it's
@@ -13,6 +14,7 @@ static ID3D11VertexShader* place = nullptr;
 static ID3D11InputLayout* layout = nullptr; // of a t_vertex
 static ID3D11Buffer* placing = nullptr;
 static ID3D11PixelShader* drawing = nullptr;
+static ID3D11PixelShader* drawing_mask = nullptr; // for textures that only have an alpha
 static ID3D11SamplerState* sampler = nullptr;
 static ID3D11BlendState* blended = nullptr;
 static ID3D11BlendState* replacing = nullptr;
@@ -52,7 +54,8 @@ bool celosia_win32::renderer::create() {
     };
     if (FAILED(device->CreateVertexShader(place_dxbc, sizeof(place_dxbc), nullptr, &place)) ||
         FAILED(device->CreateInputLayout(parts, (UINT)count(parts), place_dxbc, sizeof(place_dxbc), &layout)) ||
-        FAILED(device->CreatePixelShader(drawing_dxbc, sizeof(drawing_dxbc), nullptr, &drawing)))
+        FAILED(device->CreatePixelShader(drawing_dxbc, sizeof(drawing_dxbc), nullptr, &drawing)) ||
+        FAILED(device->CreatePixelShader(drawing_mask_dxbc, sizeof(drawing_mask_dxbc), nullptr, &drawing_mask)))
         return false;
     placing = create_constants(sizeof(t_placing));
 
@@ -94,6 +97,7 @@ void celosia_win32::renderer::destroy() {
     release(layout);
     release(placing);
     release(drawing);
+    release(drawing_mask);
     release(sampler);
     release(blended);
     release(replacing);
@@ -105,6 +109,12 @@ void celosia_win32::renderer::destroy() {
 }
 
 void celosia_win32::renderer::blend(bool on) { d3d::device_context->OMSetBlendState(on ? blended : replacing, nullptr, 0xffffffff); }
+
+bool celosia_win32::renderer::is_mask(ID3D11ShaderResourceView* view) {
+    D3D11_SHADER_RESOURCE_VIEW_DESC desc;
+    view->GetDesc(&desc);
+    return desc.Format == DXGI_FORMAT_A8_UNORM;
+}
 
 void celosia_win32::renderer::cover_begins() {
     ID3D11DeviceContext* const context = d3d::device_context;
@@ -181,20 +191,25 @@ bool celosia_win32::renderer::draw(const t_draw_data& data) {
 
     begin();
     bool effects_only = true; // since then
+    bool ours = true, mask = false; // the shader is the renderer's, and which of the two
     ID3D11ShaderResourceView* bound = nullptr; // most steps have the texture of the one before
     for (const celosia::core::drawing::t_step& step : celosia::core::drawing::steps) {
         if (step.callback) {
             if (step.callback->callback != reset_drawing) {
                 step.callback->callback(step.list, step.callback);
                 effects_only &= step.callback->callback == celosia::platform::draw_effect;
+                ours = false;
             }
             else if (effects_only) { // they only change these two
                 context->PSSetShader(drawing, nullptr, 0);
                 blend(true);
+                ours = true;
+                mask = false;
             }
             else {
                 begin();
-                effects_only = true;
+                effects_only = ours = true;
+                mask = false;
             }
             bound = nullptr;
             continue;
@@ -204,6 +219,10 @@ bool celosia_win32::renderer::draw(const t_draw_data& data) {
         ID3D11ShaderResourceView* const view = *(ID3D11ShaderResourceView* const*)step.texture; // that's what a t_texture is here, see platform::make_texture()
         if (view != bound || !view)
             context->PSSetShaderResources(0, 1, &view);
+        if (ours && view && view != bound && is_mask(view) != mask) {
+            mask = !mask;
+            context->PSSetShader(mask ? drawing_mask : drawing, nullptr, 0);
+        }
         bound = view;
         context->DrawIndexed(step.count, step.first, (INT)step.vertex);
     }

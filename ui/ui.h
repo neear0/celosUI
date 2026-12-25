@@ -423,6 +423,8 @@ namespace celosia {
 		t_texture create_texture(int width, int height, std::function<std::vector<unsigned char>()> make);
 		// changes a part of it, the next frame that shows the texture is drawn even when the rest is the same. rgba is the whole image, image_width wide. shows: false when nothing shows that part yet. returns false when it couldn't be done
 		bool update_texture(t_texture texture, const unsigned char* rgba, int image_width, int x, int y, int width, int height, bool shows = true);
+		// a white one that only has its alpha, 1 byte per pixel, for a quarter of the memory. update_texture() takes the same. a shader reads .a of it, the rest isn't white everywhere
+		t_texture create_mask(const unsigned char* alpha, int width, int height, bool keep = true);
 		void destroy_texture(t_texture texture); // the frame that's being built can still show it
 
 		// the graphics device can be lost while the app runs: the driver is updated or restarts, or the gpu is unplugged. the next
@@ -446,9 +448,10 @@ namespace celosia {
 
 		// renderer side of that
 		bool renew_device(); // the device and everything the renderer has on it, but no textures. false when it couldn't be made, it can be called again
-		void* make_texture(const unsigned char* rgba, int width, int height); // the renderer's own handle, a t_texture points at one
-		bool change_texture(void* native, const unsigned char* rgba, int image_width, int x, int y, int width, int height);
+		void* make_texture(const unsigned char* pixels, int width, int height, int bytes); // the renderer's own handle, a t_texture points at one. bytes: of a pixel, 1 is only the alpha
+		bool change_texture(void* native, const unsigned char* pixels, int image_width, int x, int y, int width, int height);
 		void free_texture(void* native);
+		bool remake_texture(t_texture texture, const unsigned char* pixels, int bytes); // the same size with other pixels, also in the frame that's being built. false when it couldn't be, it's as it was then
 		uint64_t texture_version(t_texture texture); // another number whenever what it shows changed
 		bool textures_loading(); // some still wait for their pixels, see create_texture()
 		void finish_textures(const t_draw_data* shown); // the ones in it get their pixels, present() calls it. and one more that has them ready, so that the frame that shows it doesn't have to

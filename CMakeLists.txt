@@ -367,8 +367,11 @@ if(CELOSUI_SHADER_RELOAD)
 endif()
 
 if(CELOSUI_PLATFORM STREQUAL "win32")
-    celosui_compile_shader(clear ui/shaders/clear.hlsl pixel header array)
-    target_sources(celosui PRIVATE ${header})
+    foreach(pass clear drawing_mask)
+        celosui_compile_shader(${pass} ui/shaders/${pass}.hlsl pixel header array DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/ui/shaders/drawing.hlsl
+            ${CMAKE_CURRENT_SOURCE_DIR}/ui/shaders/effect.hlsli ${CMAKE_CURRENT_SOURCE_DIR}/ui/shaders/batched.hlsli)
+        target_sources(celosui PRIVATE ${header})
+    endforeach()
     target_compile_definitions(celosui PRIVATE UNICODE _UNICODE) # same character set as the vcxproj
     target_link_libraries(celosui PRIVATE d3d11 dcomp dwmapi imm32 uiautomationcore)
 else()

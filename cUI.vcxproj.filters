@@ -25,6 +25,9 @@
     <FxCompile Include="ui\shaders\drawing.hlsl">
       <Filter>Shader Files</Filter>
     </FxCompile>
+    <FxCompile Include="ui\shaders\drawing_mask.hlsl">
+      <Filter>Shader Files</Filter>
+    </FxCompile>
     <FxCompile Include="ui\shaders\clear.hlsl">
       <Filter>Shader Files</Filter>
     </FxCompile>

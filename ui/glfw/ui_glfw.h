@@ -26,7 +26,7 @@ namespace celosia_glfw {
 			VkImage image = VK_NULL_HANDLE;
 			VkDeviceMemory memory = VK_NULL_HANDLE;
 			VkImageView view = VK_NULL_HANDLE;
-			bool create(int width, int height, VkFormat format, VkImageUsageFlags usage, uint32_t levels = 1); // false when it only got halfway
+			bool create(int width, int height, VkFormat format, VkImageUsageFlags usage, uint32_t levels = 1); // one of VK_FORMAT_R8_UNORM is white, with that as its alpha. false when it only got halfway
 			void destroy(); // whatever create() got through
 		};
 
@@ -141,7 +141,7 @@ namespace celosia_glfw {
 		void destroy();
 		VkPipeline drawing_pipeline(); // for all that isn't an effect. null when the device is lost
 		VkDescriptorSet upload_constants(uint32_t slot); // effects::constants for the frame about to be recorded, once the slot's last one is finished. null when there's no memory for them
-		void create_backdrop();  // as big as vulkan::target, in place of the one it had. without it the blur draws plain panels
+		void create_backdrop();  // as big as vulkan::target, in place of the one it had, once an effect asked for it. without it the blur draws plain panels
 		void destroy_window();   // all the window has, the device has to be idle
 	}
 }
