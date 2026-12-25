@@ -199,7 +199,7 @@ namespace celosia {
 		inline t_vec2 display_size;        // the window's drawable area, 0 while it's minimized. begin() asks the platform
 		inline t_vec2 framebuffer_scale = { 1.f, 1.f }; // framebuffer pixels per unit of ui::size
 
-		enum e_cursor { cursor_arrow, cursor_text, cursor_resize_x, cursor_resize_y, cursor_resize_down, cursor_resize_up }; // the last two are diagonal, falling and rising to the right
+		enum e_cursor { cursor_arrow, cursor_text, cursor_resize_x, cursor_resize_y, cursor_resize_down, cursor_resize_up, cursor_hand, cursor_count }; // down and up are diagonal, falling and rising to the right
 		inline e_cursor cursor = cursor_arrow; // the mouse's this frame, an arrow unless something under it asks for another
 
 		inline bool right_to_left = false; // the ui is laid out from the right, for arabic and hebrew, all of it from the next frame on. see core::mirrored()
@@ -393,6 +393,8 @@ namespace celosia {
 
 		std::string clipboard(); // the text in it, utf-8
 		void set_clipboard(const std::string& text);
+		bool open_link(std::string_view address);   // in the user's browser or mail program. only http, https and mailto, others could start anything: false. off-screen it only says so in opened_link
+		inline std::string opened_link;             // the last one
 		void set_cursor(ui::e_cursor cursor);       // the mouse's over the window, ui::cursor
 		void set_text_input(const t_rect* cursor);  // where text is being typed, in the window, for the input method's window. null when nothing takes text, the input method is off then
 		void end_composition();                     // the input method drops what it's putting together

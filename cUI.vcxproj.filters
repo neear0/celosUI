@@ -224,6 +224,9 @@
     <ClCompile Include="ui\widgets\list.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\open_link.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\widgets\text_box.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

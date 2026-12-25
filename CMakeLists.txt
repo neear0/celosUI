@@ -134,6 +134,7 @@ set(celosui_sources
     ui/initialize.cpp
     ui/input.cpp
     ui/inputsystem.cpp
+    ui/open_link.cpp
     ui/ui.cpp
     ui/window_drag.cpp
     ui/windows.cpp

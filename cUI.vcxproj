@@ -355,6 +355,7 @@
     <ClCompile Include="ui\widgets\underline_tabs.cpp" />
     <ClCompile Include="ui\widgets\tab_button.cpp" />
     <ClCompile Include="ui\widgets\list.cpp" />
+    <ClCompile Include="ui\open_link.cpp" />
     <ClCompile Include="ui\widgets\text_box.cpp" />
     <ClCompile Include="ui\widgets\text_item.cpp" />
     <ClCompile Include="ui\widgets\toggle.cpp" />

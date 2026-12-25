@@ -349,7 +349,8 @@ void celosia::platform::set_clipboard(const std::string& text) {
 void celosia::platform::set_cursor(ui::e_cursor cursor) {
     if (!hwnd)
         return;
-    const LPCTSTR shapes[] = { IDC_ARROW, IDC_IBEAM, IDC_SIZEWE, IDC_SIZENS, IDC_SIZENWSE, IDC_SIZENESW };
+    const LPCTSTR shapes[] = { IDC_ARROW, IDC_IBEAM, IDC_SIZEWE, IDC_SIZENS, IDC_SIZENWSE, IDC_SIZENESW, IDC_HAND };
+    static_assert(std::size(shapes) == ui::cursor_count);
     celosia_win32::window::cursor = shapes[cursor];
     if (POINT pos; GetCursorPos(&pos) && WindowFromPoint(pos) == hwnd)
         SetCursor(LoadCursor(nullptr, celosia_win32::window::cursor));
