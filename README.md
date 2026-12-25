@@ -199,7 +199,7 @@ if (menu::begin("file")) {                        // menu::context() instead ope
 }
 if (dialog::confirm("Delete the file?", "There's no way back.", "Delete")) widgets::toast("It's gone"); // dialog::begin() for one with anything in it
 ```
-`widgets::toast()` can be called from any thread (from another one it shows in the app's first window). There's also `widgets::progress()`, `spinner()`, `underline_tabs()`, `icon_button()` and `paragraph()`. `examples/widgets/` (`build/celos_widgets`) has all of them.
+`widgets::toast()` can be called from any thread (from another one it shows in the app's first window). One about the same thing as one that's there takes its place, `toast("Saving", widgets::toast_info, FLT_MAX, "file")` and then `toast("Saved", widgets::toast_success, 2.f, "file")`. There's also `widgets::progress()`, `spinner()`, `underline_tabs()`, `icon_button()` and `paragraph()`. `examples/widgets/` (`build/celos_widgets`) has all of them.
 
 What isn't needed all the time goes in a row that opens, and only runs while it's open:
 ```cpp

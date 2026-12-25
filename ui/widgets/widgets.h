@@ -36,7 +36,7 @@ namespace celosia::widgets {
 	// a message in the corner of the window for a few seconds, a click takes it away. from any thread, another one's show in the
 	// app's first window
 	enum e_toast { toast_info, toast_success, toast_warning, toast_error };
-	void toast(const char* text, e_toast kind = toast_info, float seconds = 4.f);
+	void toast(const char* text, e_toast kind = toast_info, float seconds = 4.f, const char* about = nullptr); // one about the same thing as one that's there takes its place: "Saving" and then "Saved". FLT_MAX seconds stay until they're clicked
 	void draw_over(); // tooltips and toasts, core::end_frame() calls it
 
 	// rows of anything, as many as there are: only those that show are built, a list of 100,000 costs the same as one of 20.
