@@ -18,6 +18,7 @@ namespace celosia::resources::shaping {
 		int begin, end;    // in the text
 		float left, right; // in its line
 		bool back;         // goes from right to left
+		int glyphs;        // the first of its own in t_layout, up to the next part's
 	};
 	struct t_line {
 		int begin, end;       // without the spaces it broke after
@@ -39,7 +40,10 @@ namespace celosia::resources::shaping {
 	bool needed(const char* text, const char* end); // there's something in it that can't be drawn a character at a time. never without CELOSUI_SCRIPTS
 	bool goes_left(std::string_view paragraph, bool without_letters); // by its first letter. numbers, signs and emoji aren't any, without_letters is for one that has nothing else
 	const t_layout& layout(ImFont* font, std::string_view text, float wrap_width = 0.f, e_direction direction = automatic); // kept while it's used, until the next one is asked for
+	struct t_span { int end; ImFont* font; float room; bool apart; }; // the text up to end is in that font, with some room left and right of all of it. apart: it goes from left to right whatever is around it, like code does
+	const t_layout& layout(const t_span* spans, int count, std::string_view text, float wrap_width = 0.f, e_direction direction = automatic); // the same for one in several fonts. glyphs are from the top of a line of their own
 	void draw(ImDrawList* drawlist, ImFont* font, float scale, ImVec2 pos, ImU32 color, const ImVec4& clip, const t_layout& layout, bool cut); // cut: at the clip rect, instead of leaving that to the gpu
+	void draw_parts(ImDrawList* drawlist, ImFont* font, ImVec2 pos, ImU32 color, const ImVec4& clip, const t_layout& layout, const t_line& line, int from, int to); // only those of its parts, that are in this font. pos: of the line, for it
 
 	// for fonts.cpp:
 	void install(ImFontAtlas* atlas);
