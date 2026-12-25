@@ -1,6 +1,7 @@
 #include "chat.h"
 #include "conversation.h"
 #include <ui/ui.h>
+#include <ui/system/paths.h>
 
 using namespace celosia;
 using conversation::t_step;
@@ -9,17 +10,40 @@ static const char* const first_question = "The preview stutters while I resize t
 static const char* const about_it = "What is this made of?";
 
 static bool typing = true; // the keyboard goes to the message box, from the start and after a button was clicked
+static std::vector<widgets::t_file> files; // that go with the next message
+static widgets::t_file large;              // the picture that was clicked
 
 // everything is in the middle of a wide window, lines that long are hard to read
 template<class T> static void in_the_middle(T&& content) {
 	layout::row({ layout::grow(), layout::grow(1000.f, 0.f, 760.f), layout::grow() }, [] {}, content, [] {});
 }
 
+template<class T> static void on_the_right(T&& content) {
+	layout::row({ layout::grow(), layout::fit(0.f, 520.f) }, [] {}, content);
+}
+
 static void more_room() { core::layout(t_vec2(0.f, 4.f * style::scale)); }
 
 static void say(const std::string& text) {
-	conversation::say(text);
+	conversation::say(text, std::exchange(files, {}));
 	typing = true;
+}
+
+static void open(const widgets::t_file& file) { // one that's in a message, or goes with the next
+	if (file.folder || resources::pictures::get(file).size.x == 0.f) { // it isn't a picture
+		platform::show_in_folder(file.path);
+		return;
+	}
+	large = file;
+	dialog::open(large.name.c_str());
+}
+
+static void show_large() {
+	if (!dialog::begin(large.name.c_str(), 720.f))
+		return;
+	if (widgets::picture(large, t_vec2(-FLT_MIN, ui::size.y * 0.7f), { .how = widgets::picture_inside, .button = true }))
+		dialog::close();
+	dialog::end();
 }
 
 // what's in an answer
@@ -60,8 +84,10 @@ static void show_question(t_step& step) {
 
 static void show(conversation::t_message& message, bool last) {
 	core::push_id(message.id); // its place in the list would be another one's after /clear, and what's open in it as well
-	if (message.mine)
-		layout::row({ layout::grow(), layout::fit(0.f, 520.f) }, [] {}, [&] { widgets::card([&] { widgets::markdown("##text", message.text); }); });
+	if (!message.files.empty())
+		on_the_right([&] { if (const int i = widgets::attachments("Files", message.files); i >= 0) open(message.files[i]); });
+	if (!message.text.empty())
+		on_the_right([&] { widgets::card([&] { widgets::markdown("##text", message.text); }); });
 
 	const bool busy = last && conversation::busy();
 	for (size_t i = 0; i < message.steps.size(); i++) {
@@ -116,7 +142,7 @@ static void send(std::string* message) {
 		say(first_question);
 	else if (*message == "/help")
 		say(about_it);
-	else if (message->find_first_not_of(" \n") != message->npos)
+	else if (!files.empty() || message->find_first_not_of(" \n") != message->npos)
 		say(*message);
 	else
 		return;
@@ -129,13 +155,25 @@ static void message_box() {
 		{ "/again", "Asks about the preview once more" }, { "/clear", "Forgets what was said" }, { "/help", "What all of this is made of" },
 	};
 	bool sends = false;
+	if (const int i = widgets::attachments("Files", &files); i >= 0)
+		open(files[i]);
+	if (!files.empty())
+		more_room();
 	const style::scoped at_the_bottom(style::layout::align, 1.f);
-	layout::row({ layout::grow(), layout::fit() }, [&] {
+	layout::row({ layout::fit(), layout::grow(), layout::fit() }, [] {
+		if (widgets::icon_button("+##files", "Add files"))
+			dialog::open_file("files", { .several = true });
+	}, [&] {
 		if (typing)
 			core::edit(core::id("##message"));
 		typing = false;
 		const widgets::t_text_result typed = widgets::text_area("##message", &message, 1, { .hint = "Write a message, or type / for a list", .enter_submits = true, .max_lines = 8 });
 		sends = typed.submitted;
+		std::vector<widgets::t_file> more = widgets::takes_files({ .anywhere = true, .folders = true }); // dropped into the window, or pasted
+		for (const std::string& path : dialog::picked("files"))
+			more.push_back({ .path = path, .name = utf8_of(path_of(path).filename()) });
+		typing |= !more.empty();
+		files.insert(files.end(), more.begin(), more.end());
 
 		std::vector<const char*> fitting, about;
 		for (const auto& command : commands)
@@ -155,7 +193,7 @@ static void message_box() {
 			}
 			return;
 		}
-		const widgets::disabled off(message.empty());
+		const widgets::disabled off(message.empty() && files.empty());
 		sends |= widgets::button("Send");
 	});
 	if (sends)
@@ -173,5 +211,6 @@ void chat() {
 		[] { conversation::messages.empty() ? nothing_yet() : messages(); },
 		[] { in_the_middle(message_box); });
 	render::groupbox::end();
+	show_large();
 	window::end();
 }

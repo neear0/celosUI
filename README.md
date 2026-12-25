@@ -425,6 +425,8 @@ What came can show where it goes along, in a message or a mail:
 widgets::attachments("Files", &files);        // each has a button that takes it away
 widgets::attachments("Files", message.files); // or not, and the index of the one that was clicked comes back
 ```
+![a message with pictures, and the next one with a picture and two files](assets/preview_attachments.png)
+
 Pictures are small ones, others have their name and kind, and they go into as many lines as it takes. Delete takes the one away that the keyboard is on. A list that knows more puts each `widgets::attachment()` into a `layout::flow()` itself: with `.sent = 0.4f` there's a line that says how much of it was sent, `.failed` makes it red, and `.about` is what's under its name. The look is `attachment` in the theme.
 
 A test is the other program: `app.drop("Message", { { path } })`, `app.paste({ .contents = png })`. An app that doesn't use any of it doesn't have it in its executable.
@@ -582,6 +584,7 @@ switch (widgets::ask("Change main.cpp?", { "Allow", "Always allow", "Deny" }, [&
 * **Cards:** `widgets::card()` puts anything on one. In a `layout::fit()` it's as wide as what's in it, like the user's messages: `layout::row({ layout::grow(), layout::fit(0.f, 520.f) }, [] {}, [&] { widgets::card([&] { widgets::markdown("##text", text); }); });`
 * **All of the messages** go in a `widgets::list()` with `.follow`, which stays at its end while there's more. Only the ones that show are built: a chat with 10,000 messages takes a frame 0.03 ms, as much as one with 4.
 * **The box for the next one** is a `text_area()` that gets taller with its text, with a list of commands over it, see Using it.
+* **Files** that are dropped, pasted or picked go along with a message, see Files from other programs.
 
 `examples/chat/` (`build/celos_chat`) is a whole one to start from. The other side of it is made up, so it needs no network: `conversation.cpp` says what comes back, and is what to replace. When an answer comes in on another thread, `ui::wake()` shows what's new of it.
 

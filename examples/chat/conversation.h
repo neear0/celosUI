@@ -1,6 +1,5 @@
 #pragma once
-#include <string>
-#include <vector>
+#include <ui/ui.h>
 
 // a conversation with somebody who's made up: what they say and do is written in conversation.cpp, so it needs no network. an app
 // with a real one has another file in its place, chat.cpp only shows what's in here
@@ -19,11 +18,12 @@ namespace conversation {
 		int id = 0; // stays the same, its place in the list doesn't
 		bool mine = false;
 		std::string text;          // mine
+		std::vector<celosia::widgets::t_file> files; // that came with it
 		std::vector<t_step> steps; // the other side's
 	};
 	inline std::vector<t_message> messages;
 
-	void say(const std::string& text);    // what the user wrote, an answer to it begins
+	void say(const std::string& text, std::vector<celosia::widgets::t_file> files = {}); // what the user wrote, an answer to it begins
 	void answer(t_step& step, int which); // to what it asked
 	void stop();
 	void clear();

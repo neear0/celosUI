@@ -1,5 +1,4 @@
 #include "conversation.h"
-#include <ui/ui.h>
 
 using conversation::t_step;
 
@@ -83,6 +82,7 @@ static const std::vector<t_plan> anything = {
 - what I say is a `widgets::markdown()`, and what I do a `widgets::fold()`
 - what I'd like to change is a `widgets::ask()` with a `widgets::diff()` in it
 - your message is in a `widgets::card()`, and the box you wrote it in is a `widgets::text_area()` with `widgets::suggestions()`
+- what you drop into the window or paste goes along with it, `widgets::takes_files()` and `widgets::attachments()` do that
 
 All of it is in a `widgets::list()`, so a long chat costs as much as a short one:
 
@@ -94,6 +94,15 @@ widgets::list("Messages", (int)messages.size(), [](int i) {
 
 `/again` shows all of it once more.)" } },
 };
+
+static std::vector<t_plan> about(const std::vector<celosia::widgets::t_file>& files) {
+	std::string text = files.size() == 1 ? "Got it, that's " : "Got them:\n";
+	for (const celosia::widgets::t_file& file : files) {
+		const celosia::t_vec2 size = file.folder ? celosia::t_vec2() : celosia::resources::pictures::get(file).size; // 0 when it isn't a picture
+		text += (files.size() == 1 ? "`" : "\n- `") + file.name + "`" + (file.folder ? ", a folder" : size.x > 0.f ? ", " + std::to_string((int)size.x) + " x " + std::to_string((int)size.y) + " pixels" : "");
+	}
+	return { { { .text = text + (files.size() == 1 ? ". " : "\n\n") + "I'm made up, so I can't look into " + (files.size() == 1 ? "it" : "them") + "." } } };
+}
 
 static std::vector<t_plan> coming; // the last one first, the one that shows is still in it
 static double began = 0.0;         // when the one before it was done
@@ -107,11 +116,11 @@ static void plan(const std::vector<t_plan>& steps) {
 
 bool conversation::busy() { return !coming.empty(); }
 
-void conversation::say(const std::string& text) {
+void conversation::say(const std::string& text, std::vector<celosia::widgets::t_file> files) {
 	stop();
-	messages.push_back({ .id = next_id++, .mine = true, .text = text });
+	plan(!files.empty() ? about(files) : text.find("preview") != text.npos ? preview : anything);
+	messages.push_back({ .id = next_id++, .mine = true, .text = text, .files = std::move(files) });
 	messages.push_back({ .id = next_id++ });
-	plan(text.find("preview") != text.npos ? preview : anything);
 }
 
 void conversation::answer(t_step& step, int which) {
