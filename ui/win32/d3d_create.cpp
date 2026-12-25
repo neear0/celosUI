@@ -22,11 +22,7 @@ void celosia_win32::d3d::report_debug_messages() {
 #endif
 }
 
-template<class T> static void release(T*& object) {
-    if (object)
-        object->Release();
-    object = nullptr;
-}
+using celosia_win32::release;
 
 // a frame is only drawn where it's different from the last one, which the canvas still has. the window has a few images that take
 // turns, so the one that's next shows a frame from a while ago. it's given what's new in this one, and windows makes up for the rest

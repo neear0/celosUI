@@ -19,7 +19,7 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <FxCompile Include="external\imgui\dx11\imgui_impl_dx11_vs.hlsl">
+    <FxCompile Include="ui\shaders\place.hlsl">
       <Filter>Shader Files</Filter>
     </FxCompile>
     <FxCompile Include="ui\shaders\drawing.hlsl">
@@ -65,9 +65,6 @@
     </None>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="external\imgui\dx11\imgui_impl_dx11.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="examples\demo\main.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -156,6 +153,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ui\win32\effects_d3d11.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\win32\renderer_d3d11.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ui\ui.cpp">
@@ -367,9 +367,6 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="external\imgui\dx11\imgui_impl_dx11.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="ui\pch.h">
       <Filter>Header Files</Filter>
     </ClInclude>

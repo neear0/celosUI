@@ -22,7 +22,6 @@ static t_rect takes_text_at;
 
 static std::vector<HWND> opened; // all of them, the one that was in front last is at the end
 static std::atomic<HWND> wakes = nullptr; // one of them, wake() comes from other threads
-static bool backends = false; // ImGui's dx11 backend is initialized
 static bool composed = false; // the windows only show what goes through directcomposition, see d3d::composed()
 static bool blur = false; // set_blur()
 static HWINEVENTHOOK foreground_hook = nullptr;
@@ -105,11 +104,7 @@ void celosia_win32::window::refit() { // the monitor it's on, without the taskba
     place(t_rect((float)r.left, (float)r.top, (float)r.right, (float)r.bottom));
 }
 
-static bool create_renderer() { // ImGui's and the effects', on the device
-    ImGui_ImplDX11_Init(celosia_win32::d3d::device, celosia_win32::d3d::device_context);
-    backends = true;
-    return celosia_win32::effect_renderer::create();
-}
+static bool create_renderer() { return celosia_win32::renderer::create() && celosia_win32::effect_renderer::create(); } // on the device, for all windows
 
 static std::wstring wide(const char* text) {
     std::wstring out((size_t)MultiByteToWideChar(CP_UTF8, 0, text, -1, nullptr, 0), L'\0');
@@ -396,7 +391,6 @@ void celosia::platform::new_frame() {
     if (hwnd)
         follow_blur();
     celosia_win32::effect_renderer::update_backdrop();
-    ImGui_ImplDX11_NewFrame();
 }
 
 void celosia::platform::present() {
@@ -409,7 +403,11 @@ void celosia::platform::present() {
         celosia_win32::d3d::begin_timer();
     celosia_win32::d3d::begin_frame();
     celosia_win32::effect_renderer::upload_batch();
-    ImGui_ImplDX11_RenderDrawData(core::draw_data());
+    if (!celosia_win32::renderer::draw(*core::draw_data())) { // the next frame is drawn as a whole
+        celosia_win32::d3d::look_for_loss();
+        core::changes::forget();
+        ui::redraw();
+    }
     if (measure_gpu)
         celosia_win32::d3d::end_timer();
     if (celosia_win32::d3d::swapchain) {
@@ -455,10 +453,7 @@ std::vector<unsigned char> celosia::platform::capture() {
 }
 
 static void destroy_device() { // with everything on it
-    if (backends) {
-        ImGui_ImplDX11_Shutdown();
-        backends = false;
-    }
+    celosia_win32::renderer::destroy();
     celosia_win32::effect_renderer::destroy();
     celosia::windows::each([] {
         celosia_win32::effect_renderer::destroy_backdrop();
@@ -672,7 +667,7 @@ bool celosia::platform::blur_supported() {
 
 void celosia::platform::set_blur(bool enabled) { blur = enabled; } // each window follows with its next frame
 
-void* celosia::platform::make_texture(const unsigned char* rgba, int width, int height) { // the shader resource view, ImGui's dx11 backend draws with it
+void* celosia::platform::make_texture(const unsigned char* rgba, int width, int height) { // the shader resource view, the renderer draws with it
     D3D11_TEXTURE2D_DESC desc = {};
     desc.Width = width;
     desc.Height = height;

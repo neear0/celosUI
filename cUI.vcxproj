@@ -254,7 +254,7 @@
     </FxCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <FxCompile Include="external\imgui\dx11\imgui_impl_dx11_vs.hlsl">
+    <FxCompile Include="ui\shaders\place.hlsl">
       <ShaderType>Vertex</ShaderType>
     </FxCompile>
     <FxCompile Include="ui\shaders\drawing.hlsl">
@@ -299,10 +299,6 @@
     <None Include="ui\shaders\effect_main.hlsli" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="external\imgui\dx11\imgui_impl_dx11.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-      <ForcedIncludeFiles></ForcedIncludeFiles>
-    </ClCompile>
     <ClCompile Include="examples\demo\main.cpp" />
     <ClCompile Include="ui\pch.cpp">
       <PrecompiledHeader>Create</PrecompiledHeader>
@@ -400,6 +396,7 @@
     <ClCompile Include="$(IntDir)shaders\register_shaders.cpp" /> <!-- written by the RegisterShaders target below -->
     <ClCompile Include="ui\win32\d3d_create.cpp" />
     <ClCompile Include="ui\win32\effects_d3d11.cpp" />
+    <ClCompile Include="ui\win32\renderer_d3d11.cpp" />
     <ClCompile Include="ui\win32\window_effects.cpp" />
     <ClCompile Include="ui\win32\window_functions.cpp" />
     <ClCompile Include="ui\win32\platform_win32.cpp" />
@@ -408,7 +405,6 @@
     <ClCompile Include="ui\windows.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="external\imgui\dx11\imgui_impl_dx11.h" />
     <ClInclude Include="ui\core\changes.h" />
     <ClInclude Include="ui\core\core.h" />
     <ClInclude Include="ui\core\drawing.h" />
