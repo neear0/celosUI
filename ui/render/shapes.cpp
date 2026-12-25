@@ -18,6 +18,12 @@ void celosia::render::check_mark(t_drawlist* drawlist, t_vec2 pos, float size, t
 	drawlist->polyline(line, count(line), color, thickness);
 }
 
+void celosia::render::cross(t_drawlist* drawlist, t_vec2 center, float size, t_rgba color) {
+	const float thickness = larger(size / 6.f, 1.f), half = (size - thickness) * 0.5f;
+	drawlist->line(center - t_vec2(half, half), center + t_vec2(half, half), color, thickness);
+	drawlist->line(center + t_vec2(half, -half), center + t_vec2(-half, half), color, thickness);
+}
+
 static celosia::t_rgba over(int grey, celosia::t_rgba color) { // color on an opaque grey
 	using namespace celosia;
 	const float amount = (color >> 24) / 255.f;

@@ -67,6 +67,7 @@ namespace celosia::accessibility {
 		const char* minimize = "Minimize", * maximize = "Maximize", * restore = "Restore", * close = "Close";
 		const char* shade = "Saturation and brightness", * hue = "Hue", * alpha = "Opacity";
 		const char* copy = "Copy code", * copied = "Copied", * table = "Table";
+		const char* busy = "Busy", * done = "Done", * failed = "Failed"; // of a fold
 		const char* unchanged = "%d unchanged lines", * unchanged_one = "1 unchanged line", * added = "Added", * removed = "Removed"; // in a diff
 		const char* more = "%d more lines", * more_one = "1 more line"; // of code that's cut off
 	} words;

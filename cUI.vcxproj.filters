@@ -359,7 +359,13 @@
     <ClCompile Include="ui\widgets\dialog.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\widgets\card.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\widgets\diff.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\widgets\fold.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ui\widgets\icon_button.cpp">
