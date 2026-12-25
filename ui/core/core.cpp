@@ -47,6 +47,7 @@ struct t_focusable {
 };
 static std::vector<t_focusable> focusables; // this frame's items the keyboard can go to, in the order they were drawn
 static ImGuiID focus_id = 0;       // the item the keyboard is on
+static int focus_from = -1;        // where it was among the last frame's
 static int focus_level = 0;        // the popup level it's in
 static bool focus_visible = false; // a key put it there, the ring shows
 static ImGuiID focus_default = 0;  // default_focus() this frame
@@ -421,6 +422,7 @@ void celosia::core::end_frame() {
 			break;
 		}
 	navigate();
+	focus_from = focus_id ? find_focusable(focus_id) : -1;
 	if (edit_id && edit_id != focus_id) // the keyboard went elsewhere, or it's gone
 		edit(0);
 	const std::array<size_t, 3> place = { focus_id, edit_id, popups.size() };
@@ -769,6 +771,7 @@ void celosia::core::show(ImGuiID surface, const ImRect& rect) {
 ImGuiID celosia::core::keyboard_item() { return focus_level == (int)popups.size() && find_focusable(focus_id) >= 0 ? focus_id : 0; }
 
 int celosia::core::item_count() { return (int)focusables.size(); }
+int celosia::core::keyboard_from() { return focus_from; }
 
 bool celosia::core::keyboard_in(int from) {
 	for (int i = from; focus_id != 0 && i < (int)focusables.size(); i++)
@@ -946,4 +949,4 @@ void celosia::core::begin_popup() {
 void celosia::core::end_popup() { popup_depth--; }
 
 static const celosia::ui::t_kept surfaces_kept(data, surfaces, stack, roots, roots_last, frame_count, default_font, storage_values, from_right, width, active_id, active_alive, active_frame, hovered_id, hovered, wheel_target, popups, popup_depth, scratch, scratch_used, measures, last_before);
-static const celosia::ui::t_kept keyboard_kept(focusables, focus_id, focus_level, focus_visible, focus_default, focus_default_level, focus_next, activate_id, pressed_id, pressed_by_key, edit_id, edit_cursor, edit_cursor_set, last_place, take_next, taken, arrows_taken, ring, ring_alpha);
+static const celosia::ui::t_kept keyboard_kept(focusables, focus_id, focus_from, focus_level, focus_visible, focus_default, focus_default_level, focus_next, activate_id, pressed_id, pressed_by_key, edit_id, edit_cursor, edit_cursor_set, last_place, take_next, taken, arrows_taken, ring, ring_alpha);

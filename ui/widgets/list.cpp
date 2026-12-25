@@ -84,13 +84,14 @@ struct t_heights { // of the rows, a binary indexed tree: changing one, summing 
     }
 };
 
+struct t_built { int row, from, to; }; // its items are the ones from this core::item_count() up to that
 struct t_list {
     t_heights heights;
     float width = 0.f, scale = 0.f, font_size = 0.f; // what the heights are for
     float total = 0.f;      // of all rows
     float end = -1.f;       // where the surface was sent to stay at its end, -1 when it wasn't
     int averaged = 0;       // how many rows the estimate is the average of
-    int keyboard = -1;      // the row the keyboard is in
+    std::vector<t_built> built; // in its last frame
 };
 static std::unordered_map<ImGuiID, t_list> lists;
 
@@ -134,7 +135,11 @@ void celosia::widgets::list(const char* label, int count, void (*row)(void* data
     const ImGuiID list_id = core::id(label);
     core::push_id(label);
     accessibility::begin(list_id, accessibility::e_role::list, label);
-    int keyboard = -1;
+    int keyboard = -1; // the row it's in. it may have come there after that was built, the ones next to it have to be there when the next key comes
+    for (const t_built& row : l.built)
+        if (core::keyboard_from() >= row.from && core::keyboard_from() < row.to)
+            keyboard = row.row;
+    l.built.clear();
     const auto build = [&](int i, float y) { // returns where the next one goes
         const int items = core::item_count();
         core::set_cursor(ImVec2(start.x - s->pos.x, y - s->pos.y + s->scroll));
@@ -143,8 +148,7 @@ void celosia::widgets::list(const char* label, int count, void (*row)(void* data
         row(data, i);
         accessibility::end();
         core::pop_id();
-        if (core::keyboard_in(items))
-            keyboard = i;
+        l.built.push_back({ i, items, core::item_count() });
         const float height = ImMax(s->cursor.y - y, 0.f);
         heights.set(i, height);
         return y + height;
@@ -152,7 +156,7 @@ void celosia::widgets::list(const char* label, int count, void (*row)(void* data
     // a few rows that don't show are built without being drawn, for the keyboard to go to: the ones next to those that show
     // and next to the one it's in, and both ends of the list
     const auto build_hidden = [&](int from, int to, int next) {
-        const int at = l.keyboard < 0 ? next : l.keyboard;
+        const int at = keyboard < 0 ? next : keyboard;
         int hidden[] = { 0, next, at - 1, at, at + 1, count - 1 };
         std::sort(std::begin(hidden), std::end(hidden)); // tab goes through items in the order they're built
         const ImRect clip = s->clip;
@@ -172,7 +176,6 @@ void celosia::widgets::list(const char* label, int count, void (*row)(void* data
     build_hidden(end, count, end);
     accessibility::end();
     core::pop_id();
-    l.keyboard = keyboard;
 
     const t_heights::t_node known = heights.up_to(count);
     if (known.known >= ImMax(l.averaged * 2, 1)) { // now and then, every time would keep moving the scrollbar
