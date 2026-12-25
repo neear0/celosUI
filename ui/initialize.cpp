@@ -14,6 +14,8 @@ static t_vec2 last_size; // of the window, ui::size is something else when the a
 static double last_begun = 0.0; // the last frame of any of the app's windows
 
 void celosia::ui::begin() {
+    if (core::costs::counting)
+        core::costs::begin();
     static const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     const double now = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     if (fixed_step > 0.f) { // the other windows go along with the first one
@@ -47,6 +49,9 @@ void celosia::ui::begin() {
     resources::fonts::new_frame(); // core needs its texture
     core::new_frame();
     animations::new_frame();
+#ifdef CELOSUI_DEBUG
+    tools::follow_key();
+#endif
 }
 
 void celosia::ui::end() {

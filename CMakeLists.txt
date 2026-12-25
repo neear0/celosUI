@@ -118,6 +118,7 @@ set(celosui_sources
     ui/basics.cpp
     ui/accessibility/accessibility.cpp
     ui/core/core.cpp
+    ui/core/costs.cpp
     ui/core/surfaces.cpp
     ui/core/changes.cpp
     ui/core/drawing.cpp
@@ -163,6 +164,8 @@ set(celosui_sources
     ui/style/theme_setup.cpp
     ui/style/tokens.cpp
     ui/layout/layout.cpp
+    ui/tools/costs_page.cpp
+    ui/tools/tools.cpp
     ui/code/compare.cpp
     ui/code/languages.cpp
     ui/code/patch.cpp

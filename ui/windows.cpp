@@ -98,6 +98,7 @@ bool celosia::windows::is_open(std::string_view title) {
 }
 
 bool celosia::windows::is_first() { return !current; }
+std::string_view celosia::windows::name() { return current ? std::string_view(current->name) : std::string_view(); }
 bool celosia::windows::stays_above() { return current && !current->options.apart; }
 
 static bool make(t_window& window) {

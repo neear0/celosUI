@@ -175,8 +175,12 @@ namespace {
 bool celosia_win32::d3d::create_device(bool compose) {
     if (!create())
         return false;
-    if (const t_dxgi dxgi; compose && dxgi.factory2 && FAILED(DCompositionCreateDevice(dxgi.device, IID_PPV_ARGS(&composition))))
+    const t_dxgi dxgi;
+    if (compose && dxgi.factory2 && FAILED(DCompositionCreateDevice(dxgi.device, IID_PPV_ARGS(&composition))))
         composition = nullptr; // wine has none
+    DXGI_ADAPTER_DESC card;
+    if (char name[256]; dxgi.adapter && SUCCEEDED(dxgi.adapter->GetDesc(&card)) && WideCharToMultiByte(CP_UTF8, 0, card.Description, -1, name, sizeof(name), nullptr, nullptr))
+        celosia::platform::gpu_name = name;
     return true;
 }
 

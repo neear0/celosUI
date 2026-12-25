@@ -30,6 +30,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * Fonts and images compiled into the executable
 * Smooth scrolling
 * Idles when nothing moves: a frame that would look the same isn't drawn, and the window then waits for an event
+* Tools in the app itself, like a browser's: what its frames cost and what keeps it awake
 * Keyboard navigation: tab and shift+tab go through the items, the arrows to the nearest one that way, page up, page down, home and end scroll and take it along, enter and space press it, the menu key opens what a right click does, escape closes a popup. A ring in the accent slides to the item the keyboard is on, what it moves to scrolls into view, and a slider takes left and right, the color picker all four (shift for bigger steps). `core::keyboard_nav` turns it off
 * Screen readers can read and use it on Windows and Linux, and it follows the system's reduced motion and high contrast
 * A window without a system frame that can be moved, resized from its edges, maximized and full screen
@@ -86,6 +87,12 @@ return testing::finish();
 There's also `press()`, `type()`, `set()`, `hover()`, `drag()`, `wheel()`, `value()`, `everything()` and more, and `app.window("Settings").click("Wifi")` does it in another window the app opened. Each `t_app` starts from nothing, `variables::config` included. Time goes on frame by frame and animations are off, so a test takes milliseconds and comes out the same every time. `examples/testing/` is a small app with its test. With a test framework of your own, `testing::on_broken` gets what went wrong instead of it being printed.
 
 Underneath, `ui::fixed_step` makes every frame take the same time, `input::add_*()` feeds in input, `ui::build()` makes a frame without showing it and `platform::capture()` reads back the last one drawn.
+
+## Tools
+F12 in a debug build opens a window that looks into the app's while it runs, `tools::open()` does it in any build:
+* **Costs**: what the last frames took on the processor and on the graphics card, and which part of the window was drawn again. When an app doesn't rest it says why, by name: "Working, a progress bar", a shader that moves, something the app draws itself. Pointing at a frame in the graph shows what that one took, a click keeps it there. "Copy as text" is for comparing before and after, or for asking somebody.
+
+An app that doesn't call `tools::open()` doesn't have any of it in its release build. While they're closed nothing is counted.
 
 ## The demo
 The demo is in `examples/demo/`: the window is `demo::window()` in `main_window.cpp`, with the sidebar's tabs in `sidebar.cpp`:
@@ -213,6 +220,7 @@ Where things are:
 * `ui/code/`: what the words in code are, the languages, what changed between two texts and reading patches. `ui/widgets/diff.cpp` shows all of that
 * `ui/widgets/`: our widgets (`celosia::widgets`, `widgets.h`)
 * `ui/style/`: style values, themes, accents and animations
+* `ui/tools/`: the window `tools::open()` opens
 * `ui/win32/` and `ui/glfw/`: the two platform layers (window, device, textures, effects)
 * `ui/shaders/`: the effect shaders
 * `ui/resources/`: fonts compiled into the binary, drawing their characters, loading images

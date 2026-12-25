@@ -108,6 +108,7 @@ static void act() { // what a reader asked for, one a frame
         std::vector<t_action>& actions = own->actions;
         if (actions.empty())
             return;
+        const style::scoped who(core::costs::because, "what a screen reader does");
         ui::animate(); // the next frame shows what it did, or does the next one
         const t_action& next = actions.front();
         node = tree().find(next.id);
@@ -227,6 +228,8 @@ void celosia::accessibility::item(e_role role, const char* label, const t_about&
     const core::t_last& last = core::last;
     last_node = add(last.id, role, label, about, parents.back());
     t_node& node = building().nodes[last_node];
+    if (core::costs::describing > 0)
+        core::costs::item(node.id);
     const t_rect clip = core::clip_in_window(last.surface);
     node.rect = core::in_window(last.rect);
     node.is_item = last.id != 0;
@@ -303,8 +306,8 @@ void celosia::accessibility::new_frame() {
     more_contrast = high_contrast == on || (high_contrast == follow_system && system.high_contrast);
 
     act();
-    active = wanted != 0;
-    if (!active && own && own->tree().count > 0) { // it says nothing anymore, rather than what was there
+    active = wanted != 0 || core::costs::describing > 0;
+    if (!active && own && own->tree().count > 0 && !core::costs::counting) { // it says nothing anymore, rather than what was there
         const std::lock_guard lock(tree_mutex);
         for (t_tree& tree : own->trees) {
             tree.count = 0;
