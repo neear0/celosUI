@@ -78,16 +78,14 @@ int celosia::read_character(unsigned int* c, const char* text, const char* end) 
 	const int length = first >= 0xF8 || first < 0xC0 ? 0 : first >= 0xF0 ? 4 : first >= 0xE0 ? 3 : 2;
 	if (length == 0)
 		return 1;
-	unsigned int value = first & (0x7Fu >> length), there = 1;
-	bool valid = true;
+	unsigned int value = first & (0x7Fu >> length);
 	for (int i = 1; i < length; i++) {
-		there += byte(i) != 0;
-		valid = valid && (byte(i) & 0xC0) == 0x80;
+		if ((byte(i) & 0xC0) != 0x80) // that one isn't a part of it
+			return i;
 		value = value << 6 | (byte(i) & 0x3F);
 	}
 	const unsigned int least = length == 2 ? 0x80 : length == 3 ? 0x800 : 0x10000; // it would have fit into fewer bytes otherwise
-	if (!valid || value < least || value > last_character || (value >= 0xD800 && value < 0xE000))
-		return (int)there;
-	*c = value;
+	if (value >= least && value <= last_character && (value < 0xD800 || value >= 0xE000))
+		*c = value;
 	return length;
 }
