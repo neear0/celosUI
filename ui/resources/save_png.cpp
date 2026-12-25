@@ -1,8 +1,8 @@
 #include "../ui.h"
-#include <filesystem>
+#include "../system/paths.h"
 #include <fstream>
 
-// images::save(). each byte is written as the difference to the pixel above, which for a ui is mostly zeros, and what was there
+// images::png(). each byte is written as the difference to the pixel above, which for a ui is mostly zeros, and what was there
 // before is pointed back at (deflate with its fixed codes). a frame comes to a few percent of its size
 
 namespace {
@@ -81,9 +81,9 @@ static void deflate(std::vector<unsigned char>& out, const std::vector<unsigned 
     bits.add(0, 7);
 }
 
-bool celosia::resources::images::save(const std::string& path, const std::vector<unsigned char>& rgba, int width, int height) {
+std::vector<unsigned char> celosia::resources::images::png(const std::vector<unsigned char>& rgba, int width, int height) {
     if (width <= 0 || height <= 0 || rgba.size() != (size_t)width * height * 4)
-        return false;
+        return {};
     std::vector<unsigned char> out = { 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n' };
     const auto number = [](std::vector<unsigned char>& to, uint32_t v) {
         for (int shift = 24; shift >= 0; shift -= 8)
@@ -130,9 +130,15 @@ bool celosia::resources::images::save(const std::string& path, const std::vector
     number(data, b << 16 | a);
     chunk("IDAT", data);
     chunk("IEND", {});
+    return out;
+}
 
-    std::ofstream file(std::filesystem::path(path), std::ios::binary);
-    file.write((const char*)out.data(), (std::streamsize)out.size());
+bool celosia::resources::images::save(const std::string& path, const std::vector<unsigned char>& rgba, int width, int height) {
+    const std::vector<unsigned char> bytes = png(rgba, width, height);
+    if (bytes.empty())
+        return false;
+    std::ofstream file(path_of(path), std::ios::binary);
+    file.write((const char*)bytes.data(), (std::streamsize)bytes.size());
     file.close();
     return !file.fail();
 }
