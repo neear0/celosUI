@@ -1,5 +1,6 @@
 #include "atspi.h"
 #include "desktop.h"
+#include "selection_x11.h"
 #include <atomic>
 #include <optional>
 #include <utility>
@@ -629,13 +630,17 @@ static std::string offscreen_clipboard; // tests don't touch the user's
 std::string celosia::platform::clipboard() {
     if (!glfw_window)
         return offscreen_clipboard;
+    if (std::string text; celosia_glfw::x11::copied_text(text))
+        return text;
     const char* text = glfwGetClipboardString(glfw_window); // null when there's no text in it
     return text ? text : "";
 }
 
 void celosia::platform::set_clipboard(const std::string& text) {
-    if (glfw_window)
+    if (glfw_window) {
         glfwSetClipboardString(glfw_window, text.c_str());
+        celosia_glfw::x11::copies();
+    }
     else
         offscreen_clipboard = text;
 }
