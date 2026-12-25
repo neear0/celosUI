@@ -3981,6 +3981,69 @@ static void round_shapes() { // the shader's are where triangles would be, see t
     report("", !now.empty() && now.size() == before.size() && most < 90, "they cover the same pixels, but for how much of an edge: " + std::to_string(most) + " of 255");
 }
 
+static void sizes_nobody_tries() {
+    printf("sizes nobody tries\n");
+    int added = 0;
+    bool fine = true;
+    const auto draw = [&](const auto& shape) { // true when what it adds can be drawn
+        frame([&] {
+            t_drawlist* const list = core::drawlist();
+            const int before = list->vertices.size();
+            shape(list);
+            added = list->vertices.size() - before;
+            fine = true;
+            for (int i = before; i < list->vertices.size(); i++)
+                fine &= std::isfinite(list->vertices[i].pos.x) && std::isfinite(list->vertices[i].pos.y);
+            for (const t_draw& d : list->draws)
+                for (unsigned int i = 0; i < d.count; i++)
+                    fine &= (int)(d.vertex + list->indices[(int)(d.index + i)]) < list->vertices.size();
+        });
+        return fine;
+    };
+    const auto arc = [&](float radius, float length) {
+        return draw([&](t_drawlist* list) {
+            list->path_arc(t_vec2(300, 200), radius, 1.f, 1.f + length);
+            list->stroke(white, 3.f);
+        });
+    };
+    report("", arc(150.f, 0.f), "a large ring with nothing of it filled");
+    report("", arc(150.f, 1e-6f) && added < 300, "with nearly nothing, that doesn't take more than others: " + std::to_string(added) + " vertices");
+    report("", arc(150.f, 1e5f) && added < 1000, "one that goes around thousands of times");
+    report("", draw([](t_drawlist* list) { list->fill_circle(t_vec2(), 1e9f, white, 0); list->path_arc(t_vec2(), 1e9f, 0.f, 1.f); list->stroke(white); }), "a circle of a billion pixels");
+    report("", draw([](t_drawlist* list) { list->rect(t_vec2(), t_vec2(10, 10), white, 1e20f, 1e20f); }), "an outline as thick as anything");
+
+    static std::vector<t_vec2> points;
+    for (const int count : { 16384, 32767, 32768, 100000 }) { // a line of one point more than indices reach is in two parts
+        points.clear();
+        for (int i = 0; i < count; i++)
+            points.push_back(t_vec2((float)i * 600.f / (float)count, 200.f + 100.f * sinf((float)i * 20.f / (float)count)));
+        bool all = true;
+        for (const float thickness : { 1.f, 1.5f })
+            for (const bool closed : { false, true }) {
+                all &= draw([&](t_drawlist* list) { list->polyline(points.data(), count, white, thickness, closed); });
+                all &= added >= count * (thickness == 1.f ? 2 : 4);
+            }
+        report("", all, "a line with " + std::to_string(count) + " points");
+    }
+    static int count;
+    const auto line_of = [](int with) { // the same line, however many points it has
+        count = with;
+        return picture([] {
+            std::vector<t_vec2> line;
+            for (int i = 0; i < count; i++)
+                line.push_back(t_vec2(20.f + (float)i * 500.f / (float)(count - 1), 100.f));
+            core::drawlist()->polyline(line.data(), count, white, 3.f);
+        });
+    };
+    report("", line_of(40000) == line_of(400), "it's the same picture as with a few");
+    report("", draw([](t_drawlist* list) {
+        std::vector<t_vec2> round;
+        for (int i = 0; i < 70000; i++)
+            round.push_back(t_vec2(300.f + 100.f * cosf((float)i * pi / 35000.f), 200.f + 100.f * sinf((float)i * pi / 35000.f)));
+        list->fill_polygon(round.data(), (int)round.size(), white);
+    }) && added > 1000 && added < 65536, "a shape with 70000 points");
+}
+
 int main(int argc, char** argv) {
     const bool from_the_right = argc > 1 && std::string_view(argv[1]) == "--from-the-right";
     initialize::context();
@@ -4051,6 +4114,7 @@ int main(int argc, char** argv) {
     made_by_an_app();
     old_names();
     round_shapes();
+    sizes_nobody_tries();
     lost_device();
     masks();
     on_their_way();

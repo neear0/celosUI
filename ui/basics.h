@@ -24,9 +24,9 @@ namespace celosia {
 	constexpr float saturate(float value) { return value < 0.f ? 0.f : value > 1.f ? 1.f : value; }
 
 	// to whole pixels
-	constexpr float whole(float value) { return (float)(int)value; } // towards 0
+	constexpr float whole(float value) { return value > -8388608.f && value < 8388608.f ? (float)(int)value : value; } // towards 0. larger ones are always whole
 	constexpr t_vec2 whole(const t_vec2& value) { return { whole(value.x), whole(value.y) }; }
-	constexpr float rounded(float value) { return (float)(int)(value + 0.5f); }
+	constexpr float rounded(float value) { return whole(value + 0.5f); }
 	inline t_vec2 floored(const t_vec2& value) { return { floorf(value.x), floorf(value.y) }; }
 
 	constexpr float length_squared(const t_vec2& v) { return v.x * v.x + v.y * v.y; }
