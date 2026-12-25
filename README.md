@@ -30,7 +30,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * Fonts and images compiled into the executable
 * Smooth scrolling
 * Idles when nothing moves: a frame that would look the same isn't drawn, and the window then waits for an event
-* Tools in the app itself, like a browser's: what its frames cost and what keeps it awake
+* Tools in the app itself, like a browser's: what its frames cost, what keeps it awake, and its look to change while it runs
 * Keyboard navigation: tab and shift+tab go through the items, the arrows to the nearest one that way, page up, page down, home and end scroll and take it along, enter and space press it, the menu key opens what a right click does, escape closes a popup. A ring in the accent slides to the item the keyboard is on, what it moves to scrolls into view, and a slider takes left and right, the color picker all four (shift for bigger steps). `core::keyboard_nav` turns it off
 * Screen readers can read and use it on Windows and Linux, and it follows the system's reduced motion and high contrast
 * A window without a system frame that can be moved, resized from its edges, maximized and full screen
@@ -91,6 +91,7 @@ Underneath, `ui::fixed_step` makes every frame take the same time, `input::add_*
 ## Tools
 F12 in a debug build opens a window that looks into the app's while it runs, `tools::open()` does it in any build:
 * **Costs**: what the last frames took on the processor and on the graphics card, and which part of the window was drawn again. When an app doesn't rest it says why, by name: "Working, a progress bar", a shader that moves, something the app draws itself. Pointing at a frame in the graph shows what that one took, a click keeps it there. "Copy as text" is for comparing before and after, or for asking somebody.
+* **Look**: every color, size, font and speed there is, found by its name and changed while the app runs. Colors are picked, the theme's own among them, or typed like in a file: `accent alpha 0.3`. Holding a name down makes what uses it blink in the app. What's changed can be put back value by value, it's still there after the app went to another theme and back, and "Save" makes a [theme file](#themes-in-files) of it, or saves right into the one the app watches.
 
 An app that doesn't call `tools::open()` doesn't have any of it in its release build. While they're closed nothing is counted.
 
@@ -279,7 +280,7 @@ style::themes::watch("amber.theme"); // sets it, and again each time the file is
 ```
 The names are the ones in C++, with `size.`, `font.` and `icon.` for the shared ones (`font.text`, `font.small`, `font.title`, `font.icons`, and `font.bold`, `font.italic`, `font.bold_italic` and `font.code` for Markdown). A color is `#RRGGBB`, `#RRGGBBAA` or, for the widgets, one of the theme's: `accent`, `accent_end`, `on_accent`, `text`, `idle`, `hovered`, `held`, `active`, `panel`, `frame`, `background` and `window`. They can be put together, `0.8 idle + 0.2 text`, and changed after that with `alpha`, `mix` and `brightness`. Without `.idle`, `.hovered` or `.held` a line sets all three.
 
-`themes::load()` reads a file into a theme without setting it and `themes::save()` writes one, `read()` and `write()` do that with text. A mistake leaves the theme as it was and says which line it's on, `watch()` prints that. `examples/custom/amber.theme` is one to start from.
+`themes::load()` reads a file into a theme without setting it and `themes::save()` writes one, `read()` and `write()` do that with text. A mistake leaves the theme as it was and says which line it's on, `watch()` prints that. `examples/custom/amber.theme` is one to start from, and so is what the [tools](#tools) save.
 
 An app that lets its user change more than the accent has `themes::values()`, the names of all of them, and `themes::value(theme, "button.fill")` and `themes::set_value(theme, "button.fill", "accent alpha 0.3")` for one.
 

@@ -14,10 +14,12 @@ namespace celosia::tools {
 	class t_page {
 	public:
 		virtual ~t_page() = default;
+		virtual void top() {} // what stays over it while it's scrolled
 		virtual void draw() = 0;
 		virtual void leave() {} // it isn't shown anymore, what it did in the app's window ends
 	};
 	std::unique_ptr<t_page> costs_page();
+	std::unique_ptr<t_page> look_page();
 
 	// drawing
 	style::t_tone faint(); // of text that explains
