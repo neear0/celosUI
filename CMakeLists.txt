@@ -169,6 +169,7 @@ set(celosui_sources
     ui/tools/costs_page.cpp
     ui/tools/look_page.cpp
     ui/tools/shaders_page.cpp
+    ui/tools/theme_values.cpp
     ui/tools/values.cpp
     ui/tools/tools.cpp
     ui/code/compare.cpp

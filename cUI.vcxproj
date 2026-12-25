@@ -411,6 +411,7 @@
     <ClCompile Include="ui\tools\costs_page.cpp" />
     <ClCompile Include="ui\tools\look_page.cpp" />
     <ClCompile Include="ui\tools\shaders_page.cpp" />
+    <ClCompile Include="ui\tools\theme_values.cpp" />
     <ClCompile Include="ui\tools\tools.cpp" />
     <ClCompile Include="ui\tools\values.cpp" />
     <ClCompile Include="$(IntDir)shaders\register_shaders.cpp" /> <!-- written by the RegisterShaders target below -->
@@ -472,6 +473,7 @@
     </ClCompile>
     <ClInclude Include="external\freetype_config\freetype\config\ftmodule.h" />
     <ClInclude Include="ui\tools\pages.h" />
+    <ClInclude Include="ui\tools\theme_values.h" />
     <ClInclude Include="ui\tools\tools.h" />
   </ItemGroup>
   <!-- what celosui_add_shader() does in the cmake build. a shader made of an effect_main() only has to be in the project: from
