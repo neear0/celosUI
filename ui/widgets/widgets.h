@@ -25,6 +25,23 @@ namespace celosia::widgets {
 	// about the widget before it, shown once the mouse has been on it for a moment or the keyboard is
 	void tooltip(const char* text);
 
+	// files from other programs for the widget before it: those that are dropped on it, and those that are pasted while the keyboard is
+	// on it. while some are dragged over the window it shows that they can go there. each comes once
+	//   widgets::text_area("##message", &message);
+	//   for (const widgets::t_file& file : widgets::takes_files()) attach(file);
+	struct t_file {
+		std::string path; // utf-8. empty for one that isn't on the computer: a picture out of a browser, a screenshot, what came with a mail
+		std::string name; // "cat.png"
+		std::vector<unsigned char> contents; // of that one
+	};
+	struct t_takes_options {
+		const char* endings = "";   // "png jpg jpeg", all files when it's empty
+		const char* text = nullptr; // what it says on the widget meanwhile, dialog::words.drop when it's null
+		bool anywhere = false;      // in the whole window, also when the keyboard is on something else that takes no text
+		bool folders = false;       // too
+	};
+	std::vector<t_file> takes_files(const t_takes_options& options = {});
+
 	// what a text box could be completed with, right after it: a list under it, or over it when there's no room, while it's typed into. up
 	// and down go through it, enter, tab or a click pick. the index of the one picked this frame, otherwise -1. escape hides it until
 	// something else is typed. about: more about each of them, shown faintly

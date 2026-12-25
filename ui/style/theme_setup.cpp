@@ -43,6 +43,9 @@ static void raise_contrast(celosia::style::themes::t_theme& theme) {
 	theme.popup.tint = tones::panel;
 	theme.dialog.behind = t_color(0, 0, 0, 200);
 	theme.snap.border = accent;
+	theme.drop.fill = t_tone(tones::text).alpha(0.f);
+	theme.drop.fill_over = tones::background;
+	theme.drop.border = text;
 	theme.focus.thickness = larger(theme.focus.thickness, 3.f);
 	theme.disabled = larger(theme.disabled, 0.6f);
 }

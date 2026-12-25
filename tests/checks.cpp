@@ -2,6 +2,7 @@
 #include "../ui/effects/source.h"
 #include "../ui/resources/breaks.h"
 #include "../ui/resources/shaping.h"
+#include "../ui/system/given.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -3950,6 +3951,8 @@ static void states() { // one ui doesn't notice another being built between its 
         const std::vector<const char*> names = { "a name", "another", "and one more" };
         widgets::suggestions("Names", names.data(), (int)names.size());
         widgets::text_area("Notes", &app.notes, 3);
+        for (const widgets::t_file& file : widgets::takes_files())
+            app.name = file.name;
         widgets::combo("Pick", &app.picked, picks, 3);
         widgets::segmented("Side", &app.side, picks, 3);
         widgets::checkbox_map("By name");
@@ -3979,6 +3982,8 @@ static void states() { // one ui doesn't notice another being built between its 
         if (i % 13 == 10) input::add_key(keys::down, false);
         if (i % 37 == 12) input::add_mouse_button(input::right, true);
         if (i % 37 == 13) input::add_mouse_button(input::right, false);
+        if (i % 19 == 8) given::drag(t_vec2(60.f, 60.f + i), { .paths = { "/a", "/b" } });
+        if (i % 19 == 14) given::drop();
         if (i == 30) style::themes::set(style::themes::light);
         if (i == 60) style::set_scale(1.5f);
         if (i == 80) widgets::toast("saved", widgets::toast_success, 0.4f);

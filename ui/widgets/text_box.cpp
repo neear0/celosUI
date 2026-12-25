@@ -570,6 +570,11 @@ namespace {
                 platform::set_clipboard(text.substr(from(), to() - from()));
         }
 
+        void paste() {
+            if (!input::paste_first || !input::paste_first(core::edited()))
+                insert(platform::clipboard());
+        }
+
         void follow(int front, int back) { // the app changed the text, all but this much at its start and its end
             const int size = (int)text.size(), before = (int)state.text.size();
             const bool goes_along = state.editing && state.cursor == state.anchor; // behind what was put in where it is: a word that was completed, a number that got a space
@@ -779,7 +784,7 @@ namespace {
                 if (command)
                     copy();
                 else if (typed.shift && !options.read_only)
-                    insert(platform::clipboard());
+                    paste();
                 break;
             case keys::enter:
                 if (area && !(options.enter_submits ? !typed.shift : command)) {
@@ -804,7 +809,7 @@ namespace {
                 else if (options.read_only)
                     break;
                 else if (typed.key == 'V')
-                    insert(platform::clipboard());
+                    paste();
                 else if (typed.key == 'Z' && !typed.shift)
                     undo();
                 else

@@ -102,6 +102,9 @@ namespace celosia_win32 {
 		void to_front(HWND hwnd); // it's in front of the app's others now
 		inline LPCTSTR cursor = IDC_ARROW; // over the window
 		inline bool layouts = false; // windows has them for the maximize button, since 11
+		celosia::ui::t_state* state_of(HWND hwnd); // null for the app's first window
+		inline void (*goes)(HWND hwnd) = nullptr;  // it's about to be destroyed. those two are given_win32.cpp's
+		inline void (*dropped)(HWND hwnd, HDROP files) = nullptr;
 
 		void show_preview(HWND over, const celosia::platform::t_preview& preview); // over: ours. see preview.cpp
 	}

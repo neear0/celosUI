@@ -95,6 +95,11 @@ static bool is_news(UINT msg) { // it may change what the window shows. windows 
 
 static const char first = 0; // stands for the app's first window, which has no t_state of its own
 
+celosia::ui::t_state* celosia_win32::window::state_of(HWND hwnd) {
+    const LONG_PTR whose = GetWindowLongPtrW(hwnd, GWLP_USERDATA);
+    return whose == (LONG_PTR)&first ? nullptr : (celosia::ui::t_state*)whose;
+}
+
 static LRESULT WINAPI wnd_proc(HWND hwnd, UINT msg, WPARAM w_param, LPARAM l_param)
 {
     using namespace celosia_win32;
@@ -102,8 +107,8 @@ static LRESULT WINAPI wnd_proc(HWND hwnd, UINT msg, WPARAM w_param, LPARAM l_par
     if (msg == WM_NCCREATE)
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)((const CREATESTRUCTW*)l_param)->lpCreateParams);
     std::optional<celosia::ui::meanwhile> in; // the window's ui is the one that's worked with
-    if (const LONG_PTR whose = GetWindowLongPtrW(hwnd, GWLP_USERDATA)) // before that it is already
-        in.emplace(whose == (LONG_PTR)&first ? nullptr : (celosia::ui::t_state*)whose);
+    if (GetWindowLongPtrW(hwnd, GWLP_USERDATA)) // before that it is already
+        in.emplace(state_of(hwnd));
     if (is_news(msg))
         celosia::windows::happened();
 
@@ -224,7 +229,13 @@ static LRESULT WINAPI wnd_proc(HWND hwnd, UINT msg, WPARAM w_param, LPARAM l_par
         if ((w_param & 0xfff0) == SC_KEYMENU) // Disable ALT application menu
             return 0;
         break;
+    case WM_DROPFILES:
+        if (dropped)
+            dropped(hwnd, (HDROP)w_param);
+        return 0;
     case WM_CLOSE: case WM_DESTROY: // the first is only a request, platform::poll() goes on from there
+        if (msg == WM_DESTROY && goes)
+            goes(hwnd);
         closed();
         return 0;
     }

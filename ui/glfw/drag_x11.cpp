@@ -16,6 +16,8 @@ void celosia_glfw::x11::stop_waiting() {}
 void celosia_glfw::x11::draws() {}
 bool celosia_glfw::x11::drawn() { return false; }
 void celosia_glfw::x11::answer() {}
+bool celosia_glfw::x11::listen() { return false; }
+void celosia_glfw::x11::refuse_drops(GLFWwindow*) {}
 #else
 #define GLFW_EXPOSE_NATIVE_X11
 #include <GLFW/glfw3native.h>
@@ -26,7 +28,7 @@ void celosia_glfw::x11::answer() {}
 // it says so before it resizes the window, and the window sets a counter once the frame is on the screen. without that the
 // window is shown with the frame of the old size in it, over and over
 
-extern "C" __attribute__((weak)) void (*celosui_x11_event)(GLFWwindow* window, const XEvent* event); // sees them before glfw does, see external/glfw_patch. not there in an app that brings its own glfw
+extern "C" __attribute__((weak)) int (*celosui_x11_event)(GLFWwindow* window, const XEvent* event); // sees them before glfw does, which doesn't get those it's true for. see external/glfw_patch. not there in an app that brings its own glfw
 
 namespace {
     struct t_wait {
@@ -38,11 +40,13 @@ namespace {
 }
 static t_wait waits;
 
-static void look_at(GLFWwindow* window, const XEvent* event) {
+static int look_at(GLFWwindow* window, const XEvent* event) {
+    if (celosia_glfw::x11::drag_event && celosia_glfw::x11::drag_event(window, event))
+        return 1;
     const bool asks = event->type == ClientMessage && event->xclient.message_type == XInternAtom(event->xany.display, "WM_PROTOCOLS", False)
         && (Atom)event->xclient.data.l[0] == XInternAtom(event->xany.display, "_NET_WM_SYNC_REQUEST", False);
     if (!asks && event->type != ConfigureNotify)
-        return;
+        return 0;
     const celosia::ui::meanwhile in((celosia::ui::t_state*)glfwGetWindowUserPointer(window));
     if (asks) {
         XSyncIntsToValue(&waits.asked, (unsigned int)event->xclient.data.l[2], (int)event->xclient.data.l[3]);
@@ -54,11 +58,23 @@ static void look_at(GLFWwindow* window, const XEvent* event) {
         waits.state = t_wait::for_a_frame;
         celosia::windows::happened(); // also when it's the one it had
     }
+    return 0;
+}
+
+bool celosia_glfw::x11::listen() {
+    if (&celosui_x11_event)
+        celosui_x11_event = look_at;
+    return &celosui_x11_event != nullptr;
+}
+
+void celosia_glfw::x11::refuse_drops(GLFWwindow* window) {
+    if (glfwGetPlatform() == GLFW_PLATFORM_X11)
+        XDeleteProperty(glfwGetX11Display(), glfwGetX11Window(window), XInternAtom(glfwGetX11Display(), "XdndAware", False));
 }
 
 void celosia_glfw::x11::offer_to_wait(GLFWwindow* window) {
     int unused;
-    if (glfwGetPlatform() != GLFW_PLATFORM_X11 || !&celosui_x11_event)
+    if (glfwGetPlatform() != GLFW_PLATFORM_X11 || !listen())
         return;
     Display* const display = glfwGetX11Display();
     if (!XSyncQueryExtension(display, &unused, &unused) || !XSyncInitialize(display, &unused, &unused))
@@ -76,7 +92,6 @@ void celosia_glfw::x11::offer_to_wait(GLFWwindow* window) {
         XFree(known);
     protocols.push_back(XInternAtom(display, "_NET_WM_SYNC_REQUEST", False));
     XSetWMProtocols(display, handle, protocols.data(), (int)protocols.size());
-    celosui_x11_event = look_at;
 }
 
 void celosia_glfw::x11::stop_waiting() {

@@ -1,6 +1,7 @@
 #include "atspi.h"
 #include "desktop.h"
 #include "selection_x11.h"
+#include "../system/given.h"
 #include <atomic>
 #include <optional>
 #include <utility>
@@ -104,6 +105,7 @@ static void follow_blur() { // the desktop behind the window is blurred as far a
 static void finish_window() {
     input_callbacks(glfw_window);
     celosia_glfw::x11::offer_to_wait(glfw_window);
+    celosia_glfw::x11::refuse_drops(glfw_window);
     normal_rect = celosia::platform::window_rect();
     follow_blur();
 }
@@ -625,6 +627,8 @@ void celosia::platform::bring_to_top() {
     // GLFW_FLOATING already keeps the window above others, raising it would steal the focus
 }
 
+GLFWwindow* celosia_glfw::current_window() { return glfw_window; }
+
 static std::string offscreen_clipboard; // tests don't touch the user's
 
 std::string celosia::platform::clipboard() {
@@ -641,8 +645,10 @@ void celosia::platform::set_clipboard(const std::string& text) {
         glfwSetClipboardString(glfw_window, text.c_str());
         celosia_glfw::x11::copies();
     }
-    else
+    else {
         offscreen_clipboard = text;
+        given::offscreen = { .text = true };
+    }
 }
 
 void celosia::platform::set_cursor(ui::e_cursor cursor) {

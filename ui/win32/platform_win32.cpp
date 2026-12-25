@@ -1,4 +1,5 @@
 #include "../win32/ui_win32.h"
+#include "../system/given.h"
 #include <atomic>
 #include <optional>
 #include <utility>
@@ -323,6 +324,7 @@ std::string celosia::platform::clipboard() {
 void celosia::platform::set_clipboard(const std::string& text) {
     if (!hwnd) {
         offscreen_clipboard = text;
+        given::offscreen = { .text = true };
         return;
     }
     std::wstring lines; // other apps expect \r\n
