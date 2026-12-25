@@ -224,14 +224,14 @@ void t_typeface::draw(t_drawlist* drawlist, const t_vec2& pos, t_rgba color, con
 
 			const t_character& what = character(c);
 			if (what.visible) {
-				t_vec2 min(x + what.min.x * scale, y + what.min.y * scale), max(x + what.max.x * scale, y + what.max.y * scale);
+				t_vec2 low(x + what.min.x * scale, y + what.min.y * scale), high(x + what.max.x * scale, y + what.max.y * scale);
 				t_vec2 uv_min = what.uv_min, uv_max = what.uv_max;
-				if (min.x <= clip.Max.x && max.x >= clip.Min.x && (!cut || cut_off(&min, &max, &uv_min, &uv_max, clip))) {
+				if (low.x <= clip.Max.x && high.x >= clip.Min.x && (!cut || cut_off(&low, &high, &uv_min, &uv_max, clip))) {
 					const t_rgba tint = what.colored ? untinted : color;
-					v[0] = { min, uv_min, tint };
-					v[1] = { t_vec2(max.x, min.y), t_vec2(uv_max.x, uv_min.y), tint };
-					v[2] = { max, uv_max, tint };
-					v[3] = { t_vec2(min.x, max.y), t_vec2(uv_min.x, uv_max.y), tint };
+					v[0] = { low, uv_min, tint };
+					v[1] = { t_vec2(high.x, low.y), t_vec2(uv_max.x, uv_min.y), tint };
+					v[2] = { high, uv_max, tint };
+					v[3] = { t_vec2(low.x, high.y), t_vec2(uv_min.x, uv_max.y), tint };
 					index[0] = first;
 					index[1] = (t_index)(first + 1);
 					index[2] = (t_index)(first + 2);
