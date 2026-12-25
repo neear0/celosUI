@@ -191,6 +191,7 @@ layout::row({ layout::fit(), layout::grow(), layout::fixed(90.f) },
     [&] { widgets::text_box("##name", &name); },
     [&] { widgets::button("Save"); });
 layout::grid(140.f, (int)files.size(), [&](int i) { widgets::button(files[i].c_str()); }); // as many columns as fit, at least 140 wide
+layout::flow((int)tags.size(), [&](int i) { widgets::button(tags[i].c_str()); });           // one after the other, in as many lines as it takes
 const t_vec2 size = layout::measure([&] { card(); }, 300.f);                                // how big it's going to be, without drawing it
 ```
 `layout::grow(2.f, 100.f)` takes two shares and at least 100. `layout::column()` shares the height instead, for a header and a footer with the rest between them. Cells can have rows and columns in them again.

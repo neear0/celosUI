@@ -162,6 +162,42 @@ void celosia::layout::grid(float min_width, int count, void (*fill)(void* data, 
     core::layout(t_vec2(room.x, y - all.gap - pos.y));
 }
 
+void celosia::layout::flow(int count, void (*fill)(void* data, int index), void* data) {
+    if (count <= 0)
+        return;
+    static std::vector<t_vec2> sizes; // what's in one can be a flow too, its sizes come after these
+    const size_t first = sizes.size();
+    const t_vec2 pos = core::cursor(), room = core::room();
+    const float gap = rounded(style::layout::gap);
+    for (int i = 0; i < count; i++) {
+        const auto one = [&] { fill(data, i); };
+        const t_vec2 size = measure_in(cell(one), i, room, false);
+        sizes.push_back(t_vec2(ceilf(size.x), size.y));
+    }
+    float widest = 0.f, y = pos.y;
+    for (int i = 0, end = 0; i < count; i = end) {
+        float width = -gap, height = 0.f;
+        for (; end < count && (end == i || width + gap + sizes[first + end].x <= room.x); end++) {
+            width += gap + sizes[first + end].x;
+            height = larger(height, sizes[first + end].y);
+        }
+        float x = pos.x;
+        for (int k = i; k < end; k++) {
+            const t_vec2 size = sizes[first + k], at(x, y + whole((height - size.y) * style::layout::align));
+            const core::t_cell_before before = core::begin_cell(t_rect(at, t_vec2(at.x + size.x, pos.y + room.y)), false);
+            core::push_id(k);
+            fill(data, k);
+            core::pop_id();
+            core::end_cell(before);
+            x += size.x + gap;
+        }
+        widest = larger(widest, width);
+        y += height + gap;
+    }
+    sizes.resize(first);
+    core::layout(t_vec2(widest, y - gap - pos.y));
+}
+
 t_vec2 celosia::layout::measure_cell(const t_cell& fill, float width) {
     return measure_in(fill, -1, t_vec2(width > 0.f ? width : core::room().x, core::room().y), core::fill_width(-1.f) >= 0.f);
 }

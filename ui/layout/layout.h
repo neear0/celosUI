@@ -48,7 +48,16 @@ namespace celosia::layout {
 		grid(min_width, count, [](void* data, int index) { (*(std::remove_reference_t<T>*)data)(index); }, (void*)std::addressof(fill));
 	}
 
-	struct t_columns { // those, in the room there is now
+	// one after the other in as many lines as it takes, each as wide as what's in it: tags, files, buttons that don't all fit next to
+	// each other. between lines is the same gap as in them:
+	//   layout::flow((int)tags.size(), [&](int i) { if (widgets::button(tags[i].c_str())) picked = i; });
+	void flow(int count, void (*fill)(void* data, int index), void* data);
+	template<class T> requires std::is_invocable_v<T&, int>
+	void flow(int count, T&& fill) {
+		flow(count, [](void* data, int index) { (*(std::remove_reference_t<T>*)data)(index); }, (void*)std::addressof(fill));
+	}
+
+	struct t_columns { // of a grid, in the room there is now
 		int count;
 		float width, gap;
 		float left(int column) const { return rounded((width + gap) * column); }
