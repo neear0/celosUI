@@ -70,6 +70,7 @@ namespace celosia::accessibility {
 		const char* busy = "Busy", * done = "Done", * failed = "Failed"; // of a fold
 		const char* unchanged = "%d unchanged lines", * unchanged_one = "1 unchanged line", * added = "Added", * removed = "Removed"; // in a diff
 		const char* more = "%d more lines", * more_one = "1 more line"; // of code that's cut off
+		const char* mistake = "Mistake"; // in a line of code
 	} words;
 
 	// the reader's side

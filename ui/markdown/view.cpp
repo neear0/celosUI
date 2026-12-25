@@ -220,8 +220,8 @@ namespace {
                     else
                         said += marker_of(document.places[p], false);
                 }
-                if (const int sign = b < (int)view.about.size() ? view.about[b].sign : 0; sign == 1 || sign == -1)
-                    (said = sign > 0 ? accessibility::words.added : accessibility::words.removed) += '\n';
+                if (const int sign = b < (int)view.about.size() ? view.about[b].sign : 0; sign != 0 && sign != t_about::by_line)
+                    (said = sign < 0 ? accessibility::words.removed : sign == t_about::wrong ? accessibility::words.mistake : accessibility::words.added) += '\n';
                 say(document, block.begin, block.end, block.kind == e_block::code || block.kind == e_block::html, &said);
                 const unsigned int state = (task ? accessibility::state_disabled : 0) | (task && task->task == t_place::done ? accessibility::state_on : 0);
                 core::add(on_screen(t_rect(box.x, box.y, box.x + box.width, box.y + box.height)), 0);

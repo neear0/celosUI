@@ -591,7 +591,7 @@ struct t_page : testing::t_app { // one with those texts in it
                         const auto line = std::find(about.lines->begin(), about.lines->end(), about.source + at - block.begin);
                         out += line == about.lines->end() ? "?" : std::to_string(about.number + (int)(line - about.lines->begin()));
                     }
-                    out += (about.sign > 0 ? '+' : about.sign < 0 ? '-' : ' ') + document.text.substr(at, end - at) + "\n";
+                    out += (about.sign == markdown::t_about::wrong ? '!' : about.sign > 0 ? '+' : about.sign < 0 ? '-' : ' ') + document.text.substr(at, end - at) + "\n";
                     at = end + 1;
                 }
             }
@@ -703,6 +703,18 @@ static void showing_code() {
     is("its numbers begin where they should", app.rows(), "99 int a;\n100 \n101 \tint b;\n");
     app.click("Copy code");
     is("it's copied as it is", app.clipboard(), after);
+    code_options.marked = 100;
+    app.settle();
+    is("a line can stand out", app.rows(), "99 int a;\n100!\n101 \tint b;\n");
+    code_options.marked = 101;
+    app.settle();
+    is("another one", app.rows(), "99 int a;\n100 \n101!\tint b;\n");
+    app.click("Mistake\n\tint b;");
+    app.press('A', { keys::control });
+    is("it's all one text", app.selected(), "int a;\n\n\tint b;");
+    code_options.marked = 98;
+    app.settle();
+    is("none when there's no such line", app.rows(), "99 int a;\n100 \n101 \tint b;\n");
     const auto colored = [&] {
         size_t out = 0;
         app.use([&] { out = markdown::view(shown_id, app.kind(0)).about.empty() ? 0 : markdown::view(shown_id, app.kind(0)).about[0].parts->size(); });

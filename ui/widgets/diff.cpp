@@ -14,7 +14,7 @@ namespace {
     constexpr int no_number = INT_MIN;
 
     struct t_lines { // lines that become a block
-        signed char sign; // 1: they were put in, -1: taken out, their numbers are the first text's then and otherwise the second one's
+        signed char sign; // 1: they were put in, -1: taken out, their numbers are the first text's then and otherwise the second one's. see t_about
         bool hidden;
         int from, to;
         int first;        // the number of that text's first line, no_number when they have none
@@ -77,7 +77,7 @@ struct celosia::markdown::t_sources { // the texts it shows, as they were in the
     struct t_marked { code::t_change change; size_t removed, added; }; // the first marks of each change
     std::vector<t_marked> marked;
     std::vector<code::t_span> opened; // lines of the first text that a click showed
-    int language = -1, around = 0, first = 1, most = 0;
+    int language = -1, around = 0, first = 1, most = 0, wrong = 0; // wrong: the number of a line, see t_code_options::marked
     bool growing = false, whole = false; // whole: a click showed the rest
     std::vector<code::t_patched> files; // for patch(), whose text is in after. each of them has a view of its own
     int file_count = 0;
@@ -225,7 +225,10 @@ struct celosia::markdown::t_sources { // the texts it shows, as they were in the
 
     void show_code(t_view& view, t_id id, int max_lines) {
         rows.clear();
-        add(0, 0, compared.lines(true), first);
+        const int lines = compared.lines(true), line = wrong >= first && wrong - first < lines ? wrong - first : lines;
+        add(0, 0, line, first);
+        add(markdown::t_about::wrong, line, smaller(line + 1, lines), first);
+        add(0, line + 1, lines, first);
         cut(max_lines);
         changed(view, id, fill(view));
     }
@@ -387,8 +390,9 @@ void celosia::widgets::code(const char* label, std::string_view text, const t_co
         of.after.words.read(of.after.text(), of.after.same, language, 0, 0, &of.after.parts);
     if (other && of.after.same == 0) // another one
         of.whole = false;
-    if (other || first != of.first || options.max_lines != of.most || of.compared.after.empty()) {
+    if (other || first != of.first || options.marked != of.wrong || options.max_lines != of.most || of.compared.after.empty()) {
         of.first = first;
+        of.wrong = options.marked;
         split(of.after.text(), of.after.same, &of.compared.after);
         of.show_code(view, id, options.max_lines);
     }
