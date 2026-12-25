@@ -1283,6 +1283,7 @@ static void loading_images() { // other threads make their pixels, a frame waits
     platform::lose_device("a check");
     const std::vector<unsigned char> again = picture(draw_both);
     report("", is(again, 60, 60, t_color(red)) && is(again, 160, 60, t_color(blue)) && made == 4, "they're made again with the graphics device");
+    settle(); // so are the ones other tests left, and no frame shows them
 
     platform::destroy_texture(first);
     first = make(red, false);
