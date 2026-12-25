@@ -4043,6 +4043,12 @@ static void sizes_nobody_tries() {
         list->fill_polygon(round.data(), (int)round.size(), white);
     }) && added > 1000 && added < 65536, "a shape with 70000 points");
 
+    report("", draw([](t_drawlist* list) {
+        const std::string_view nothing;
+        list->text(t_vec2(10, 10), white, nothing.data(), nothing.data() + nothing.size());
+        render::text::draw(list, t_vec2(10, 10), white, nothing.data(), nothing.data() + nothing.size());
+    }) && added == 0 && core::font()->measure(nullptr, nullptr, 0.f).x == 0.f, "a text that isn't there");
+
     // looking for what changed never ended with these, and neither did the squares of a checkerboard
     static float far_away;
     for (const float size : { 1e10f, 1e20f, FLT_MAX }) {
