@@ -37,7 +37,8 @@ namespace celosia_win32 {
 		void resize(ImVec2 size); // when they're another size
 		bool ready(float seconds); // see platform::ready()
 		void begin_frame(); // plans it, and clears what's going to be drawn again
-		void present();
+		celosia::core::changes::t_region copy_frame(); // into the window's image, what's new in it. none: all of it
+		void present(const celosia::core::changes::t_region& changed);
 		void finish(); // waits until the gpu has drawn everything
 		void look_for_loss(); // something failed, or a frame's done off-screen: platform::lose_device() when the device is gone
 		void begin_timer(); // around a frame, for platform::frame_stats.gpu_ms

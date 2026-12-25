@@ -8,6 +8,7 @@
 // the window being worked with, each has its own of these (listed at the end)
 static HWND hwnd = nullptr;
 static ImVec2 client_size; // from the window's events, 0 while it's minimized. the frame's off-screen
+static std::optional<ImRect> goes_to; // another size, client_size is that already. the window changes right before its first frame shows, or it would be seen with one that doesn't fit
 static celosia::platform::e_window_state state = celosia::platform::window_normal;
 static celosia::platform::e_window_state before_full = celosia::platform::window_normal;
 static ImRect normal_rect; // while it's maximized or full screen, the size is at scale 1
@@ -42,7 +43,18 @@ static ImRect placement() { // where it goes back to from being maximized or sna
     return ImRect(ImVec2((float)r.left, (float)r.top) + offset, ImVec2((float)r.right, (float)r.bottom) + offset);
 }
 
+static void place(ImRect rect) { // now
+    goes_to.reset();
+    SetWindowPos(hwnd, nullptr, (int)rect.Min.x, (int)rect.Min.y, (int)rect.GetWidth(), (int)rect.GetHeight(), SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+static void arrive() {
+    if (goes_to)
+        place(*goes_to);
+}
+
 void celosia_win32::window::resized(ImVec2 size, bool maximized) {
+    goes_to.reset(); // the system knows better
     client_size = size;
     if (!hwnd || size.x <= 0.f || state == celosia::platform::window_fullscreen)
         return;
@@ -80,7 +92,7 @@ void celosia_win32::window::rescaled(UINT dpi, ImVec2 pos) {
     celosia::style::set_scale(celosia::style::scale * dpi / window_dpi);
     window_dpi = dpi;
     if (state == celosia::platform::window_normal)
-        celosia::platform::set_window_rect(ImRect(pos, pos + celosia::ui::size));
+        place(ImRect(pos, pos + celosia::ui::size));
     else
         refit();
 }
@@ -90,7 +102,7 @@ void celosia_win32::window::refit() { // the monitor it's on, without the taskba
     if (state == celosia::platform::window_normal || !GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor))
         return;
     const RECT& r = state == celosia::platform::window_fullscreen ? monitor.rcMonitor : monitor.rcWork;
-    celosia::platform::set_window_rect(ImRect((float)r.left, (float)r.top, (float)r.right, (float)r.bottom));
+    place(ImRect((float)r.left, (float)r.top, (float)r.right, (float)r.bottom));
 }
 
 static bool create_renderer() { // ImGui's and the effects', on the device
@@ -223,6 +235,7 @@ void celosia::platform::close_window() {
     celosia_win32::window::destroy(hwnd);
     hwnd = nullptr;
     state = window_normal;
+    goes_to.reset();
     blurred = visible = false;
     takes_text = true;
     takes_text_at = {};
@@ -387,9 +400,14 @@ void celosia::platform::present() {
     if (measure_gpu)
         celosia_win32::d3d::end_timer();
     if (celosia_win32::d3d::swapchain) {
+        const core::changes::t_region changed = celosia_win32::d3d::copy_frame();
+        if (goes_to && ui::display_size.x == client_size.x && ui::display_size.y == client_size.y) {
+            celosia_win32::d3d::finish(); // so the frame follows at once
+            arrive();
+        }
         if (!composed) // the older way of showing frames drops what a hidden window is given
             show_window();
-        celosia_win32::d3d::present();
+        celosia_win32::d3d::present(changed);
         show_window();
     }
     else {
@@ -493,6 +511,8 @@ ImVec2 celosia::platform::framebuffer_scale() { // the window is dpi aware, a un
 ImRect celosia::platform::window_rect() {
     if (!hwnd)
         return ImRect(ImVec2(0.f, 0.f), client_size);
+    if (goes_to)
+        return *goes_to;
     RECT r;
     GetWindowRect(hwnd, &r);
     if (IsZoomed(hwnd) && !IsIconic(hwnd)) { // without the frame past the screen's edges
@@ -521,27 +541,40 @@ celosia::platform::t_screen celosia::platform::screen_at(ImVec2 pos) {
 }
 
 ImVec2 celosia::platform::size_before_snap() { // windows remembers another size for it than it has
-    if (!hwnd || state != window_normal || !resizable)
+    if (!hwnd || goes_to || state != window_normal || !resizable)
         return ImVec2(0.f, 0.f);
     const ImVec2 size = placement().GetSize(), now = window_rect().GetSize();
     return size.x != now.x || size.y != now.y ? size : ImVec2(0.f, 0.f);
 }
 
 void celosia::platform::move(ImVec2 pos) {
+    arrive();
     if (hwnd)
         SetWindowPos(hwnd, nullptr, (int)pos.x, (int)pos.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
 void celosia::platform::resize(ImVec2 size) {
-    if (hwnd && state == window_normal && client_size.x > 0.f && (size.x != client_size.x || size.y != client_size.y))
-        SetWindowPos(hwnd, nullptr, 0, 0, (int)size.x, (int)size.y, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    const ImVec2 pos = window_rect().Min;
+    if (state == window_normal && client_size.x > 0.f)
+        set_window_rect(ImRect(pos, pos + size));
 }
 
 bool celosia::platform::drag(int, ImVec2) { return false; }
 
 void celosia::platform::set_window_rect(ImRect rect) {
-    if (hwnd)
-        SetWindowPos(hwnd, nullptr, (int)rect.Min.x, (int)rect.Min.y, (int)rect.GetWidth(), (int)rect.GetHeight(), SWP_NOZORDER | SWP_NOACTIVATE);
+    if (!hwnd)
+        return;
+    const ImVec2 size(IM_TRUNC(rect.GetWidth()), IM_TRUNC(rect.GetHeight()));
+    rect.Min = ImVec2(IM_TRUNC(rect.Min.x), IM_TRUNC(rect.Min.y));
+    rect.Max = rect.Min + size;
+    if (!composed || state != window_normal || client_size.x <= 0.f || !goes_to && size.x == client_size.x && size.y == client_size.y) {
+        place(rect);
+        return;
+    }
+    goes_to = rect;
+    client_size = size;
+    ui::redraw(); // the next frame is due now
+    windows::happened();
 }
 
 celosia::platform::e_window_state celosia::platform::window_state() { return state; }
@@ -550,6 +583,7 @@ static void change_state(celosia::platform::e_window_state to) {
     using namespace celosia;
     if (!hwnd || state == to)
         return;
+    arrive();
     if (IsIconic(hwnd))
         ShowWindow(hwnd, SW_RESTORE);
     if (to == platform::window_maximized && state == platform::window_normal) {
@@ -592,6 +626,7 @@ void celosia::platform::restore() {
 }
 
 void celosia::platform::minimize() {
+    arrive();
     if (hwnd)
         ShowWindow(windows::stays_above() ? GetWindow(hwnd, GW_OWNER) : hwnd, SW_MINIMIZE); // the one it stays above takes it along
 }
@@ -660,4 +695,4 @@ void celosia::platform::free_texture(void* native) {
     ((ID3D11ShaderResourceView*)native)->Release();
 }
 
-static const celosia::ui::t_kept kept(celosia::ui::of_window, hwnd, client_size, state, before_full, normal_rect, window_dpi, closing, visible, shows_for, blurred, takes_text, takes_text_at);
+static const celosia::ui::t_kept kept(celosia::ui::of_window, hwnd, client_size, goes_to, state, before_full, normal_rect, window_dpi, closing, visible, shows_for, blurred, takes_text, takes_text_at);

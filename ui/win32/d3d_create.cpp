@@ -274,21 +274,26 @@ void celosia_win32::d3d::begin_frame() {
         effect_renderer::clear(drawing::to_clear);
 }
 
-void celosia_win32::d3d::present() { // with vsync
+celosia::core::changes::t_region celosia_win32::d3d::copy_frame() {
     celosia::core::changes::t_region changed = celosia::core::changes::to_draw();
     changed.clip(ImRect(ImVec2(0.f, 0.f), size_of(canvas)));
     if (all_of_it || changed.whole || changed.empty() || !takes_parts) { // empty: it's the same frame once more
         changed.clear();
         device_context->CopyResource(window_image, canvas);
     }
-    RECT rects[celosia::core::changes::t_region::most];
-    DXGI_PRESENT_PARAMETERS parts = { (UINT)changed.count, changed.count > 0 ? rects : nullptr }; // without any it's all new
     for (int i = 0; i < changed.count; i++) {
         const ImRect& part = changed.rects[i];
-        rects[i] = { (LONG)part.Min.x, (LONG)part.Min.y, (LONG)part.Max.x, (LONG)part.Max.y };
-        const D3D11_BOX box = { (UINT)rects[i].left, (UINT)rects[i].top, 0, (UINT)rects[i].right, (UINT)rects[i].bottom, 1 };
+        const D3D11_BOX box = { (UINT)part.Min.x, (UINT)part.Min.y, 0, (UINT)part.Max.x, (UINT)part.Max.y, 1 };
         device_context->CopySubresourceRegion(window_image, 0, box.left, box.top, 0, canvas, 0, &box);
     }
+    return changed;
+}
+
+void celosia_win32::d3d::present(const celosia::core::changes::t_region& changed) { // with vsync
+    RECT rects[celosia::core::changes::t_region::most];
+    for (int i = 0; i < changed.count; i++)
+        rects[i] = { (LONG)changed.rects[i].Min.x, (LONG)changed.rects[i].Min.y, (LONG)changed.rects[i].Max.x, (LONG)changed.rects[i].Max.y };
+    DXGI_PRESENT_PARAMETERS parts = { (UINT)changed.count, changed.count > 0 ? rects : nullptr }; // without any it's all new
     const HRESULT res = takes_parts ? takes_parts->Present1(1, 0, &parts) : swapchain->Present(1, 0);
     if (res == DXGI_ERROR_DEVICE_REMOVED || res == DXGI_ERROR_DEVICE_RESET)
         celosia::platform::lose_device("the gpu's driver says so");
