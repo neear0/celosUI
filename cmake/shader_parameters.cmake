@@ -1,6 +1,7 @@
 # run while building by celosui_add_shader(): reads SOURCE's parameter() lines and writes the c++ struct of them (STRUCT) and
 # the file that gets compiled (MAIN), which puts the parameters, the shader and the entry point together. DEPFILE is for the
-# build, it lists what SOURCE includes.
+# build, it lists what SOURCE includes. ui/effects/source.cpp reads them in the same way when one is saved while a debug build
+# runs, the tests compare the two.
 # cUI.vcxproj runs it for all of its SOURCES at once in every build, they go into FOLDER as <name>.h and <name>_main.hlsl
 
 cmake_minimum_required(VERSION 3.21)
@@ -48,7 +49,7 @@ function(strip_comments variable)
     set(${variable} "${code}" PARENT_SCOPE)
 endfunction()
 
-set(taken size mouse time rounding hovered held scale right_to_left from_edge image behind reach shader uses main files write floats images put_images parameters comments
+set(taken size mouse time rounding hovered held scale right_to_left from_edge image behind reach shader uses main files write floats images put_images parameters
     source_texture source_sampler behind_texture)
 set(theme_colors accent accent_end background panel text)
 set(names "")    # of the parameters so far
@@ -57,17 +58,13 @@ set(padding 0)
 set(fields "")   # of the shader's constant buffer
 set(members "")  # of the struct
 set(table "")    # what each of them is, for c++ to find it by its name
-set(comments "") # what's said about them in the shader
 set(writes "")
 set(images "")   # the pictures it's given
 set(uses_outside FALSE)
 set(says_fps FALSE)
 function(describe member type comment)
-    string(APPEND table "                { \"${member}\", effects::parameter_${type}, offsetof(${name}, ${member}) },\n")
     string(REGEX REPLACE "^ *// *" "" comment "${comment}")
-    string(APPEND comments " R\"~(${comment})~\",")
-    set(table "${table}" PARENT_SCOPE)
-    set(comments "${comments}" PARENT_SCOPE)
+    set(table "${table}                { \"${member}\", effects::parameter_${type}, offsetof(${name}, ${member}), CELOSUI_COMMENT(R\"~(${comment})~\") },\n" PARENT_SCOPE)
 endfunction()
 
 # the shader's lines, and those of what it includes
@@ -255,7 +252,6 @@ if(table)
     set(table "\n            static constexpr effects::t_parameter all[] = {\n${table}            };\n            return all;\n        ")
 else()
     set(table " return {}; ")
-    set(comments " \"\"")
 endif()
 set(pictures "")
 list(LENGTH images image_count)
@@ -297,9 +293,7 @@ namespace celosia::shaders {
         static constexpr int uses = @traits@;
         static constexpr int floats = @floats@; // it takes in the shader's constant buffer
         static constexpr int images = @image_count@;
-        static constexpr const char main[] = R"~(@main@)~";
         static constexpr const char* const files[] = { @files@ }; // debug builds make it again when one is saved
-        static constexpr const char* const comments[] = {@comments@ };
         static std::span<const effects::t_parameter> parameters() {@table@}
         void write([[maybe_unused]] float* out) const { // where the shader has them
 @writes@        }@put@

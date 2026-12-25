@@ -13,7 +13,7 @@ static std::vector<const celosia::effects::t_shader*>& registered() { // shaders
     return list;
 }
 
-celosia::effects::t_shader::t_shader(const char* name, const void* code, size_t size, int uses, t_fill (*make)(const void*), const t_reload* reload, std::span<const t_parameter> parameters)
+celosia::effects::t_shader::t_shader(const char* name, const void* code, size_t size, int uses, t_fill (*make)(), const t_reload* reload, std::span<const t_parameter> parameters)
     : name(name), code(code), size(size), uses(uses), make(make), reload(reload), parameters(parameters), index((int)registered().size()) {
     registered().push_back(this);
 }
@@ -105,12 +105,18 @@ static void start(t_drawlist* drawlist) { // what's put into the draw list from 
     drawlist->callback(celosia::platform::draw_effect, (void*)(intptr_t)(celosia::effects::commands.size() - 1));
 }
 
-static const celosia::effects::t_fill& looked_at(t_drawlist* drawlist, t_vec2 min, t_vec2 max, const celosia::effects::t_fill& fill) { // by the tools, which may have other values for it
+static const celosia::effects::t_fill& as_drawn(const celosia::effects::t_fill& fill) { // the tools may have other values for it
     using namespace celosia::effects;
-    if (!fill)
-        return fill;
-    see(drawlist, *fill.shader, &fill, min, max);
-    return instead ? instead(fill) : fill;
+    const t_fill& now = up_to_date(fill);
+    return instead && now ? instead(now) : now;
+}
+
+bool celosia::effects::t_fill::has_edge() const { return shader && as_drawn(*this).outside > 0.f; }
+
+static const celosia::effects::t_fill& looked_at(t_drawlist* drawlist, t_vec2 min, t_vec2 max, const celosia::effects::t_fill& fill) {
+    if (fill)
+        see(drawlist, *fill.shader, &fill, min, max);
+    return as_drawn(fill);
 }
 
 static void stop(t_drawlist* drawlist) {
@@ -243,7 +249,7 @@ static bool add_command(const celosia::effects::t_fill& fill, t_vec2 min, t_vec2
     float* out = add_command(*fill.shader, fill.floats, fill.reach < FLT_MAX ? to_pixels(fill.reach * style::scale) : FLT_MAX);
     memcpy(commands.back().textures, textures, sizeof(textures));
     memcpy(out, &in, sizeof(in));
-    fill.write(fill.look, out);
+    fill.write(fill, out);
     if (moves)
         moving.push_back({ false, commands.back().first + (int)(offsetof(t_inputs, time) / sizeof(float)) });
     return true;

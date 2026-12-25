@@ -33,11 +33,22 @@ size_t celosia::effects::t_parameter::size() const {
     }
 }
 
-static bool same(const t_fill& a, const t_fill& b, const t_parameter& parameter) {
-    if (parameter.type != parameter_color)
-        return !memcmp(a.look + parameter.at, b.look + parameter.at, parameter.size());
-    const t_tint one = get<t_tint>(a, parameter), two = get<t_tint>(b, parameter);
+bool celosia::effects::t_parameter::same(const void* a, const void* b) const {
+    if (type != parameter_color)
+        return !memcmp(a, b, size());
+    t_tint one, two;
+    memcpy(&one, a, sizeof(one));
+    memcpy(&two, b, sizeof(two));
     return one.from == two.from && (one.from || !memcmp(&one.value, &two.value, sizeof(one.value)));
+}
+
+void celosia::effects::look_changed(t_fill& fill) {
+    fill.images = 0;
+    for (const t_parameter& parameter : fill.shader->parameters)
+        if (parameter.type == parameter_image && fill.images < max_textures)
+            fill.image[fill.images++] = get<t_texture>(fill, parameter);
+        else if (float* const other = !strcmp(parameter.name, "reach") ? &fill.reach : !strcmp(parameter.name, "outside") ? &fill.outside : !strcmp(parameter.name, "fps") ? &fill.fps : nullptr)
+            *other = get<float>(fill, parameter);
 }
 
 // as text
@@ -61,7 +72,8 @@ static const char* name_of(t_color (*from)()) { // among the theme's
     return "";
 }
 
-std::string celosia::effects::value(const t_fill& fill, std::string_view name) {
+std::string celosia::effects::value(const t_fill& given, std::string_view name) {
+    const t_fill& fill = up_to_date(given);
     const t_parameter* const parameter = ::find(fill, name);
     if (!parameter)
         return "";
@@ -118,7 +130,7 @@ bool celosia::effects::set_value(t_fill& fill, std::string_view name, std::strin
     const t_parameter* const parameter = ::find(fill, name);
     if (!parameter)
         return false;
-    t_fill changed = fill;
+    t_fill changed = up_to_date(fill);
     const auto set = [&](const auto& value) { memcpy(changed.look + parameter->at, &value, sizeof(value)); };
     switch (parameter->type) {
         case parameter_int: {
@@ -157,10 +169,8 @@ bool celosia::effects::set_value(t_fill& fill, std::string_view name, std::strin
             memcpy(changed.look + parameter->at, values, parameter->size());
         }
     }
-    const char* const file = fill.file;
-    const int line = fill.line;
-    fill = fill.shader->make(changed.look); // some of them are in it twice
-    fill.file = file, fill.line = line;
+    look_changed(changed);
+    fill = changed;
     return true;
 }
 
@@ -205,13 +215,13 @@ static std::string code_of(const t_fill& fill, const t_parameter& parameter) {
     }
 }
 
-std::string celosia::effects::as_code(const t_fill& fill) {
-    if (!fill || !fill.shader->make)
+std::string celosia::effects::as_code(const t_fill& given) {
+    if (!given || !given.shader->make)
         return "";
-    const t_fill usual(*fill.shader);
+    const t_fill fill = up_to_date(given), usual = up_to_date(*given.shader);
     std::string out;
     for (const t_parameter& parameter : fill.shader->parameters)
-        if (!same(fill, usual, parameter))
+        if (!parameter.same(fill.look + parameter.at, usual.look + parameter.at))
             out += (out.empty() ? " ." : ", .") + std::string(parameter.name) + " = " + code_of(fill, parameter);
     return std::string("shaders::") + fill.shader->name + "{" + out + (out.empty() ? "}" : " }");
 }
