@@ -633,6 +633,14 @@ static bool uses_changed(const t_drawlist* list) { // an effect that's not the s
     return false;
 }
 
+template<class T, class List> static void copy(std::vector<T>& to, const List& from) { // with room for some more, what grows a little in each frame doesn't take other memory in each then
+    if ((size_t)from.size() > to.capacity()) {
+        to.clear();
+        to.reserve((size_t)from.size() * 3 / 2);
+    }
+    to.assign(from.begin(), from.end());
+}
+
 static void remember(const t_draw_data* data, const std::vector<int>& partners, const std::vector<char>& same) {
     static std::vector<t_list> lists;
     if (lists.size() < partners.size())
@@ -645,9 +653,9 @@ static void remember(const t_draw_data* data, const std::vector<int>& partners, 
         const t_drawlist* list = data->lists[n];
         t_list& kept = lists[n];
         kept.from = list;
-        kept.vertices.assign(list->vertices.begin(), list->vertices.end());
-        kept.indices.assign(list->indices.begin(), list->indices.end());
-        kept.commands.assign(list->draws.begin(), list->draws.end());
+        copy(kept.vertices, list->vertices);
+        copy(kept.indices, list->indices);
+        copy(kept.commands, list->draws);
         kept.renamed = false;
     }
     std::swap(before.lists, lists);
