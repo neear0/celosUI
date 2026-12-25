@@ -446,7 +446,9 @@ namespace celosia {
 	}
 
 	namespace window {
-		void drag(); // moves the window by its titlebar and resizes it by its edges, ui::build() calls it
+		// the window moves by its titlebar and resizes by its edges
+		void follow_mouse(); // at the start of a frame, ui::begin() calls it
+		void drag();         // once it's drawn it knows what was clicked, ui::build() calls it
 		bool over_edge(bool enabled); // the mouse is where it would resize the window, or already does. items there don't get it, core asks at the start of a frame
 	}
 

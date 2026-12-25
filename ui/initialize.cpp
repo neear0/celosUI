@@ -29,6 +29,9 @@ void celosia::ui::begin() {
         shared_step = now > time && last_begun > time ? (float)((now - last_begun) / (now - time)) : 1.f;
         time = last_begun = now;
     }
+    inputsystem::refresh();
+    input::new_frame();
+    window::follow_mouse();
     if (last_size.x > 0.f && (size.x != last_size.x || size.y != last_size.y))
         platform::resize(size);
     display_size = platform::display_size();
@@ -38,8 +41,6 @@ void celosia::ui::begin() {
 
     cursor = cursor_arrow;
     platform::maximize_button = {};
-    inputsystem::refresh();
-    input::new_frame();
     accessibility::new_frame();
     effects::new_frame();
     style::themes::update();
