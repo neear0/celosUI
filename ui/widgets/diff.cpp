@@ -309,6 +309,11 @@ namespace {
         if (core::measuring())
             return -1;
 
+        static std::string said;
+        said = title;
+        core::push_id(label);
+        accessibility::begin(id, accessibility::e_role::group, said.c_str());
+        accessibility::extent(rect);
         t_drawlist* const drawlist = core::drawlist();
         const bool visible = rect.overlaps(drawlist->clip());
         const float rounding = (float)style::general::rounding;
@@ -316,11 +321,6 @@ namespace {
             drawlist->fill_rect(rect.min, rect.max, look.block_fill, rounding);
             drawlist->rect(rect.min, rect.max, look.block_border, rounding, line);
         }
-        static std::string said;
-        said = title;
-        core::push_id(label);
-        accessibility::begin(id, accessibility::e_role::group, said.c_str());
-
         const t_rect over(pos, t_vec2(rect.max.x, pos.y + (titled ? header + line : above + all.face(0, markdown::e_style::code).size + below + line * 2.f)));
         const float down = whole((over.height() - size) * 0.5f), right = rect.max.x - smaller(down, pixels(look.block_padding));
         const t_rect corner(right - size, pos.y + down, right, pos.y + down + size);

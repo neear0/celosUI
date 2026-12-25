@@ -4490,6 +4490,68 @@ static void several_windows() { // off-screen, tests/window.cpp has real ones
     accessibility::listen(false);
 }
 
+static void whose_drawing() { // accessibility::watcher, that's how tools::open() knows what something is drawn with
+    struct t_part { int node; const t_drawlist* list; int from; };
+    static std::vector<t_part> parts;
+    static bool on;
+    static int picked;
+    static float amount, color[4];
+    static std::string text, area;
+    on = true, picked = 1, amount = 0.5f, text = "text", area = "more\nof\nit";
+    static const t_color colors[] = { t_color(255, 0, 0), t_color(0, 0, 255) };
+    memcpy(color, &colors[1], sizeof(color));
+    const t_ui items = [] {
+        static const char* const names[] = { "one", "two", "three" };
+        parts.clear();
+        render::groupbox::area(t_rect(t_vec2(0.f, 0.f), ui::size));
+        render::groupbox::begin("Box", "", render::groupbox::fullscreen);
+        widgets::button("Button");
+        widgets::checkbox("Checkbox", &on);
+        widgets::toggle("Toggle", &on);
+        widgets::slider_float("Slider", &amount, 0.f, 1.f);
+        widgets::text_box("Text box", &text);
+        widgets::text_area("Text area", &area, 2);
+        widgets::combo("Combo", &picked, names, count(names));
+        widgets::segmented("Side", &picked, names, count(names));
+        widgets::underline_tabs("Tabs", &picked, names, count(names));
+        widgets::swatches("Swatches", color, colors, count(colors));
+        widgets::card([] { widgets::text("on a card"); });
+        widgets::markdown("Text", "# Title\n\nA line.\n\n> A quote.");
+        render::groupbox::end();
+    };
+    accessibility::watched = true;
+    frame(items);
+    accessibility::watcher = [](int index, const accessibility::t_node&) { parts.push_back({ index, core::drawlist(), core::drawlist()->vertices.size() }); };
+    frame(items);
+    frame(items);
+    accessibility::watcher = nullptr;
+
+    const accessibility::t_tree& tree = accessibility::tree();
+    std::vector<int> drawn(tree.count);
+    int elsewhere = 0;
+    for (size_t i = 0; i < parts.size(); i++) {
+        const auto next = std::find_if(parts.begin() + i + 1, parts.end(), [&](const t_part& part) { return part.list == parts[i].list; });
+        t_rect rect = tree.nodes[parts[i].node].rect;
+        rect.expand(16.f); // the glow around a toggle, the line in front of a quote
+        for (int v = parts[i].from; v < (next == parts.end() ? parts[i].list->vertices.size() : next->from); v++) {
+            const t_vec2 at = parts[i].list->vertices[v].pos;
+            const bool inside = at.x >= rect.min.x && at.x <= rect.max.x && at.y >= rect.min.y && at.y <= rect.max.y;
+            if (!inside && elsewhere++ == 0)
+                printf("     %s at %.1f %.1f is outside of %.1f %.1f %.1f %.1f\n", tree.nodes[parts[i].node].name.c_str(), at.x, at.y, rect.min.x, rect.min.y, rect.max.x, rect.max.y);
+            drawn[parts[i].node]++;
+        }
+    }
+    std::string nothing;
+    for (int i = 0; i < tree.count; i++)
+        if (drawn[i] == 0)
+            nothing += " " + std::string(tree.nodes[i].name.empty() ? "?" : tree.nodes[i].name);
+    report("", parts.size() > 20 && elsewhere == 0, "what's drawn is told apart: " + std::to_string(parts.size()) + " pieces, each inside of what it's of");
+    report("", nothing == " celosUI Text", "all have a part of it but what only holds others:" + nothing);
+    accessibility::watched = false;
+    frame(items);
+    report("", accessibility::tree().count == 0, "there's no tree when nobody needs it");
+}
+
 static void made_by_an_app() { // widgets::custom(), beside what examples/own_widgets/ tests
     static float turned, up;
     static int pressed, shown_pressed;
@@ -4760,6 +4822,7 @@ int main(int argc, char** argv) {
     if (!from_the_right)
         ::from_the_right();
     several_windows();
+    whose_drawing();
     made_by_an_app();
     old_names();
     round_shapes();

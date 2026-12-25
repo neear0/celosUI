@@ -18,6 +18,7 @@ bool celosia::widgets::underline_tabs(const char* label, int* current, const cha
         return false;
     const core::t_last tabs = core::last;
     accessibility::begin(id, accessibility::e_role::tabs, label);
+    accessibility::extent(total); // the line goes on after them
 
     t_drawlist* drawlist = core::drawlist();
     const float hairline = larger(1.f, rounded(style::scale));
@@ -49,6 +50,7 @@ bool celosia::widgets::underline_tabs(const char* label, int* current, const cha
     }
     accessibility::end();
     if (picked_x >= 0.f && visible) {
+        accessibility::drawing(hash_of(*current, id));
         const float left = animations::set(animations::key("underline_x", id), picked_x, look.speed), wide = animations::set(animations::key("underline_width", id), picked_width, look.speed);
         drawlist->fill_rect(t_vec2(pos.x + left, total.max.y - thickness), t_vec2(pos.x + left + wide, total.max.y), look.line, thickness * 0.5f);
     }

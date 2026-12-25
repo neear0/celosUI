@@ -974,6 +974,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         const style::scoped track(style::themes::active.scrollbar.track, look.fill); // it's on the frame, not on a panel
         const style::scoped grab(style::themes::active.scrollbar.grab, look.scrollbar);
         surface = core::begin_surface(surface_id, core::t_surface::scroll_area, frame.min, whole(frame.size()), padding, grows ? whole(found->second.lines.size() * line_height) : -1.f);
+        accessibility::drawing(id);
     }
     bool hovered, held;
     core::button(frame, id, &hovered, &held, core::item_text);

@@ -124,6 +124,7 @@ bool celosia::widgets::color_picker(const char* label, float col[4], bool alpha,
 
     // saturation left to right, value top to bottom, each from its min. a color is v * lerp(white, hue, s), linear in both,
     // so a white to hue gradient under a black one that gets opaque by 1 - v is exact
+    accessibility::drawing(core::id("##sv"));
     const t_vec4 least_saturated = lerp(t_vec4(1, 1, 1, 1), hue_color, saturation_min);
     gradient_rect(drawlist, sv_rect, sv_rect.min, t_vec2(sv_rect.max.x, sv_rect.min.y), least_saturated, hue_color, rounding);
     gradient_rect(drawlist, sv_rect, sv_rect.min, t_vec2(sv_rect.min.x, sv_rect.max.y), t_vec4(0, 0, 0, 0), t_vec4(0, 0, 0, 1.f - value_min), rounding);
@@ -133,6 +134,7 @@ bool celosia::widgets::color_picker(const char* label, float col[4], bool alpha,
     drawlist->circle(marker, 6.f * scale, white, 2.f * scale);
 
     // hue, six segments between the primary and secondary colors, the ends rounded
+    accessibility::drawing(core::id("##hue"));
     static const t_vec4 hues[7] = { {1,0,0,1}, {1,1,0,1}, {0,1,0,1}, {0,1,1,1}, {0,0,1,1}, {1,0,1,1}, {1,0,0,1} };
     for (int i = 0; i < 6; i++) {
         const t_rect segment(t_vec2(hue_rect.min.x, lerp(hue_rect.min.y, hue_rect.max.y, i / 6.f)), t_vec2(hue_rect.max.x, lerp(hue_rect.min.y, hue_rect.max.y, (i + 1) / 6.f)));
@@ -142,6 +144,7 @@ bool celosia::widgets::color_picker(const char* label, float col[4], bool alpha,
     bar_handle(drawlist, hue_rect, h);
 
     if (alpha) { // opaque at the top, see-through at the bottom, over a checkerboard
+        accessibility::drawing(core::id("##alpha"));
         render::checkered(drawlist, alpha_rect, rgba(0, 0, 0, 0), bar / 2.f, rounding);
         gradient_rect(drawlist, alpha_rect, alpha_rect.min, t_vec2(alpha_rect.min.x, alpha_rect.max.y), opaque, t_vec4(opaque.x, opaque.y, opaque.z, 0.f), rounding);
         bar_handle(drawlist, alpha_rect, 1.f - col[3]);
@@ -201,6 +204,7 @@ bool celosia::widgets::color_edit(const char* label, float col[4], bool alpha, f
     const t_rect anchor(swatch.min, swatch.max + t_vec2(0.f, style::general::spacing.y + 4.f * celosia::style::scale)); // a little gap under the swatch
     if (popup::begin(popup_id, anchor, celosia::style::general::padding)) {
         accessibility::begin(popup_id, accessibility::e_role::group, label, {}, accessibility::place_in_last);
+        accessibility::extent(core::surface()->rect());
         changed = color_picker("##body", col, alpha, saturation_min, value_min);
         widgets::text(hex(col, alpha).data());
         accessibility::end();

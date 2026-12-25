@@ -23,6 +23,7 @@ static bool begin(t_id id, const char* label, const t_rect& anchor) {
         return false;
     depth++;
     accessibility::begin(id, accessibility::e_role::menu, label, {}, accessibility::place_on_top);
+    accessibility::extent(core::surface()->rect());
     return true;
 }
 

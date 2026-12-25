@@ -35,6 +35,7 @@ namespace celosia::markdown {
 		t_document document;
 		t_layout shown, measured;           // the second one is for layout::measure(), there it can have another width
 		std::vector<t_about> about;         // of each block
+		std::vector<std::pair<int, t_id>> nodes; // blocks and what they are in accessibility::tree(), only for tools::open()
 		int keyboard = -1;                  // the stop it's on
 		int copied = -1;                    // the block whose code was last
 		double copied_at = 0.0;
