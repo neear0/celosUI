@@ -12,6 +12,7 @@
 using namespace celosia;
 
 static constexpr t_rgba opaque = 0xFF000000u; // the alpha
+static constexpr int most_vertices = 0xFFFF; // that a draw's indices reach
 static bool invisible(t_rgba color) { return (color & opaque) == 0; }
 
 void celosia::reset_drawing(const t_drawlist*, const t_draw*) { std::abort(); }
@@ -23,7 +24,7 @@ static constexpr float off_by = 0.3f; // pixels, how far a circle's sides may be
 
 static int sides(float radius) { // that a circle needs, an even number
 	const auto needed = [](float r) {
-		const int least = (int)ceilf(pi / acosf(1.f - smaller(off_by, r) / r));
+		const int least = (int)smaller(ceilf(pi / acosf(1.f - smaller(off_by, r) / r)), 512.f); // it's infinite for a huge one
 		return clamp((least + 1) / 2 * 2, 4, 512);
 	};
 	static const auto known = [needed] {
@@ -33,8 +34,7 @@ static int sides(float radius) { // that a circle needs, an even number
 			out[i] = needed((float)i);
 		return out;
 	}();
-	const int up = (int)(radius + 0.999999f);
-	return up >= 0 && up < (int)known.size() ? known[up] : needed(radius);
+	return radius < (float)(known.size() - 1) ? known[(int)(radius + 0.999999f)] : needed(radius);
 }
 
 static t_vec2 direction(int point) {
@@ -68,10 +68,13 @@ void t_drawlist::arc(const t_vec2& center, float radius, int from, int to) { // 
 }
 
 void t_drawlist::path_arc(const t_vec2& center, float radius, float from, float to, int segments) {
-	if (radius < 0.5f) {
+	if (!(radius >= 0.5f)) {
 		path.push_back(center);
 		return;
 	}
+	if (!(fabsf(from) < 1e6f && fabsf(to) < 1e6f)) // there's no telling where that is
+		return;
+	to = clamp(to, from - pi * 4.f, from + pi * 4.f); // it's all there after the first time around
 	const auto point = [&](float angle) { path.push_back(t_vec2(center.x + cosf(angle) * radius, center.y + sinf(angle) * radius)); };
 	static const float largest = off_by / (1.f - cosf(pi / (float)around)); // up to there the known points are enough
 	if (segments <= 0 && radius <= largest) {
@@ -88,7 +91,7 @@ void t_drawlist::path_arc(const t_vec2& center, float radius, float from, float 
 	}
 	if (segments <= 0) {
 		const float length = fabsf(to - from);
-		segments = larger((int)ceilf(sides(radius) * length / (pi * 2.f)), (int)(2.f * pi / length));
+		segments = larger(larger((int)ceilf(sides(radius) * length / (pi * 2.f)), (int)smaller(2.f * pi / length, 64.f)), 1); // a short one is still round, however short it is
 	}
 	for (int i = 0; i <= segments; i++)
 		point(from + (float)i / (float)segments * (to - from));
@@ -124,7 +127,7 @@ void t_drawlist::path_rect(const t_vec2& min, const t_vec2& max, float rounding,
 void t_drawlist::path_curve(const t_vec2& b, const t_vec2& c, const t_vec2& to, int segments) {
 	const t_vec2 a = path.back();
 	if (segments <= 0) // how much longer the way by its points is than the straight one says how bent it is
-		segments = clamp((int)ceilf(sqrtf(sqrtf(length_squared(a - b * 2.f + c)) + sqrtf(length_squared(b - c * 2.f + to))) * 1.6f), 1, 64);
+		segments = larger((int)smaller(ceilf(sqrtf(sqrtf(length_squared(a - b * 2.f + c)) + sqrtf(length_squared(b - c * 2.f + to))) * 1.6f), 64.f), 1);
 	for (int i = 1; i <= segments; i++) {
 		const float t = (float)i / (float)segments, s = 1.f - t;
 		path.push_back(a * (s * s * s) + b * (3.f * s * s * t) + c * (3.f * s * t * t) + to * (t * t * t));
@@ -179,11 +182,10 @@ void t_drawlist::polyline(const t_vec2* points, int count, t_rgba color, float t
 	if (count < 2 || invisible(color))
 		return;
 	thickness = larger(thickness, 1.f);
-	const int pixels = (int)thickness;
+	const int pixels = (int)smaller(thickness, (float)widest_line);
 	const bool pictured = pixels < widest_line && thickness - pixels <= 0.00001f; // the texture has a line like that
 	const int segments = closed ? count : count - 1;
 	const int each = pictured ? 2 : 4; // vertices at a point, from one side of the line to the other
-	const t_room room = reserve(segments * (each - 1) * 6, count * each);
 
 	t_vec2* const normals = scratch(count);
 	for (int i = 0; i < segments; i++)
@@ -195,10 +197,9 @@ void t_drawlist::polyline(const t_vec2* points, int count, t_rgba color, float t
 	const t_vec4 line = frame.lines[pictured ? pixels : 0];
 	const t_vec2 uv_left(line.x, line.y), uv_right(line.z, line.w), plain = frame.white;
 	const t_rgba faded = color & ~opaque;
-	for (int i = 0; i < count; i++) {
+	const auto write_point = [&](int i, t_vertex* v) {
 		const t_vec2 normal = i == 0 && !closed ? normals[0] : between(normals[i == 0 ? count - 1 : i - 1], normals[i]);
 		const t_vec2 out(normal.x * outer, normal.y * outer), in(normal.x * inner, normal.y * inner);
-		t_vertex* const v = room.vertices + i * each;
 		if (pictured) {
 			v[0] = { points[i] + out, uv_left, color };
 			v[1] = { points[i] - out, uv_right, color };
@@ -209,23 +210,40 @@ void t_drawlist::polyline(const t_vec2* points, int count, t_rgba color, float t
 			v[2] = { points[i] - in, plain, color };
 			v[3] = { points[i] - out, plain, faded };
 		}
-	}
+	};
 
 	static constexpr int strip[] = { 1,0, 0,0, 0,1,  1,1, 0,1, 1,0 }; // pairs: at the segment's end or its beginning, and which vertex there
 	static constexpr int strips[] = { 1,1, 0,1, 0,2,  0,2, 1,2, 1,1,  1,1, 0,1, 0,0,  0,0, 1,0, 1,1,  1,2, 0,2, 0,3,  0,3, 1,3, 1,2 };
 	const int* const pattern = pictured ? strip : strips;
 	const int per_segment = (each - 1) * 6;
-	t_index* index = room.indices;
-	for (int i = 0; i < segments; i++) {
-		const int ends[2] = { room.first + i * each, room.first + (i + 1 == count ? 0 : i + 1) * each };
-		for (int k = 0; k < per_segment; k++)
-			*index++ = (t_index)(ends[pattern[k * 2]] + pattern[k * 2 + 1]);
+	const int most = most_vertices / each; // points that indices reach. a longer line is in parts, each begins with the point the last one ended with
+	for (int from = 0, here = 0; from < segments; from += here) {
+		here = count <= most ? segments : smaller(segments - from, most - 1);
+		const int there = count <= most ? count : here + 1; // points
+		const t_room room = reserve(here * per_segment, there * each);
+		for (int i = 0; i < there; i++)
+			write_point(from + i == count ? 0 : from + i, room.vertices + i * each);
+		t_index* index = room.indices;
+		for (int i = 0; i < here; i++) {
+			const int ends[2] = { room.first + i * each, room.first + (i + 1 == there ? 0 : i + 1) * each };
+			for (int k = 0; k < per_segment; k++)
+				*index++ = (t_index)(ends[pattern[k * 2]] + pattern[k * 2 + 1]);
+		}
 	}
 }
 
 void t_drawlist::fill_polygon(const t_vec2* points, int count, t_rgba color) {
 	if (count < 3 || invisible(color))
 		return;
+	if (const int most = most_vertices / 2; count > most) { // that's far more than one a pixel, some of them are enough
+		const int step = (count + most - 1) / most;
+		static t_buffer<t_vec2> some;
+		some.clear();
+		for (int i = 0; i < count; i += step)
+			some.push_back(points[i]);
+		points = some.data();
+		count = some.size();
+	}
 	const t_room room = reserve((count - 2) * 3 + count * 6, count * 2); // each point has a vertex half a pixel inside, and a faded one as far outside
 	t_index* index = room.indices;
 	const auto triangle = [&index, first = room.first](int a, int b, int c) {
@@ -535,7 +553,7 @@ void t_drawlist::callback(t_draw_callback callback, void* data) {
 }
 
 t_drawlist::t_room t_drawlist::reserve(int index_count, int vertex_count) {
-	if (vertices.size() - (int)now.vertex + vertex_count > 0xFFFF) { // an index can't be larger, it counts from here on
+	if (vertices.size() - (int)now.vertex + vertex_count > most_vertices) { // an index can't be larger, it counts from here on
 		now.vertex = (unsigned int)vertices.size();
 		look_changed();
 	}
