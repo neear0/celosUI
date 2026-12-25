@@ -829,9 +829,11 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         }
     }
 
-    if (editing && input::focused()) {
+    if (editing) {
         for (const input::t_typed& typed : input::typed()) {
             const bool command = typed.control && !typed.alt; // altgr is both
+            if (!typed.character && !input::focused()) // letters still come, an input method finishes a word when the window loses the focus
+                continue;
             if (typed.character) {
                 if (options.read_only || command)
                     continue;
@@ -980,7 +982,8 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         const ImVec2 pos(IM_TRUNC(text_min.x + x - state.scroll), text_min.y + line * line_height);
         cursor_rect = ImRect(pos, pos + ImVec2(cursor_width, line_height));
         const core::from_left as_it_reads(text_min.x, text_min.x + text_width);
-        core::text_cursor(cursor_rect);
+        if (!options.password && !options.read_only) // input methods show what's typed, and learn from it
+            core::text_cursor(cursor_rect);
     }
     else if (!area) // it shows where the text starts
         state.scroll = state.lines[0].shaped && state.lines[0].back ? IM_TRUNC(ImMax(0.f, line_width(*shown, state.lines[0]) - text_width)) : 0.f;
@@ -1051,10 +1054,18 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
             else if (end > begin)
                 drawlist->AddText(nullptr, 0.f, ImVec2(x, y), color, shown->data() + begin, shown->data() + end);
             if (!state.composition.empty()) { // underlined
-                const float left = text_min.x - state.scroll, bottom = y + line_height - ImMax(1.f, scale);
-                each_piece(*shown, line, state.cursor, state.cursor + (int)state.composition.size(), [&](float from, float to) {
-                    drawlist->AddRectFilled(ImVec2(left + from, bottom), ImVec2(left + to, y + line_height), color);
-                });
+                const auto underline = [&](int from, int to, float thickness) {
+                    const float left = text_min.x - state.scroll, bottom = y + line_height;
+                    each_piece(*shown, line, state.cursor + from, state.cursor + to, [&](float from, float to) {
+                        drawlist->AddRectFilled(ImVec2(left + from, bottom - thickness), ImVec2(left + to, bottom), color);
+                    });
+                };
+                const float thickness = ImMax(1.f, scale);
+                underline(0, (int)state.composition.size(), thickness);
+                int from, to;
+                input::composition_marked(&from, &to);
+                if (from > 0 || to < (int)state.composition.size()) // korean and chinese mark everything
+                    underline(from, to, thickness * 2.f);
             }
         }
         if (shown->empty() && options.hint) { // where typing starts
