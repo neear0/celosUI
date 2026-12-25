@@ -152,6 +152,8 @@ set(celosui_sources
     ui/resources/fonts.cpp
     ui/resources/images.cpp
     ui/resources/loading.cpp
+    ui/resources/pictures.cpp
+    ui/resources/read_picture.cpp
     ui/resources/save_png.cpp
     ui/resources/shaping.cpp
     ui/resources/typeface.cpp
@@ -196,6 +198,7 @@ set(celosui_sources
     ui/widgets/combo.cpp
     ui/widgets/disabled.cpp
     ui/widgets/image.cpp
+    ui/widgets/picture.cpp
     ui/widgets/segmented.cpp
     ui/widgets/slider.cpp
     ui/widgets/swatches.cpp

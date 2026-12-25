@@ -28,6 +28,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * Text in any size with accents, Greek, Cyrillic, arrows, symbols and emoji, and Chinese, Japanese, Korean, Arabic, Hebrew, Hindi and more with a build setting. FreeType draws each character the first time it shows
 * A whole UI from right to left with one setting, for Arabic and Hebrew
 * Fonts and images compiled into the executable
+* Pictures from files, photos too, read in the background and only as large as they show, so a folder full of them neither stops the app nor fills its memory
 * Smooth scrolling
 * The system's own window to pick files, folders and where to save, without the app standing still, and one of its own where the system has none
 * Idles when nothing moves: a frame that would look the same isn't drawn, and the window then waits for an event
@@ -231,7 +232,8 @@ Where things are:
 * `ui/tools/`: the window `tools::open()` opens
 * `ui/win32/` and `ui/glfw/`: the two platform layers (window, device, textures, effects)
 * `ui/shaders/`: the effect shaders
-* `ui/resources/`: fonts compiled into the binary, drawing their characters, loading images
+* `ui/resources/`: fonts compiled into the binary, drawing their characters, loading images and pictures
+* `ui/system/`: picking files, and those that are dropped and pasted
 * `cmake/`: `celosui_add_shader()`
 * `examples/demo/`: the demo, `examples/chat/`: a chat that's made up, `examples/shaders/`: the shader gallery, `examples/custom/`: a look of its own, `examples/widgets/`: menus, dialogs, toasts and the like, `examples/own_widgets/`: widgets made by an app, `examples/windows/`: more than one window, `examples/markdown/`: a Markdown file, `examples/testing/`: a form and its test
 * `tests/` and `benchmark/`
@@ -394,7 +396,7 @@ if (widgets::button("Save as..."))
 for (const std::string& path : dialog::picked("drawing"))
     write(path); // flower.draw, the ending is added when the user left it out
 ```
-It goes by a name of yours, so it can be opened from anywhere, also from inside a menu, and each name starts in the folder where it was the last time. `dialog::open_folder()` picks a folder. Paths are UTF-8 like all text, on Windows too: `std::filesystem::path(std::u8string(path.begin(), path.end()))` is what C++ opens. On Linux it's the desktop's portal that shows the window, over D-Bus. That's the one that's there for sandboxed programs as well, and GTK or Qt aren't needed for it.
+It goes by a name of yours, so it can be opened from anywhere, also from inside a menu, and each name starts in the folder where it was the last time. `dialog::open_folder()` picks a folder. Paths are UTF-8 like all text, on Windows too: `path_of(path)` in `ui/system/paths.h` is what C++ opens, `utf8_of()` goes the other way. On Linux it's the desktop's portal that shows the window, over D-Bus. That's the one that's there for sandboxed programs as well, and GTK or Qt aren't needed for it.
 
 Where there's no portal, as with many small window managers, or when it doesn't answer, CelosUI's own window comes up in place of it, and the app doesn't notice the difference:
 
@@ -411,13 +413,34 @@ for (const widgets::t_file& file : widgets::takes_files())
 
 if (widgets::button("Choose a picture..."))
     dialog::open_file("picture");
-widgets::takes_files({ .endings = "png jpg jpeg", .text = "Only pictures" });
+widgets::takes_files({ .endings = resources::pictures::endings, .text = "Only pictures" });
 ```
 While something is dragged over the window, whatever would take it has an outline, and what's under the mouse says so (`drop` in the theme). Everything else tells the other program no. `.anywhere = true` is for the whole window, smaller places in it still go first, and `.folders = true` takes those as well.
 
 A file has a `path`, or its `contents` when it isn't on the computer yet. That's a picture dragged off a website, which arrives as the file it is there with its own name, one that was copied or a screenshot, which are PNGs, and what came with a mail. They're read in the background and come when they're there, so the window doesn't wait for the other program, and one that hangs can't take the app with it. Text goes into the text box like before.
 
 A test is the other program: `app.drop("Message", { { path } })`, `app.paste({ .contents = png })`. An app that doesn't use any of it doesn't have it in its executable.
+
+### Pictures
+From a file, or one that was dropped or pasted. PNG, JPEG, BMP, and of a GIF the first one:
+```cpp
+widgets::picture("holiday.jpg", { 320.f, 240.f });
+
+widgets::list("Photos", (int)photos.size(), [&](int i) {
+    if (widgets::picture(photos[i], { -FLT_MIN, 135.f }, { .how = widgets::picture_fills, .button = true }))
+        open(photos[i]);
+}, { .min_width = 180.f }); // as many next to each other as there's room for
+```
+
+It's read on other threads and fades in when it's there. Photos are the right way up, however the camera was held. The size is the room it has: it's as large as it goes in there (`picture_fits`), in the middle of it (`picture_inside`) or over all of it, cut off where it's longer (`picture_fills`). A 0 is as much as it needs. Its edge, the place where one is missing and how fast it comes are in the theme (`picture`).
+
+* **Any number of them:** each is made for the size it's shown at. A photo with 12 million pixels takes 0.1 MB as a small picture instead of 48, and it's read in 0.05 s, twice as fast as all of it. A page with 36 of them is there after half a second, and while hundreds are scrolled by, no frame takes longer than about 1 ms. What went by before it was read isn't read anymore. The ones that don't show stay up to `resources::pictures::budget`, 256 MB of textures.
+* **Another size:** what's there is drawn larger or smaller while the size changes, and a sharp one takes its place when it stays.
+* **Files that change:** `resources::pictures::changed(path)` reads one again, and shows what it was until then.
+* **In your own drawing:** `resources::pictures::get(path, size).texture` works with any draw list and in shaders. It says how large the picture is too, and one that's asked for before it's needed is there when it is.
+* **In a test** they're there in the first frame.
+
+An app that shows none doesn't have any of this in its executable.
 
 ## More than one UI
 The globals belong to one UI. For another that shares nothing with it but the window, fonts, images and shaders, a test that shouldn't affect the next one for example, keep a `ui::t_state`:

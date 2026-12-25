@@ -4021,6 +4021,17 @@ static std::vector<unsigned char> drawn() { // the whole frame, as it goes to th
     return bytes;
 }
 
+static const widgets::t_file& a_picture() { // of 6x4 pixels, red with a blue edge
+    static const widgets::t_file it = { .name = "it.png", .contents = [] {
+        std::vector<unsigned char> rgba;
+        for (int i = 0; i < 6 * 4; i++)
+            for (const int c : { i % 6 ? 255 : 0, 0, i % 6 ? 0 : 255, 255 })
+                rgba.push_back((unsigned char)c);
+        return resources::images::png(rgba, 6, 4);
+    }() };
+    return it;
+}
+
 static t_ui unseen;
 static void unseen_window() {
     window::begin("checks", t_vec2(0, 0), ui::size);
@@ -4053,6 +4064,7 @@ static void states() { // one ui doesn't notice another being built between its 
         widgets::fold("More", [] { widgets::text("what's in it"); });
         widgets::spinner("Busy");
         widgets::ask("Do it?", picks, 2);
+        widgets::picture(a_picture(), { -1.f, 30.f }, { .how = widgets::picture_fills, .button = true });
         if (menu::context("menu")) {
             menu::item("One");
             if (menu::sub("More")) {
@@ -4706,6 +4718,7 @@ static void whose_drawing() { // accessibility::watcher, that's how tools::open(
         widgets::underline_tabs("Tabs", &picked, names, count(names));
         widgets::swatches("Swatches", color, colors, count(colors));
         widgets::card([] { widgets::text("on a card"); });
+        widgets::picture(a_picture(), { 60.f, 40.f });
         widgets::markdown("Text", "# Title\n\nA line.\n\n> A quote.");
         render::groupbox::end();
     };

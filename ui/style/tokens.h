@@ -306,6 +306,14 @@ namespace celosia::style {
 			float border_size = 2.f;
 			float speed = 16.f; // it fades in and out
 		} drop;
+		struct t_picture {
+			t_tone fill = t(tones::text).alpha(0.05f);  // where it's going to be while it's read, and when it can't be shown
+			t_tone text = t(tones::text).alpha(0.55f);  // its name then
+			t_tone border = t(tones::text).alpha(0.1f); // around one that nothing shows through
+			t_states over = { t(tones::text).alpha(0.f), t(tones::text).alpha(0.1f), t(tones::text).alpha(0.2f) }; // on one that can be clicked
+			float border_size = 1.f;
+			float speed = 10.f; // it fades in
+		} picture;
 		struct t_scrollbar {
 			t_tone track = tones::panel;
 			t_states grab = { tones::idle, t_vec4(0.41f, 0.41f, 0.41f, 1.f), t_vec4(0.51f, 0.51f, 0.51f, 1.f) };

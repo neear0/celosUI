@@ -42,6 +42,24 @@ namespace celosia::widgets {
 	};
 	std::vector<t_file> takes_files(const t_takes_options& options = {});
 
+	// a picture out of a file, or one that was dropped or pasted: png, jpeg, gif and bmp. it's read in the background and fades in,
+	// photos are the right way up and only take the memory of what shows. size is the room it has at scale 1, a 0 is as much as it
+	// needs, below 0 that far from the right or bottom end. see resources::pictures
+	//   widgets::picture("holiday.jpg", { 320.f, 240.f });
+	enum e_picture {
+		picture_fits,   // as large as it goes in there but not larger than it is, and it takes no more room than that
+		picture_inside, // the same, in the middle of all of the room
+		picture_fills,  // over all of the room, what's longer than it is cut off on both sides
+	};
+	struct t_picture_options {
+		e_picture how = picture_fits;
+		bool button = false;        // it can be clicked
+		const char* name = nullptr; // what's on it, for who can't see it. otherwise that's the file's name
+		float rounding = -1.f;      // of its corners at scale 1, -1 is the theme's
+	};
+	bool picture(std::string_view path, t_vec2 size = {}, const t_picture_options& options = {}); // utf-8, true when it was clicked
+	bool picture(const t_file& file, t_vec2 size = {}, const t_picture_options& options = {});
+
 	// what a text box could be completed with, right after it: a list under it, or over it when there's no room, while it's typed into. up
 	// and down go through it, enter, tab or a click pick. the index of the one picked this frame, otherwise -1. escape hides it until
 	// something else is typed. about: more about each of them, shown faintly

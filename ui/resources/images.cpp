@@ -59,4 +59,6 @@ void celosia::resources::images::clear() {
     for (const auto& [name, image] : map)
         platform::destroy_texture(image.texture);
     map.clear();
+    if (pictures::free_all)
+        pictures::free_all();
 }

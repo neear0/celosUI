@@ -134,6 +134,12 @@
     <ClCompile Include="ui\resources\emoji.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\resources\pictures.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\resources\read_picture.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\resources\system_fonts.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -389,6 +395,9 @@
     <ClCompile Include="ui\widgets\menu.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\widgets\picture.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\widgets\progress.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -473,6 +482,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\resources\loading.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\resources\pictures.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\resources\read_picture.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\resources\system_fonts.h">
