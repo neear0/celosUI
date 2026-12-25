@@ -4056,8 +4056,7 @@ static void sizes_nobody_tries() {
         const std::vector<unsigned char> seen = picture([] { core::drawlist()->fill_rect(t_vec2(-far_away, -far_away), t_vec2(far_away, far_away), rgba(255, 0, 0, 255)); });
         draw([](t_drawlist* list) { render::checkered(list, t_rect(-far_away, -far_away, far_away, far_away), rgba(255, 0, 0, 100), 7.f); });
         report("", added > 1000 && added < 80000, "a checkerboard as large as " + std::to_string(size).substr(0, 5) + "... only has the squares that show: " + std::to_string(added / 4));
-        if (size < 1e20f) // renderers don't promise anything for the others
-            report("", is(seen, 5, 5, t_vec4(1.f, 0.f, 0.f, 1.f)) && is(seen, 500, 500, t_vec4(1.f, 0.f, 0.f, 1.f)), "a rect like that fills the window");
+        report("", is(seen, 5, 5, t_vec4(1.f, 0.f, 0.f, 1.f)) && is(seen, 500, 500, t_vec4(1.f, 0.f, 0.f, 1.f)), "a rect like that fills the window");
     }
     report("", picture([] { render::checkered(core::drawlist(), t_rect(-700.f, -280.f, 2100.f, 1400.f), rgba(255, 0, 0, 100), 7.f); }) ==
         picture([] { render::checkered(core::drawlist(), t_rect(-14.f, -14.f, 1400.f, 1400.f), rgba(255, 0, 0, 100), 7.f); }), "they're where they were with the others");
