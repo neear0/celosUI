@@ -71,7 +71,8 @@ static bool run(const std::function<bool()>& until, float seconds = 3.f, void (*
 
 #ifdef _WIN32
 static const bool see_through = true; // the desktop can show windows that are
-static const bool ours = true; // the window is moved by celosui, and snapped
+static const bool ours = true;   // the window is moved by celosui, and snapped
+static const bool waits = false; // the desktop does, for a frame that fits before it shows a window's new size
 static bool shows() { return IsWindowVisible((HWND)platform::native_window()); }
 static t_rgba on_screen(t_vec2 pos) {
     const HDC screen = GetDC(nullptr);
@@ -79,8 +80,7 @@ static t_rgba on_screen(t_vec2 pos) {
     ReleaseDC(nullptr, screen);
     return color;
 }
-static std::vector<t_rgba> window_on_screen() {
-    const t_rect rect = platform::window_rect();
+static std::vector<t_rgba> on_screen(const t_rect& rect) { // 0xRRGGBB, a row after the other
     const int width = (int)rect.GetWidth(), height = (int)rect.GetHeight();
     std::vector<t_rgba> pixels((size_t)width * height);
     BITMAPINFO info = { { sizeof(BITMAPINFOHEADER), width, -height, 1, 32, BI_RGB } };
@@ -90,6 +90,8 @@ static std::vector<t_rgba> window_on_screen() {
     BitBlt(copy, 0, 0, width, height, screen, (int)rect.Min.x, (int)rect.Min.y, SRCCOPY);
     SelectObject(copy, before);
     GetDIBits(copy, bitmap, 0, height, pixels.data(), &info, DIB_RGB_COLORS);
+    for (t_rgba& pixel : pixels)
+        pixel &= 0xFFFFFF; // the desktop leaves something in the rest
     DeleteObject(bitmap);
     DeleteDC(copy);
     ReleaseDC(nullptr, screen);
@@ -109,11 +111,13 @@ template<class T> static std::vector<T> property(Window window, const char* name
         XFree(data);
     return out;
 }
-static const bool ours = [] { // the window is moved by celosui, and snapped
-    const std::vector<long> manager = display ? property<long>(DefaultRootWindow(display), "_NET_SUPPORTING_WM_CHECK") : std::vector<long>();
-    const std::vector<char> name = manager.empty() ? std::vector<char>() : property<char>((Window)manager[0], "_NET_WM_NAME");
-    return name.empty() || std::string(name.begin(), name.end()) == "Openbox";
+static const std::string manager = [] {
+    const std::vector<long> window = display ? property<long>(DefaultRootWindow(display), "_NET_SUPPORTING_WM_CHECK") : std::vector<long>();
+    const std::vector<char> name = window.empty() ? std::vector<char>() : property<char>((Window)window[0], "_NET_WM_NAME");
+    return std::string(name.begin(), name.end());
 }();
+static const bool ours = manager.empty() || manager == "Openbox"; // the window is moved by celosui, and snapped
+static const bool waits = manager.starts_with("Mutter") || manager == "GNOME Shell" || manager == "KWin"; // for a frame that fits before it shows a window's new size
 static bool shows() {
     XWindowAttributes window;
     return XGetWindowAttributes(display, (Window)platform::native_window(), &window) && window.map_state == IsViewable;
@@ -124,8 +128,7 @@ static t_rgba on_screen(t_vec2 pos) { // red first, like windows has it
     XDestroyImage(image);
     return IM_COL32(pixel >> 16 & 0xFF, pixel >> 8 & 0xFF, pixel & 0xFF, 0);
 }
-static std::vector<t_rgba> window_on_screen() {
-    const t_rect rect = platform::window_rect();
+static std::vector<t_rgba> on_screen(const t_rect& rect) { // 0xRRGGBB, a row after the other
     XImage* image = XGetImage(display, DefaultRootWindow(display), (int)rect.Min.x, (int)rect.Min.y, (unsigned int)rect.GetWidth(), (unsigned int)rect.GetHeight(), AllPlanes, ZPixmap);
     std::vector<t_rgba> pixels;
     for (int y = 0; y < image->height; y++)
@@ -321,7 +324,7 @@ static bool close_to(t_vec2 a, t_vec2 b) { return fabsf(a.x - b.x) <= 1.f && fab
 static bool close_to(t_rect a, t_rect b) { return close_to(a.Min, b.Min) && close_to(a.Max, b.Max); }
 static bool is(platform::e_window_state state) { return platform::window_state() == state && close_to(platform::window_rect().GetSize(), ui::size) && close_to(ui::size, ui::display_size); }
 
-static void mouse_to(t_vec2 pos) { // on the screen
+static void move_mouse(t_vec2 pos) { // on the screen
 #ifdef _WIN32
     SetCursorPos((int)pos.x, (int)pos.y);
     mouse_event(MOUSEEVENTF_MOVE, 0, 0, 0, 0);
@@ -329,6 +332,10 @@ static void mouse_to(t_vec2 pos) { // on the screen
     if (std::system(("xdotool mousemove " + std::to_string((int)pos.x) + " " + std::to_string((int)pos.y)).c_str()))
         printf("xdotool didn't work\n");
 #endif
+}
+
+static void mouse_to(t_vec2 pos) {
+    move_mouse(pos);
     run([] { return false; }, 0.1f);
 }
 
@@ -373,6 +380,59 @@ static void pull(t_vec2 from, t_vec2 by) {
     hold(from, by);
     mouse_button(false);
     settle();
+}
+
+static void draw_bordered() {
+    window::begin("window checks", t_vec2(0.f, 0.f), ui::size);
+    core::drawlist()->AddRectFilled(t_vec2(0.f, 0.f), ui::size, IM_COL32(255, 0, 0, 255));
+    core::drawlist()->AddRectFilled(t_vec2(6.f, 6.f), ui::size - t_vec2(6.f, 6.f), IM_COL32(0, 255, 0, 255));
+    window::end();
+}
+
+static void report_fits(const t_rect& rect, bool left) { // pulls an edge back and forth and looks at the screen meanwhile. a frame of another size than its window's is missing a border, or has the edge that nobody pulls in another place
+    const t_rgba red = 0xFF0000, green = 0x00FF00;
+    const t_rect row(rect.Min.x - 140.f, rect.GetCenter().y, rect.Max.x + 240.f, rect.GetCenter().y + 1.f);
+    const t_vec2 from(left ? rect.Min.x + 2.f : rect.Max.x - 2.f, row.Min.y);
+    const int still = (int)((left ? rect.Max.x - 1.f : rect.Min.x) - row.Min.x);
+    int looks = 0, fit = 0, furthest = 0;
+    shown = draw_bordered;
+    mouse_to(from);
+    mouse_button(true);
+    std::atomic<bool> done = false;
+    std::thread hand([&] {
+        for (int i = 0; i < 250; i++) {
+            move_mouse(from + t_vec2(sinf((float)i * 0.035f) * (left ? -90.f : 160.f), 0.f));
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        done = true;
+    });
+    std::thread eye([&] {
+        for (; !done; std::this_thread::sleep_for(std::chrono::milliseconds(1))) {
+            const std::vector<t_rgba> pixels = on_screen(row);
+            const auto seen = [&](int i) { return pixels[i] == red || pixels[i] == green; };
+            int first = 0, last = (int)pixels.size() - 1;
+            while (first < last && !seen(first))
+                first++;
+            while (last > first && !seen(last))
+                last--;
+            const int off = abs((left ? last : first) - still);
+            bool fits = off == 0;
+            for (int i = first; fits && i <= last; i++)
+                fits = pixels[i] == (i < first + 6 || i > last - 6 ? red : green);
+            looks++;
+            fit += fits;
+            furthest = ImMax(furthest, off);
+        }
+    });
+    run([&] { return done.load(); }, 20.f);
+    hand.join();
+    eye.join();
+    mouse_button(false);
+    shown = draw;
+    settle();
+    char text[160];
+    snprintf(text, sizeof(text), "pulled by its %s edge %d%% of %d looks at the screen show a frame that fits, the other edge moves by %d pixels at most", left ? "left" : "right", fit * 100 / ImMax(looks, 1), looks, furthest);
+    report(!waits || fit * 100 >= looks * 90, text);
 }
 
 // another window of the app, both show and switch the same thing
@@ -591,7 +651,7 @@ int main() {
         }
         const auto rest = [] { run([] { return false; }, 0.15f); }; // it's on the screen then
         rest();
-        const std::vector<t_rgba> in_parts = window_on_screen();
+        const std::vector<t_rgba> in_parts = on_screen(platform::window_rect());
         core::changes::only = false;
         for (int i = 0; i < 4; i++) { // for all of the window's images
             ui::redraw();
@@ -599,7 +659,7 @@ int main() {
         }
         core::changes::only = true;
         rest();
-        const std::vector<t_rgba> whole = window_on_screen();
+        const std::vector<t_rgba> whole = on_screen(platform::window_rect());
         for (size_t i = 0; i < whole.size(); i++)
             different += in_parts.size() != whole.size() || in_parts[i] != whole[i];
         moved++;
@@ -685,6 +745,11 @@ int main() {
         expect(t_rect(rect.Min, rect.Min + platform::min_size * style::scale), "not smaller than its smallest size" + also);
     }
     ui::right_to_left = false;
+    for (const bool left : { false, true }) {
+        report_fits(rect, left);
+        platform::set_window_rect(rect);
+        settle();
+    }
 
     float furthest = 0.f;
     for (int i = 0; i < 4; i++) {

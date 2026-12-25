@@ -1188,6 +1188,10 @@ static void idling() {
     mouse_to(t_vec2(700, 500));
     ui::render(window);
     report("", ui::idle(), "the mouse over nothing leaves it idle");
+    const float undrawn = ui::due_in(10.f, true); // had the display a frame every 10 seconds
+    ui::redraw();
+    report("", undrawn > 9.f && ui::due_in(10.f, true) == 0.f, "and doesn't make it build more frames than the display shows, but a new size of the window doesn't wait");
+    frames_to_idle(120);
     mouse_to(t_vec2(20, 20));
     ui::render(window);
     ui::render(window);
