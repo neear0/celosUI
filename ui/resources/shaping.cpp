@@ -117,7 +117,7 @@ namespace {
     bool sticks(unsigned int c) { return in(c, 0x300, 0x36F) || c == 0x200C || c == 0x200D || c == 0x25CC; } // goes with a shaped one before it
     bool is_blank(unsigned int c) { return c == ' ' || c == '\t' || c == 0x3000; }
 
-    float whole(float x) { return floorf(x + 0.5f); }
+    float nearest(float x) { return floorf(x + 0.5f); }
 }
 
 static int direction_of(unsigned int c) {
@@ -181,7 +181,7 @@ static void shape(std::string_view text, int begin, int end, const t_source& fro
     for (unsigned int i = 0; i < count; ) {
         t_cluster cluster = { (int)infos[i].cluster, end, (int)glyphs.size(), 0, 0.f, level, false };
         for (; i < count && (int)infos[i].cluster == cluster.begin; i++) {
-            glyphs.push_back({ glyph(from.face, infos[i].codepoint), cluster.advance + positions[i].x_offset / 64.f, -whole(positions[i].y_offset / 64.f) });
+            glyphs.push_back({ glyph(from.face, infos[i].codepoint), cluster.advance + positions[i].x_offset / 64.f, -nearest(positions[i].y_offset / 64.f) });
             if (positions[i].x_advance != 0)
                 cluster.advance += positions[i].x_advance / 64.f + (from.bold ? from.em / 24.f : 0.f); // what FT_GlyphSlot_Embolden() adds
         }
@@ -337,10 +337,10 @@ static void add_line(t_layout& layout, int begin, int end, bool back, int first,
         layout.parts.push_back({ cluster.begin, cluster.end, x, x + cluster.advance, (cluster.level & 1) != 0, (int)layout.glyphs.size() });
         for (int n = cluster.glyphs; n < cluster.glyphs_end; n++)
             if (glyphs[n].c > 32)
-                layout.glyphs.push_back({ glyphs[n].c, whole(x + glyphs[n].x), glyphs[n].y });
+                layout.glyphs.push_back({ glyphs[n].c, nearest(x + glyphs[n].x), glyphs[n].y });
         x += cluster.advance;
     }
-    line.width = whole(x);
+    line.width = nearest(x);
     line.glyphs_end = (int)layout.glyphs.size();
     line.parts_end = (int)layout.parts.size();
     layout.lines.push_back(line);
