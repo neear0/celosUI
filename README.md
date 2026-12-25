@@ -351,7 +351,7 @@ static void settings() {
 
 if (widgets::button("Settings")) windows::open("Settings", { 480.f, 360.f }, settings);
 ```
-In there everything about a window is about this one: `ui::size`, the mouse and the keyboard, popups, `platform::maximize()`, and `platform::close()` closes it. The theme, the sizes in `style` and `variables::config` are the app's, for all of its windows, and each has the scale of the monitor it's on. It stays above the first window and is minimized along with it, with `{ .apart = true }` it has its own place in the taskbar instead, and `{ .resizable = true }` lets the user pull its edges. Opening one that's there brings it to the front, one that was closed comes back where it was. All of them close with the first one.
+In there everything about a window is about this one: `ui::size`, the mouse and the keyboard, popups, `platform::maximize()`, and `platform::close()` closes it. The theme, the sizes in `style` and `variables::config` are the app's, for all of its windows, and each has the scale of the monitor it's on. With `{ .own_look = true }` a window has its own theme and sizes, for a preview of another theme for example. It stays above the first window and is minimized along with it, with `{ .apart = true }` it has its own place in the taskbar instead, and `{ .resizable = true }` lets the user pull its edges. Opening one that's there brings it to the front, one that was closed comes back where it was. All of them close with the first one.
 
 Windows go by their title. What follows a `##` in it isn't shown, so a function can draw any number of them:
 ```cpp
@@ -375,7 +375,7 @@ ui::t_state other;
 ```
 Do it between frames. A new one starts with the dark theme, at the scale of the one before. All of them draw into the same window.
 
-Something your own widgets remember in a `static` can go along, for each UI and each of an app's windows: `static const ui::t_kept kept(first, second);` after them, or `kept(ui::of_app, first, second)` for what the app's windows share.
+Something your own widgets remember in a `static` can go along, for each UI and each of an app's windows: `static const ui::t_kept kept(first, second);` after them, or `kept(ui::of_app, first, second)` for what the app's windows share (`of_look` for what belongs to the theme).
 
 ## Fonts and images
 Fonts are compiled into the executable, nothing is loaded from disk. `initialize::fonts()` adds the default ones:

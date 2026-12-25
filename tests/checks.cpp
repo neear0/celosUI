@@ -4059,9 +4059,20 @@ static void several_windows() { // off-screen, tests/window.cpp has real ones
         second_asked += dialog::confirm("Sure?", "In the settings.", "Yes");
         window::end();
     };
+    static const auto preview = [] {
+        if (style::themes::active.name != style::themes::graphite.name)
+            style::themes::set(style::themes::graphite, true);
+        window::begin("preview", t_vec2(0, 0), ui::size);
+        render::titlebar();
+        core::set_cursor(t_vec2(10.f, 60.f));
+        widgets::button("Like this");
+        window::end();
+    };
     static const auto main_window = [] {
         window::begin("main", t_vec2(0, 0), ui::size);
         render::groupbox::begin("Main");
+        if (widgets::button("Preview"))
+            windows::open("Preview", { 300.f, 200.f }, preview, { .own_look = true });
         if (widgets::button("Settings"))
             windows::open("Settings##of the app", { 400.f, 500.f }, settings);
         widgets::toggle("Wifi too", &wifi);
@@ -4132,6 +4143,27 @@ static void several_windows() { // off-screen, tests/window.cpp has real ones
         std::string theme;
         app.use([&] { theme = style::themes::active.name; });
         report("", theme == style::themes::light.name && variables::config::ints.find("other") == variables::config::ints.end(), "the theme is the app's, for all of its windows");
+        app.click("Preview");
+        testing::t_app& shown = app.window("Preview");
+        float height = 0.f;
+        std::string shown_theme;
+        shown.use([&] {
+            shown_theme = style::themes::active.name;
+            height = style::titlebar::height;
+            style::titlebar::height = 30.f;
+            style::set_scale(2.f);
+        });
+        app.use([&] { style::themes::set(style::themes::dark, true); });
+        app.wait(0.5);
+        float shown_height = 0.f;
+        shown.use([&] { shown_theme += style::themes::active.name, shown_height = style::titlebar::height; });
+        app.use([&] { theme = style::themes::active.name, normal = style::titlebar::height; });
+        report("", shown_theme == "graphitegraphite" && theme == "dark" && height == normal && shown_height == 60.f && shown.has("Like this"), "but a window can have a look of its own");
+        shown.click("Close");
+        app.click("Preview");
+        shown.use([&] { shown_height = style::titlebar::height; });
+        report("", shown_height == normal, "a new one each time it's opened");
+        shown.click("Close");
 
         second.click("Remembered");
         second.click("About");
