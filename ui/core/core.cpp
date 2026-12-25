@@ -194,7 +194,7 @@ void celosia::core::new_frame() {
 	hovered = window::over_edge(popups.empty()) ? nullptr : surface_under(mouse_in_ui());
 	wheel_target = 0;
 	if (input::wheel() != 0.f) // the innermost one under the mouse that can scroll, the window doesn't
-		for (t_surface* s = hovered; s && !wheel_target; s = s->parent)
+		for (t_surface* s = input::pointing.on ? surface_under(window_to_ui(input::pointing.pos)) : hovered; s && !wheel_target; s = s->parent)
 			if (s->kind != t_surface::window && s->scroll_max > 0.f)
 				wheel_target = s->id;
 

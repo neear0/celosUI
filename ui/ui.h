@@ -308,6 +308,15 @@ namespace celosia {
 		int composition_cursor();
 		void composition_marked(int* from, int* to); // the same when there's none
 		void end_composition();           // it's dropped, the platform's input method starts over
+
+		// for tools::open(): while it's on, the mouse points at what's in the window instead of using it. nothing there sees it but the wheel
+		struct t_pointing {
+			bool on = false;
+			t_vec2 pos;           // in the window
+			bool clicked = false; // the left button went up
+			bool ended = false;   // the right one did, or escape was pressed
+		};
+		inline t_pointing pointing; // every window has its own
 	}
 
 	namespace keys { // key codes used by inputsystem, these match the windows virtual key codes and other platforms translate them
