@@ -34,14 +34,21 @@ float round_corner(float2 uv, float pixel)
 
 float4 main(ps_input input) : SV_Target
 {
-    float4 texel = source_texture.Sample(source_sampler, input.uv); // out here, sampling can't be in a branch
     float2 right = ddx(input.uv), down = ddy(input.uv);
+    [branch]
+    if (input.uv.x < -1536.0) // plain_uv, all of it
+        return input.col;
     [branch]
     if (input.uv.x < -512.0)
         return float4(input.col.rgb, input.col.a * round_corner(input.uv, sqrt(max(dot(right, right), dot(down, down)))));
     [branch]
-    if (input.uv.x < 65535.5) // celosia::effects::batched_uv
+    if (input.uv.x < 65535.5) { // celosia::effects::batched_uv
+        float4 texel = source_texture.SampleLevel(source_sampler, input.uv, 0); // there's only the one, and Sample() can't be in a branch
+#ifdef MASK
+        texel.rgb = 1.0; // it's black there
+#endif
         return input.col * texel;
+    }
 
     batched e = effects[(uint)(input.uv.x - 65535.5) & 255u];
     [branch]

@@ -667,17 +667,17 @@ bool celosia::platform::blur_supported() {
 
 void celosia::platform::set_blur(bool enabled) { blur = enabled; } // each window follows with its next frame
 
-void* celosia::platform::make_texture(const unsigned char* rgba, int width, int height) { // the shader resource view, the renderer draws with it
+void* celosia::platform::make_texture(const unsigned char* pixels, int width, int height, int bytes) { // the shader resource view, the renderer draws with it
     D3D11_TEXTURE2D_DESC desc = {};
     desc.Width = width;
     desc.Height = height;
     desc.MipLevels = 1;
     desc.ArraySize = 1;
-    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    desc.Format = bytes == 1 ? DXGI_FORMAT_A8_UNORM : DXGI_FORMAT_R8G8B8A8_UNORM; // drawing_mask.hlsl makes the first one white
     desc.SampleDesc.Count = 1;
     desc.Usage = D3D11_USAGE_DEFAULT; // change_texture()
     desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-    D3D11_SUBRESOURCE_DATA data = { rgba, (UINT)width * 4, 0 };
+    D3D11_SUBRESOURCE_DATA data = { pixels, (UINT)(width * bytes), 0 };
 
     ID3D11Texture2D* texture = nullptr;
     if (FAILED(celosia_win32::d3d::device->CreateTexture2D(&desc, &data, &texture))) {
@@ -690,11 +690,12 @@ void* celosia::platform::make_texture(const unsigned char* rgba, int width, int 
     return view;
 }
 
-bool celosia::platform::change_texture(void* native, const unsigned char* rgba, int image_width, int x, int y, int width, int height) {
+bool celosia::platform::change_texture(void* native, const unsigned char* pixels, int image_width, int x, int y, int width, int height) {
+    const UINT bytes = celosia_win32::renderer::is_mask((ID3D11ShaderResourceView*)native) ? 1 : 4;
     ID3D11Resource* resource = nullptr;
     ((ID3D11ShaderResourceView*)native)->GetResource(&resource);
     const D3D11_BOX box = { (UINT)x, (UINT)y, 0, (UINT)(x + width), (UINT)(y + height), 1 };
-    celosia_win32::d3d::device_context->UpdateSubresource(resource, 0, &box, rgba + ((size_t)y * image_width + x) * 4, (UINT)image_width * 4, 0);
+    celosia_win32::d3d::device_context->UpdateSubresource(resource, 0, &box, pixels + ((size_t)y * image_width + x) * bytes, (UINT)image_width * bytes, 0);
     resource->Release();
     return true;
 }

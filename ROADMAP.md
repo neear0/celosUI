@@ -47,6 +47,7 @@ The rules that follow from it:
 - **An app opens right away, however much it has.** Shaders and images are made on other threads while it starts, and a frame only waits for the ones it shows: with twenty 1920x1080 images the first one takes 0.2 s instead of 1.2. The window opens with its first frame in it instead of being empty for 65 ms.
 - **A look without the effects costs a quarter.** The graphite theme is flat: 6 draws a frame instead of 35 draws and shader switches, nothing is copied, and with the software driver it takes 5.5 ms instead of 24. Nothing in it moves by itself, so its window rests while it's in front too.
 - **Markdown that costs the same however long it gets.** A page of it takes 13 microseconds of a frame, also when six letters of a 150 KB answer come in with each one. Showing those 150 KB for the first time takes 1.3 ms.
+- **It only keeps what it uses.** The texture for text has one byte a pixel until an emoji shows, 0.5 MB instead of 2 and 16 instead of 64 when it's full of Chinese, and as much less again in the app's own memory. A window without glass has no copy of itself for it, 44 MB at 3840x2160. Plain shapes and the inside of rounded ones don't read a texture: with the software driver a frame of the flat theme is drawn in 2.8 ms instead of 4.3.
 - **As many windows as an app needs**, with `windows::open()`. One that rests costs nothing while another moves, six of them at rest take 0.3% of a core.
 
 ## Performance

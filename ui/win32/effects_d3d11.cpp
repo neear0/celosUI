@@ -19,6 +19,7 @@ static ID3D11PixelShader* nothing = nullptr;
 // of the window that's being worked with
 static ID3D11Texture2D* backdrop = nullptr;           // copy of the frame the blur reads from
 static ID3D11ShaderResourceView* backdrop_view = nullptr;
+static bool backdrop_wanted = false; // by an effect, an app without glass doesn't pay for it
 namespace {
     struct t_level { // of the backdrop, the blur draws into the smaller ones. see core::drawing::passes()
         ID3D11ShaderResourceView* view = nullptr;
@@ -60,7 +61,7 @@ bool celosia_win32::effect_renderer::create() {
 }
 
 void celosia_win32::effect_renderer::update_backdrop() { // without it the blur draws a plain panel, see backdrop_texture()
-    if (!d3d::canvas)
+    if (!d3d::canvas || !backdrop_wanted)
         return;
     D3D11_TEXTURE2D_DESC desc;
     d3d::canvas->GetDesc(&desc);
@@ -225,7 +226,11 @@ void celosia::platform::draw_effect(const t_drawlist*, const t_draw* command) {
 }
 
 t_texture celosia::platform::backdrop_texture() {
+    if (!backdrop_wanted) {
+        backdrop_wanted = true;
+        celosia_win32::effect_renderer::update_backdrop();
+    }
     return backdrop_view ? &backdrop_view : nullptr;
 }
 
-static const celosia::ui::t_kept kept(celosia::ui::of_window, backdrop, backdrop_view, levels);
+static const celosia::ui::t_kept kept(celosia::ui::of_window, backdrop, backdrop_view, backdrop_wanted, levels);

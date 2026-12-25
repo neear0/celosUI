@@ -71,6 +71,8 @@ bool celosia_glfw::vulkan::t_image::create(int width, int height, VkFormat forma
     looks.image = image;
     looks.viewType = VK_IMAGE_VIEW_TYPE_2D;
     looks.format = format;
+    if (format == VK_FORMAT_R8_UNORM)
+        looks.components = { VK_COMPONENT_SWIZZLE_ONE, VK_COMPONENT_SWIZZLE_ONE, VK_COMPONENT_SWIZZLE_ONE, VK_COMPONENT_SWIZZLE_R };
     looks.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, levels, 0, 1 };
     return vkCreateImageView(device, &looks, nullptr, &view) == VK_SUCCESS;
 }

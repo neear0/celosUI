@@ -57,6 +57,7 @@ namespace celosia_win32 {
 		void vertices_begin(); // the canvas, its size and the draw lists' vertices are what's drawn with again after a cover
 		void cover_begins();   // cover.hlsl's triangle over other images than the canvas comes next, or over it before draw()
 		void set_viewport(t_vec2 size);
+		bool is_mask(ID3D11ShaderResourceView* view); // it only has an alpha, see platform::create_mask()
 		void blend(bool on); // or the shader's output replaces what's there
 		ID3D11Buffer* create_constants(size_t size); // null when there's no memory for it
 		void* begin_writing(ID3D11Buffer* buffer); // all of it, then Unmap(). null when the device is lost

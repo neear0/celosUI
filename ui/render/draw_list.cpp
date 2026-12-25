@@ -297,11 +297,17 @@ void t_drawlist::fill_circle(const t_vec2& center, float radius, t_rgba color, i
 	fill_path(color);
 }
 
+// texture coordinates that no picture has, for what the renderer's shader draws without one. see drawing.hlsl
+static constexpr float plain_uv = -2048.f; // on x, only the color
+static constexpr float round_uv = -1024.f; // on x, see round()
+static constexpr float round_step = 8.f;   // on y, times twice the thickness in eighths of a pixel, one more for a corner that isn't round
+
 void t_drawlist::fill_rect(const t_vec2& min, const t_vec2& max, t_rgba color, float rounding, int corners) {
 	if (invisible(color))
 		return;
 	if (rounding < 0.5f || corners == corners::none) { // nothing to fade when it's on whole pixels
-		quad(min, max, frame.white, frame.white, color);
+		const t_vec2 plain = own_shader ? frame.white : t_vec2(plain_uv, 0.f);
+		quad(min, max, plain, plain, color);
 		return;
 	}
 	const float radius = fitting(max - min, rounding, corners);
@@ -314,7 +320,8 @@ void t_drawlist::fill_rect(const t_vec2& min, const t_vec2& max, t_rgba color, f
 void t_drawlist::fill_rect(const t_vec2& min, const t_vec2& max, t_rgba top_left, t_rgba top_right, t_rgba bottom_right, t_rgba bottom_left) {
 	if (invisible(top_left | top_right | bottom_right | bottom_left))
 		return;
-	quad(min, max, frame.white, frame.white, top_left);
+	const t_vec2 plain = own_shader ? frame.white : t_vec2(plain_uv, 0.f);
+	quad(min, max, plain, plain, top_left);
 	t_vertex* const v = vertices.end() - 4;
 	v[1].color = top_right;
 	v[2].color = bottom_right;
@@ -330,9 +337,6 @@ void t_drawlist::fill_triangle(const t_vec2& a, const t_vec2& b, const t_vec2& c
 // at any size. what it needs is in the texture coordinate of the vertices: how far a pixel is into the corner, from 0 where it
 // begins to 1 at its edge, plus the outline's thickness
 
-static constexpr float round_uv = -1024.f; // on x, no picture has any like that
-static constexpr float round_step = 8.f;   // on y, times twice the thickness in eighths of a pixel, one more for a corner that isn't round
-
 bool t_drawlist::round(const t_vec2& min, const t_vec2& max, float radius, t_rgba color, int corners, float thickness) { // thickness 0 is filled, else it goes inwards from there. false when it can't be done like that
 	const t_vec2 size = max - min;
 	if (own_shader || thickness > 0.f && radius < thickness + 0.5f)
@@ -344,12 +348,16 @@ bool t_drawlist::round(const t_vec2& min, const t_vec2& max, float radius, t_rgb
 	if (corners == corners::all) {
 		if (lines[1].x > lines[2].x || lines[1].y > lines[2].y)
 			return false;
-		static constexpr t_index quads[] = { 0,1,5,4, 1,2,6,5, 2,3,7,6, 4,5,9,8, 6,7,11,10, 8,9,13,12, 9,10,14,13, 10,11,15,14, 5,6,10,9 }; // the middle is the last one
-		const int count = thickness > 0.f ? 8 : 9;
-		const t_room room = reserve(count * 6, 16);
+		static constexpr t_index quads[] = { 0,1,5,4, 1,2,6,5, 2,3,7,6, 4,5,9,8, 6,7,11,10, 8,9,13,12, 9,10,14,13, 10,11,15,14, 16,17,18,19 }; // the middle is the last one, with vertices of its own: it's only a color
+		const bool filled = thickness <= 0.f;
+		const int count = filled ? 9 : 8;
+		const t_room room = reserve(count * 6, filled ? 20 : 16);
 		const float into[4] = { past, 0.f, 0.f, past };
 		for (int i = 0; i < 16; i++)
 			room.vertices[i] = { t_vec2(lines[i % 4].x, lines[i / 4].y), t_vec2(round_uv + into[i % 4], kind + into[i / 4]), color };
+		if (filled)
+			for (int i = 0; i < 4; i++)
+				room.vertices[16 + i] = { t_vec2(lines[i == 1 || i == 2 ? 2 : 1].x, lines[i / 2 + 1].y), t_vec2(plain_uv, 0.f), color };
 		t_index* index = room.indices;
 		for (int i = 0; i < count; i++)
 			for (const int k : { 0, 1, 2, 0, 2, 3 })
@@ -371,6 +379,10 @@ bool t_drawlist::round(const t_vec2& min, const t_vec2& max, float radius, t_rgb
 				continue;
 			const int corner = row == 1 || column == 1 ? 0 : 1 << (column / 2 + row);
 			const float base = kind + (corner && !has(corner) ? round_step : 0.f);
+			if (row == 1 && column == 1) {
+				quad(t_vec2(x[1], y[1]), t_vec2(x[2], y[2]), t_vec2(plain_uv, 0.f), t_vec2(plain_uv, 0.f), color);
+				continue;
+			}
 			const t_vec2 a(round_uv + in_x[column].x, base + in_y[row].x), b(round_uv + in_x[column].y, base + in_y[row].y);
 			quad(t_vec2(x[column], y[row]), t_vec2(x[column + 1], y[row + 1]), a, b, color);
 		}

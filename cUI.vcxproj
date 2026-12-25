@@ -260,6 +260,9 @@
     <FxCompile Include="ui\shaders\drawing.hlsl">
       <ShaderType>Pixel</ShaderType>
     </FxCompile>
+    <FxCompile Include="ui\shaders\drawing_mask.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
     <FxCompile Include="ui\shaders\clear.hlsl">
       <ShaderType>Pixel</ShaderType>
     </FxCompile>

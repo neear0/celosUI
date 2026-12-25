@@ -51,7 +51,9 @@ namespace {
     int width = 1024, height = 512;
     constexpr int largest = 4096; // what every gpu takes
     constexpr int gap = 1;        // between characters, so they don't bleed into each other
-    std::vector<t_rgba> pixels;
+    std::vector<unsigned char> pixels;
+    int bytes = 1;                // of a pixel: only the alpha, until there's a glyph in color
+    bool new_format = false;      // the texture still has to follow
     std::vector<t_shelf> shelves;
     int shelves_end = 0;
     bool send_all = false;        // the texture has nothing of it
@@ -106,8 +108,27 @@ static bool place(int w, int h, int* x, int* y) { // finds room in the texture
     return true;
 }
 
+static void write_pixel(int x, int y, t_rgba color) {
+    unsigned char* const to = &pixels[((size_t)y * width + x) * bytes];
+    if (bytes == 1)
+        *to = (unsigned char)(color >> 24);
+    else
+        memcpy(to, &color, sizeof(color));
+}
+
+static void with_colors() {
+    std::vector<unsigned char> colored(pixels.size() * 4, 255);
+    for (size_t i = 0; i < pixels.size(); i++)
+        colored[i * 4 + 3] = pixels[i];
+    pixels = std::move(colored);
+    bytes = 4;
+    new_format = true;
+}
+
 static void clear_texture() { // empties it, but for what the draw lists need to be there: a white pixel and lines of every width
-    pixels.assign((size_t)width * height, rgba(255, 255, 255, 0));
+    pixels.assign((size_t)width * height * bytes, 255);
+    for (size_t i = bytes - 1; i < pixels.size(); i += bytes)
+        pixels[i] = 0; // the alpha
     shelves.clear();
     shelves_end = gap;
     full = false;
@@ -128,13 +149,14 @@ static void clear_texture() { // empties it, but for what the draw lists need to
     place(lines_width, widest_line + 1, &x, &y);
     for (int n = 0; n <= widest_line; n++) {
         const int left = x + (lines_width - n) / 2;
-        std::fill_n(&pixels[(size_t)(y + n) * width + left], n, white);
+        for (int i = 0; i < n; i++)
+            write_pixel(left + i, y + n, white);
         const float v = (y + n + 0.5f) * texel.y;
         atlas.lines[n] = t_vec4((left - 1) * texel.x, v, (left + n + 1) * texel.x, v);
     }
     place(2, 2, &x, &y);
     for (int i = 0; i < 4; i++)
-        pixels[(size_t)(y + i / 2) * width + x + i % 2] = white;
+        write_pixel(x + i % 2, y + i / 2, white);
     atlas.white = t_vec2((x + 0.5f) * texel.x, (y + 0.5f) * texel.y);
 
     send_all = true;
@@ -222,11 +244,11 @@ static void put(t_added* font, t_character* glyph, int w, int h, int left, int t
         celosia::ui::redraw();
         return;
     }
-    for (int row = 0; row < h; row++) {
-        t_rgba* to = &pixels[(size_t)(y + row) * width + x];
+    if (glyph->colored && bytes == 1)
+        with_colors();
+    for (int row = 0; row < h; row++)
         for (int i = 0; i < w; i++)
-            to[i] = color(i, row);
-    }
+            write_pixel(x + i, y + row, color(i, row));
     glyph->visible = true;
     glyph->min = t_vec2((float)left, font->ascent - top);
     glyph->max = glyph->min + t_vec2((float)w, (float)h);
@@ -571,24 +593,30 @@ void celosia::resources::fonts::new_frame() {
 
     if (atlas.texture && !grows)
         return;
-    const t_texture texture = platform::create_texture((const unsigned char*)pixels.data(), width, height, false);
+    const t_texture texture = bytes == 1 ? platform::create_mask(pixels.data(), width, height, false) : platform::create_texture(pixels.data(), width, height, false);
     if (!texture)
         std::cerr << "[fonts] a texture of " << width << "x" << height << " pixels for the text couldn't be made" << std::endl;
     release();
     atlas.texture = texture;
+    new_format = false;
     all_sent();
 }
 
 void celosia::resources::fonts::upload() {
     if (!atlas.texture)
         return;
-    const unsigned char* const rgba = (const unsigned char*)pixels.data();
-    if (send_all && platform::update_texture(atlas.texture, rgba, width, 0, 0, width, height))
+    if (new_format) { // the draw lists that are done already show the same texture
+        if (!platform::remake_texture(atlas.texture, pixels.data(), bytes))
+            return;
+        new_format = false;
+        all_sent();
+    }
+    if (send_all && platform::update_texture(atlas.texture, pixels.data(), width, 0, 0, width, height))
         all_sent();
     if (send_all) // it couldn't be, the next frame tries again
         return;
     for (t_shelf& shelf : shelves) // only what's new
-        if (shelf.used > shelf.sent && platform::update_texture(atlas.texture, rgba, width, shelf.sent, shelf.y, shelf.used - shelf.sent, shelf.height, false))
+        if (shelf.used > shelf.sent && platform::update_texture(atlas.texture, pixels.data(), width, shelf.sent, shelf.y, shelf.used - shelf.sent, shelf.height, false))
             shelf.sent = shelf.used;
 }
 

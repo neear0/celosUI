@@ -15,6 +15,7 @@ static constexpr uint32_t pool_size = 64; // textures per pool
 struct t_shown { // an image that can be drawn
     celosia_glfw::vulkan::t_image image;
     VkDescriptorSet set = VK_NULL_HANDLE;
+    int bytes = 4;   // of a pixel
     size_t pool = 0; // the one in pools set is from
 };
 static std::unordered_map<VkDescriptorSet, t_shown> list;
@@ -123,17 +124,17 @@ static bool stage(VkDeviceSize size, t_staging* out) { // finds room for that mu
     return true;
 }
 
-// copies a part of rgba, which is image_width wide, into the same place of the image and leaves it ready for sampling. first: it's
+// copies a part of from, which is image_width wide, into the same place of the image and leaves it ready for sampling. first: it's
 // the image's first
-static bool upload(const unsigned char* rgba, int image_width, int x, int y, int width, int height, VkImage image, bool first) {
+static bool upload(const unsigned char* from, int bytes, int image_width, int x, int y, int width, int height, VkImage image, bool first) {
     t_staging to;
-    if (!stage((VkDeviceSize)width * height * 4, &to))
+    if (!stage((VkDeviceSize)width * height * bytes, &to))
         return false;
     const VkCommandBuffer commands = celosia_glfw::vulkan::before_frame();
     if (!commands)
         return false;
     for (int row = 0; row < height; row++)
-        memcpy(to.mapped + to.used + (size_t)row * width * 4, rgba + ((size_t)(y + row) * image_width + x) * 4, (size_t)width * 4);
+        memcpy(to.mapped + to.used + (size_t)row * width * bytes, from + ((size_t)(y + row) * image_width + x) * bytes, (size_t)width * bytes);
 
     VkImageMemoryBarrier barrier = {};
     barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
@@ -179,11 +180,12 @@ static void look_for_loss() { // something failed, was it because the device is 
         celosia_glfw::vulkan::check_result(VK_ERROR_DEVICE_LOST);
 }
 
-static VkDescriptorSet make(const unsigned char* rgba, int width, int height) {
+static VkDescriptorSet make(const unsigned char* pixels, int width, int height, int bytes) {
     t_shown t;
-    if (!t.image.create(width, height, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT) ||
+    t.bytes = bytes;
+    if (!t.image.create(width, height, bytes == 1 ? VK_FORMAT_R8_UNORM : VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT) ||
         !create_set(t) ||
-        !upload(rgba, width, 0, 0, width, height, t.image.image, true)) {
+        !upload(pixels, bytes, width, 0, 0, width, height, t.image.image, true)) {
         release(t);
         return nullptr;
     }
@@ -192,18 +194,18 @@ static VkDescriptorSet make(const unsigned char* rgba, int width, int height) {
     return t.set;
 }
 
-void* celosia::platform::make_texture(const unsigned char* rgba, int width, int height) {
-    const VkDescriptorSet set = make(rgba, width, height);
+void* celosia::platform::make_texture(const unsigned char* pixels, int width, int height, int bytes) {
+    const VkDescriptorSet set = make(pixels, width, height, bytes);
     if (!set)
         look_for_loss();
     return (void*)set;
 }
 
-bool celosia::platform::change_texture(void* native, const unsigned char* rgba, int image_width, int x, int y, int width, int height) {
+bool celosia::platform::change_texture(void* native, const unsigned char* pixels, int image_width, int x, int y, int width, int height) {
     const auto it = list.find((VkDescriptorSet)native);
     if (it == list.end())
         return false;
-    const bool changed = upload(rgba, image_width, x, y, width, height, it->second.image.image, false);
+    const bool changed = upload(pixels, it->second.bytes, image_width, x, y, width, height, it->second.image.image, false);
     if (!changed)
         look_for_loss();
     return changed;
