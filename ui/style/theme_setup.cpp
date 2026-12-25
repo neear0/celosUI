@@ -1,4 +1,5 @@
 #include "../ui.h"
+#include <tuple>
 
 static celosia::style::themes::t_theme target; // what set() was last given, active eases towards it
 
@@ -145,6 +146,21 @@ void celosia::style::themes::set(const t_theme& theme, bool instant) {
 }
 
 const celosia::style::themes::t_theme& celosia::style::themes::chosen() { return target; }
+
+static auto in_use() { // everything that set() and update() change
+	using namespace celosia::style;
+	return std::tie(target, themes::active, general::main_color, general::accent, general::rounding, general::rounding_window, general::rounding_popup, general::padding, general::spacing, general::inner_spacing,
+		frame::size_padding, frame::border_size, scrollbar::width, layout::gap, titlebar::height, sidebar::width, groupbox::height);
+}
+template<class... T> static std::tuple<T...> copy(const std::tuple<T&...>& values) { return values; }
+
+void celosia::style::themes::try_out(const std::function<void()>& f) {
+	const auto before = copy(in_use());
+	f();
+	in_use() = before;
+	version++; // something may have been made for the last one
+	apply();
+}
 
 void celosia::style::themes::update() {
 	static constexpr t_color t_theme::* colors[] = { // the members that ease, the rest switch at once

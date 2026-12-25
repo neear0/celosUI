@@ -9,7 +9,12 @@ namespace celosia::core {
 	int frame();             // counts up with new_frame()
 	void end_frame();        // popups clicked away from close, the keyboard moves, the draw lists go into draw_data()
 	t_draw_data* draw_data(); // this frame's, in the order the surfaces were drawn
-	inline std::function<void()> over; // draws over everything else in the window, the mouse goes through it. for tools::open(), every window has its own
+
+	// for tools::open(), every window has its own
+	inline std::function<void()> over; // draws over everything else in the window, the mouse goes through it
+	inline void (*trials)(void (*window)()) = nullptr; // ui::build() calls it before the next frame, it can build some that nobody sees with try_out() to find out what something changes
+	void try_out(void (*window)(), const std::function<void()>& look = nullptr); // look: what's in the draw lists, before all of it is as it was again
+	inline bool trial = false; // one of those is being built. nothing comes in, the time stands still and what eases is there at once
 
 	// an item's id is its label hashed with the ids pushed in the surface it's in, "##" and what follows included.
 	// every surface starts from its own id, so the same label in two surfaces makes two ids
@@ -133,14 +138,14 @@ namespace celosia::core {
 	void text_cursor(const t_rect& rect); // where in the window it types, every frame, the input method's window goes there
 
 	// surfaces, what widgets.h's window, scroll_area and popup are made of
-	struct t_surface {
+	struct t_surface;
+	struct t_surface_place { // all of one but what's drawn on it
 		enum e_kind { window, scroll_area, popup };
 		e_kind kind = window;
 		t_id id = 0;
 		t_surface* parent = nullptr;       // what a scroll area is in
 		std::vector<t_surface*> children;  // the scroll areas in it this frame, in the order they were begun
 		std::vector<t_id> id_stack;
-		t_drawlist drawlist;
 		int frame = -1;      // the last frame it was begun in
 		bool floating = false; // over everything and under the mouse whatever popups are open: toasts, suggestions
 		t_last before;       // the last item in what was filled before it
@@ -173,8 +178,8 @@ namespace celosia::core {
 		t_rect cell;         // where its content goes, scrolled along with it
 		bool from_left = false; // begun in a from_left, all of it is
 		float about = 0.f;   // and x would be about - x in the ui
-
 	};
+	struct t_surface : t_surface_place { t_drawlist drawlist; };
 	t_surface* surface();          // the one being filled
 	t_rect clip_in_window(const t_surface* surface); // its clip, where that is in the window
 	t_surface* find(t_id id);   // a surface by id, null when there's none

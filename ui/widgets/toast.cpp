@@ -52,10 +52,11 @@ void celosia::widgets::draw_toasts() {
         from_threads.clear();
     }
     for (t_toast& toast : toasts)
-        if (!std::exchange(toast.announced, true))
+        if (!core::trial && !std::exchange(toast.announced, true))
             accessibility::announce(toast.text.c_str(), toast.kind == toast_error);
     if (toasts.empty())
         return;
+    const std::vector<t_toast> before = core::trial ? toasts : std::vector<t_toast>();
     const style::t_look::t_toast& look = style::themes::active.toast;
     const float scale = style::scale, margin = style::frame::size_padding.x, bar = look.bar * scale;
     const t_vec2 padding = style::frame::size_padding;
@@ -94,7 +95,10 @@ void celosia::widgets::draw_toasts() {
             }
         }
     }
-    std::erase_if(toasts, [](const t_toast& toast) { return toast.left <= 0.f && toast.in < 0.01f; });
+    if (core::trial) // nobody saw it
+        toasts = before;
+    else
+        std::erase_if(toasts, [](const t_toast& toast) { return toast.left <= 0.f && toast.in < 0.01f; });
 }
 
 static const celosia::ui::t_kept kept(toasts);

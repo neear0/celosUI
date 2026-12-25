@@ -149,7 +149,7 @@ bool celosia::widgets::fold(const char* label, const t_fold_options& options, co
     }
     core::layout(t_vec2(width, height), above);
 
-    if (opened.id == id && open && !core::measuring()) { // all of what came out of it, or as much as there's room for with the row over it
+    if (opened.id == id && open && !core::measuring() && !core::trial) { // all of what came out of it, or as much as there's room for with the row over it
         const core::t_surface* const surface = core::surface();
         const float room = surface->inner.height() - (style::general::spacing.y + 3.f * style::scale) * 2.f;
         core::show(surface->id, t_rect(row.min, t_vec2(row.max.x, row.min.y + clamp(height, row.height(), larger(room, row.height())))));

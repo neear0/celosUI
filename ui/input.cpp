@@ -97,6 +97,8 @@ void celosia::input::new_frame() {
     clicks.fill(0);
     typed_now.clear();
     wheel_notches = 0.f;
+    if (core::trial) // what came in is for the next real frame
+        return;
     was_used = composed != composed_next;
     composed = composed_next;
 

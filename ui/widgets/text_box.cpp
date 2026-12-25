@@ -831,7 +831,7 @@ namespace {
         }
 
         bool take_given(t_id id) { // a whole text from a screen reader, and what the app puts in. true when there was something
-            if (options.read_only || core::disabled)
+            if (options.read_only || core::disabled || core::trial)
                 return false;
             const bool before = std::exchange(result.changed, false);
             if (std::string given, kept; accessibility::given_text(id, &given)) {
@@ -914,7 +914,7 @@ static int lines_shown(t_id id, t_id surface, std::string* text, int rows, const
     state.last_used = ui::time;
     const auto shown = [&] { return clamp((int)state.lines.size(), rows, options.max_lines); };
     const auto editor = [&] { return t_editor{ state, *text, options, true, font, full(width - (state.scrolls ? style::scrollbar::width : 0.f)), line_height, core::mirrored() }; };
-    if (state.taken != core::frame()) {
+    if (state.taken != core::frame() && !core::trial) {
         state.taken = core::frame();
         t_editor now = editor();
         const core::t_surface* const s = core::find(surface);
@@ -1019,7 +1019,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
     };
 
     // what an input method was still putting together when the keyboard left is typed after all
-    if (!editing && !state.composition.empty()) {
+    if (!editing && !state.composition.empty() && !core::trial) {
         if (!options.read_only)
             editor.insert(state.composition);
         state.composition.clear();
@@ -1121,7 +1121,9 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         const t_line& in = state.lines[line];
         const float before = in.back && (in.shaped || in.begin == in.end) ? cursor_width : 0.f; // it's on the side the text goes on at, and doesn't cover what was just typed
         const float x = (area ? smaller(editor.x_of(*shown, cursor, line), text_width) : editor.x_of(*shown, cursor, line)) - before; // the spaces a line broke after go on past the edge
-        if (!area) {
+        if (core::trial) // it stays where it is
+            ;
+        else if (!area) {
             const float all = editor.line_width(*shown, in) + cursor_width - before;
             state.scroll = clamp(state.scroll, x + cursor_width - text_width, x);
             state.scroll = whole(clamp(state.scroll, 0.f, larger(0.f, all - text_width) + 0.99f));

@@ -329,7 +329,7 @@ void celosia::accessibility::drawing(t_id id) {
 t_id celosia::accessibility::last_described() { return watcher && active && building().count > 0 ? building().nodes[building().count - 1].id : 0; }
 
 void celosia::accessibility::announce(const char* text, bool now) {
-    if (!active)
+    if (!active || core::trial)
         return;
     announced = text;
     platform::announce(text, now);
@@ -340,7 +340,10 @@ void celosia::accessibility::new_frame() {
     less_motion = reduced_motion == on || (reduced_motion == follow_system && system.reduced_motion);
     more_contrast = high_contrast == on || (high_contrast == follow_system && system.high_contrast);
 
-    act();
+    if (core::trial) // what a reader asked for is done
+        action.what = e_action::none, core::reached = 0;
+    else
+        act();
     active = wanted != 0 || core::costs::describing > 0 || watched;
     if (!active && own && own->tree().count > 0 && !core::costs::counting) { // it says nothing anymore, rather than what was there
         const std::lock_guard lock(tree_mutex);
@@ -364,7 +367,7 @@ void celosia::accessibility::new_frame() {
 }
 
 void celosia::accessibility::end_frame(bool stayed) {
-    if (!active)
+    if (!active || core::trial)
         return;
     // what the keyboard goes to was drawn before what brought it there was: a combo still says that it's open, and what was picked
     // before. the next frame has that right, so this one isn't shown to anybody
