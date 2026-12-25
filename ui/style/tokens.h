@@ -8,19 +8,23 @@
 // sizes are in pixels at scale 1. everything in here is a float, themes ease from one to the other number by number
 namespace celosia::style {
 	namespace tones {
-		enum e_role { // the theme's own colors, and the ones worked out from the accent
-			accent,
-			accent_end,        // the other end of the accent's gradient
-			on_accent,         // dark or white, whichever stands out more from the accent
-			text,
-			idle, hovered, held, active, // of the frames
-			panel,             // t_theme::background_darker
-			frame,             // t_theme::frame_fill
-			background,
-			window,            // the background as the window draws it, see window::background_color()
-			role_count
+		struct t_role { // one of the theme's own colors, or of the ones worked out from the accent. it can be given to a draw list as it is
+			int index;
+			operator t_color() const; // what it is this frame
+			operator t_rgba() const;
+			constexpr operator std::ptrdiff_t() const { return index; } // in the arrays of all of them
 		};
-		inline constexpr const char* names[role_count] = { "accent", "accent_end", "on_accent", "text", "idle", "hovered", "held", "active", "panel", "frame", "background", "window" };
+		inline constexpr t_role accent{ 0 };
+		inline constexpr t_role accent_end{ 1 }; // the other end of the accent's gradient
+		inline constexpr t_role on_accent{ 2 };  // dark or white, whichever stands out more from the accent
+		inline constexpr t_role text{ 3 };
+		inline constexpr t_role idle{ 4 }, hovered{ 5 }, held{ 6 }, active{ 7 }; // of the frames
+		inline constexpr t_role panel{ 8 };      // t_theme::background_darker
+		inline constexpr t_role frame{ 9 };      // t_theme::frame_fill
+		inline constexpr t_role background{ 10 };
+		inline constexpr t_role window{ 11 };    // the background as the window draws it, see window::background_color()
+		inline constexpr const char* names[] = { "accent", "accent_end", "on_accent", "text", "idle", "hovered", "held", "active", "panel", "frame", "background", "window" };
+		inline constexpr int role_count = count(names);
 		inline t_vec4 colors[role_count]; // what they are this frame, style::apply() fills it in
 	}
 
@@ -32,7 +36,7 @@ namespace celosia::style {
 		float add[4] = {};                     // a color of its own
 
 		t_tone() {}
-		t_tone(tones::e_role role) { color[role] = opacity[role] = 1.f; }
+		t_tone(tones::t_role role) { color[role.index] = opacity[role.index] = 1.f; }
 		t_tone(const t_vec4& own) { add[0] = own.x; add[1] = own.y; add[2] = own.z; add[3] = own.w; }
 		t_tone(const t_color& own) : t_tone(own.value) {}
 		t_tone alpha(float alpha) const;                   // the same color with this alpha
@@ -42,6 +46,8 @@ namespace celosia::style {
 		operator t_color() const { return get(); }
 		operator t_rgba() const { return packed(get()); }
 	};
+	inline tones::t_role::operator t_color() const { return t_tone(*this).get(); }
+	inline tones::t_role::operator t_rgba() const { return packed(t_tone(*this).get()); }
 	inline float opacity = 1.f; // of what's drawn with tones, widgets::disabled lowers it
 	namespace tones { // as text, like in a theme's file: "accent alpha 0.3", "0.8 idle + 0.2 text", "#FF8000"
 		bool read(t_tone& tone, std::string_view text); // false when it isn't one, tone stays as it was

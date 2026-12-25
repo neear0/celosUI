@@ -339,14 +339,14 @@ void t_look::colors_to_pick(t_row& row) { // in a popup: the theme's own, which 
         tools::t_swatch colors[style::tones::role_count];
         int picked = -1;
         for (int i = 0; i < count(colors); i++) {
-            const t_tone role = (style::tones::e_role)i;
+            const t_tone role = style::tones::t_role{ i };
             const tools::t_there there;
             colors[i] = { style::tones::names[i], role.get() };
             if (memcmp(row.tone.color, role.color, sizeof(role.color)) == 0 && row.tone.add[0] == 0.f && row.tone.add[1] == 0.f && row.tone.add[2] == 0.f)
                 picked = i;
         }
         if (const int clicked = tools::theme_colors(colors, picked); clicked >= 0) {
-            const t_tone role = (style::tones::e_role)clicked;
+            const t_tone role = style::tones::t_role{ clicked };
             change(row, style::tones::write(own_alpha ? role.alpha(hundredths(row.tone.add[3])) : role));
         }
     }

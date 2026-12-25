@@ -7,7 +7,6 @@
 using namespace celosia;
 using core::costs::t_frame;
 using style::t_tone;
-using style::tones::e_role;
 
 static constexpr double every = 0.1; // seconds between two looks at it, numbers that change faster can't be read
 

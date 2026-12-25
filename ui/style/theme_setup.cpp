@@ -228,18 +228,18 @@ void celosia::style::apply() {
 		general::accent = themes::readable(general::main_color, themes::active.background, 7.f);
 
 	const themes::t_theme& theme = themes::active;
-	tones::colors[tones::accent] = general::accent;
-	tones::colors[tones::accent_end] = themes::rgb_accent(general::accent);
-	tones::colors[tones::on_accent] = themes::text_on(general::accent);
-	tones::colors[tones::text] = theme.text;
-	tones::colors[tones::idle] = theme.idle;
-	tones::colors[tones::hovered] = theme.hovered;
-	tones::colors[tones::held] = theme.held;
-	tones::colors[tones::active] = theme.active;
-	tones::colors[tones::panel] = theme.background_darker;
-	tones::colors[tones::frame] = theme.frame_fill;
-	tones::colors[tones::background] = theme.background;
-	tones::colors[tones::window] = window::background_color();
+	tones::colors[tones::accent.index] = general::accent;
+	tones::colors[tones::accent_end.index] = themes::rgb_accent(general::accent);
+	tones::colors[tones::on_accent.index] = themes::text_on(general::accent);
+	tones::colors[tones::text.index] = theme.text;
+	tones::colors[tones::idle.index] = theme.idle;
+	tones::colors[tones::hovered.index] = theme.hovered;
+	tones::colors[tones::held.index] = theme.held;
+	tones::colors[tones::active.index] = theme.active;
+	tones::colors[tones::panel.index] = theme.background_darker;
+	tones::colors[tones::frame.index] = theme.frame_fill;
+	tones::colors[tones::background.index] = theme.background;
+	tones::colors[tones::window.index] = window::background_color();
 }
 
 float celosia::style::window::rounding() {

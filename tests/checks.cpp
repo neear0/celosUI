@@ -755,6 +755,8 @@ static void customizing() {
     t_vec4 mixed = lerp(idle, text, 0.25f);
     mixed.w = 0.5f;
     report("", near(t_tone(tones::idle).mix(tones::text, 0.25f).alpha(0.5f).get(), mixed) && near(t_tone(t_color(255, 0, 0)).brightness(0.5f).get(), t_vec4(0.5f, 0.f, 0.f, 1.f)), "a tone mixes the theme's colors");
+    const std::vector<unsigned char> as_it_is = picture([] { core::drawlist()->fill_rect(t_vec2(100, 100), t_vec2(200, 200), style::tones::accent); });
+    report("", is(as_it_is, 150, 150, style::general::accent.value), "a draw list takes one of them as it is");
 
     // a theme of the app's own: everything eases over, a tone made of the theme's colors follows them
     const themes::t_theme before = themes::active;
