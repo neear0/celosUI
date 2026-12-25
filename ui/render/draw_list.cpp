@@ -325,7 +325,8 @@ void t_drawlist::fill_rect(const t_vec2& min, const t_vec2& max, t_rgba color, f
 		return;
 	if (rounding < 0.5f || corners == corners::none) { // nothing to fade when it's on whole pixels
 		const t_vec2 plain = own_shader ? frame.white : t_vec2(plain_uv, 0.f);
-		quad(min, max, plain, plain, color);
+		const t_vec2 far_away(30000.f, 30000.f); // no window goes there, and not every gpu can draw something much larger
+		quad(clamp(min, -far_away, far_away), clamp(max, -far_away, far_away), plain, plain, color);
 		return;
 	}
 	const float radius = fitting(max - min, rounding, corners);
