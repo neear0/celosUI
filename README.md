@@ -397,7 +397,7 @@ if (widgets::button("Save as..."))
 for (const std::string& path : dialog::picked("drawing"))
     write(path); // flower.draw, the ending is added when the user left it out
 ```
-It goes by a name of yours, so it can be opened from anywhere, also from inside a menu, and each name starts in the folder where it was the last time. `dialog::open_folder()` picks a folder. Paths are UTF-8 like all text, on Windows too: `path_of(path)` in `ui/system/paths.h` is what C++ opens, `utf8_of()` goes the other way. On Linux it's the desktop's portal that shows the window, over D-Bus. That's the one that's there for sandboxed programs as well, and GTK or Qt aren't needed for it.
+It goes by a name of yours, so it can be opened from anywhere, also from inside a menu, and each name starts in the folder where it was the last time. `dialog::open_folder()` picks a folder. Paths are UTF-8 like all text, on Windows too: `path_of(path)` in `ui/system/paths.h` is what C++ opens, `utf8_of()` goes the other way. `platform::show_in_folder(path)` shows one in the file manager, for what was just saved, and `platform::open_path(path)` opens it with the program the user has for it. On Linux it's the desktop's portal that shows the window, over D-Bus. That's the one that's there for sandboxed programs as well, and GTK or Qt aren't needed for it.
 
 Where there's no portal, as with many small window managers, or when it doesn't answer, CelosUI's own window comes up in place of it, and the app doesn't notice the difference:
 
