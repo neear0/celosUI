@@ -39,7 +39,9 @@ namespace celosia::markdown {
 	};
 	struct t_row { float y, height; };                         // of a table, with the room around what's in it
 	struct t_column { float x, width; int lines, lines_end; }; // of a row, the same
-	struct t_stop { int link, block; int rects, rects_end; };  // what the keyboard goes to: a link, which can go on in another line. or with link -1 the button that copies a block of code
+	enum e_stop { copy_code = -1, open_fold = -2 };            // buttons
+	const char* fold_text(const t_block& fold);                // "12 unchanged lines"
+	struct t_stop { int link, block; int rects, rects_end; };  // what the keyboard goes to: a link, which can go on in another line, or one of these
 	struct t_picture { int link; t_texture texture; t_vec2 size; };
 
 	struct t_box { // where a block is
@@ -51,6 +53,14 @@ namespace celosia::markdown {
 		int places = 0;      // how many there were before it, the ones from there on begin with it
 		int lines = 0, lines_end = 0, stops = 0, stops_end = 0;
 		int rows = 0, columns = 0, pieces = 0, rects = 0, shaped = 0, pictures = 0; // the first ones that are its own
+	};
+
+	struct t_sheet { // code that's all on one, like a diff: its blocks have nothing around them and are right under each other, with room on the left for the numbers and signs of the lines
+		bool on = false;
+		int digits = 0; // of the numbers, 0 for none
+		bool signs = false;
+		bool opens = true; // its folds can be opened, the rest always can
+		bool operator==(const t_sheet&) const = default;
 	};
 
 	struct t_layout {
@@ -65,9 +75,11 @@ namespace celosia::markdown {
 		std::vector<t_picture> pictures;
 		std::vector<float> indents;    // of what's in each place, from the side it begins on
 		float width = -1.f;            // what it's laid out for
+		t_sheet sheet;
+		float numbers_end = 0.f, signs = 0.f, code_begins = 0.f; // on a sheet, from its left
 
 		void changed(int block) { ready = smaller(ready, block); } // that one and what's after it, see t_document::read()
-		void update(const t_document& document, float width, bool from_right); // makes what isn't there. all of it when the width, the fonts or the look are others
+		void update(const t_document& document, float width, bool from_right, const t_sheet& sheet = {}); // makes what isn't there. all of it when the width, the fonts or the look are others
 		float height() const { return boxes.empty() ? 0.f : boxes.back().y + boxes.back().height; }
 		float used() const { return boxes.empty() ? 0.f : boxes.back().used; }
 
@@ -82,6 +94,7 @@ namespace celosia::markdown {
 		int at(const t_document& document, const t_line& line, float x, int* under); // the place between two characters that's closest to x. under: the one that's there
 		const std::vector<t_vec2>& parts(const t_document& document, const t_line& line, int from, int to); // from where to where the characters between them go. those can be several places in a line that goes both ways
 	private:
+		void place_columns();
 		int ready = 0; // how many boxes are as they should be
 		t_face faces[7][face_count];
 		std::vector<t_vec2> parts_found;

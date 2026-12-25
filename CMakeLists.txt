@@ -168,8 +168,10 @@ set(celosui_sources
     ui/code/patch.cpp
     ui/code/read_code.cpp
     ui/markdown/document_layout.cpp
+    ui/markdown/draw_document.cpp
     ui/markdown/read.cpp
     ui/markdown/read_text.cpp
+    ui/markdown/view.cpp
     ui/widgets/add_rect_filled_half_rounded.cpp
     ui/widgets/button.cpp
     ui/widgets/checkbox.cpp

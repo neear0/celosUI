@@ -374,9 +374,9 @@ namespace {
         }
 
         void add_code(const t_block& block, t_box& box) { // and html, that has nothing around it
-            const bool filled = block.kind == e_block::code;
+            const bool on_sheet = out.sheet.on, filled = block.kind == e_block::code && !on_sheet;
             const t_face face = out.face(0, code);
-            const float edge = filled ? pixels(look.block_padding) : 0.f, left = box.x + edge, width = larger(box.width - edge * 2.f, face.size);
+            const float edge = filled ? pixels(look.block_padding) : 0.f, left = box.x + (on_sheet ? out.code_begins : edge), width = larger(box.x + box.width - (on_sheet ? pixels(4.f) : edge) - left, face.size);
             const int first = (int)out.lines.size();
             float needs = 0.f; // of that
             if (filled) {
@@ -391,9 +391,9 @@ namespace {
             for (const char c : { 'i', 'M', ' ', '.' })
                 letter = font->GetCharAdvance((unsigned char)c) == letter ? letter : 0.f;
             const int fits = letter > 0.f ? (int)(width / letter) : -1;
-            const float gap = pixels(look.code_line_gap);
-            float y = box.y + edge + box.header;
-            for (int i = block.begin; i < block.end || i == block.begin; ) {
+            const float gap = pixels(look.code_line_gap), above = on_sheet ? whole(gap * 0.5f) : 0.f; // on a sheet the gap is left over and under each line
+            float y = box.y + edge + box.header + above;
+            for (int i = block.begin; i <= block.end; ) { // the last one can be empty too
                 const int end = smaller((int)text.find('\n', i), block.end);
                 unsigned char all = 0, lowest = 0xFF; // of its bytes
                 for (int k = i; k < end && end - i <= fits; k++) {
@@ -412,8 +412,8 @@ namespace {
             }
             for (int i = first; i < (int)out.lines.size(); i++)
                 needs = larger(needs, out.lines[i].width);
-            widest = larger(widest, out.width - box.width + edge * 2.f + needs);
-            box.height = y - gap + edge - box.y;
+            widest = larger(widest, out.width - box.width + (on_sheet ? left - box.x + pixels(4.f) : edge * 2.f) + needs);
+            box.height = y - (on_sheet ? above : gap) + edge - box.y;
         }
 
         float add_code_line(int begin, int end, const t_face& face, float left, float width, float y) { // with tabs, other letters than ascii's, or one that's too long
@@ -465,8 +465,16 @@ namespace {
             return y;
         }
 
+        void add_fold(const t_block& block, t_box& box) { // as wide as the room there is
+            const t_face& face = out.face(0, code);
+            box.height = whole(face.size * 1.5f);
+            if (out.sheet.opens || block.level > 0)
+                add_stop(open_fold, t_rect(box.x, box.y, box.x + box.width, box.y + box.height));
+            widest = larger(widest, out.code_begins + render::text::size(fold_text(block), nullptr, face.font).x);
+        }
+
         float gap_before(int b) const {
-            if (b == 0)
+            if (b == 0 || out.sheet.on)
                 return 0.f;
             const t_block& block = document.blocks[b], & before = document.blocks[b - 1];
             if (block.kind == e_block::heading && before.kind != e_block::heading)
@@ -522,6 +530,7 @@ namespace {
             }
             case e_block::code: case e_block::html: add_code(block, box); break;
             case e_block::table: add_table(block, box); break;
+            case e_block::fold: add_fold(block, box); break;
             case e_block::rule: box.height = larger(pixels(1.f), 1.f); break;
             }
             box.lines_end = (int)out.lines.size();
@@ -561,6 +570,15 @@ const t_face& t_layout::face(int level, unsigned char style) {
     return face;
 }
 
+const char* celosia::markdown::fold_text(const t_block& fold) {
+    const accessibility::t_words& words = accessibility::words;
+    if (fold.rows == 1)
+        return fold.level > 0 ? words.more_one : words.unchanged_one;
+    static char text[64];
+    snprintf(text, sizeof(text), fold.level > 0 ? words.more : words.unchanged, fold.rows);
+    return text;
+}
+
 bool t_layout::same_as_made(bool from_right) const {
     const style::themes::t_theme& theme = style::themes::active;
     const style::themes::t_font* const fonts[] = { &theme.fonts.bold, &theme.fonts.italic, &theme.fonts.bold_italic, &theme.fonts.code };
@@ -572,7 +590,20 @@ bool t_layout::same_as_made(bool from_right) const {
         && memcmp((const char*)&made_with.look + colors, (const char*)&theme.markdown + colors, sizeof(theme.markdown) - colors) == 0;
 }
 
-void t_layout::update(const t_document& document, float room, bool from_right) {
+void t_layout::place_columns() {
+    const float letter = face(0, code).font->advance('0');
+    code_begins = larger(rounded(style::themes::active.markdown.block_padding * style::scale), 1.f);
+    if (sheet.digits > 0) {
+        numbers_end = code_begins + letter * sheet.digits;
+        code_begins = numbers_end + whole(letter * 1.5f);
+    }
+    if (sheet.signs) {
+        signs = code_begins;
+        code_begins += letter * 2.f;
+    }
+}
+
+void t_layout::update(const t_document& document, float room, bool from_right, const t_sheet& on) {
     if (!same_as_made(from_right)) {
         const style::themes::t_fonts& fonts = style::themes::active.fonts;
         made_with = { core::font(), resources::fonts::version, core::font_size(), style::scale, from_right, { fonts.bold, fonts.italic, fonts.bold_italic, fonts.code }, style::themes::active.markdown };
@@ -581,10 +612,13 @@ void t_layout::update(const t_document& document, float room, bool from_right) {
                 face = {};
         ready = 0;
     }
-    if (width != room) {
+    if (width != room || sheet != on) {
         width = room;
+        sheet = on;
         ready = 0;
     }
+    if (ready == 0 && sheet.on)
+        place_columns();
     for (int i = 0, block = 0; i < (int)pictures.size(); i++) { // one came, or is another one now
         while (block + 1 < (int)boxes.size() && boxes[block + 1].pictures <= i)
             block++;

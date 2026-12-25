@@ -33,6 +33,10 @@ static void raise_contrast(celosia::style::themes::t_theme& theme) {
 	theme.markdown.language = theme.markdown.quote = theme.markdown.marker = theme.markdown.block_border = text;
 	theme.markdown.quote_bar = theme.markdown.line = faint;
 	theme.markdown.code_fill = t_tone(tones::text).alpha(0.2f);
+	for (t_tone* const word : { &theme.code.keyword, &theme.code.type, &theme.code.function, &theme.code.text, &theme.code.value, &theme.code.special, &theme.diff.plus, &theme.diff.minus })
+		*word = word->mix(tones::text, 0.4f);
+	theme.code.comment = t_tone(tones::text).alpha(0.8f);
+	theme.diff.number = theme.diff.fold_text = text;
 	theme.popup.tint = tones::panel;
 	theme.dialog.behind = t_color(0, 0, 0, 200);
 	theme.snap.border = accent;
