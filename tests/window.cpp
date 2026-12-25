@@ -1,5 +1,6 @@
 #include "../ui/ui.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdlib>
 #include <thread>
@@ -13,6 +14,7 @@
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/extensions/sync.h>
+#include "input_method.h"
 #endif
 
 // checks a real window: its size, maximized and full screen, and moving and resizing it with the real mouse. it takes the
@@ -590,9 +592,139 @@ static void several_windows(const t_rect& rect) { // the first one is there
     shown = draw;
 }
 
+static std::string texts[3]; // in the first window, in the other one and a password
+static bool submitted = false;
+
+static void draw_texts(const char* window, const char* label, std::string* text, bool password) {
+    window::begin(window, t_vec2(0.f, 0.f), ui::size);
+    render::titlebar();
+    render::groupbox::begin("Texts");
+    submitted |= widgets::text_box(label, text).submitted;
+    if (password)
+        widgets::text_box("Password", &texts[2], { .password = true });
+    render::groupbox::end();
+    window::end();
+}
+
+static t_rect box_of(const char* label) { // in the window that's worked with, on the screen
+    const std::shared_ptr<accessibility::t_description> description = accessibility::description();
+    const std::lock_guard lock(accessibility::tree_mutex);
+    for (const accessibility::t_node& node : description->tree().nodes)
+        if (node.name == label)
+            return t_rect(node.rect.Min + platform::window_rect().Min, node.rect.Max + platform::window_rect().Min);
+    return {};
+}
+
+#ifdef _WIN32
+static void typing(const t_rect& rect) {
+    accessibility::listen(true);
+    shown = [] { draw_texts("window checks", "Text", &texts[0], true); };
+    platform::set_window_rect(rect);
+    settle();
+    click(box_of("Text").GetCenter());
+    for (const BYTE key : { (BYTE)'A', (BYTE)'B', (BYTE)VK_TAB, (BYTE)'C', (BYTE)'D' }) { // all at once, like a password manager
+        keybd_event(key, 0, 0, 0);
+        keybd_event(key, 0, KEYEVENTF_KEYUP, 0);
+    }
+    report(run([] { return texts[0] == "ab" && texts[2] == "cd"; }), "what's typed after tab goes to the next text box, however fast that comes");
+    accessibility::listen(false);
+}
+#else
+static t_input_method* method = nullptr;
+
+static void key(const char* name) {
+    if (std::system((std::string("xdotool key ") + name).c_str()))
+        printf("xdotool didn't work\n");
+}
+
+static void input_methods(const t_rect& rect) { // like the ones for chinese, japanese and korean, see input_method.h
+    accessibility::listen(true);
+    shown = [] { draw_texts("window checks", "Text", &texts[0], true); };
+    platform::set_window_rect(rect);
+    settle();
+    const auto composes = [](const char* letters, const char* text, int which = 0) { // and what was typed before
+        return run([=] { return input::composition() == letters && texts[which] == text; });
+    };
+    const t_rect box = box_of("Text"), password = box_of("Password");
+    click(box.GetCenter());
+    key("a b");
+    int from, to;
+    bool ok = composes("ab", "");
+    input::composition_marked(&from, &to);
+    report(ok && input::composition_cursor() == 2 && from == 1 && to == 2, "what an input method puts together shows where it's typed");
+    int at[4];
+    {
+        const std::lock_guard lock(method->mutex);
+        std::copy(std::begin(method->at), std::end(method->at), at);
+    }
+    report(box.Contains(t_vec2((float)at[0], (float)at[1])) && box.Contains(t_vec2((float)(at[0] + at[2]), (float)(at[1] + at[3]))), "it knows where on the screen that is");
+    key("BackSpace");
+    report(composes("a", ""), "a key it uses does nothing else");
+    key("space c Return");
+    report(composes("", "AC") && run([] { return submitted; }), "it types what's done, then enter arrives");
+
+    key("d");
+    composes("d", "AC");
+    click(t_vec2(box.Min.x + 12.f, box.GetCenter().y));
+    report(composes("", "ACd"), "a click in the text finishes a word, once");
+    key("Home e");
+    composes("e", "ACd");
+    const int asked = method->keys;
+    key("--delay 0 Tab p q"); // all at once, like a password manager
+    report(run([] { return texts[0] == "EACd"; }) && input::composition().empty(), "so does tab");
+    report(run([] { return texts[2] == "pq"; }) && method->keys == asked + 1, "it doesn't see what's typed into a password box, however fast that comes");
+
+    static const char* const name = "Other texts";
+    windows::open(name, t_vec2(320.f, 200.f), [] { draw_texts("other texts", "More", &texts[1], false); });
+    run([] { return windows::state(name) != nullptr; });
+    settle();
+    texts[0].clear();
+    click(box.GetCenter());
+    key("f");
+    ok = composes("f", "");
+    const auto more = [] {
+        const ui::meanwhile in(windows::state(name));
+        return box_of("More");
+    };
+    click(more().GetCenter());
+    ok &= run([] { return texts[0] == "f"; });
+    key("g space");
+    report(ok && run([] { return texts[1] == "G"; }) && texts[0] == "f", "each window has its own, and one that loses the focus keeps what was there");
+    windows::close(name);
+    settle();
+
+    texts[0].clear();
+    click(box.GetCenter());
+    key("h");
+    ok = composes("h", "");
+    method->stop();
+    ok &= composes("", "h");
+    key("i");
+    report(ok && composes("", "hi"), "when it stops what was put together stays, and the keys type letters");
+    method->start();
+    run([] { return false; }, 1.f); // it's looked for once in a while
+    key("j");
+    report(composes("j", "hi"), "it's found again");
+    method->hangs = true;
+    key("k");
+    ok = !run([] { return texts[0] != "hi"; }, 1.f);
+    report(ok && run([] { return texts[0] == "hijk"; }, 5.f), "when it doesn't answer the keys type letters after a while");
+    method->hangs = false;
+    run([] { return false; }, 0.5f);
+    key("l");
+    report(composes("l", "hijk"), "until it does");
+    key("space");
+    settle();
+    accessibility::listen(false);
+}
+#endif
+
 int main() {
 #ifdef _WIN32
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+#else
+    t_input_method made;
+    method = &made;
 #endif
     initialize::context();
     platform::resizable = true;
@@ -919,6 +1051,11 @@ int main() {
     }
 #endif
 
+#ifdef _WIN32
+    typing(rect);
+#else
+    input_methods(rect);
+#endif
     several_windows(rect);
     press(0);
     report(!platform::poll(), "the last one closes it, which ends the loop, with another window still open");
