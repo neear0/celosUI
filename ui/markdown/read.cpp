@@ -698,11 +698,12 @@ int t_document::read(std::string_view from, bool more) {
         reader.close(0);
         open_end = growing && !blocks.empty() && (open_leaf ? blocks.size() > before : blocks.back().source == at && blocks.back().kind == e_block::heading);
     };
+    static const t_point start; // copied from, what's in last keeps its memory
     if (!goes_on)
-        last = t_point();
+        last = start;
     read_blocks();
     if (last.blocks > 0 && !std::equal(definitions.begin() + last.definitions, definitions.end(), definitions_before.begin(), definitions_before.end())) { // what goes by their names can be anywhere
-        last = t_point();
+        last = start;
         read_blocks();
     }
     by_label.resize(definitions.size());

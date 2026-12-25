@@ -49,6 +49,8 @@ namespace {
         FIELD_AS(markdown.headings[3], "markdown.heading_4"), FIELD_AS(markdown.headings[4], "markdown.heading_5"), FIELD_AS(markdown.headings[5], "markdown.heading_6"),
         FIELD(markdown.code_size), FIELD(markdown.line_gap), FIELD(markdown.code_line_gap), FIELD(markdown.gap), FIELD(markdown.gap_items), FIELD(markdown.gap_heading), FIELD(markdown.indent), FIELD(markdown.quote_indent),
         FIELD(markdown.quote_width), FIELD(markdown.code_gap), FIELD(markdown.block_padding), FIELD(markdown.cell_padding), FIELD(markdown.cell_gap),
+        FIELD(code.keyword), FIELD(code.type), FIELD(code.function), FIELD(code.text), FIELD(code.value), FIELD(code.comment), FIELD(code.special),
+        FIELD(diff.added), FIELD(diff.removed), FIELD(diff.added_words), FIELD(diff.removed_words), FIELD(diff.plus), FIELD(diff.minus), FIELD(diff.number), FIELD(diff.name), FIELD(diff.fold), FIELD(diff.fold_text),
         FIELD(scrollbar.track), FIELD(scrollbar.grab),
         FIELD(focus.color), FIELD(focus.gap), FIELD(focus.thickness), FIELD(focus.speed),
         FIELD(groupbox.fill), FIELD(groupbox.title_start), FIELD(groupbox.title_end), FIELD(groupbox.title_minimal), FIELD(groupbox.text), FIELD(groupbox.border), FIELD(groupbox.border_size), FIELD(groupbox.slide),
