@@ -115,15 +115,9 @@ static bool connect() {
 static const char* const service = "org.freedesktop.IBus", * const of_context = "org.freedesktop.IBus.InputContext";
 
 static uint32_t call(const std::string& path, const char* interface, const char* member, const char* signature, const t_writer& values, bool wants_answer) {
-    t_message message;
+    t_message message = call_to(service, path, interface, member, signature, values);
     message.wants_answer = wants_answer;
     message.starts = false; // fcitx's session has ibus installed as well, maybe
-    message.destination = service;
-    message.path = path;
-    message.interface = interface;
-    message.member = member;
-    message.signature = signature;
-    message.body = values.bytes;
     return bus.send(std::move(message));
 }
 
@@ -216,13 +210,6 @@ static void give_back() { // in the order they came
         if (!key.used || key.event.type == KeyRelease) // glfw doesn't mind when something goes up that never went down
             give(key.event);
     }
-}
-
-static int bytes_of(const std::string& text, int letters) { // the first ones in there
-    int at = 0;
-    for (; letters > 0 && at < (int)text.size(); letters--)
-        for (at++; at < (int)text.size() && (text[at] & 0xC0) == 0x80; at++);
-    return at;
 }
 
 static void show() {

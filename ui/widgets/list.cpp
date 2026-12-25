@@ -134,7 +134,7 @@ void celosia::widgets::list(const char* label, int count, void (*row)(void* data
 
     const ImGuiID list_id = core::id(label);
     core::push_id(label);
-    accessibility::begin(list_id, accessibility::e_role::list, label);
+    accessibility::begin(list_id, accessibility::e_role::list, label, { .count = count });
     int keyboard = -1; // the row it's in. it may have come there after that was built, the ones next to it have to be there when the next key comes
     for (const t_built& row : l.built)
         if (core::keyboard_from() >= row.from && core::keyboard_from() < row.to)

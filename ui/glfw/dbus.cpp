@@ -1,6 +1,7 @@
 #include "dbus.h"
 #include <algorithm>
 #include <cstdlib>
+#include <utility>
 
 using namespace celosia_glfw::dbus;
 
@@ -143,6 +144,7 @@ std::string celosia_glfw::dbus::pack(const t_message& message) {
         out.number(message.answers);
     }
     field(field_destination, "s", message.destination);
+    field(field_sender, "s", message.sender);
     field(field_signature, "g", message.signature);
     out.end_array(fields);
     out.align(8);
@@ -193,9 +195,56 @@ size_t celosia_glfw::dbus::unpack(std::string_view bytes, t_message& message) {
     return header + body;
 }
 
+t_message celosia_glfw::dbus::call_to(const std::string& destination, const std::string& path, const std::string& interface, const std::string& member, const std::string& signature, const t_writer& values) {
+    t_message out;
+    out.destination = destination;
+    out.path = path;
+    out.interface = interface;
+    out.member = member;
+    out.signature = signature;
+    out.body = values.bytes;
+    return out;
+}
+
+t_message celosia_glfw::dbus::answer_to(const t_message& call, const char* wrong) {
+    t_message out;
+    out.type = wrong ? t_message::error : t_message::answer;
+    out.answers = call.serial;
+    out.destination = call.sender;
+    if (wrong) {
+        t_writer why;
+        why.text(call.path + " can't answer " + call.member);
+        out.error_name = std::string("org.freedesktop.DBus.Error.") + wrong;
+        out.signature = "s";
+        out.body = std::move(why.bytes);
+    }
+    return out;
+}
+
+int celosia_glfw::dbus::bytes_of(std::string_view text, int letters) {
+    int at = 0;
+    for (; letters > 0 && at < (int)text.size(); letters--)
+        for (at++; at < (int)text.size() && (text[at] & 0xC0) == 0x80; at++);
+    return at;
+}
+
+int celosia_glfw::dbus::letters_of(std::string_view text, int bytes) {
+    return (int)std::count_if(text.begin(), text.begin() + std::clamp(bytes, 0, (int)text.size()), [](char c) { return (c & 0xC0) != 0x80; });
+}
+
+static const char* const itself = "org.freedesktop.DBus", * const its_path = "/org/freedesktop/DBus"; // the bus
+
+void t_connection::watch(const std::string& signals) {
+    t_writer rule;
+    rule.text("type='signal'," + signals);
+    send(call_to(itself, its_path, itself, "AddMatch", "s", rule));
+}
+void t_connection::watch_name(const std::string& name) { watch(std::string("sender='") + itself + "',member='NameOwnerChanged',arg0='" + name + "'"); }
+
 #ifdef _WIN32 // nobody's there
-bool t_connection::open(const std::string&, std::function<void(t_message&)>) { return false; }
+bool t_connection::open(const std::string&, std::function<void(t_message&)>, std::function<int()>) { return false; }
 uint32_t t_connection::send(t_message) { return 0; }
+void t_connection::poke() {}
 void t_connection::close() {}
 bool celosia_glfw::dbus::runs(const std::string&) { return false; }
 std::string celosia_glfw::dbus::session_address() { return ""; }
@@ -263,7 +312,7 @@ bool celosia_glfw::dbus::runs(const std::string& addresses) {
     return socket >= 0;
 }
 
-bool t_connection::open(const std::string& addresses, std::function<void(t_message&)> take) {
+bool t_connection::open(const std::string& addresses, std::function<void(t_message&)> take, std::function<int()> rest) {
     close();
     socket = connected_to(addresses);
     if (socket < 0)
@@ -273,7 +322,7 @@ bool t_connection::open(const std::string& addresses, std::function<void(t_messa
         return false;
     }
     closing = false;
-    thread = std::thread([this, take = std::move(take)] { run(take); });
+    thread = std::thread([this, take = std::move(take), rest = std::move(rest)] { run(take, rest); });
     return true;
 }
 
@@ -281,10 +330,10 @@ void t_connection::close() {
     if (!thread.joinable())
         return;
     closing = true;
-    (void)!::write(wake[1], "", 1);
+    poke();
     thread.join();
-    for (const int file : { socket, wake[0], wake[1] })
-        ::close(file);
+    for (int* const file : { &socket, &wake[0], &wake[1] })
+        ::close(std::exchange(*file, -1));
     name.clear();
     out.clear();
     last_serial = 0;
@@ -299,9 +348,11 @@ uint32_t t_connection::send(t_message message) {
     if (connected)
         write_out();
     if (!out.empty())
-        (void)!::write(wake[1], "", 1); // the thread waits until it takes more
+        poke(); // the thread waits until it takes more
     return message.serial;
 }
+
+void t_connection::poke() { (void)!::write(wake[1], "", 1); }
 
 void t_connection::write_out() {
     ssize_t written;
@@ -340,11 +391,8 @@ bool t_connection::greet() { // says who it is, the bus only lets in the user's 
     }
     if (!line.starts_with("OK"))
         return false;
-    t_message hello;
+    t_message hello = call_to(itself, its_path, itself, "Hello");
     hello.serial = 1;
-    hello.destination = hello.interface = "org.freedesktop.DBus";
-    hello.path = "/org/freedesktop/DBus";
-    hello.member = "Hello";
     const std::lock_guard lock(mutex);
     out = "BEGIN\r\n" + pack(hello) + out;
     last_serial = std::max(last_serial, 1u);
@@ -353,7 +401,7 @@ bool t_connection::greet() { // says who it is, the bus only lets in the user's 
     return true;
 }
 
-void t_connection::run(const std::function<void(t_message&)>& take) {
+void t_connection::run(const std::function<void(t_message&)>& take, const std::function<int()>& rest) {
     std::string in;
     char bytes[16384];
     for (bool works = greet(); works; ) {
@@ -366,6 +414,8 @@ void t_connection::run(const std::function<void(t_message&)>& take) {
                 from += length;
                 if (message.answers == 1)
                     name = message.type == t_message::answer ? t_reader{ .bytes = message.body }.text() : std::string_view();
+                else if (message.type == t_message::call && message.interface == "org.freedesktop.DBus.Peer") // whether anybody's there. at-spi forgets a program that doesn't say so
+                    send(answer_to(message, message.member == "Ping" ? nullptr : "UnknownMethod"));
                 else
                     take(message);
             }
@@ -375,11 +425,12 @@ void t_connection::run(const std::function<void(t_message&)>& take) {
         }
         if (got == 0 || (errno != EAGAIN && errno != EINTR))
             break;
+        const int longest = rest ? rest() : -1;
         mutex.lock();
         write_out();
         const short events = out.empty() ? POLLIN : POLLIN | POLLOUT;
         mutex.unlock();
-        works = wait(events, -1);
+        works = wait(events, longest) || (longest >= 0 && !closing);
     }
     mutex.lock();
     connected = false;

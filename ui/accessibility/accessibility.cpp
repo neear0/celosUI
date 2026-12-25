@@ -1,17 +1,19 @@
 #include "../ui.h"
 #include <algorithm>
+#include <climits>
 
 // the settings, and the description of a frame: a tree of what's on it, made anew every frame while something reads it.
 // there are two, the one readers see and the one being made, they change places at the end of the frame
 
 using namespace celosia::accessibility;
 
-static std::atomic<bool> wanted = false;
+static std::atomic<int> wanted = 0; // 1: by the app, 2: by the system's readers
 static std::shared_ptr<t_description> own; // of the ui that's worked with, null until something wants it
 static std::vector<int> parents;    // what's being filled, the last one is where the next goes
 static int last_node = -1;
 static t_action action;             // this frame's
 static int waited = 0;              // frames, for what's pressed to scroll into view
+static int passed_over = 0;         // frames in which the keyboard went elsewhere
 static const ImGuiID root_id = 1;
 
 const t_node* t_tree::find(ImGuiID id) const {
@@ -26,6 +28,47 @@ const t_node* t_tree::focused() const {
     return nullptr;
 }
 
+const t_node* t_tree::at(ImVec2 pos) const {
+    const t_node* found = nullptr;
+    int level = -1;
+    for (int i = 1; i < count; i++) {
+        const t_node& node = nodes[i];
+        const int over = node.floating ? INT_MAX : node.level;
+        if (over >= level && node.rect.Contains(pos) && !(node.state & (state_hidden | state_repeats))) {
+            found = &node;
+            level = over;
+        }
+    }
+    return found;
+}
+
+std::pair<int, int> t_tree::position(const t_node& node) const {
+    if (!can_be_picked(node.role) && node.role != e_role::menu_item)
+        return { node.position, node.count };
+    std::pair<int, int> out = { 0, 0 };
+    for (int i = nodes[node.parent].first; i >= 0; i = nodes[i].next) {
+        out.second += nodes[i].role == node.role;
+        if (&nodes[i] == &node)
+            out.first = out.second;
+    }
+    return out;
+}
+
+bool celosia::accessibility::is_picked_from(e_role role) { return role == e_role::list || role == e_role::choices || role == e_role::tabs; }
+bool celosia::accessibility::can_be_picked(e_role role) { return role == e_role::option || role == e_role::choice || role == e_role::tab; }
+bool celosia::accessibility::can_press(const t_node& node) { return node.role == e_role::button || node.role == e_role::message || (node.role == e_role::menu_item && !(node.state & state_opens)); }
+bool celosia::accessibility::can_toggle(const t_node& node) { return node.role == e_role::checkbox || node.role == e_role::toggle || (node.role == e_role::menu_item && node.state & state_checkable); }
+bool celosia::accessibility::has_range(const t_node& node) { return (node.role == e_role::slider || node.role == e_role::number || node.role == e_role::progress) && node.max > node.min; }
+bool celosia::accessibility::has_text(const t_node& node) { return node.role == e_role::text_box || node.role == e_role::number; }
+
+const t_node* celosia::accessibility::suggested(const t_tree& tree) {
+    if (const t_node* const box = tree.focused(); box && has_text(*box))
+        for (int i = tree.count - 1; i > 0; i--)
+            if (const t_node& node = tree.nodes[i]; node.role == e_role::option && node.floating && node.state & state_picked)
+                return &node;
+    return nullptr;
+}
+
 std::shared_ptr<t_description> celosia::accessibility::description() {
     if (!own)
         own = std::make_shared<t_description>();
@@ -34,10 +77,12 @@ std::shared_ptr<t_description> celosia::accessibility::description() {
 
 const t_tree& celosia::accessibility::tree() { return description()->tree(); }
 
-void celosia::accessibility::listen(bool always) {
-    if (wanted.exchange(always) != always)
-        ui::wake();
+static void want(int who, bool on) {
+    if (((on ? wanted.fetch_or(who) : wanted.fetch_and(~who)) & who) != (on ? who : 0))
+        celosia::ui::wake();
 }
+void celosia::accessibility::listen(bool always) { want(1, always); }
+void celosia::accessibility::system_asks(bool on) { want(2, on); }
 
 void celosia::accessibility::t_description::perform(t_action what) {
     {
@@ -255,7 +300,14 @@ void celosia::accessibility::new_frame() {
     more_contrast = high_contrast == on || (high_contrast == follow_system && system.high_contrast);
 
     act();
-    active = wanted;
+    active = wanted != 0;
+    if (!active && own && own->tree().count > 0) { // it says nothing anymore, rather than what was there
+        const std::lock_guard lock(tree_mutex);
+        for (t_tree& tree : own->trees) {
+            tree.count = 0;
+            tree.ids.clear();
+        }
+    }
     parents.clear();
     last_node = -1;
     if (active) {
@@ -270,9 +322,16 @@ void celosia::accessibility::new_frame() {
     }
 }
 
-void celosia::accessibility::end_frame() {
+void celosia::accessibility::end_frame(bool stayed) {
     if (!active)
         return;
+    // what the keyboard goes to was drawn before what brought it there was: a combo still says that it's open, and what was picked
+    // before. the next frame has that right, so this one isn't shown to anybody
+    if (!stayed && own->tree().count > 0 && passed_over < 3) {
+        passed_over++;
+        return;
+    }
+    passed_over = 0;
     t_tree& tree = building();
     const ImGuiID keyboard = core::keyboard_item();
     for (int i = tree.count - 1; i > 0; i--) { // from the inside out
@@ -333,4 +392,4 @@ void celosia::accessibility::end_frame() {
     platform::describe(building(), own->tree());
 }
 
-static const celosia::ui::t_kept kept(own, parents, last_node, action, waited, announced);
+static const celosia::ui::t_kept kept(own, parents, last_node, action, waited, passed_over, announced);

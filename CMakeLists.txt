@@ -246,8 +246,10 @@ elseif(CELOSUI_PLATFORM STREQUAL "glfw")
     find_program(CELOSUI_GLSLANG glslangValidator HINTS $ENV{VULKAN_SDK}/bin REQUIRED)
 
     list(APPEND celosui_sources
+        ui/glfw/atspi.cpp
         ui/glfw/blur_x11.cpp
         ui/glfw/dbus.cpp
+        ui/glfw/desktop.cpp
         ui/glfw/drag_x11.cpp
         ui/glfw/effects_vulkan.cpp
         ui/glfw/ibus.cpp

@@ -1,0 +1,11 @@
+#pragma once
+#include "ui_glfw.h"
+
+// what the user set up in the desktop on linux, see desktop.cpp
+
+namespace celosia_glfw::desktop {
+	void ask();                                              // from here on it's known, a moment later
+	const celosia::platform::t_preferences& preferences();   // less movement and more contrast
+	bool readers_moved(std::string* address);                // true when screen readers were turned on or off since the last time, and where they are now. empty: off
+	void close();
+}
