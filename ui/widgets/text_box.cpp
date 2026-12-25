@@ -566,7 +566,8 @@ namespace {
     }
 }
 
-static widgets::t_text_result edit_text(const char* label, std::string* text, int rows, const widgets::t_text_options& options, bool from_number) {
+enum e_holds { holds_text, holds_number, holds_new_number }; // new: it was stepped to
+static widgets::t_text_result edit_text(const char* label, std::string* text, int rows, const widgets::t_text_options& options, e_holds holds) {
     const bool area = rows > 0;
     const ImVec2 padding = style::frame::size_padding, inner = style::general::inner_spacing;
     const float rounding = (float)style::general::rounding, scale = style::scale;
@@ -663,6 +664,10 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         }
         else if (size > before)
             follow(before, 0);
+        if (holds == holds_new_number) { // what's typed next replaces it
+            state.anchor = 0;
+            state.cursor = size;
+        }
     }
 
     const auto lines_of = [&](const std::string& of) {
@@ -767,7 +772,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         if (!clicked && !area) // the keyboard came here, typing replaces what's there
             editor.move((int)text->size(), false), state.anchor = 0;
     }
-    if (std::string given, kept; !from_number && !options.read_only && accessibility::given_text(id, &given)) {
+    if (std::string given, kept; holds == holds_text && !options.read_only && accessibility::given_text(id, &given)) {
         clean(kept, given, area, options);
         editor.replace(0, (int)text->size(), std::move(kept));
     }
@@ -1095,13 +1100,13 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         core::layout(ImVec2(0.f, IM_TRUNC(state.lines.size() * line_height)));
         core::end_surface();
     }
-    if (left_now && (options.password || from_number)) // nothing of a password stays behind
+    if (left_now && (options.password || holds != holds_text)) // nothing of a password stays behind
         states.erase(id);
     return result;
 }
 
 widgets::t_text_result celosia::widgets::text_box(const char* label, std::string* text, const t_text_options& options) {
-    return edit_text(label, text, 0, options, false);
+    return edit_text(label, text, 0, options, holds_text);
 }
 
 widgets::t_text_result celosia::widgets::text_area(const char* label, std::string* text, int lines, const t_text_options& options) {
@@ -1109,7 +1114,7 @@ widgets::t_text_result celosia::widgets::text_area(const char* label, std::strin
     in_lines.password = false;
     if (lines <= 0)
         lines = (int)((core::available().y - style::frame::size_padding.y * 2.f) / core::font_size());
-    return edit_text(label, text, ImMax(lines, 1), in_lines, false);
+    return edit_text(label, text, ImMax(lines, 1), in_lines, holds_text);
 }
 
 static std::string formatted_given;
@@ -1144,7 +1149,7 @@ static bool number_box(const char* label, T* v, T min, T max, T step, bool (*all
     widgets::t_text_options options;
     options.allow = allow;
     if (core::measuring()) {
-        edit_text(label, &showing, 0, options, true);
+        edit_text(label, &showing, 0, options, holds_number);
         return false;
     }
     const bool editing = core::editing(id);
@@ -1152,7 +1157,7 @@ static bool number_box(const char* label, T* v, T min, T max, T step, bool (*all
         typing_in = id;
         show();
     }
-    bool reverted = false;
+    bool reverted = false, stepped = false;
     if (editing && input::focused())
         for (const input::t_typed& typed : input::typed()) {
             reverted |= typed.key == keys::escape;
@@ -1163,6 +1168,7 @@ static bool number_box(const char* label, T* v, T min, T max, T step, bool (*all
             const double to = (double)*v + (double)step * by * (typed.shift ? 10 : 1); // doesn't overflow
             *v = to <= (double)min ? min : to >= (double)max ? max : (T)to;
             show();
+            stepped = true;
         }
     if (reverted)
         show();
@@ -1181,7 +1187,7 @@ static bool number_box(const char* label, T* v, T min, T max, T step, bool (*all
             format(showing, *v);
         }
     }
-    const widgets::t_text_result result = edit_text(label, typing_in == id ? &typing : &showing, 0, options, true);
+    const widgets::t_text_result result = edit_text(label, typing_in == id ? &typing : &showing, 0, options, stepped ? holds_new_number : holds_number);
     if (accessibility::active)
         accessibility::number((float)*v, (float)min, (float)max, (float)step);
     if (typing_in == id && (result.submitted || !editing)) {

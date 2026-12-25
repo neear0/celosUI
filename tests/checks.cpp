@@ -1586,6 +1586,10 @@ static void typing() {
     const float typed = value;
     press_key(keys::up, items);
     const float stepped = value;
+    press_key(keys::up, items); // that's longer
+    type("7", items);
+    press_key(keys::enter, items);
+    report("", value == 7.f, "what's typed after a step replaces all of it");
     type("99", items);
     press_key(keys::tab, items);
     frame(items);
