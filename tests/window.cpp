@@ -640,6 +640,30 @@ static t_rect box_of(const char* label) { // in the window that's worked with, o
     return {};
 }
 
+#ifndef _WIN32
+struct t_opener { // in place of xdg-open, it only says what it was asked to open
+    std::string folder, path = getenv("PATH");
+    t_opener() {
+        char made[] = "/tmp/celosui_XXXXXX";
+        folder = mkdtemp(made);
+        std::ofstream(folder + "/xdg-open") << "#!/bin/sh\necho \"$@\" > " << folder << "/opened\n";
+        std::filesystem::permissions(folder + "/xdg-open", std::filesystem::perms::owner_all);
+        setenv("PATH", (folder + ":" + path).c_str(), 1);
+    }
+    ~t_opener() {
+        setenv("PATH", path.c_str(), 1);
+        std::filesystem::remove_all(folder);
+    }
+    bool got(const std::string& what) const {
+        return run([&] {
+            std::string opened;
+            std::getline(std::ifstream(folder + "/opened"), opened);
+            return opened == what;
+        });
+    }
+};
+#endif
+
 static void links(const t_rect& rect) { // in a text, they open in the browser
     accessibility::listen(true);
     shown = [] {
@@ -656,19 +680,9 @@ static void links(const t_rect& rect) { // in a text, they open in the browser
     mouse_to(link);
     report(ui::cursor == ui::cursor_hand, "the mouse is a hand over a link");
 #ifndef _WIN32
-    char folder[] = "/tmp/celosui_XXXXXX"; // with something in it that says it's the browser
-    const std::string in = mkdtemp(folder), path = getenv("PATH");
-    std::ofstream(in + "/xdg-open") << "#!/bin/sh\necho \"$@\" > " << in << "/opened\n";
-    std::filesystem::permissions(in + "/xdg-open", std::filesystem::perms::owner_all);
-    setenv("PATH", (in + ":" + path).c_str(), 1);
+    const t_opener browser;
     click(link);
-    report(run([&] {
-        std::string opened;
-        std::getline(std::ifstream(in + "/opened"), opened);
-        return opened == "https://example.com/?a=%271%27&b=2";
-    }), "which opens in the browser");
-    setenv("PATH", path.c_str(), 1);
-    std::filesystem::remove_all(in);
+    report(browser.got("https://example.com/?a=%271%27&b=2"), "which opens in the browser");
 #endif
     for (int i = 0; i < ui::cursor_count; i++)
         platform::set_cursor((ui::e_cursor)i);
@@ -1071,6 +1085,22 @@ static void files_to_pick(const t_rect& rect) { // in the desktop's own window, 
     settle();
     windows::close(own);
     picked("pictures");
+}
+
+static void files_elsewhere(const t_rect& rect) { // in the program the user has for them, and in the file manager
+    platform::set_window_rect(rect);
+    settle();
+    const t_opener opener;
+    const std::string folder = opener.folder + "/a folder", file = folder + "/n\xC3\xB6tes.txt";
+    std::filesystem::create_directory(folder);
+    std::ofstream(file) << "notes";
+    report(platform::open_path(file) && opener.got(file), "a file opens with the program for it");
+    const auto shows = [](const std::string& what) { return run([&] { return reader->asks("ShowItems([\"file://" + what + "\"] \"\")"); }); };
+    report(platform::show_in_folder(file) && shows(opener.folder + "/a%20folder/n%C3%B6tes.txt") && platform::show_in_folder(folder + "/") && shows(opener.folder + "/a%20folder"), "the file manager shows where it is");
+    report(!platform::open_path(folder + "/nothing") && !platform::show_in_folder("") && opener.got(file), "nothing is opened for what isn't there");
+    reader->has_file_manager = false;
+    report(platform::show_in_folder(file) && opener.got(folder), "without one that can, the folder opens");
+    reader->has_file_manager = true;
 }
 
 static void given_files(const t_rect& rect) { // by other programs, see giver.h
@@ -1580,6 +1610,7 @@ int main() {
 #else
     input_methods(rect);
     files_to_pick(rect);
+    files_elsewhere(rect);
     given_files(rect);
     screen_readers(rect);
 #endif

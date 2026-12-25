@@ -418,7 +418,11 @@ namespace celosia {
 		std::string clipboard(); // the text in it, utf-8
 		void set_clipboard(const std::string& text);
 		bool open_link(std::string_view address);   // in the user's browser or mail program. only http, https and mailto, others could start anything: false. off-screen it only says so in opened_link
-		inline std::string opened_link;             // the last one
+		// a file with the program the user has for it, or a folder. a program, a script or a shortcut is started by it, so only what the app wrote or
+		// the user picked, never a path out of a text from somebody else. false when there's nothing at that path
+		bool open_path(std::string_view path);
+		bool show_in_folder(std::string_view path); // the file manager with that file in it, for one that was just saved. nothing is started by it
+		inline std::string opened_link, opened_path, shown_path; // the last ones, off-screen that's all that happens
 		void pick_files(const std::shared_ptr<dialog::t_pick>& pick); // dialog::open_file() and the others, it's answered later on
 		void set_cursor(ui::e_cursor cursor);       // the mouse's over the window, ui::cursor
 		void set_text_input(const t_rect* cursor);  // where text is being typed, in the window, for the input method's window. null when nothing takes text, the input method is off then

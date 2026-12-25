@@ -2,12 +2,13 @@
 #include "screen_reader.h"
 
 // a desktop for the window test, on the same bus as the screen reader: its portal has a window to pick files in, for the test to
-// be the user
+// be the user, and its file manager shows where they are
 
 class t_desktop : public t_screen_reader {
 public:
     std::string asked_for; // the last one, like OpenFile("x11:1a" "Open a file" [multiple=1])
     bool has_portal = true, silent = false; // silent: it takes a while to answer
+    bool has_file_manager = true;
     std::string closed; // the window that the app closed
 
     void end_silence() {
@@ -52,10 +53,11 @@ private:
     void hear(int from, const t_message& message) override {
         if (message.interface == "org.freedesktop.portal.Request")
             closed = message.path;
-        if (message.interface != "org.freedesktop.portal.FileChooser")
+        const bool manager = message.interface == "org.freedesktop.FileManager1", picks = message.interface == "org.freedesktop.portal.FileChooser";
+        if (!manager && !picks)
             return t_screen_reader::hear(from, message);
-        if (!has_portal) {
-            tell(from, celosia_glfw::dbus::answer_to(message, "UnknownMethod"));
+        if (manager ? !has_file_manager : !has_portal) {
+            tell(from, celosia_glfw::dbus::answer_to(message, manager ? "ServiceUnknown" : "UnknownMethod"));
             return;
         }
         t_reader in = { .bytes = message.body };
@@ -64,6 +66,8 @@ private:
         while (!signature.empty() && !in.broken)
             asked_for += (asked_for.back() == '(' ? "" : " ") + written(in, signature);
         asked_for += ")";
+        if (manager)
+            return answer(from, message, "", {});
         const std::string_view named = "handle_token=\"";
         const size_t token = asked_for.find(named), end = asked_for.find("\", ", token + named.size());
         request = "/org/freedesktop/portal/desktop/request/1_1/" + asked_for.substr(token + named.size(), end - token - named.size());
