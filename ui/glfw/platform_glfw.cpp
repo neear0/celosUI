@@ -31,7 +31,7 @@ static std::atomic<bool> waits_for_events = false; // wake() comes from other th
 static bool blur = false; // set_blur()
 static bool can_blur = false; // the compositor can blur the desktop behind a window
 static bool backends = false; // ImGui's vulkan backend is initialized
-static std::array<GLFWcursor*, celosia::ui::cursor_resize_up + 1> cursors{}; // the ones that were used
+static std::array<GLFWcursor*, celosia::ui::cursor_count> cursors{}; // the ones that were used
 
 static void input_callbacks(GLFWwindow* window); // the window's events into celosia::input, see below
 
@@ -649,7 +649,8 @@ void celosia::platform::set_clipboard(const std::string& text) {
 }
 
 void celosia::platform::set_cursor(ui::e_cursor cursor) {
-    const int shapes[] = { 0, GLFW_IBEAM_CURSOR, GLFW_RESIZE_EW_CURSOR, GLFW_RESIZE_NS_CURSOR, GLFW_RESIZE_NWSE_CURSOR, GLFW_RESIZE_NESW_CURSOR };
+    const int shapes[] = { 0, GLFW_IBEAM_CURSOR, GLFW_RESIZE_EW_CURSOR, GLFW_RESIZE_NS_CURSOR, GLFW_RESIZE_NWSE_CURSOR, GLFW_RESIZE_NESW_CURSOR, GLFW_POINTING_HAND_CURSOR };
+    static_assert(std::size(shapes) == ui::cursor_count);
     if (!glfw_window)
         return;
     GLFWcursor*& made = cursors[cursor];
