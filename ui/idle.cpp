@@ -67,7 +67,7 @@ float celosia::ui::due_in(float frame_time, bool came) {
     const float since = std::chrono::duration<float>(std::chrono::steady_clock::now() - built).count();
     const float wait = came || input::pending() ? 0.f : wait_time();
     // the mouse moving over nothing sends events far more often than the display shows frames, one that wasn't drawn doesn't wait for it
-    return ImMax(ImMax(wait, presented ? 0.f : frame_time) - since, 0.f);
+    return ImMax(ImMax(wait, presented || must_show ? 0.f : frame_time) - since, 0.f);
 }
 
 float celosia::ui::step_after(float seconds) { // what an animation that starts now steps by, the time spent waiting isn't part of it

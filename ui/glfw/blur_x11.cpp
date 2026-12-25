@@ -3,7 +3,7 @@
 // what glfw can't do on x11: placing the window in one go, a window that belongs to another one, and the desktop blurred
 // behind it by the compositor. kwin blurs the parts of a window listed in its _KDE_NET_WM_BLUR_BEHIND_REGION property (x, y,
 // width, height per rectangle, none at all = the whole window) and shows it can by putting the same property on the root
-// window. the window needs an alpha channel for any of it to show, see external/glfw_patch/argb_visual.cmake
+// window. the window needs an alpha channel for any of it to show, see external/glfw_patch/patch.cmake
 
 #ifdef _WIN32
 bool celosia_glfw::x11::blur_supported(GLFWwindow*) {

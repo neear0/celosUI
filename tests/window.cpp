@@ -12,10 +12,12 @@
 #else
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <X11/extensions/sync.h>
 #endif
 
 // checks a real window: its size, maximized and full screen, and moving and resizing it with the real mouse. it takes the
-// mouse for a few seconds, so it's only built with CELOSUI_WINDOW_TESTS. on linux it needs xdotool and a window manager
+// mouse for a few seconds, so it's only built with CELOSUI_WINDOW_TESTS. on linux it needs xdotool and a window manager, try
+// openbox and another one: most move the window themselves (see platform::drag()), in openbox celosui does
 
 using namespace celosia;
 
@@ -69,6 +71,7 @@ static bool run(const std::function<bool()>& until, float seconds = 3.f, void (*
 
 #ifdef _WIN32
 static const bool see_through = true; // the desktop can show windows that are
+static const bool ours = true; // the window is moved by celosui, and snapped
 static bool shows() { return IsWindowVisible((HWND)platform::native_window()); }
 static t_rgba on_screen(t_vec2 pos) {
     const HDC screen = GetDC(nullptr);
@@ -95,6 +98,22 @@ static std::vector<t_rgba> window_on_screen() {
 #else
 static Display* const display = XOpenDisplay(nullptr);
 static const bool see_through = display && XGetSelectionOwner(display, XInternAtom(display, "_NET_WM_CM_S0", False)) != None;
+template<class T> static std::vector<T> property(Window window, const char* name) { // T: long, or char for a text
+    Atom type;
+    int format;
+    unsigned long count = 0, left;
+    unsigned char* data = nullptr;
+    XGetWindowProperty(display, window, XInternAtom(display, name, False), 0, 1024, False, AnyPropertyType, &type, &format, &count, &left, &data);
+    const std::vector<T> out((T*)data, (T*)data + count);
+    if (data)
+        XFree(data);
+    return out;
+}
+static const bool ours = [] { // the window is moved by celosui, and snapped
+    const std::vector<long> manager = display ? property<long>(DefaultRootWindow(display), "_NET_SUPPORTING_WM_CHECK") : std::vector<long>();
+    const std::vector<char> name = manager.empty() ? std::vector<char>() : property<char>((Window)manager[0], "_NET_WM_NAME");
+    return name.empty() || std::string(name.begin(), name.end()) == "Openbox";
+}();
 static bool shows() {
     XWindowAttributes window;
     return XGetWindowAttributes(display, (Window)platform::native_window(), &window) && window.map_state == IsViewable;
@@ -321,6 +340,20 @@ static void mouse_button(bool down) {
         printf("xdotool didn't work\n");
 #endif
     run([] { return false; }, 0.05f);
+}
+
+static void flick() { // pressed, moved and let go of before anyone can look
+#ifdef _WIN32
+    POINT pos;
+    GetCursorPos(&pos);
+    mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
+    SetCursorPos(pos.x + 3, pos.y + 3);
+    mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
+#else
+    if (std::system("xdotool mousedown 1 mousemove_relative 3 3 mouseup 1"))
+        printf("xdotool didn't work\n");
+#endif
+    settle();
 }
 
 static void click(t_vec2 pos) {
@@ -609,6 +642,10 @@ int main() {
     report(run([&] { return close_to(platform::window_rect().GetSize(), rect.GetSize() * 1.25f); }), "it follows the scale");
     style::set_scale(scale);
     report(run([&] { return close_to(platform::window_rect().GetSize(), rect.GetSize()); }), "both ways");
+    style::set_scale(scale * 0.5f);
+    report(run([&] { return close_to(platform::window_rect().GetSize(), rect.GetSize() * 0.5f); }), "and to less than its smallest size was before");
+    style::set_scale(scale);
+    run([&] { return close_to(platform::window_rect().GetSize(), rect.GetSize()); });
     settle();
 
 #ifndef _WIN32
@@ -635,15 +672,32 @@ int main() {
     for (const std::string also : { "", ", in a ui from the right too" }) {
         ui::right_to_left = !also.empty();
         pull(rect.Min + t_vec2(200.f, 20.f), t_vec2(40.f, 60.f));
-        expect(t_rect(rect.Min + t_vec2(40.f, 60.f), rect.Max + t_vec2(40.f, 60.f)), "the titlebar moves it" + also);
+        report(!input::mouse_down(input::left) && !platform::key_held(keys::mouse_left), "the button is up again once the titlebar was let go of" + also);
+        expect(t_rect(rect.Min + t_vec2(40.f, 60.f), rect.Max + t_vec2(40.f, 60.f)), "which moves it" + also);
+        const t_vec2 out(-rect.Min.x - 150.f, 40.f);
+        pull(rect.Min + t_vec2(200.f, 20.f), out);
+        expect(t_rect(rect.Min + out, rect.Max + out), "past the edge of the screen too" + also);
         pull(t_vec2(rect.Max.x - 2.f, rect.Min.y + 200.f), t_vec2(80.f, 30.f));
         expect(t_rect(rect.Min, rect.Max + t_vec2(80.f, 0.f)), "the right edge makes it wider" + also);
         pull(rect.Min + t_vec2(2.f, 2.f), t_vec2(-60.f, -40.f));
         expect(t_rect(rect.Min - t_vec2(60.f, 40.f), rect.Max), "the top left corner pulls both, the others stay" + also);
-        pull(rect.Max - t_vec2(2.f, 2.f), t_vec2(-500.f, -500.f));
+        pull(rect.Max - t_vec2(2.f, 2.f), t_vec2(-300.f, -280.f));
         expect(t_rect(rect.Min, rect.Min + platform::min_size * style::scale), "not smaller than its smallest size" + also);
     }
     ui::right_to_left = false;
+
+    float furthest = 0.f;
+    for (int i = 0; i < 4; i++) {
+        mouse_to(rect.Min + t_vec2(200.f, 20.f));
+        flick();
+        mouse_to(rect.Min + t_vec2(350.f, 170.f));
+        settle();
+        const t_vec2 off = platform::window_rect().Min - rect.Min;
+        furthest = ImMax(furthest, ImMax(fabsf(off.x), fabsf(off.y)));
+    }
+    report(furthest <= 12.f && platform::window_rect().GetSize().x == rect.GetWidth(), "let go of right away it doesn't stick to the mouse");
+    platform::set_window_rect(rect);
+    settle();
 
     mouse_to(rect.Min + t_vec2(200.f, 20.f));
     for (int i = 0; i < 2; i++) {
@@ -655,12 +709,14 @@ int main() {
     const t_vec2 held(maximized.Min.x + maximized.GetWidth() * 0.5f, maximized.Min.y + 20.f);
     pull(held, t_vec2(30.f, 100.f));
     const t_rect now = platform::window_rect();
-    report(is(platform::window_normal) && close_to(now.GetSize(), rect.GetSize()) && fabsf(now.GetCenter().x - held.x - 30.f) <= 2.f && fabsf(now.Min.y - maximized.Min.y - 100.f) <= 2.f, "pulling it down brings its own size back, under the mouse");
+    report(is(platform::window_normal) && close_to(now.GetSize(), rect.GetSize()) && fabsf(now.GetCenter().x - held.x - 30.f) <= 2.f && fabsf(now.Min.y - maximized.Min.y - 100.f) <= (ours ? 2.f : 12.f), "pulling it down brings its own size back, under the mouse");
 
     // held at the edge of the screen
     const platform::t_screen screen = platform::screen_at(rect.Min);
     const t_vec2 center(IM_TRUNC(screen.work.GetCenter().x), IM_TRUNC(screen.work.GetCenter().y));
-    {
+    if (!ours)
+        printf("this window manager snaps windows its own way, that isn't checked\n");
+    else {
         platform::set_window_rect(rect);
         settle();
 #ifdef _WIN32
@@ -697,23 +753,24 @@ int main() {
         settle();
     }
 
-    // and dropped there
-    const auto drop = [&](t_vec2 at, t_rect goal, const char* what) {
-        platform::set_window_rect(rect);
-        settle();
-        const t_vec2 from = rect.Min + t_vec2(200.f, 20.f);
-        pull(from, at - from);
-        report(close_to(platform::window_rect(), goal) && close_to(ui::size, goal.GetSize()), what);
-    };
-    drop(t_vec2(screen.all.Max.x - 1.f, screen.all.GetCenter().y), t_rect(t_vec2(center.x, screen.work.Min.y), screen.work.Max), "dropped at the right edge it fills that half");
-    drop(t_vec2(screen.all.Min.x, screen.all.Min.y + 5.f), t_rect(screen.work.Min, center), "in the top left corner a quarter");
-    drop(t_vec2(screen.all.Min.x, screen.all.GetCenter().y), t_rect(screen.work.Min, t_vec2(center.x, screen.work.Max.y)), "at the left edge that half");
-    pull(screen.work.Min + t_vec2(200.f, 20.f), t_vec2(100.f, 100.f));
-    report(close_to(platform::window_rect().GetSize(), rect.GetSize()), "pulled away it has its own size again");
-    drop(t_vec2(screen.all.GetCenter().x, screen.all.Min.y), maximized, "at the top it's maximized");
-    report(is(platform::window_maximized), "really");
-    platform::restore();
-    run([] { return is(platform::window_normal); });
+    if (ours) { // and dropped there
+        const auto drop = [&](t_vec2 at, t_rect goal, const char* what) {
+            platform::set_window_rect(rect);
+            settle();
+            const t_vec2 from = rect.Min + t_vec2(200.f, 20.f);
+            pull(from, at - from);
+            report(close_to(platform::window_rect(), goal) && close_to(ui::size, goal.GetSize()), what);
+        };
+        drop(t_vec2(screen.all.Max.x - 1.f, screen.all.GetCenter().y), t_rect(t_vec2(center.x, screen.work.Min.y), screen.work.Max), "dropped at the right edge it fills that half");
+        drop(t_vec2(screen.all.Min.x, screen.all.Min.y + 5.f), t_rect(screen.work.Min, center), "in the top left corner a quarter");
+        drop(t_vec2(screen.all.Min.x, screen.all.GetCenter().y), t_rect(screen.work.Min, t_vec2(center.x, screen.work.Max.y)), "at the left edge that half");
+        pull(screen.work.Min + t_vec2(200.f, 20.f), t_vec2(100.f, 100.f));
+        report(close_to(platform::window_rect().GetSize(), rect.GetSize()), "pulled away it has its own size again");
+        drop(t_vec2(screen.all.GetCenter().x, screen.all.Min.y), maximized, "at the top it's maximized");
+        report(is(platform::window_maximized), "really");
+        platform::restore();
+        run([] { return is(platform::window_normal); });
+    }
     platform::set_window_rect(rect);
     settle();
 
@@ -769,6 +826,33 @@ int main() {
     platform::restore();
     report(run([&] { return is(platform::window_normal); }), "it comes back from there");
     settle();
+
+#ifndef _WIN32
+    { // what a window manager does that waits for a frame of the new size before it shows either
+        int major, minor;
+        XSyncInitialize(display, &major, &minor);
+        const std::vector<long> counter = property<long>((Window)platform::native_window(), "_NET_WM_SYNC_REQUEST_COUNTER");
+        const auto count = [&] {
+            XSyncValue value = {};
+            if (!counter.empty())
+                XSyncQueryCounter(display, (XSyncCounter)counter[0], &value);
+            return (unsigned int)XSyncValueLow32(value);
+        };
+        const unsigned int next = count() + 1;
+        XEvent asks = {};
+        asks.xclient.type = ClientMessage;
+        asks.xclient.window = (Window)platform::native_window();
+        asks.xclient.message_type = XInternAtom(display, "WM_PROTOCOLS", False);
+        asks.xclient.format = 32;
+        asks.xclient.data.l[0] = (long)XInternAtom(display, "_NET_WM_SYNC_REQUEST", False);
+        asks.xclient.data.l[2] = next;
+        const t_vec2 wider = rect.GetSize() + t_vec2(30.f, 20.f);
+        XSendEvent(display, asks.xclient.window, False, NoEventMask, &asks);
+        XResizeWindow(display, asks.xclient.window, (unsigned int)wider.x, (unsigned int)wider.y);
+        XFlush(display);
+        report(!counter.empty() && run([&] { return count() == next; }) && close_to(ui::size, wider), "a window manager that waits for a frame of the new size hears once it's on the screen");
+    }
+#endif
 
     several_windows(rect);
     press(0);

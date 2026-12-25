@@ -537,6 +537,8 @@ void celosia::platform::resize(ImVec2 size) {
         SetWindowPos(hwnd, nullptr, 0, 0, (int)size.x, (int)size.y, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
+bool celosia::platform::drag(int, ImVec2) { return false; }
+
 void celosia::platform::set_window_rect(ImRect rect) {
     if (hwnd)
         SetWindowPos(hwnd, nullptr, (int)rect.Min.x, (int)rect.Min.y, (int)rect.GetWidth(), (int)rect.GetHeight(), SWP_NOZORDER | SWP_NOACTIVATE);
