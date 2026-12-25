@@ -35,4 +35,10 @@ namespace celosia::resources::pictures {
 	inline size_t budget = size_t(256) << 20; // bytes of textures. when it's more, those go that weren't shown for the longest time, until they're shown again
 	inline bool wait_offscreen = true;        // for them, so a test sees them in the first frame
 	inline void (*free_all)() = nullptr;      // set when there are any, platform::destroy() calls it
+
+	struct t_in { // a folder with the pictures of a text, for widgets::markdown()
+		std::string_view folder;
+		t_picture (*get)(const t_from& from, t_vec2 shown) = nullptr;
+	};
+	inline t_in in(std::string_view folder) { return { folder, get }; }
 }

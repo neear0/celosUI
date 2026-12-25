@@ -1,5 +1,5 @@
 #include <ui/ui.h>
-#include <ui/markdown/markdown.h>
+#include <ui/system/paths.h>
 
 #include <filesystem>
 #include <fstream>
@@ -48,17 +48,6 @@ static std::string text;
 static void read() {
 	std::ifstream in(file, std::ios::binary);
 	text.assign(std::istreambuf_iterator<char>(in), {});
-
-	// a picture is the image by the name that's in the text. where it comes from is up to the app, here it's a file
-	markdown::t_document document;
-	document.read(text);
-	for (const markdown::t_run& run : document.runs)
-		if (run.picture >= 0) {
-			const std::string name(document.address(run.picture));
-			std::ifstream picture(file.parent_path() / name, std::ios::binary);
-			const std::string png(std::istreambuf_iterator<char>(picture), {});
-			resources::images::add(name, (const unsigned char*)png.data(), (int)png.size());
-		}
 }
 
 static void read_again() { // looks twice a second if it was saved
@@ -90,7 +79,8 @@ static void draw_window() {
 	render::titlebar();
 	render::groupbox::area(t_rect(t_vec2(0.f, style::titlebar::height), ui::size));
 	render::groupbox::begin(("Markdown##" + file.string()).c_str(), file.empty() ? "Right-click for more" : "", render::groupbox::fullscreen); // each file is scrolled by itself
-	const std::string_view link = widgets::markdown("##text", text, { .growing = growing });
+	const std::string folder = utf8_of(file.parent_path()); // its pictures are in there
+	const std::string_view link = widgets::markdown("##text", text, { .growing = growing, .pictures = resources::pictures::in(folder) });
 	if (menu::context("text")) {
 		const std::string selected = widgets::selected_text();
 		if (menu::item("Copy", "Ctrl+C", false, !selected.empty()))

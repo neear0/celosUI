@@ -224,10 +224,14 @@ namespace {
             for (const t_picture& picture : all.pictures)
                 if (picture.link == run.picture)
                     found = &picture;
-            if (!found || !found->texture)
+            if (!found || !found->there())
                 return false;
             const t_rect rect(left, base - whole(found->size.y * (right - left) / found->size.x), right, base);
-            drawlist->image(found->texture, rect.min, rect.max, t_vec2(0.f, 0.f), t_vec2(1.f, 1.f), t_color(1.f, 1.f, 1.f, style::opacity), (float)style::general::rounding);
+            const t_texture texture = found->texture ? found->texture : all.read(found->file, rect.size() * ui::framebuffer_scale).texture;
+            if (texture)
+                drawlist->image(texture, rect.min, rect.max, t_vec2(0.f, 0.f), t_vec2(1.f, 1.f), t_color(1.f, 1.f, 1.f, style::opacity), (float)style::general::rounding);
+            else // it's being read
+                drawlist->fill_rect(rect.min, rect.max, style::themes::active.picture.fill, (float)style::general::rounding);
             if (selected)
                 drawlist->fill_rect(rect.min, rect.max, colors.selection, (float)style::general::rounding);
             return true;
