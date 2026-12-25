@@ -1924,6 +1924,11 @@ static void long_text() {
     follows &= draw_the_same();
     style::themes::active.fonts.text = font;
     report("", follows && draw_the_same(), "also with another font of the same size");
+    const auto replace = [](const unsigned char* data, int size) { resources::fonts::add("default", { data, size, 16.f }); };
+    replace(resources::font_data::jetbrains_mono, resources::font_data::jetbrains_mono_size);
+    follows &= draw_the_same();
+    replace(resources::font_data::poppins_regular, resources::font_data::poppins_regular_size);
+    report("", follows && draw_the_same(), "and when another one takes the place of its font");
 
     bool undone = true;
     unsigned int random = 1;

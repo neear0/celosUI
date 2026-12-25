@@ -7,6 +7,7 @@
 #include "emoji.h"
 #include "shaping.h"
 #include "system_fonts.h"
+#include <algorithm>
 
 // freetype draws a character into the texture the first time an ImFont is asked for it, and present() sends the part that
 // changed to the gpu. when the texture is full the next frame starts with a bigger, empty one, and only the characters
@@ -470,11 +471,14 @@ ImFont* celosia::resources::fonts::add(const std::string& name, const t_font& fo
         return nullptr;
     }
     ImFont* replaced = nullptr;
+    const std::string styled = name + "##";
     for (const auto& added : list)
-        if (added->name == name) { // the first is the one add() made, the ones after it are other sizes of it
-            const float size = replaced ? added->font.size : font.size;
+        if (const bool made = added->name.starts_with(styled); made || added->name == name) { // the first is the one add() made, the ones after it are other sizes of it, bold or slanted
+            const t_font before = added->font;
             added->font = font;
-            added->font.size = size;
+            added->font.size = replaced ? before.size : font.size;
+            added->font.bold |= made && before.bold;
+            added->font.italic |= made && before.italic;
             added->face = face;
             added->sizes.clear();
             measure(added.get());
@@ -482,6 +486,7 @@ ImFont* celosia::resources::fonts::add(const std::string& name, const t_font& fo
                 replaced = added.get();
         }
     shaping::clear();
+    version++;
     return replaced ? replaced : add_new(name, font, face);
 }
 
@@ -503,6 +508,28 @@ ImFont* celosia::resources::fonts::get(std::string_view name, float size) {
     return add_new(named->name, font, named->face);
 }
 
+bool celosia::resources::fonts::has(std::string_view name) {
+    return std::any_of(list.begin(), list.end(), [name](const auto& font) { return font->name == name; });
+}
+
+ImFont* celosia::resources::fonts::styled(const ImFont* of, float size, bool bold, bool italic) {
+    const t_added* const from = static_cast<const t_added*>(of);
+    const std::string_view name = from->name;
+    const char* const as = bold && italic ? "##bold italic" : bold ? "##bold" : italic ? "##italic" : "";
+    for (const auto& font : list)
+        if (font->font.size == size && std::string_view(font->name).starts_with(name) && std::string_view(font->name).substr(name.size()) == as)
+            return font.get();
+    t_font font = from->font;
+    font.size = size;
+    font.bold |= bold;
+    font.italic |= italic;
+    return add_new(from->name + as, font, from->face);
+}
+
+float celosia::resources::fonts::size_of(const ImFont* font) { return static_cast<const t_added*>(font)->font.size; }
+float celosia::resources::fonts::line_height(const ImFont* font) { return font->FontSize; }
+float celosia::resources::fonts::baseline(const ImFont* font) { return static_cast<const t_added*>(font)->ascent; }
+
 bool celosia::resources::fonts::add_fallback(const unsigned char* data, int data_size, float scale, e_hinting hinting) {
     t_face* face = open(data, data_size);
     if (!face) {
@@ -513,6 +540,7 @@ bool celosia::resources::fonts::add_fallback(const unsigned char* data, int data
     for (const auto& font : list) // it may have what they were missing
         font->ClearGlyphs();
     shaping::clear();
+    version++;
     return true;
 }
 
@@ -532,6 +560,7 @@ bool celosia::resources::fonts::use_emoji(const unsigned char* data, int data_si
     }
     colors.joined.read(std::move(table));
     atlas.JoinChars = join;
+    version++;
     if (!pixels.empty())
         clear_texture();
     return true;
