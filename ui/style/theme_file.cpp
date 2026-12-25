@@ -161,7 +161,7 @@ namespace {
         words.take_number(&amount);
         t_vec4 own;
         if (const int role = role_of(words.peek()); role >= 0) {
-            *out = (tones::e_role)role;
+            *out = tones::t_role{ role };
             words.take();
         }
         else if (read_hex(words.peek(), &own)) {

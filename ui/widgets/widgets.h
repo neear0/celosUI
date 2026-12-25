@@ -213,7 +213,7 @@ namespace celosia::widgets {
 
 		float ease(const char* name, float goal, float speed = 0.f) const; // towards goal, a bit more every frame. name tells what this widget eases apart
 		t_color ease(const char* name, const style::t_tone& goal) const;
-		t_color ease(const char* name, style::tones::e_role goal) const { return ease(name, style::t_tone(goal)); }
+		t_color ease(const char* name, style::tones::t_role goal) const { return ease(name, style::t_tone(goal)); }
 		t_vec2 mouse() const;    // where it is on the frame, 0 to 1 from the top left
 		bool slide(float* v, e_slide how = slide_right); // the mouse, the arrow keys and screen readers change v. true when one did
 	};

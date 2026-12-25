@@ -323,7 +323,7 @@ It works in rows, lists, popups and disabled scopes like the built-in ones.
 
 * **Where:** `w.frame` is the part to draw on, `w.rect` has the label too. A size of 0 is as wide as a combo and as tall as a button, one below 0 goes to that far from the end of the room there is.
 * **Reacting:** `w.hovered` and `w.held` go from 0 to 1, eased. `w.ease("name", goal)` eases a number or a color of yours, nothing has to be kept for it. `w.mouse()` is where the mouse is on it.
-* **Colors:** tones follow the theme and fade when the widget is disabled, `style::t_tone(style::tones::accent).alpha(0.5f)`. A struct of tones and sizes gives it a look that `style::scoped` can change.
+* **Colors:** tones follow the theme and fade when the widget is disabled, `style::tones::accent` or `style::t_tone(style::tones::accent).alpha(0.5f)`. A struct of tones and sizes gives it a look that `style::scoped` can change.
 * **A value:** give `.about` what it goes from and to, then `w.slide(&value)` has the mouse, the keyboard and screen readers change it. `slide_up` is for an upright one and `slide_turn` for a knob.
 * **Other keys:** `core::focus_key(w.id, keys::del)` is true when the keyboard is on it and one is pressed.
 * **Only showing something:** `.shows_only = true`.
