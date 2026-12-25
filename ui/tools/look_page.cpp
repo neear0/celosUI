@@ -1,6 +1,6 @@
 #include "theme_values.h"
+#include "../system/paths.h"
 #include <algorithm>
-#include <filesystem>
 
 // all values of the theme, by what they're for or searched for, and saving it as a file
 
@@ -28,8 +28,6 @@ namespace {
     };
 }
 
-static std::filesystem::path path_of(const std::string& utf8) { return std::filesystem::path(std::u8string(utf8.begin(), utf8.end())); }
-
 // saving it
 
 std::string t_look::as_text(const t_theme& theme) const { // from the one it's closest to
@@ -44,11 +42,11 @@ void t_look::save(const std::string& to, const t_theme& theme) {
     const std::string text = as_text(theme);
     const auto closest = std::find_if(values.built_in().begin(), values.built_in().end(), [&](const t_theme& base) { return themes::write(theme, base) == text; });
     std::error_code error;
-    const std::u8string full = std::filesystem::absolute(path_of(to), error).u8string();
+    const std::string full = utf8_of(std::filesystem::absolute(path_of(to), error));
     if (themes::save(to, theme, *closest))
-        widgets::toast(("Saved as " + std::string(full.begin(), full.end())).c_str(), widgets::toast_success);
+        widgets::toast(("Saved as " + full).c_str(), widgets::toast_success);
     else
-        widgets::toast(("It can't be saved as " + std::string(full.begin(), full.end())).c_str(), widgets::toast_error);
+        widgets::toast(("It can't be saved as " + full).c_str(), widgets::toast_error);
 }
 
 void t_look::ask_where() {

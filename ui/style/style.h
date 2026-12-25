@@ -131,6 +131,7 @@ namespace celosia::style {
 			std::string check;       // in a checkbox and a menu
 			std::string down, right; // a combo's arrow, a sub menu's
 			std::string minimize, maximize, restore, close;
+			std::string folder, file;
 		};
 
 		// a whole look: copy one, change it and give it to set(). the palette is here, what each widget makes of it is in t_look

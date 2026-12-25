@@ -1,8 +1,8 @@
 #include "../ui.h"
+#include "../system/paths.h"
 #include <charconv>
 #include <cmath>
 #include <cstddef>
-#include <filesystem>
 #include <fstream>
 
 // themes as text, a value a line: "button.fill.hovered = accent alpha 0.3". see "Themes in files" in the README
@@ -53,6 +53,7 @@ namespace {
         FIELD(markdown.quote_width), FIELD(markdown.code_gap), FIELD(markdown.block_padding), FIELD(markdown.cell_padding), FIELD(markdown.cell_gap),
         FIELD(code.keyword), FIELD(code.type), FIELD(code.function), FIELD(code.text), FIELD(code.value), FIELD(code.comment), FIELD(code.special),
         FIELD(diff.added), FIELD(diff.removed), FIELD(diff.added_words), FIELD(diff.removed_words), FIELD(diff.plus), FIELD(diff.minus), FIELD(diff.number), FIELD(diff.name), FIELD(diff.fold), FIELD(diff.fold_text),
+        FIELD(files.row), FIELD(files.row_picked), FIELD(files.text), FIELD(files.about), FIELD(files.folder), FIELD(files.file),
         FIELD(scrollbar.track), FIELD(scrollbar.grab),
         FIELD(focus.color), FIELD(focus.gap), FIELD(focus.thickness), FIELD(focus.speed),
         FIELD(groupbox.fill), FIELD(groupbox.title_start), FIELD(groupbox.title_end), FIELD(groupbox.title_minimal), FIELD(groupbox.text), FIELD(groupbox.border), FIELD(groupbox.border_size), FIELD(groupbox.slide),
@@ -94,6 +95,7 @@ namespace {
     const t_icon_at icons[] = {
         { "icon.check", &themes::t_icons::check }, { "icon.down", &themes::t_icons::down }, { "icon.right", &themes::t_icons::right }, { "icon.minimize", &themes::t_icons::minimize },
         { "icon.maximize", &themes::t_icons::maximize }, { "icon.restore", &themes::t_icons::restore }, { "icon.close", &themes::t_icons::close },
+        { "icon.folder", &themes::t_icons::folder }, { "icon.file", &themes::t_icons::file },
     };
     const char* const state_names[] = { ".idle", ".hovered", ".held" };
 
@@ -398,7 +400,6 @@ namespace {
         bool on = false;
         std::chrono::steady_clock::time_point looked = {};
     } file_watched;
-    std::filesystem::path path_of(const std::string& utf8) { return std::filesystem::path(std::u8string(utf8.begin(), utf8.end())); }
 }
 
 bool celosia::style::themes::read(t_theme& theme, std::string_view text, std::string* error) {

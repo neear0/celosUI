@@ -407,7 +407,13 @@
     <ClCompile Include="ui\inputsystem.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\system\file_window.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\system\files.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\system\folders.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ui\tools\code_places.cpp">
@@ -542,6 +548,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\system\files.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\system\folders.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\system\paths.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\tools\inspect.h">

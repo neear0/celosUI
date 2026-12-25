@@ -166,6 +166,8 @@ set(celosui_sources
     ui/style/theme_setup.cpp
     ui/style/tokens.cpp
     ui/system/files.cpp
+    ui/system/folders.cpp
+    ui/system/file_window.cpp
     ui/layout/layout.cpp
     ui/tools/code_places.cpp
     ui/tools/costs_page.cpp

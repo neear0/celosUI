@@ -2,6 +2,9 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#ifdef _WIN32
+#include <Windows.h>
+#endif
 
 // what an app gets from the system besides a window: files to open. it's there off-screen as well, but nothing comes from
 // outside, the test is the user and the other programs. how the systems themselves do it is in window.cpp
@@ -119,9 +122,7 @@ static void picking() {
     check(took() == t_paths { folder.path }, "and arrive the same way");
     app.click("Folder");
     check(asked("project")->options.folder == folder.path, "the next time starts in it");
-    dialog::miss(*asked("project"));
-    app.settle();
-    check(took().empty() && !app.has("Waiting"), "without such a window in the system it's as if it was closed");
+    app.pick("project", {});
 
     t_page other([] { in_window([] { for (const std::string& path : dialog::picked("picture")) opened.push_back(path); }); });
     app.click("Open");
@@ -131,6 +132,217 @@ static void picking() {
     other.settle();
     check(took() == t_paths { one }, "however long it takes");
 }
+
+// celosui's own window for that, where the system has none
+
+static void own_window() {
+    t_folder folder;
+    for (const char* const name : { "notes", "Photos", ".hidden" })
+        std::filesystem::create_directory(path_of(folder.path) / name);
+    const auto make = [&](const char* name, size_t size) {
+        const std::string file = text_of((path_of(folder.path) / path_of(name)).make_preferred());
+        std::ofstream(path_of(file), std::ios::binary) << std::string(size, 'x');
+        return file;
+    };
+#ifdef _WIN32
+    make("hidden.png", 5);
+    SetFileAttributesW((path_of(folder.path) / "hidden.png").c_str(), FILE_ATTRIBUTE_HIDDEN);
+    static constexpr const char hidden_too[] = ".hidden, notes, Photos*, hidden.png, photo 1.jpg, Photo 2.png, photo 10.PNG";
+#else
+    static constexpr const char hidden_too[] = ".hidden, notes, Photos*, photo 1.jpg, Photo 2.png, photo 10.PNG";
+#endif
+    const std::string two = make("Photo 2.png", 2500), ten = make("photo 10.PNG", 1200000), one = make("photo 1.jpg", 999), text = make("text.txt", 10), deep = make("Photos/deep \xC3\xBC.png", 3);
+    t_page app([] {
+        in_window([] {
+            for (const char* const what : { "Open", "Save", "Folder" })
+                if (widgets::button(what))
+                    *what == 'O' ? dialog::open_file("files", how) : *what == 'S' ? dialog::save_file("files", how) : dialog::open_folder("files", how);
+            for (const std::string& path : dialog::picked("files"))
+                opened.push_back(path);
+        });
+    });
+    const auto took = [] { return std::exchange(opened, {}); };
+    using t_paths = std::vector<std::string>;
+    const auto rows = [](testing::t_app& window) { // what's in the list, from the top. the picked ones with a *
+        std::string out;
+        window.use([&] {
+            const accessibility::t_tree& tree = accessibility::tree();
+            for (int i = 0; i < tree.count; i++)
+                if (const accessibility::t_node& node = tree.nodes[i]; node.role == accessibility::e_role::option && node.count > 0)
+                    out += (out.empty() ? "" : ", ") + node.name + (node.state & accessibility::state_picked ? "*" : "");
+        });
+        return out;
+    };
+
+    how = { .title = "Pick", .kinds = { { "Pictures", "png jpg" }, { "Everything", "" } }, .several = true, .folder = folder.path };
+    app.click("Open");
+    app.use([] { dialog::miss(*dialog::pick_of("files")); }); // like a desktop without a portal
+    app.settle();
+    testing::t_app& window = app.window("Pick##files");
+    check(app.is_open("Pick##files") && rows(window) == "notes, Photos, photo 1.jpg, Photo 2.png, photo 10.PNG", "where the system has none there's one of celosui's own, with what fits in it");
+    check(window.disabled("Open"), "nothing is picked in it yet");
+    app.click("Open");
+    window.click("photo 1.jpg");
+    check(rows(window) == "notes, Photos, photo 1.jpg*, Photo 2.png, photo 10.PNG" && !window.disabled("Open"), "a click picks one");
+    window.use([] { input::add_key(keys::shift, true); });
+    window.click("photo 10.PNG");
+    check(rows(window) == "notes, Photos, photo 1.jpg*, Photo 2.png*, photo 10.PNG*", "with shift all up to there");
+    window.use([] { input::add_key(keys::shift, false), input::add_key(keys::control, true); });
+    window.click("Photo 2.png");
+    window.use([] { input::add_key(keys::control, false); });
+    check(rows(window) == "notes, Photos, photo 1.jpg*, Photo 2.png, photo 10.PNG*", "with ctrl one more or less");
+    window.click("Open");
+    check(took() == t_paths { one, ten } && !app.is_open("Pick##files"), "they arrive like from the system's, and it's gone");
+
+    dialog::own_file_window = true; // from here on right away
+    app.click("Open");
+    window.double_click("Photos");
+    check(rows(window) == "deep \xC3\xBC.png" && window.has("Photos"), "a double click goes into a folder");
+    window.click("The folder this one is in");
+    check(rows(window) == "notes, Photos*, photo 1.jpg, Photo 2.png, photo 10.PNG", "and up again, where it came from is picked");
+    window.click("Back");
+    window.double_click("deep \xC3\xBC.png");
+    check(took() == t_paths { deep }, "on a file it's done");
+
+    app.click("Open");
+    window.type("PHOTO 1");
+    check(rows(window) == "photo 1.jpg*, photo 10.PNG", "what's typed finds something");
+    window.press(keys::down);
+    window.press(keys::enter);
+    check(took() == t_paths { ten }, "the arrows go through it, and enter opens it");
+    app.click("Open");
+    window.type("PHOTOS");
+    window.press(keys::enter);
+    check(rows(window) == "deep \xC3\xBC.png" && window.value("Find").empty(), "a folder too");
+    window.press(keys::backspace);
+    check(rows(window) == "notes, Photos*, photo 1.jpg, Photo 2.png, photo 10.PNG", "backspace leaves it");
+    window.press('H', { keys::control });
+    check(rows(window) == hidden_too, "ctrl+h shows what's hidden");
+    window.press('H', { keys::control });
+    window.click("Size");
+    check(rows(window) == "notes, Photos*, photo 10.PNG, Photo 2.png, photo 1.jpg", "the largest ones come first after a click on that column");
+    window.click("Size");
+    window.click("Changed");
+    window.click("Name");
+    window.press(keys::down);
+    window.press(keys::down, { keys::shift });
+    check(rows(window) == "notes, Photos, photo 1.jpg*, Photo 2.png*, photo 10.PNG", "shift and the arrows pick more");
+    window.press('A', { keys::control });
+    check(rows(window) == "notes, Photos, photo 1.jpg*, Photo 2.png*, photo 10.PNG*", "ctrl+a all of them");
+    window.click("Kind");
+    window.click("Everything");
+    check(rows(window) == "notes, Photos, photo 1.jpg*, Photo 2.png*, photo 10.PNG*, text.txt", "another kind");
+    window.type(folder.path + "/Photos/");
+    check(window.value("Find") == folder.path + "/Photos/", "what's typed goes to where something is found, wherever the keyboard was");
+    check(rows(window).starts_with("notes, Photos, photo 1.jpg") && rows(window).ends_with(", text.txt"), "a path isn't found in here");
+    window.press(keys::enter);
+    check(rows(window) == "deep \xC3\xBC.png", "but it goes there");
+    window.type(folder.path + "/nothing");
+    window.press(keys::enter);
+    check(window.has("There's no such place") && app.is_open("Pick##files"), "or says that there's no such place");
+    window.press(keys::escape);
+    window.press(keys::escape);
+    check(!app.is_open("Pick##files") && took().empty(), "escape closes it");
+    std::filesystem::remove_all(path_of(folder.path) / "Photos");
+    app.click("Open");
+    check(rows(window) == "notes, photo 1.jpg, Photo 2.png, photo 10.PNG", "it starts in a folder that's there");
+    window.click("Cancel");
+    check(took().empty(), "cancel picks nothing");
+
+    how = { .kinds = { { "Pictures", "png jpg" }, { "Texts", "txt" } }, .folder = folder.path, .name = "new" };
+    app.click("Save");
+    testing::t_app& saving = app.window("Save a file##files");
+    const testing::t_what name("Name", accessibility::e_role::text_box); // there's a column with that name too
+    check(saving.value(name) == "new", "a file to save has a name to begin with");
+    saving.press(keys::enter);
+    check(took() == t_paths { text_of(path_of(folder.path) / "new.png") }, "enter saves it, with an ending");
+    app.click("Save");
+    saving.click("Photo 2.png");
+    check(saving.value(name) == "Photo 2.png", "a click on one that's there takes its name");
+    saving.click("Save");
+    check(saving.has("Replace the file?") && took().empty(), "it isn't replaced without a question");
+    saving.click("Cancel");
+    check(app.is_open("Save a file##files") && took().empty(), "that can be answered with no");
+    saving.click("Save");
+    saving.click("Replace");
+    check(took() == t_paths { two } && !app.is_open("Save a file##files"), "or yes");
+    app.click("Save");
+    saving.click("New folder");
+    saving.type("a new one");
+    saving.press(keys::enter);
+    check(rows(saving).empty() && saving.has("a new one") && saving.has("There's nothing in this folder") && std::filesystem::is_directory(path_of(folder.path) / "a new one"), "a folder can be made for it");
+    saving.fill(name, "deeper/x");
+    saving.press(keys::enter);
+    check(saving.has("There's no such place") && took().empty(), "not in one that isn't there");
+    saving.fill(name, "../y.txt");
+    saving.press(keys::enter);
+    check(took() == t_paths { text_of(path_of(folder.path) / "y.txt") }, "a path can be typed there");
+    app.click("Save");
+    saving.fill(name, "~z.txt");
+    saving.press(keys::enter);
+    check(took() == t_paths { text_of(path_of(folder.path) / "~z.txt") }, "a name that begins with ~ isn't one");
+
+    how = { .folder = folder.path };
+    app.click("Folder");
+    testing::t_app& folders = app.window("Open a folder##files");
+    check(rows(folders) == "a new one, notes", "folders to pick, without the files");
+    folders.click("Open");
+    check(took() == t_paths { folder.path }, "the one it's in");
+    app.click("Folder");
+    folders.click("notes");
+    folders.click("Open");
+    check(took() == t_paths { text_of(path_of(folder.path) / "notes") }, "or one in there");
+    app.click("Folder");
+    app.use([] { windows::close("Open a folder##files"); });
+    app.settle();
+    check(took().empty() && !app.is_open("Open a folder##files"), "or none when it's closed");
+    app.click("Folder");
+    app.pick("files", { folder.path });
+    check(took() == t_paths { folder.path } && !app.is_open("Open a folder##files"), "a test can answer for it too");
+    dialog::own_file_window = false;
+}
+
+#ifndef _WIN32
+static void places() { // the folders the user has, those of windows are in the tests on windows itself
+    t_folder home;
+    for (const char* const name : { ".config/gtk-3.0", "Bilder", "Dokumente", "a project" })
+        std::filesystem::create_directories(path_of(home.path) / name);
+    std::ofstream(path_of(home.path) / ".config/user-dirs.dirs") << "# made by xdg-user-dirs-update\nXDG_DESKTOP_DIR=\"$HOME/\"\nXDG_PICTURES_DIR=\"$HOME/Bilder\"\nXDG_MUSIC_DIR=\"$HOME/Musik\"\nXDG_DOCUMENTS_DIR=\"" << home.path << "/Dokumente\"\n";
+    std::ofstream(path_of(home.path) / ".config/gtk-3.0/bookmarks") << "file://" << home.path << "/a%20project\nfile://" << home.path << "/Bilder The same\nfile:///usr Programs\nfile:///gone\nsftp://elsewhere/a\n";
+    const char* const before = getenv("HOME"), * const settings = getenv("XDG_CONFIG_HOME");
+    const std::string last = before ? before : "", last_settings = settings ? settings : "";
+    setenv("HOME", home.path.c_str(), 1);
+    unsetenv("XDG_CONFIG_HOME");
+    dialog::own_file_window = true;
+    t_page app([] {
+        in_window([] {
+            if (widgets::button("Open"))
+                dialog::open_file("files");
+            opened = dialog::picked("files");
+        });
+    });
+    app.click("Open");
+    testing::t_app& window = app.window("Open a file##files");
+    std::string names;
+    window.use([&] {
+        const accessibility::t_tree& tree = accessibility::tree();
+        for (int i = 0; i < tree.count; i++)
+            if (tree.nodes[i].role == accessibility::e_role::option && tree.nodes[i].count == 0)
+                names += names.empty() ? tree.nodes[i].name : std::string(", ") + tree.nodes[i].name;
+    });
+    check(names.starts_with("Home, Bilder, Dokumente, a project, Programs, Computer"), "the user's folders, by the names they have, and what's pinned in the file manager");
+    window.click("a project");
+    check(window.has("There's nothing in this folder"), "a click goes to one");
+    window.type("~/Bilder/..");
+    window.press(keys::enter);
+    check(window.has("Dokumente") && window.disabled("Open") && window.value("Find").empty(), "~ is the user's own folder");
+    window.press(keys::escape);
+    dialog::own_file_window = false;
+    before ? setenv("HOME", last.c_str(), 1) : unsetenv("HOME");
+    if (settings)
+        setenv("XDG_CONFIG_HOME", last_settings.c_str(), 1);
+}
+#endif
 
 static void addresses() {
     const auto both = [](const char* path, const char* address) { return platform::address_of(path) == address && platform::file_at(address) == path; };
@@ -148,6 +360,10 @@ int main(int argc, char** argv) {
     if (!testing::start({ 800.f, 600.f }))
         return 1;
     picking();
+    own_window();
+#ifndef _WIN32
+    places();
+#endif
     addresses();
     return testing::finish();
 }

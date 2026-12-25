@@ -7,8 +7,16 @@
 class t_desktop : public t_screen_reader {
 public:
     std::string asked_for; // the last one, like OpenFile("x11:1a" "Open a file" [multiple=1])
-    bool has_portal = true;
+    bool has_portal = true, silent = false; // silent: it takes a while to answer
+    std::string closed; // the window that the app closed
 
+    void end_silence() {
+        const std::lock_guard lock(mutex);
+        silent = false;
+        t_writer values;
+        values.text(request);
+        answer(asker, call, "o", values);
+    }
     void pick(const std::vector<std::string>& addresses, const char* kind = nullptr) { // nothing is closing it
         const std::lock_guard lock(mutex);
         t_writer values;
@@ -42,6 +50,8 @@ public:
 
 private:
     void hear(int from, const t_message& message) override {
+        if (message.interface == "org.freedesktop.portal.Request")
+            closed = message.path;
         if (message.interface != "org.freedesktop.portal.FileChooser")
             return t_screen_reader::hear(from, message);
         if (!has_portal) {
@@ -58,10 +68,16 @@ private:
         const size_t token = asked_for.find(named), end = asked_for.find("\", ", token + named.size());
         request = "/org/freedesktop/portal/desktop/request/1_1/" + asked_for.substr(token + named.size(), end - token - named.size());
         asked_for.erase(token, end + 3 - token);
+        asker = from;
+        call = message;
+        if (silent)
+            return;
         t_writer values;
         values.text(request);
         answer(from, message, "o", values);
     }
 
     std::string request; // its path
+    int asker = -1;
+    t_message call;
 };
