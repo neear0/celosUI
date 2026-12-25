@@ -31,7 +31,7 @@ static void widgets_tab() {
     const t_vec2 picture = resources::images::get("test").size; // as big as fits in the groupbox, keeping its aspect
     const t_vec2 room = core::available();
     if (picture.x > 0.f && picture.y > 0.f) {
-        const float fit = ImMin(1.f, ImMin(room.x / picture.x, room.y / picture.y));
+        const float fit = smaller(1.f, smaller(room.x / picture.x, room.y / picture.y));
         if (fit > 0.f)
             widgets::image("test", picture * fit, 8.f * style::scale);
     }

@@ -12,7 +12,7 @@ celosia::widgets::disabled::~disabled() {
     style::opacity = opacity_before;
 }
 
-celosia::widgets::t_item celosia::widgets::item(ImGuiID id, const char* label, const ImRect& rect, const ImRect& frame, bool hovered, bool held) {
+celosia::widgets::t_item celosia::widgets::item(t_id id, const char* label, const t_rect& rect, const t_rect& frame, bool hovered, bool held) {
     const float speed = style::themes::active.color_speed;
     t_item out;
     out.drawlist = core::drawlist();

@@ -30,11 +30,11 @@ namespace celosia_win32 {
 		bool create_device(bool compose); // for all windows. compose: their frames go through directcomposition, when there's any
 		void destroy_device();
 		bool composed(); // they do, and the windows need WS_EX_NOREDIRECTIONBITMAP
-		bool create_frames(ImVec2 size); // for a window of that size, which comes after them
+		bool create_frames(t_vec2 size); // for a window of that size, which comes after them
 		bool show_frames(HWND hwnd);     // in that one
-		bool create_canvas(ImVec2 size); // those two do it as well, off-screen it's all there is
+		bool create_canvas(t_vec2 size); // those two do it as well, off-screen it's all there is
 		void destroy_frames();
-		void resize(ImVec2 size); // when they're another size
+		void resize(t_vec2 size); // when they're another size
 		bool ready(float seconds); // see platform::ready()
 		void begin_frame(); // plans it, and clears what's going to be drawn again
 		celosia::core::changes::t_region copy_frame(); // into the window's image, what's new in it. none: all of it
@@ -67,17 +67,17 @@ namespace celosia_win32 {
 
 	namespace window {
 		// hidden. its messages are about that state from then on, null is the app's first window. it stays above the owner, when there's one
-		HWND create(LPCWSTR title, ImVec2 pos, ImVec2 size, DWORD extended_style, HWND owner, celosia::ui::t_state* state);
+		HWND create(LPCWSTR title, t_vec2 pos, t_vec2 size, DWORD extended_style, HWND owner, celosia::ui::t_state* state);
 		void destroy(HWND hwnd);
 		void enable_transparency(HWND hwnd);
 		void enable_blur(HWND hwnd, int accent = 4); // 4 is the acrylic blur, 0 turns it off
 
 		// from the window's messages, about the one being worked with
-		void resized(ImVec2 size, bool maximized); // the client area
+		void resized(t_vec2 size, bool maximized); // the client area
 		void hidden(bool now); // it can't be seen, or comes back
 		void closed(); // it should be, or is already
 		RECT client_area(HWND hwnd, const RECT& window); // of a window there, all of it
-		void rescaled(UINT dpi, ImVec2 pos); // it's on a monitor with another scale, windows says where it should go
+		void rescaled(UINT dpi, t_vec2 pos); // it's on a monitor with another scale, windows says where it should go
 		void refit(); // the taskbar or the monitor changed, a maximized or full screen window follows
 		void to_front(HWND hwnd); // it's in front of the app's others now
 		inline LPCTSTR cursor = IDC_ARROW; // over the window

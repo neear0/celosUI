@@ -28,7 +28,7 @@ void celosia_win32::window::show_preview(HWND over, const t_preview& preview) {
         see_through = nullptr;
         return;
     }
-    BLENDFUNCTION blend = { AC_SRC_OVER, 0, (BYTE)(ImSaturate(preview.opacity) * 255.f + 0.5f), AC_SRC_ALPHA };
+    BLENDFUNCTION blend = { AC_SRC_OVER, 0, (BYTE)(saturate(preview.opacity) * 255.f + 0.5f), AC_SRC_ALPHA };
     if (see_through && preview.same_picture(shown)) {
         if (preview.opacity != shown.opacity)
             UpdateLayeredWindow(see_through, nullptr, nullptr, nullptr, nullptr, nullptr, 0, &blend, ULW_ALPHA);
@@ -40,7 +40,7 @@ void celosia_win32::window::show_preview(HWND over, const t_preview& preview) {
             WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, GetModuleHandle(nullptr), nullptr); // transparent: the mouse goes through
     shown = preview;
 
-    SIZE size = { ImMax((LONG)preview.rect.GetWidth(), 1L), ImMax((LONG)preview.rect.GetHeight(), 1L) };
+    SIZE size = { larger((LONG)preview.rect.GetWidth(), 1L), larger((LONG)preview.rect.GetHeight(), 1L) };
     POINT pos = { (LONG)preview.rect.Min.x, (LONG)preview.rect.Min.y }, from = {};
     BITMAPINFO info = {};
     info.bmiHeader = { sizeof(info.bmiHeader), size.cx, -size.cy, 1, 32, BI_RGB }; // from the top down

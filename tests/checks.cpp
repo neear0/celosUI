@@ -151,7 +151,7 @@ static void picker_keyboard() {
     const t_ui items = [&] { widgets::color_edit("Color", color); };
     const auto hsv = [&] {
         t_vec4 out;
-        ImGui::ColorConvertRGBtoHSV(color[0], color[1], color[2], out.x, out.y, out.z);
+        to_hsv(color[0], color[1], color[2], out.x, out.y, out.z);
         return out;
     };
     const t_vec4 start = hsv();
@@ -215,7 +215,7 @@ static void scrolled_at_another_scale() { // a window that's moved to another mo
             style::set_scale(scale);
             for (int i = 0; i < 30; i++) {
                 frame(items);
-                off = ImMax(off, abs(top - before));
+                off = larger(off, abs(top - before));
             }
         }
         report("", before > 20 && off <= 1, std::string(list ? "a list" : "what's scrolled") + " stays where it is when the scale changes, row " + std::to_string(before) + " on top, off by " + std::to_string(off) + " at most");
@@ -233,13 +233,13 @@ static void picked_row_contrast() {
             style::themes::set(*theme, true);
             style::apply();
             const t_vec4 behind = style::themes::active.popup.tint.get(), row = style::themes::active.combo.row_picked.get();
-            const t_color fill = ImLerp(behind, row, row.w);
-            worst = ImMin(worst, ImMax(style::themes::contrast(style::themes::text_on(fill), fill), style::themes::contrast(theme->text, fill))); // selectable() in combo.cpp takes the better one
+            const t_color fill = lerp(behind, row, row.w);
+            worst = smaller(worst, larger(style::themes::contrast(style::themes::text_on(fill), fill), style::themes::contrast(theme->text, fill))); // selectable() in combo.cpp takes the better one
         }
     style::themes::set(before, true);
     style::apply();
     char text[128];
-    ImFormatString(text, IM_ARRAYSIZE(text), "text on a combo's picked row has a contrast of 4.5 with every preset accent: %.1f at worst", worst);
+    snprintf(text, count(text), "text on a combo's picked row has a contrast of 4.5 with every preset accent: %.1f at worst", worst);
     report("A10", worst >= 4.5f, text);
 }
 
@@ -538,7 +538,7 @@ static void draw_changed(void (*items)()) { // only when the frame isn't the sam
     drawn = items;
     ui::render([] {
         window::begin("checks", t_vec2(0, 0), ui::size);
-        core::drawlist()->AddRectFilled(t_vec2(0, 0), ui::size, IM_COL32(20, 20, 20, 255));
+        core::drawlist()->AddRectFilled(t_vec2(0, 0), ui::size, rgba(20, 20, 20, 255));
         drawn();
         window::end();
     });
@@ -583,7 +583,7 @@ static void shader_parameters() {
     report("", shaders::shared::uses == effects::uses_time && is(shared, 150, 150, t_vec4(0.5f, 0.25f, 1.f, 1.f)), "and in what it includes, with the parameters in there");
 
     const std::vector<unsigned char> behind = picture([] {
-        core::drawlist()->AddRectFilled(t_vec2(100, 100), t_vec2(200, 200), IM_COL32(255, 128, 0, 255));
+        core::drawlist()->AddRectFilled(t_vec2(100, 100), t_vec2(200, 200), rgba(255, 128, 0, 255));
         report("", effects::draw(core::drawlist(), t_vec2(120, 120), t_vec2(180, 180), shaders::swapped{ .reach = 0.f }) && !effects::draw(core::drawlist(), t_vec2(0, 0), t_vec2(9, 9), {}),
             "drawing says whether there was a shader to draw");
     });
@@ -603,7 +603,7 @@ static void shader_outside() { // tests/shaders/around.hlsl, blue inside its sha
     const std::vector<unsigned char> panel = picture([] {
         core::drawlist()->PushClipRect(t_vec2(95, 100), t_vec2(300, 180)); // cuts off its lower part, and has 5 pixels left of it
         effects::draw(core::drawlist(), t_vec2(100, 100), t_vec2(200, 200), shaders::around{});
-        core::drawlist()->AddRectFilled(t_vec2(0, 0), t_vec2(95, 400), IM_COL32(255, 0, 0, 255));
+        core::drawlist()->AddRectFilled(t_vec2(0, 0), t_vec2(95, 400), rgba(255, 0, 0, 255));
         core::drawlist()->PopClipRect();
     });
     report("", is(panel, 82, 150, green) && is(panel, 150, 82, green), "it can leave the panel it's in");
@@ -635,8 +635,8 @@ static t_texture one_color(t_rgba color) {
 
 static void shader_pictures() {
     static t_texture red, blue;
-    red = one_color(IM_COL32(255, 0, 0, 255));
-    blue = one_color(IM_COL32(0, 0, 255, 255));
+    red = one_color(rgba(255, 0, 0, 255));
+    blue = one_color(rgba(0, 0, 255, 255));
     static const auto halves = [] {
         effects::draw(core::drawlist(), t_vec2(100, 100), t_vec2(200, 200), shaders::halves{ .left = red, .middle = 0.3f, .right = blue });
         effects::draw(core::drawlist(), t_vec2(300, 100), t_vec2(400, 200), shaders::halves{ .left = blue, .right = red });
@@ -646,14 +646,14 @@ static void shader_pictures() {
     report("", is(two, 125, 150, red_color) && is(two, 135, 150, blue_color) && is(two, 345, 150, blue_color) && is(two, 355, 150, red_color), "a shader can have two pictures");
 
     const std::vector<unsigned char> both = picture([] {
-        core::drawlist()->AddRectFilled(t_vec2(100, 100), t_vec2(200, 200), IM_COL32(128, 255, 64, 255));
+        core::drawlist()->AddRectFilled(t_vec2(100, 100), t_vec2(200, 200), rgba(128, 255, 64, 255));
         report("", effects::draw(core::drawlist(), t_vec2(120, 120), t_vec2(180, 180), shaders::multiplied{ .image = red, .reach = 0.f }) &&
             !effects::draw(core::drawlist(), t_vec2(120, 120), t_vec2(180, 180), shaders::multiplied{}) &&
             !effects::draw(core::drawlist(), t_vec2(120, 120), t_vec2(180, 180), shaders::halves{ .right = blue }), "one without all of its pictures isn't drawn");
     });
     report("", is(both, 150, 150, t_vec4(0.5f, 0.f, 0.f, 1.f)) && is(both, 110, 150, t_vec4(0.5f, 1.f, 0.25f, 1.f)), "or one and what's behind it");
 
-    const t_rgba green = IM_COL32(0, 255, 0, 255);
+    const t_rgba green = rgba(0, 255, 0, 255);
     picture(halves);
     platform::update_texture(red, (const unsigned char*)&green, 1, 0, 0, 1, 1);
     draw_changed(halves);
@@ -677,12 +677,12 @@ static void shader_on_text() {
     static const char* const words = "Filled by a shader\nin two lines";
     static const t_vec2 pos(100.5f, 100.f);
     const std::vector<unsigned char> filled = picture([] { render::text::draw(core::drawlist(), pos, shaders::plain{}, words); });
-    const std::vector<unsigned char> colored = picture([] { render::text::draw(core::drawlist(), pos, IM_COL32(255, 128, 0, 255), words); });
+    const std::vector<unsigned char> colored = picture([] { render::text::draw(core::drawlist(), pos, rgba(255, 128, 0, 255), words); });
     const std::vector<unsigned char> nothing = picture([] {});
     report("", different(filled, colored, 3) == 0 && different(filled, nothing, 3) > 200, "text takes a shader in place of a color");
     static t_texture red, blue;
-    red = one_color(IM_COL32(255, 0, 0, 255));
-    blue = one_color(IM_COL32(0, 0, 255, 255));
+    red = one_color(rgba(255, 0, 0, 255));
+    blue = one_color(rgba(0, 0, 255, 255));
     const std::vector<unsigned char> across = picture([] { render::text::draw(core::drawlist(), pos, shaders::halves{ .left = red, .right = blue }, words); });
     const int width = (int)render::text::size(words).x;
     int wrong = 0, first = 0, last = 0;
@@ -701,11 +701,11 @@ static void shader_on_text() {
     const std::vector<unsigned char> shapes = picture([] {
         t_drawlist* const list = core::drawlist();
         effects::begin(list, t_vec2(100, 100), t_vec2(400, 200), shaders::plain{});
-        list->AddCircleFilled(t_vec2(150, 150), 40.f, IM_COL32_WHITE);
+        list->AddCircleFilled(t_vec2(150, 150), 40.f, white);
         effects::gradient(list, t_vec2(200, 100), t_vec2(300, 200), t_color(0, 0, 255), t_color(0, 0, 255)); // with a look of its own
-        list->AddRectFilled(t_vec2(310, 110), t_vec2(390, 190), IM_COL32(255, 255, 255, 128));
+        list->AddRectFilled(t_vec2(310, 110), t_vec2(390, 190), rgba(255, 255, 255, 128));
         effects::end(list);
-        list->AddRectFilled(t_vec2(410, 110), t_vec2(490, 190), IM_COL32(255, 0, 0, 255));
+        list->AddRectFilled(t_vec2(410, 110), t_vec2(490, 190), rgba(255, 0, 0, 255));
     });
     const t_vec4 orange(1.f, 0.5f, 0.f, 1.f);
     report("", is(shapes, 150, 150, orange) && is(shapes, 115, 115, background_color) && is(shapes, 350, 150, t_vec4((255 + 20) / 510.f, (128 + 20) / 510.f, 10 / 255.f, 1.f)),
@@ -714,11 +714,11 @@ static void shader_on_text() {
 
     const std::vector<unsigned char> over = picture([] {
         t_drawlist* const list = core::drawlist();
-        list->AddRectFilled(t_vec2(100, 100), t_vec2(400, 200), IM_COL32(255, 128, 0, 255));
+        list->AddRectFilled(t_vec2(100, 100), t_vec2(400, 200), rgba(255, 128, 0, 255));
         effects::begin(list, t_vec2(100, 100), t_vec2(400, 200), shaders::swapped{ .reach = 0.f }); // copies what's behind it for each part
-        list->AddCircleFilled(t_vec2(150, 150), 40.f, IM_COL32_WHITE);
+        list->AddCircleFilled(t_vec2(150, 150), 40.f, white);
         effects::blur(list, t_vec2(210, 110), t_vec2(290, 190), t_color(0, 0, 255), 0.f);
-        list->AddCircleFilled(t_vec2(350, 150), 40.f, IM_COL32_WHITE);
+        list->AddCircleFilled(t_vec2(350, 150), 40.f, white);
         effects::end(list);
     });
     const t_vec4 swapped(0.5f, 0.f, 1.f, 1.f);
@@ -749,7 +749,7 @@ static void customizing() {
     namespace drawing = style::drawing;
     const auto near = [](const t_vec4& a, const t_vec4& b) { return fabsf(a.x - b.x) + fabsf(a.y - b.y) + fabsf(a.z - b.z) + fabsf(a.w - b.w) < 0.002f; };
     const t_vec4 text = themes::active.text.Value, idle = themes::active.idle.Value;
-    t_vec4 mixed = ImLerp(idle, text, 0.25f);
+    t_vec4 mixed = lerp(idle, text, 0.25f);
     mixed.w = 0.5f;
     report("", near(t_tone(tones::idle).mix(tones::text, 0.25f).alpha(0.5f).get(), mixed) && near(t_tone(t_color(255, 0, 0)).brightness(0.5f).get(), t_vec4(0.5f, 0.f, 0.f, 1.f)), "a tone mixes the theme's colors");
 
@@ -925,7 +925,7 @@ static void strengths() { // of the effects in a theme, see t_look::effects
     const bool flat = opaque();
     float worst = 21.f;
     for (const t_color& fill : { themes::graphite.background, themes::graphite.background_darker, themes::graphite.idle, themes::graphite.hovered, themes::graphite.frame_fill })
-        worst = ImMin(worst, themes::contrast(themes::graphite.text, fill));
+        worst = smaller(worst, themes::contrast(themes::graphite.text, fill));
     themes::set(themes::dark, true);
     report("", flat && !opaque() && worst >= 7.f, "graphite hides the desktop, its text has a contrast of " + std::to_string(worst).substr(0, 4) + " at worst");
     style::window::background = background;
@@ -1138,10 +1138,10 @@ static void lost_device() {
 static void on_their_way() { // nothing waits for the gpu, so what a frame needs goes along with it, and what it used is only freed after it
     static const char* more = "";
     const auto characters = [] {
-        render::text::draw(core::drawlist(), t_vec2(20.f, 60.f), IM_COL32_WHITE, "Never seen in this size", nullptr, resources::fonts::get("default", 23.f));
-        render::text::draw(core::drawlist(), t_vec2(20.f, 100.f), IM_COL32_WHITE, "or this one", nullptr, resources::fonts::get("default", 51.f));
-        render::text::draw(core::drawlist(), t_vec2(20.f, 160.f), IM_COL32_WHITE, more, nullptr, resources::fonts::get("default", 23.f));
-        render::text::draw(core::drawlist(), t_vec2(20.f, 200.f), IM_COL32_WHITE, more, nullptr, resources::fonts::get("default", 51.f));
+        render::text::draw(core::drawlist(), t_vec2(20.f, 60.f), white, "Never seen in this size", nullptr, resources::fonts::get("default", 23.f));
+        render::text::draw(core::drawlist(), t_vec2(20.f, 100.f), white, "or this one", nullptr, resources::fonts::get("default", 51.f));
+        render::text::draw(core::drawlist(), t_vec2(20.f, 160.f), white, more, nullptr, resources::fonts::get("default", 23.f));
+        render::text::draw(core::drawlist(), t_vec2(20.f, 200.f), white, more, nullptr, resources::fonts::get("default", 51.f));
     };
     const std::vector<unsigned char> first = picture(characters);
     const bool same = first == picture(characters) && first != picture([] {});
@@ -1168,7 +1168,7 @@ static void on_their_way() { // nothing waits for the gpu, so what a frame needs
         all &= is(shown, 25 + 40 * i, 65, color(i));
     report("", all, "many large images made at once all show");
 
-    const t_rgba red = IM_COL32(255, 0, 0, 255), blue = IM_COL32(0, 0, 255, 255);
+    const t_rgba red = rgba(255, 0, 0, 255), blue = rgba(0, 0, 255, 255);
     std::fill(pixels.begin(), pixels.end(), red);
     platform::update_texture(images[0], (const unsigned char*)pixels.data(), width, 0, 0, width, height);
     std::fill(pixels.begin(), pixels.end(), blue);
@@ -1195,7 +1195,7 @@ static void on_their_way() { // nothing waits for the gpu, so what a frame needs
 }
 
 static void changed_images() { // a frame's draw lists only say which image it is
-    static const t_rgba red = IM_COL32(255, 0, 0, 255), green = IM_COL32(0, 255, 0, 255), blue = IM_COL32(0, 0, 255, 255);
+    static const t_rgba red = rgba(255, 0, 0, 255), green = rgba(0, 255, 0, 255), blue = rgba(0, 0, 255, 255);
     static t_texture image;
     static const auto draw = [] { core::drawlist()->AddImage(image, t_vec2(40.f, 40.f), t_vec2(80.f, 80.f)); };
     static const auto make = [](const t_rgba& color) { image = platform::create_texture((const unsigned char*)&color, 1, 1); };
@@ -1352,7 +1352,7 @@ static void idling() {
     ui::render(window);
 }
 
-static const t_rgba early_color = IM_COL32(200, 100, 50, 255);
+static const t_rgba early_color = rgba(200, 100, 50, 255);
 
 static void add_early() { // before there's a device
     std::vector<t_rgba> pixels(8 * 8, early_color);
@@ -1361,7 +1361,7 @@ static void add_early() { // before there's a device
 }
 
 static void loading_images() { // other threads make their pixels, a frame waits for the ones it shows
-    static const t_rgba red = IM_COL32(255, 0, 0, 255), blue = IM_COL32(0, 0, 255, 255), nothing = IM_COL32(20, 20, 20, 255);
+    static const t_rgba red = rgba(255, 0, 0, 255), blue = rgba(0, 0, 255, 255), nothing = rgba(20, 20, 20, 255);
     static t_texture first, second;
     static const auto draw = [](t_texture image, float x) { core::drawlist()->AddImage(image, t_vec2(x, 40.f), t_vec2(x + 40.f, 80.f)); };
     static const auto draw_first = [] { draw(first, 40.f); };
@@ -1430,8 +1430,8 @@ static void drawing(const char* save_to) { // through the renderer and back
     const auto picture = [] {
         ui::render([] {
             window::begin("checks", t_vec2(0, 0), ui::size);
-            core::drawlist()->AddRectFilled(t_vec2(0, 0), ui::size, IM_COL32(20, 20, 20, 255));
-            core::drawlist()->AddRectFilled(t_vec2(100, 100), t_vec2(200, 200), IM_COL32(255, 0, 0, 255));
+            core::drawlist()->AddRectFilled(t_vec2(0, 0), ui::size, rgba(20, 20, 20, 255));
+            core::drawlist()->AddRectFilled(t_vec2(100, 100), t_vec2(200, 200), rgba(255, 0, 0, 255));
             effects::gradient(core::drawlist(), t_vec2(300, 100), t_vec2(400, 200), t_color(0, 0, 255), t_color(0, 255, 0));
             effects::blur(core::drawlist(), t_vec2(150, 100), t_vec2(250, 200), t_color(0, 0, 0, 0), 0.f, 20.f);
             window::end();
@@ -1453,9 +1453,9 @@ static void drawing(const char* save_to) { // through the renderer and back
     // glass over one color is that color, for every size it's blurred at. what a blur missed would still have the picture above
     ui::render([] {
         window::begin("checks", t_vec2(0, 0), ui::size);
-        core::drawlist()->AddRectFilled(t_vec2(0, 0), ui::size, IM_COL32(40, 90, 160, 255));
+        core::drawlist()->AddRectFilled(t_vec2(0, 0), ui::size, rgba(40, 90, 160, 255));
         const float radius[] = { 1.f, 6.f, 12.f, 25.f, 60.f, 12.f };
-        for (int i = 0; i < IM_ARRAYSIZE(radius); i++) // up to the frame's edges
+        for (int i = 0; i < count(radius); i++) // up to the frame's edges
             effects::blur(core::drawlist(), t_vec2(ui::size.x * i / 6.f, 0), t_vec2(ui::size.x * (i + 1) / 6.f - 3.f, ui::size.y), t_color(0, 0, 0, 0), 0.f, radius[i]);
         window::end();
     });
@@ -1857,8 +1857,8 @@ static void change_at_random(unsigned int& random, bool by_the_app) {
         "\xE0\xA4\x95\xE0\xA5\x8D\xE0\xA4\xB7\xE0\xA4\xBF", "re-entry", "a/b/word", "3.14", "-", "(", "\"", "\xE2\x80\x9D", "\xE3\x80\x8C", "\xE2\x80\x8B", "\xC2\xA0",
         "\xE0\xB8\xA0\xE0\xB8\xB2\xE0\xB8\xA9\xE0\xB8\xB2\xE0\xB9\x84\xE0\xB8\x97\xE0\xB8\xA2", "\xE0\xB8\x97\xE0\xB8\xB5\xE0\xB9\x88", "\xE6\xBC", "\xF0\x9F", "\x80", "\xD7", "\xE0\xA4" }; // the last ones aren't whole
     static const int moves[] = { keys::left, keys::right, keys::up, keys::down, keys::home, keys::end, keys::page_up, keys::page_down };
-    const char* const piece = pieces[below(random, IM_ARRAYSIZE(pieces))];
-    const int at = below(random, (int)changing.size() + 1), move = moves[below(random, IM_ARRAYSIZE(moves))];
+    const char* const piece = pieces[below(random, count(pieces))];
+    const int at = below(random, (int)changing.size() + 1), move = moves[below(random, count(moves))];
     switch (below(random, by_the_app ? 21 : 15)) {
     case 0: case 1: case 2: case 3: case 4: case 5:
         platform::set_clipboard(piece);
@@ -1882,7 +1882,7 @@ static void change_at_random(unsigned int& random, bool by_the_app) {
     case 19: both_width = 60.f + below(random, 200); break;
     case 20: { // a paragraph of many lines, half of the time from right to left
         static const char* const again[] = { "12 ", "W", "\xF0\x9F\x87\xA9\xF0\x9F\x87\xAA" };
-        const char* const what = again[below(random, IM_ARRAYSIZE(again))];
+        const char* const what = again[below(random, count(again))];
         for (changing = below(random, 2) ? "\xD7\xA9" : ""; changing.size() < 120; )
             changing += what;
         break;
@@ -1967,7 +1967,7 @@ static void long_text() {
     changing.clear();
     for (int i = 0; i < 20000; i++) {
         char number[16];
-        ImFormatString(number, IM_ARRAYSIZE(number), "%06d\n", i);
+        snprintf(number, count(number), "%06d\n", i);
         changing += number;
     }
     both_width = 200.f;
@@ -2068,7 +2068,7 @@ static void line_breaks() {
     for (int i = 0; i < 4000; i++) {
         std::string text;
         for (int n = below(random, 40); n >= 0; n--)
-            text += utf8(pieces[below(random, IM_ARRAYSIZE(pieces))]);
+            text += utf8(pieces[below(random, count(pieces))]);
         if (resources::shaping::needed(text.data(), text.data() + text.size()))
             continue; // those go by all of the paragraph
         const size_t newline = text.find('\n');
@@ -2088,7 +2088,7 @@ static void line_breaks() {
             while (shown > line && (shown[-1] == ' ' || shown[-1] == '\t' || shown[-1] == '\r'))
                 shown--;
             wide += next <= line || next > end || (shown - line > 4 && font->CalcTextSizeA(font->FontSize, FLT_MAX, 0.f, line, shown).x > width + 0.01f);
-            line = ImMax(next, line + 1);
+            line = larger(next, line + 1);
         }
     }
     report("", differ == 0, "it takes the last place that fits, whatever comes before it: " + std::to_string(differ) + " times it didn't");
@@ -2196,7 +2196,7 @@ static bool measures_the_same() { // one line of plain text takes a shortcut, a 
     for (int i = 0; i < 3000; i++) {
         std::string made;
         for (unsigned int n = next() % 12; n > 0; n--)
-            made += pieces[next() % IM_ARRAYSIZE(pieces)];
+            made += pieces[next() % count(pieces)];
         const char* rest[2];
         const t_vec2 size = font->CalcTextSizeA(font->FontSize * 1.5f, FLT_MAX, 0.f, made.c_str(), nullptr, &rest[0]);
         const t_vec2 all_the_way = font->CalcTextSizeA(font->FontSize * 1.5f, FLT_MAX * 0.5f, 0.f, made.c_str(), nullptr, &rest[1]);
@@ -2221,9 +2221,9 @@ static void fonts() {
     report("", measures_the_same(), "the shortcut for plain text measures the same");
 
     void (*const items)() = [] {
-        render::text::draw(core::drawlist(), t_vec2(20.f, 60.f), IM_COL32_WHITE, "The same \xD0\x96 \xE2\x86\x92 \xF0\x9F\x9A\x80");
-        render::text::draw(core::drawlist(), t_vec2(20.f, 100.f), IM_COL32_WHITE, "in every size", nullptr, resources::fonts::get("default", 37.f));
-        core::drawlist()->AddLine(t_vec2(20.f, 160.f), t_vec2(300.f, 190.f), IM_COL32_WHITE, 3.f);
+        render::text::draw(core::drawlist(), t_vec2(20.f, 60.f), white, "The same \xD0\x96 \xE2\x86\x92 \xF0\x9F\x9A\x80");
+        render::text::draw(core::drawlist(), t_vec2(20.f, 100.f), white, "in every size", nullptr, resources::fonts::get("default", 37.f));
+        core::drawlist()->AddLine(t_vec2(20.f, 160.f), t_vec2(300.f, 190.f), white, 3.f);
     };
     const auto before = picture(items);
     const t_texture texture = font->ContainerAtlas->TexID;
@@ -2252,7 +2252,7 @@ static void fonts() {
 static int colors_in(const std::vector<unsigned char>& pixels) { // pixels that are far from gray
     int colored = 0;
     for (size_t i = 0; i < pixels.size(); i += 4)
-        colored += ImMax(ImMax(pixels[i], pixels[i + 1]), pixels[i + 2]) - ImMin(ImMin(pixels[i], pixels[i + 1]), pixels[i + 2]) > 90;
+        colored += larger(larger(pixels[i], pixels[i + 1]), pixels[i + 2]) - smaller(smaller(pixels[i], pixels[i + 1]), pixels[i + 2]) > 90;
     return colored;
 }
 
@@ -2261,7 +2261,7 @@ static void emoji() {
     static const char* const smile = "\xF0\x9F\x98\x80", * const heart = "\xE2\x9D\xA4\xEF\xB8\x8F", * const flag = "\xF0\x9F\x87\xA9\xF0\x9F\x87\xAA",
         * const family = "\xF0\x9F\x91\xA8\xE2\x80\x8D\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7", * const one = "1\xEF\xB8\x8F\xE2\x83\xA3", * const thumb = "\xF0\x9F\x91\x8D\xF0\x9F\x8F\xBD";
     const auto width = [](const char* text) { return render::text::size(text).x; };
-    const auto shown = [] { render::text::draw(core::drawlist(), t_vec2(20.f, 20.f), IM_COL32_WHITE, (std::string(smile) + heart + flag + family + one + thumb).c_str()); };
+    const auto shown = [] { render::text::draw(core::drawlist(), t_vec2(20.f, 20.f), white, (std::string(smile) + heart + flag + family + one + thumb).c_str()); };
     frame([] {});
     const float apart = width(family);
     const int plain = colors_in(picture(shown));
@@ -2416,10 +2416,10 @@ static void scripts() {
             box();
         });
         float right = -FLT_MAX;
-        for (const ImDrawList* list : core::draw_data()->CmdLists)
+        for (const t_drawlist* list : core::draw_data()->CmdLists)
             for (const ImDrawVert& v : list->VtxBuffer)
-                if (v.col == IM_COL32(1, 2, 3, 255))
-                    right = ImMax(right, v.pos.x);
+                if (v.col == rgba(1, 2, 3, 255))
+                    right = larger(right, v.pos.x);
         return right - (core::in_window(t_rect(rect.Min, t_vec2(rect.Min.x + across, rect.Max.y))).Max.x - pad.x);
     };
     start(ALEF BET GIMEL);
@@ -2473,7 +2473,7 @@ static void scripts() {
     for (int i = 0; i < 3000; i++) {
         std::string made;
         for (unsigned int n = next() % 24; n > 0; n--)
-            made += pieces[next() % IM_ARRAYSIZE(pieces)];
+            made += pieces[next() % count(pieces)];
         const auto& layout = shaping::layout(font, made, (float)(next() % 80));
         for (const auto& line : layout.lines) {
             int bytes = 0;
@@ -2586,15 +2586,15 @@ static void from_the_right() { // see core::mirrored(). the other tests run in s
         return moved_different(left, at, right, t_vec2(ui::size.x - at.x - size.x, at.y), size, 1);
     };
     static t_texture halves;
-    const t_rgba pixels[] = { IM_COL32(255, 0, 0, 255), IM_COL32(0, 0, 255, 255) };
+    const t_rgba pixels[] = { rgba(255, 0, 0, 255), rgba(0, 0, 255, 255) };
     halves = platform::create_texture((const unsigned char*)pixels, 2, 1);
     static const char* const line = "Some text, (1) and 2", *const lines = "Some that's longer than one line is wide";
-    int off = as_it_is([] { render::text::draw(core::drawlist(), t_vec2(100, 100), IM_COL32_WHITE, line); }, t_vec2(100, 100), render::text::size(line));
-    off += as_it_is([] { core::drawlist()->AddText(nullptr, 0.f, t_vec2(100, 100), IM_COL32_WHITE, lines, nullptr, 120.f); }, t_vec2(100, 100),
+    int off = as_it_is([] { render::text::draw(core::drawlist(), t_vec2(100, 100), white, line); }, t_vec2(100, 100), render::text::size(line));
+    off += as_it_is([] { core::drawlist()->AddText(nullptr, 0.f, t_vec2(100, 100), white, lines, nullptr, 120.f); }, t_vec2(100, 100),
         core::font()->CalcTextSizeA(core::font_size(), FLT_MAX, 120.f, lines));
     off += as_it_is([] {
         core::drawlist()->AddImage(halves, t_vec2(100, 100), t_vec2(160, 140));
-        core::drawlist()->AddImageRounded(halves, t_vec2(100, 150), t_vec2(160, 190), t_vec2(0, 0), t_vec2(1, 1), IM_COL32_WHITE, 12.f);
+        core::drawlist()->AddImageRounded(halves, t_vec2(100, 150), t_vec2(160, 190), t_vec2(0, 0), t_vec2(1, 1), white, 12.f);
         core::drawlist()->AddImageQuad(halves, t_vec2(110, 200), t_vec2(160, 210), t_vec2(150, 260), t_vec2(100, 250));
     }, t_vec2(100, 100), t_vec2(60, 160));
     static bool on = true;
@@ -2778,7 +2778,7 @@ static void menus() {
     input::add_mouse_button(input::right, false);
     frame(items);
     frame(items);
-    const bool there = ImFabs(save.Min.x - label.GetCenter().x) < 12.f;
+    const bool there = fabsf(save.Min.x - label.GetCenter().x) < 12.f;
     click(save.GetCenter(), items);
     frame(items);
     report("", there && saved == 2 && off == 0, "a right click opens a menu where the mouse is, on a line of text too");
@@ -2834,7 +2834,7 @@ static void dialogs() {
 }
 
 static void tips_and_toasts() {
-    const auto floating = [](const char* name) { const core::t_surface* s = core::find(ImHashStr(name)); return s && s->frame == core::frame(); };
+    const auto floating = [](const char* name) { const core::t_surface* s = core::find(hash(name)); return s && s->frame == core::frame(); };
     t_rect button;
     const t_ui items = [&] {
         core::set_cursor(t_vec2(100, 100));
@@ -2857,7 +2857,7 @@ static void tips_and_toasts() {
     const auto count = [] {
         int shown = 0;
         for (int i = 0; i < 100; i++) {
-            const core::t_surface* s = core::find(ImHashData(&i, sizeof(i), ImHashStr("##toast")));
+            const core::t_surface* s = core::find(hash_of(i, hash("##toast")));
             shown += s && s->frame == core::frame();
         }
         return shown;
@@ -2952,13 +2952,13 @@ static void small_ones() {
     report("", tab == 1 && icon_pressed && height >= core::font_size() * 2.f, "underlined tabs and icon buttons are clicked, a paragraph wraps");
 }
 
-static bool close_to(float a, float b) { return ImFabs(a - b) <= 1.f; }
+static bool close_to(float a, float b) { return fabsf(a - b) <= 1.f; }
 
 static void snap_preview() { // the picture the platforms draw it from, see platform::show_preview()
     platform::t_preview preview;
     preview.rect = t_rect(10.f, 20.f, 310.f, 220.f);
-    preview.fill = IM_COL32(200, 100, 0, 51);
-    preview.border = IM_COL32(0, 100, 200, 204);
+    preview.fill = rgba(200, 100, 0, 51);
+    preview.border = rgba(0, 100, 200, 204);
     preview.border_size = 2.f;
     preview.rounding = 8.f;
     int corner = 0;
@@ -2974,7 +2974,7 @@ static void snap_preview() { // the picture the platforms draw it from, see plat
     for (const t_vec2 small : { t_vec2(1.f, 1.f), t_vec2(2.f, 300.f), t_vec2(9.f, 5.f), t_vec2(16.f, 17.f) }) {
         preview.rect.Max = preview.rect.Min + small;
         const size_t count = platform::preview_corners(preview, &corner).size();
-        right &= corner >= 0 && corner * 2 + 1 <= ImMin(small.x, small.y) && count == (size_t)(corner * 2 + 1) * (corner * 2 + 1);
+        right &= corner >= 0 && corner * 2 + 1 <= smaller(small.x, small.y) && count == (size_t)(corner * 2 + 1) * (corner * 2 + 1);
     }
     report("snap preview", right, "one smaller than its corners");
 }
@@ -3005,7 +3005,7 @@ static void cells() {
         core::set_cursor(t_vec2(0, 100));
         layout::row({ grow(1.f), grow(3.f), grow(1.f, 300.f) },
             [&] { widgets::button("1"); narrow[0] = last(); }, [&] { widgets::button("2"); narrow[1] = last(); }, [&] { widgets::button("3"); narrow[2] = last(); });
-        report("", close_to(narrow[2].GetWidth(), 300.f) && ImFabs(narrow[1].GetWidth() - narrow[0].GetWidth() * 3.f) <= 3.f && close_to(narrow[2].Max.x, core::available().x), "cells grow by their share, one at its least leaves the rest to the others");
+        report("", close_to(narrow[2].GetWidth(), 300.f) && fabsf(narrow[1].GetWidth() - narrow[0].GetWidth() * 3.f) <= 3.f && close_to(narrow[2].Max.x, core::available().x), "cells grow by their share, one at its least leaves the rest to the others");
         core::set_cursor(t_vec2(0, 200));
         layout::row({ grow(1.f, 0.f, 100.f), grow() }, [&] { widgets::button("1"); narrow[0] = last(); }, [&] { widgets::button("2"); narrow[1] = last(); });
         report("", close_to(narrow[0].GetWidth(), 100.f) && close_to(narrow[1].Max.x, core::available().x), "and one at its most");
@@ -3122,7 +3122,7 @@ static void accessible() {
         widgets::toggle("Wifi", &on);
         widgets::checkbox("Loud", &box);
         widgets::slider_float("Volume", &amount, 0.f, 100.f, "%.0f dB");
-        widgets::combo("Fruit", &picked, fruit, IM_ARRAYSIZE(fruit));
+        widgets::combo("Fruit", &picked, fruit, count(fruit));
         widgets::segmented("Side", &side, fruit, 2);
         layout::row({ layout::fit(), layout::grow() }, [] { widgets::text("Name"); }, [] { widgets::text_box("##name", &name); });
         widgets::text_box("Password", &secret, { .password = true });
@@ -3132,7 +3132,7 @@ static void accessible() {
         }
         for (int i = 0; i < 40; i++)
             widgets::text("a line");
-        widgets::underline_tabs("Pages", &tab, fruit, IM_ARRAYSIZE(fruit));
+        widgets::underline_tabs("Pages", &tab, fruit, count(fruit));
         static int far_down;
         widgets::number("Far down", &far_down, 0, 10);
         widgets::list("Log", 1000, [](int i) { widgets::text(("entry " + std::to_string(i)).c_str()); });
@@ -3237,8 +3237,8 @@ static void preferences() {
             const style::scoped look(style::general::main_color, accent);
             style::themes::set(*theme, true);
             frame(items);
-            worst = ImMin(worst, ImMin(style::themes::contrast(style::themes::active.text, style::themes::active.background), style::themes::contrast(style::general::accent, style::themes::active.background)));
-            worst = ImMin(worst, style::themes::contrast(style::tones::colors[style::tones::on_accent], style::general::accent));
+            worst = smaller(worst, smaller(style::themes::contrast(style::themes::active.text, style::themes::active.background), style::themes::contrast(style::general::accent, style::themes::active.background)));
+            worst = smaller(worst, style::themes::contrast(style::tones::colors[style::tones::on_accent], style::general::accent));
         }
     report("", worst >= 6.9f && style::window::background_color().Value.w == 1.f, "high contrast has at least 7 with every accent in every theme: " + std::to_string(worst).substr(0, 4));
     high_contrast = follow_system;
@@ -3253,7 +3253,7 @@ static std::vector<unsigned char> drawn() { // the whole frame, as it goes to th
     const auto put = [&bytes](const void* data, size_t size) { bytes.insert(bytes.end(), (const unsigned char*)data, (const unsigned char*)data + size); };
     const ImDrawData* data = core::draw_data();
     for (int n = 0; n < data->CmdListsCount; n++) {
-        const ImDrawList* list = data->CmdLists[n];
+        const t_drawlist* list = data->CmdLists[n];
         for (const ImDrawVert& vertex : list->VtxBuffer) { // but for where a glyph is in the texture, that's shared and may be made anew
             put(&vertex.pos, sizeof(vertex.pos));
             put(&vertex.col, sizeof(vertex.col));
@@ -3388,7 +3388,7 @@ static t_shape random_shape() {
     const bool large = shape.kind < 3;
     shape.rect.Min = t_vec2((float)below(dice, 820) - 10.f, (float)below(dice, 620) - 10.f);
     shape.rect.Max = shape.rect.Min + t_vec2(10.f + (float)below(dice, large ? 400 : 160), 10.f + (float)below(dice, large ? 300 : 120));
-    shape.color = IM_COL32(below(dice, 256), below(dice, 256), below(dice, 256), 60 + below(dice, 196));
+    shape.color = rgba(below(dice, 256), below(dice, 256), below(dice, 256), 60 + below(dice, 196));
     shape.size = 1.f + (float)below(dice, 40);
     return shape;
 }
@@ -3458,7 +3458,7 @@ static void in_parts() {
         for (int n = below(random, 14); n >= 0; n--) {
             const int x = below(random, 40), y = below(random, 40), w = 1 + below(random, 40 - x), h = 1 + below(random, 40 - y);
             const int narrow = round % 2 ? 1 : 6; // a few small ones, that aren't all put together into one
-            const t_rect rect((float)x * 50.f, (float)y * 50.f, (float)(x + ImMax(w / narrow, 1)) * 50.f, (float)(y + ImMax(h / narrow, 1)) * 50.f);
+            const t_rect rect((float)x * 50.f, (float)y * 50.f, (float)(x + larger(w / narrow, 1)) * 50.f, (float)(y + larger(h / narrow, 1)) * 50.f);
             region.add(rect);
             for (int i = y; i < (int)(rect.Max.y / 50.f); i++)
                 for (int k = x; k < (int)(rect.Max.x / 50.f); k++)
@@ -3555,13 +3555,13 @@ static void in_parts() {
 
     // how much of it is drawn for what
     const int all = (int)(ui::size.x * ui::size.y);
-    static const t_rgba colors[] = { IM_COL32(255, 0, 0, 255), IM_COL32(0, 255, 0, 255) };
+    static const t_rgba colors[] = { rgba(255, 0, 0, 255), rgba(0, 255, 0, 255) };
     static t_texture image;
     static float x = 300.f;
     static bool own = false, turns = false;
     image = platform::create_texture((const unsigned char*)&colors[0], 1, 1);
     static const auto few_things = [] {
-        core::drawlist()->AddRectFilled(t_vec2(x, 300.f), t_vec2(x + 20.f, 320.f), IM_COL32(255, 255, 255, 255));
+        core::drawlist()->AddRectFilled(t_vec2(x, 300.f), t_vec2(x + 20.f, 320.f), rgba(255, 255, 255, 255));
         core::drawlist()->AddImage(image, t_vec2(40.f, 40.f), t_vec2(80.f, 80.f));
         effects::blur(core::drawlist(), t_vec2(500.f, 300.f), t_vec2(600.f, 400.f), t_color(1.f, 1.f, 1.f, 0.1f), 4.f, 10.f);
         if (own)

@@ -17,6 +17,7 @@
 #include <map>
 #include <vector>
 
+#include "basics.h"
 #include "../external/imgui/imgui.h"
 #include "../external/imgui/imgui_internal.h"
 
@@ -88,7 +89,7 @@ namespace celosia {
 			// emoji are in the text's color. this has them in color from a font that has some (layers of them, COLR version 0),
 			// or without one from windows. families, flags and skin tones are put together then. false when there's no such font
 			bool use_emoji(const unsigned char* data = nullptr, int data_size = 0, float scale = 1.f);
-			int next(const char* text, const char* end, unsigned int* c); // the character text starts with, for ImFont::GetCharAdvance(), and how many bytes it is. an emoji put together from several is one, with a number after unicode's last
+			int next(const char* text, const char* end, unsigned int* c); // the character text starts with, for t_typeface::GetCharAdvance(), and how many bytes it is. an emoji put together from several is one, with a number after unicode's last
 
 			// for ui::begin() and the platform:
 			void new_frame(); // follows style::scale, and makes the texture bigger when it's full

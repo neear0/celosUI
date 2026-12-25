@@ -303,10 +303,6 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>
-    <ClCompile Include="external\imgui\imgui.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-      <ForcedIncludeFiles></ForcedIncludeFiles>
-    </ClCompile>
     <ClCompile Include="external\imgui\imgui_draw.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ForcedIncludeFiles></ForcedIncludeFiles>
@@ -366,6 +362,8 @@
     <ClCompile Include="ui\render\background.cpp" />
     <ClCompile Include="ui\render\groupbox.cpp" />
     <ClCompile Include="ui\render\panel.cpp" />
+    <ClCompile Include="ui\render\shapes.cpp" />
+    <ClCompile Include="ui\basics.cpp" />
     <ClCompile Include="examples\demo\sidebar.cpp" />
     <ClCompile Include="ui\render\tabs.cpp" />
     <ClCompile Include="examples\demo\main_window.cpp" />
@@ -432,6 +430,8 @@
     <ClInclude Include="ui\pch.h" />
     <ClInclude Include="ui\effects\effects.h" />
     <ClInclude Include="ui\types.h" />
+    <ClInclude Include="ui\basics.h" />
+    <ClInclude Include="ui\old_names.h" />
     <ClInclude Include="ui\ui.h" />
     <ClInclude Include="ui\resources\breaks.h" />
     <ClInclude Include="ui\resources\emoji.h" />

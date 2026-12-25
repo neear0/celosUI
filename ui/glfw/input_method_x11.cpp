@@ -18,7 +18,7 @@ void celosia_glfw::x11::follow_input_method() {}
 void celosia_glfw::x11::open_input_method() {}
 bool celosia_glfw::x11::asks_about_keys() { return false; }
 void celosia_glfw::x11::settle_keys(int) {}
-void celosia_glfw::x11::set_text_input(GLFWwindow*, const ImRect*) {}
+void celosia_glfw::x11::set_text_input(GLFWwindow*, const t_rect*) {}
 void celosia_glfw::x11::focus_changed(GLFWwindow*, bool) {}
 void celosia_glfw::x11::end_composition() {}
 void celosia_glfw::x11::forget_input_method(GLFWwindow*) {}
@@ -41,7 +41,7 @@ extern "C" {
 namespace {
     struct t_place { // where text is typed
         XIC method = nullptr; // the one that knows
-        ImVec2 window;
+        t_vec2 window;
         XPoint at{}; // in there
         bool operator==(const t_place& other) const { return method == other.method && window.x == other.window.x && window.y == other.window.y && at.x == other.at.x && at.y == other.at.y; }
     };
@@ -131,10 +131,10 @@ static void ends(XIC, XPointer window, XPointer) {
 static void changes(XIC, XPointer window, XPointer data) {
     const celosia::ui::meanwhile in(state_of(window));
     const XIMPreeditDrawCallbackStruct& what = *(const XIMPreeditDrawCallbackStruct*)data;
-    const int from = ImClamp(what.chg_first, 0, (int)composed.size());
+    const int from = clamp(what.chg_first, 0, (int)composed.size());
     if (!what.text || what.text->string.multi_byte) // or only its look does
-        composed.replace(from, ImClamp(what.chg_length, 0, (int)composed.size() - from), what.text ? decoded(*what.text) : std::u32string());
-    composed_cursor = ImClamp(what.caret, 0, (int)composed.size());
+        composed.replace(from, clamp(what.chg_length, 0, (int)composed.size() - from), what.text ? decoded(*what.text) : std::u32string());
+    composed_cursor = clamp(what.caret, 0, (int)composed.size());
     told_since = true;
     answers();
     show();
@@ -145,7 +145,7 @@ static void moves(XIC, XPointer window, XPointer data) { // the cursor in it
     XIMPreeditCaretCallbackStruct& how = *(XIMPreeditCaretCallbackStruct*)data;
     const int to = how.direction == XIMAbsolutePosition ? how.position : how.direction == XIMForwardChar ? composed_cursor + 1 : how.direction == XIMBackwardChar ? composed_cursor - 1
         : how.direction == XIMLineStart ? 0 : how.direction == XIMLineEnd ? (int)composed.size() : composed_cursor;
-    how.position = composed_cursor = ImClamp(to, 0, (int)composed.size());
+    how.position = composed_cursor = clamp(to, 0, (int)composed.size());
     show();
 }
 
@@ -299,7 +299,7 @@ static void follow(GLFWwindow* window, bool wanted) { // off, the letters an app
         (on ? XSetICFocus : XUnsetICFocus)(method);
 }
 
-void celosia_glfw::x11::set_text_input(GLFWwindow* window, const ImRect* cursor) {
+void celosia_glfw::x11::set_text_input(GLFWwindow* window, const t_rect* cursor) {
     if (glfwGetPlatform() != GLFW_PLATFORM_X11)
         return;
     if (cursor) {

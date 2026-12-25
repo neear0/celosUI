@@ -98,7 +98,7 @@ bool celosia::resources::system_fonts::draw(const t_wanted& wanted, t_drawn* out
     if (!factory() || wanted.text.empty() || wanted.em < 1.f)
         return false;
     wchar_t text[64];
-    const int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, wanted.text.data(), (int)wanted.text.size(), text, IM_ARRAYSIZE(text));
+    const int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, wanted.text.data(), (int)wanted.text.size(), text, count(text));
     if (length <= 0)
         return false;
     ComPtr<IDWriteTextFormat> format;
@@ -127,7 +127,7 @@ bool celosia::resources::system_fonts::draw(const t_wanted& wanted, t_drawn* out
         return true;
     RECT all = reader.layers[0].where;
     for (const t_layer& layer : reader.layers)
-        all = { ImMin(all.left, layer.where.left), ImMin(all.top, layer.where.top), ImMax(all.right, layer.where.right), ImMax(all.bottom, layer.where.bottom) };
+        all = { smaller(all.left, layer.where.left), smaller(all.top, layer.where.top), larger(all.right, layer.where.right), larger(all.bottom, layer.where.bottom) };
     out->left = all.left;
     out->top = -all.top;
     out->width = all.right - all.left;
@@ -148,8 +148,8 @@ bool celosia::resources::system_fonts::draw(const t_wanted& wanted, t_drawn* out
     for (size_t i = 0; i < mixed.size(); i += 4) {
         const float alpha = mixed[i + 3];
         for (int k = 0; k < 3; k++)
-            out->pixels[i + k] = alpha > 0.f ? (unsigned char)(ImSaturate(mixed[i + k] / alpha) * 255.f + 0.5f) : 255;
-        out->pixels[i + 3] = (unsigned char)(ImSaturate(alpha) * 255.f + 0.5f);
+            out->pixels[i + k] = alpha > 0.f ? (unsigned char)(saturate(mixed[i + k] / alpha) * 255.f + 0.5f) : 255;
+        out->pixels[i + 3] = (unsigned char)(saturate(alpha) * 255.f + 0.5f);
     }
     return true;
 }

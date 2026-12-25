@@ -21,11 +21,11 @@ int celosia::render::tabs(std::initializer_list<const char*> labels, e_tabs_layo
 	int active = -1, index = 0;
 	accessibility::begin(core::id("##tabs"), accessibility::e_role::tabs, nullptr);
 	for (const char* label : labels) {
-		ImVec2 size;
+		t_vec2 size;
 		if (layout == e_tabs_layout::vertical)
-			size = ImVec2(available, 0.f);
+			size = t_vec2(available, 0.f);
 		else {
-			size = ImVec2(IM_TRUNC((available - gap * (count - 1.f)) / count), 0.f);
+			size = t_vec2(whole((available - gap * (count - 1.f)) / count), 0.f);
 			if (index > 0)
 				core::same_line(gap);
 		}

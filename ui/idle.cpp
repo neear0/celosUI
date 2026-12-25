@@ -18,7 +18,7 @@ static constexpr int settled = 3; // popups and scroll areas are sized by the fr
 static std::chrono::steady_clock::time_point built;
 
 void celosia::ui::animate() { easing = true; }
-void celosia::ui::animate_in(float seconds) { change_in_next = ImMin(change_in_next, seconds); }
+void celosia::ui::animate_in(float seconds) { change_in_next = smaller(change_in_next, seconds); }
 void celosia::ui::redraw() { must_show = true; same_frames = 0; }
 
 void celosia::ui::follow_title() {
@@ -59,21 +59,21 @@ bool celosia::ui::idle() { return same_frames >= settled; }
 float celosia::ui::wait_time() {
     const float longest = 3600.f; // what the system's waits can take for sure
     if (display_size.x <= 0.f || display_size.y <= 0.f) // minimized, whatever still moves
-        return ImClamp(idle_interval, 0.1f, longest);
-    return idle() && !platform::textures_loading() ? ImClamp(ImMin(idle_interval, change_in), 0.001f, longest) : 0.f;
+        return clamp(idle_interval, 0.1f, longest);
+    return idle() && !platform::textures_loading() ? clamp(smaller(idle_interval, change_in), 0.001f, longest) : 0.f;
 }
 
 float celosia::ui::due_in(float frame_time, bool came) {
     const float since = std::chrono::duration<float>(std::chrono::steady_clock::now() - built).count();
     const float wait = came || input::pending() ? 0.f : wait_time();
     // the mouse moving over nothing sends events far more often than the display shows frames, one that wasn't drawn doesn't wait for it
-    return ImMax(ImMax(wait, presented || must_show ? 0.f : frame_time) - since, 0.f);
+    return larger(larger(wait, presented || must_show ? 0.f : frame_time) - since, 0.f);
 }
 
 float celosia::ui::step_after(float seconds) { // what an animation that starts now steps by, the time spent waiting isn't part of it
     if (!waits)
         return seconds;
-    return ImMin(seconds, animations::delta_time > 0.f ? animations::delta_time : 1.f / 60.f);
+    return smaller(seconds, animations::delta_time > 0.f ? animations::delta_time : 1.f / 60.f);
 }
 
 static const celosia::ui::t_kept kept(must_show, easing, change_in, change_in_next, same_frames, presented, waits, built, cursor_shown, titled);

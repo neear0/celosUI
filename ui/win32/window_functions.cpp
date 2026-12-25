@@ -20,7 +20,7 @@ static void mouse_moved(HWND hwnd, POINT pos, DWORD area = 0) { // in the window
         TRACKMOUSEEVENT track = { sizeof(track), TME_LEAVE | area, hwnd, 0 };
         mouse_tracked = TrackMouseEvent(&track) ? TME_LEAVE | area : 0;
     }
-    celosia::input::add_mouse_pos(ImVec2((float)pos.x, (float)pos.y));
+    celosia::input::add_mouse_pos(t_vec2((float)pos.x, (float)pos.y));
 }
 
 static std::string to_utf8(const wchar_t* text, int length) {
@@ -66,9 +66,9 @@ static void composition(HWND hwnd, LPARAM changed) { // an input method (chinese
     if (changed & GCS_COMPSTR) {
         const std::wstring text = of_composition<std::wstring>(context, GCS_COMPSTR);
         const std::string marks = of_composition<std::string>(context, GCS_COMPATTR); // one for each of its units
-        const auto in_utf8 = [&](size_t units) { return units > 0 ? (int)to_utf8(text.c_str(), (int)ImMin(units, text.size())).size() : 0; };
+        const auto in_utf8 = [&](size_t units) { return units > 0 ? (int)to_utf8(text.c_str(), (int)smaller(units, text.size())).size() : 0; };
         const char target[] = { ATTR_TARGET_CONVERTED, ATTR_TARGET_NOTCONVERTED };
-        const size_t from = ImMin(marks.find_first_of(target, 0, 2), marks.size()), to = ImMin(marks.find_first_not_of(target, from, 2), marks.size());
+        const size_t from = smaller(marks.find_first_of(target, 0, 2), marks.size()), to = smaller(marks.find_first_not_of(target, from, 2), marks.size());
         celosia::input::add_composition(to_utf8(text.c_str(), (int)text.size()), in_utf8(ImmGetCompositionStringW(context, GCS_CURSORPOS, nullptr, 0) & 0xFFFF), in_utf8(from), in_utf8(to));
     }
     else if (changed == 0) // it was canceled
@@ -116,7 +116,7 @@ static LRESULT WINAPI wnd_proc(HWND hwnd, UINT msg, WPARAM w_param, LPARAM l_par
         if (mouse_tracked != (msg == WM_MOUSELEAVE ? TME_LEAVE : TME_LEAVE | TME_NONCLIENT)) // it only went from the button to the rest of the window, or back
             return 0;
         mouse_tracked = 0;
-        celosia::input::add_mouse_pos(ImVec2(-FLT_MAX, -FLT_MAX));
+        celosia::input::add_mouse_pos(t_vec2(-FLT_MAX, -FLT_MAX));
         return 0;
     case WM_LBUTTONDOWN: case WM_LBUTTONDBLCLK: mouse_button(hwnd, celosia::input::left, true); return 0;
     case WM_RBUTTONDOWN: case WM_RBUTTONDBLCLK: mouse_button(hwnd, celosia::input::right, true); return 0;
@@ -165,7 +165,7 @@ static LRESULT WINAPI wnd_proc(HWND hwnd, UINT msg, WPARAM w_param, LPARAM l_par
         celosia::input::add_focus(false);
         return 0;
     case WM_SIZE:
-        resized(w_param == SIZE_MINIMIZED ? ImVec2(0.f, 0.f) : ImVec2((float)LOWORD(l_param), (float)HIWORD(l_param)), w_param == SIZE_MAXIMIZED);
+        resized(w_param == SIZE_MINIMIZED ? t_vec2(0.f, 0.f) : t_vec2((float)LOWORD(l_param), (float)HIWORD(l_param)), w_param == SIZE_MAXIMIZED);
         return 0;
     case WM_SHOWWINDOW: // the one it stays above is minimized, or comes back from that
         if (l_param == SW_PARENTCLOSING || l_param == SW_PARENTOPENING)
@@ -179,7 +179,7 @@ static LRESULT WINAPI wnd_proc(HWND hwnd, UINT msg, WPARAM w_param, LPARAM l_par
     }
     case WM_NCHITTEST: {
         POINT pos = { GET_X_LPARAM(l_param), GET_Y_LPARAM(l_param) };
-        return layouts && ScreenToClient(hwnd, &pos) && celosia::platform::maximize_button.Contains(ImVec2((float)pos.x, (float)pos.y)) ? HTMAXBUTTON : HTCLIENT; // windows 11 shows its layouts then
+        return layouts && ScreenToClient(hwnd, &pos) && celosia::platform::maximize_button.Contains(t_vec2((float)pos.x, (float)pos.y)) ? HTMAXBUTTON : HTCLIENT; // windows 11 shows its layouts then
     }
     case WM_NCPAINT:
         return 0;
@@ -187,12 +187,12 @@ static LRESULT WINAPI wnd_proc(HWND hwnd, UINT msg, WPARAM w_param, LPARAM l_par
         return DefWindowProcW(hwnd, msg, w_param, -1); // -1: without drawing it
     case WM_GETMINMAXINFO:
         if (celosia::platform::resizable) {
-            const ImVec2 smallest = celosia::platform::min_size * celosia::style::scale;
-            ((MINMAXINFO*)l_param)->ptMinTrackSize = { (LONG)IM_ROUND(smallest.x), (LONG)IM_ROUND(smallest.y) };
+            const t_vec2 smallest = celosia::platform::min_size * celosia::style::scale;
+            ((MINMAXINFO*)l_param)->ptMinTrackSize = { (LONG)rounded(smallest.x), (LONG)rounded(smallest.y) };
         }
         return 0;
     case WM_DPICHANGED:
-        rescaled(LOWORD(w_param), ImVec2((float)((const RECT*)l_param)->left, (float)((const RECT*)l_param)->top));
+        rescaled(LOWORD(w_param), t_vec2((float)((const RECT*)l_param)->left, (float)((const RECT*)l_param)->top));
         return 0;
     case WM_DISPLAYCHANGE:
         refit();
@@ -226,7 +226,7 @@ static LRESULT WINAPI wnd_proc(HWND hwnd, UINT msg, WPARAM w_param, LPARAM l_par
 
 static std::wstring class_name() { return L"CelosUI " + std::to_wstring((uintptr_t)&wnd_proc); } // a dll in the same process can have celosui in it too
 
-HWND celosia_win32::window::create(LPCWSTR title, ImVec2 pos, ImVec2 size, DWORD extended_style, HWND owner, celosia::ui::t_state* state) {
+HWND celosia_win32::window::create(LPCWSTR title, t_vec2 pos, t_vec2 size, DWORD extended_style, HWND owner, celosia::ui::t_state* state) {
     const std::wstring name = class_name();
     WNDCLASSEXW wc = {
         sizeof(wc),

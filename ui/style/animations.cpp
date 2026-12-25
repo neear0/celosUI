@@ -60,20 +60,20 @@ void celosia::animations::new_frame() {
     }
 }
 
-ImGuiID celosia::animations::key(std::string_view name, ImGuiID seed) {
-    return ImHashData(name.data(), name.size(), seed);
+t_id celosia::animations::key(std::string_view name, t_id seed) {
+    return hash_bytes(name.data(), name.size(), seed);
 }
 
-float celosia::animations::get(ImGuiID id) {
+float celosia::animations::get(t_id id) {
     auto it = values.find(id);
     return it != values.end() ? it->second.value.x : 0.f;
 }
 
-void celosia::animations::snap(ImGuiID id, float value) {
-    values[id] = { ImVec4(value, 0.f, 0.f, 0.f), ui::time };
+void celosia::animations::snap(t_id id, float value) {
+    values[id] = { t_vec4(value, 0.f, 0.f, 0.f), ui::time };
 }
 
-static ImVec4& use(ImGuiID id, const ImVec4& goal) { // id's value, marked as used this frame. a new one starts at goal, so items don't fade in when they appear
+static t_vec4& use(t_id id, const t_vec4& goal) { // id's value, marked as used this frame. a new one starts at goal, so items don't fade in when they appear
     auto [it, created] = celosia::animations::values.try_emplace(id);
     if (created)
         it->second.value = goal;
@@ -87,21 +87,21 @@ static float step(float current_value, const float goal_value, float speed, celo
     return celosia::animations::functions::calc_smooth(current_value, goal_value, speed);
 }
 
-float celosia::animations::set(ImGuiID id, const float goal_value, float speed, e_method method) {
-    ImVec4& v = use(id, ImVec4(goal_value, 0.f, 0.f, 0.f));
+float celosia::animations::set(t_id id, const float goal_value, float speed, e_method method) {
+    t_vec4& v = use(id, t_vec4(goal_value, 0.f, 0.f, 0.f));
     v.x = step(v.x, goal_value, speed, method);
     return v.x;
 }
 
-ImVec2 celosia::animations::set(ImGuiID id, const ImVec2 goal_value, float speed, e_method method) {
-    ImVec4& v = use(id, ImVec4(goal_value.x, goal_value.y, 0.f, 0.f));
+t_vec2 celosia::animations::set(t_id id, const t_vec2 goal_value, float speed, e_method method) {
+    t_vec4& v = use(id, t_vec4(goal_value.x, goal_value.y, 0.f, 0.f));
     v.x = step(v.x, goal_value.x, speed, method);
     v.y = step(v.y, goal_value.y, speed, method);
-    return ImVec2(v.x, v.y);
+    return t_vec2(v.x, v.y);
 }
 
-ImVec4 celosia::animations::set(ImGuiID id, const ImVec4 goal_value, float speed, e_method method) {
-    ImVec4& v = use(id, goal_value);
+t_vec4 celosia::animations::set(t_id id, const t_vec4 goal_value, float speed, e_method method) {
+    t_vec4& v = use(id, goal_value);
     v.x = step(v.x, goal_value.x, speed, method);
     v.y = step(v.y, goal_value.y, speed, method);
     v.z = step(v.z, goal_value.z, speed, method);

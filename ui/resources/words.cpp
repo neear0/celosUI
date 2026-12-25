@@ -89,7 +89,7 @@ static void cut(const t_list& list) { // letters, into steps
         step = { rest.cost + (rest.known ? 3 : 2), after, false }; // one syllable or letter that isn't part of a word
         uint64_t hash = list.seed;
         int parts = 0;
-        for (int end = i + 1; end <= ImMin(count, i + list.longest); end++) {
+        for (int end = i + 1; end <= smaller(count, i + list.longest); end++) {
             hash = (hash + letters[end - 1] + 1) * 0x9E3779B97F4A7C15ull;
             parts += can_start[end - 1];
             if (can_start[end] && list.has(hash))
@@ -115,7 +115,7 @@ void breaks::find_words(std::string_view text, std::vector<unsigned char>& start
         unsigned int c;
         const char* const end = text.data() + text.size();
         const size_t begin = at;
-        at += ImTextCharFromUtf8(&c, text.data() + at, end);
+        at += read_character(&c, text.data() + at, end);
         const t_list* const list = list_of(c);
         if (!list)
             continue;
@@ -124,7 +124,7 @@ void breaks::find_words(std::string_view text, std::vector<unsigned char>& start
             letters.push_back((unsigned char)(c - list->first));
             at = begin + letters.size() * 3; // all of them are three bytes
             if (at < text.size())
-                ImTextCharFromUtf8(&c, text.data() + at, end);
+                read_character(&c, text.data() + at, end);
         } while (at < text.size() && list_of(c) == list);
         cut(*list);
         for (int i = steps[0].next, before = 0; i < (int)letters.size(); before = i, i = steps[i].next) {

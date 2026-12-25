@@ -6,7 +6,7 @@
 #define STBI_NO_LINEAR
 #define STBI_NO_HDR
 #define STBI_MAX_DIMENSIONS 4096
-#define STBI_ASSERT(x) IM_ASSERT(x)
+#define STBI_ASSERT(x) assert(x)
 #define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
 #include "../../external/stb/stb_image.h"

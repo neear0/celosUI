@@ -1,16 +1,16 @@
 #include "../ui.h"
 
-static void tab_style(ImGuiID id, const ImRect bb, const char* label, ImVec2 label_size, bool hovered, bool held) {
+static void tab_style(t_id id, const t_rect bb, const char* label, t_vec2 label_size, bool hovered, bool held) {
     const celosia::style::t_look::t_tab& look = celosia::style::themes::active.tab;
     const float rounding = (float)celosia::style::general::rounding;
-    const ImVec2 padding = celosia::style::frame::size_padding;
+    const t_vec2 padding = celosia::style::frame::size_padding;
     const bool active = celosia::ui::tab_active == label;
     const float glow = celosia::animations::set(celosia::animations::key("tab_glow", id), active ? 1.f : 0.f);
     const bool edge = !celosia::style::fills::tab.has_edge();
     if (edge && glow > 0.01f) { // the active tab glows in the accent, fading in and out
-        ImVec4 color = look.glow.get();
+        t_vec4 color = look.glow.get();
         color.w *= glow;
-        celosia::effects::glow(celosia::core::drawlist(), bb.Min, bb.Max, ImColor(color), rounding, look.glow_size * celosia::style::scale);
+        celosia::effects::glow(celosia::core::drawlist(), bb.Min, bb.Max, t_color(color), rounding, look.glow_size * celosia::style::scale);
     }
 
     if (celosia::style::fills::tab) {
@@ -19,19 +19,19 @@ static void tab_style(ImGuiID id, const ImRect bb, const char* label, ImVec2 lab
     }
     if (edge)
         celosia::widgets::render_frame_border_animated(id, bb.Min, bb.Max, active ? look.border_active : look.border.get(hovered, held && hovered), rounding);
-    celosia::render::text::draw_aligned(celosia::core::drawlist(), bb.Min + padding, bb.Max - padding, ImVec2(0.5f, 0.5f), look.text, label, celosia::render::text::label_end(label), &label_size, &bb);
+    celosia::render::text::draw_aligned(celosia::core::drawlist(), bb.Min + padding, bb.Max - padding, t_vec2(0.5f, 0.5f), look.text, label, celosia::render::text::label_end(label), &label_size, &bb);
 }
 
-bool celosia::widgets::tab_button(const char* label, const ImVec2& size_arg) {
-    const ImVec2 padding = style::frame::size_padding;
-    const ImGuiID id = core::id(label);
-    const ImVec2 label_size = celosia::render::text::size(label, celosia::render::text::label_end(label));
+bool celosia::widgets::tab_button(const char* label, const t_vec2& size_arg) {
+    const t_vec2 padding = style::frame::size_padding;
+    const t_id id = core::id(label);
+    const t_vec2 label_size = celosia::render::text::size(label, celosia::render::text::label_end(label));
 
-    const ImVec2 pos = core::cursor();
-    const ImVec2 size( // 0 is the sidebar's width and the text's height
+    const t_vec2 pos = core::cursor();
+    const t_vec2 size( // 0 is the sidebar's width and the text's height
         size_arg.x > 0.f ? size_arg.x : style::sidebar::width - padding.x * 2,
         size_arg.y > 0.f ? size_arg.y : label_size.y + padding.y * 2.0f);
-    const ImRect bb(pos, ImVec2(pos.x + size.x, pos.y + size.y));
+    const t_rect bb(pos, t_vec2(pos.x + size.x, pos.y + size.y));
     core::layout(size, padding.y);
     const bool visible = core::add(bb, id);
     accessibility::item(accessibility::e_role::tab, label, { .state = ui::tab_active == label ? accessibility::state_picked : 0u });

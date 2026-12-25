@@ -10,32 +10,32 @@ using celosia::core::changes::t_region;
 namespace effects = celosia::effects;
 
 // a rectangle costs something beside its pixels, whatever shows in it is drawn once more
-static float cost(const ImRect& rect) { return (rect.GetWidth() + 32.f) * (rect.GetHeight() + 32.f); }
-static ImRect both(ImRect a, const ImRect& b) { a.Add(b); return a; }
+static float cost(const t_rect& rect) { return (rect.GetWidth() + 32.f) * (rect.GetHeight() + 32.f); }
+static t_rect both(t_rect a, const t_rect& b) { a.Add(b); return a; }
 
-static ImVector<ImRect> parts; // the ones add() and contains() work with
+static ImVector<t_rect> parts; // the ones add() and contains() work with
 
-static void leave_out(const ImRect& hole) { // of the parts
+static void leave_out(const t_rect& hole) { // of the parts
     for (int i = parts.Size - 1; i >= 0; i--) {
-        const ImRect part = parts[i];
+        const t_rect part = parts[i];
         if (!part.Overlaps(hole))
             continue;
         parts[i] = parts.back();
         parts.pop_back();
-        const float top = ImMax(part.Min.y, hole.Min.y), bottom = ImMin(part.Max.y, hole.Max.y);
+        const float top = larger(part.Min.y, hole.Min.y), bottom = smaller(part.Max.y, hole.Max.y);
         if (part.Min.y < top)
-            parts.push_back(ImRect(part.Min.x, part.Min.y, part.Max.x, top));
+            parts.push_back(t_rect(part.Min.x, part.Min.y, part.Max.x, top));
         if (bottom < part.Max.y)
-            parts.push_back(ImRect(part.Min.x, bottom, part.Max.x, part.Max.y));
+            parts.push_back(t_rect(part.Min.x, bottom, part.Max.x, part.Max.y));
         if (part.Min.x < hole.Min.x)
-            parts.push_back(ImRect(part.Min.x, top, hole.Min.x, bottom));
+            parts.push_back(t_rect(part.Min.x, top, hole.Min.x, bottom));
         if (hole.Max.x < part.Max.x)
-            parts.push_back(ImRect(hole.Max.x, top, part.Max.x, bottom));
+            parts.push_back(t_rect(hole.Max.x, top, part.Max.x, bottom));
     }
 }
 
 // one of the first and second, and of all it would overlap when they can't. how much less that costs
-static float join(int first, int second, bool overlap, ImRect* joined) {
+static float join(int first, int second, bool overlap, t_rect* joined) {
     float sum = cost(parts[first]) + cost(parts[second]);
     *joined = both(parts[first], parts[second]);
     static ImVector<char> taken;
@@ -52,7 +52,7 @@ static float join(int first, int second, bool overlap, ImRect* joined) {
     return sum - cost(*joined);
 }
 
-void t_region::add(ImRect rect, bool overlap) {
+void t_region::add(t_rect rect, bool overlap) {
     if (whole || rect.Min.x >= rect.Max.x || rect.Min.y >= rect.Max.y)
         return;
     parts.resize(0);
@@ -69,11 +69,11 @@ void t_region::add(ImRect rect, bool overlap) {
         parts.push_back(rects[i]);
 
     while (parts.Size > 1) { // the two that are the best as one, as long as that costs less or there are too many
-        ImRect best;
+        t_rect best;
         float most_saved = -FLT_MAX;
         for (int a = 0; a < parts.Size; a++)
             for (int b = a + 1; b < parts.Size; b++) {
-                ImRect joined;
+                t_rect joined;
                 if (const float saved = join(a, b, overlap, &joined); saved > most_saved) {
                     most_saved = saved;
                     best = joined;
@@ -98,7 +98,7 @@ void t_region::add(const t_region& other, bool overlap) {
         add(other.rects[i], overlap);
 }
 
-void t_region::clip(const ImRect& to) {
+void t_region::clip(const t_rect& to) {
     for (int i = count - 1; i >= 0; i--) {
         rects[i].ClipWith(to);
         if (rects[i].Min.x >= rects[i].Max.x || rects[i].Min.y >= rects[i].Max.y)
@@ -106,14 +106,14 @@ void t_region::clip(const ImRect& to) {
     }
 }
 
-bool t_region::overlaps(const ImRect& rect) const {
+bool t_region::overlaps(const t_rect& rect) const {
     for (int i = 0; i < count; i++)
         if (rects[i].Overlaps(rect))
             return true;
     return whole;
 }
 
-bool t_region::contains(const ImRect& rect) const {
+bool t_region::contains(const t_rect& rect) const {
     parts.resize(0);
     parts.push_back(rect);
     for (int i = 0; i < count && !parts.empty(); i++)
@@ -121,8 +121,8 @@ bool t_region::contains(const ImRect& rect) const {
     return whole || parts.empty();
 }
 
-ImRect t_region::bounds() const {
-    ImRect out = count > 0 ? rects[0] : ImRect();
+t_rect t_region::bounds() const {
+    t_rect out = count > 0 ? rects[0] : t_rect();
     for (int i = 1; i < count; i++)
         out.Add(rects[i]);
     return out;
@@ -137,14 +137,14 @@ float t_region::pixels() const {
 
 namespace {
     struct t_list { // one of the draw lists
-        const ImDrawList* from = nullptr; // where it was
+        const t_drawlist* from = nullptr; // where it was
         std::vector<ImDrawVert> vertices;
         std::vector<ImDrawIdx> indices;
         std::vector<ImDrawCmd> commands;
         bool renamed = false;
     };
     struct t_frame {
-        ImVec2 size, scale;
+        t_vec2 size, scale;
         std::vector<t_list> lists; // the first count of them, the others keep their memory
         int count = 0;
         std::vector<std::pair<celosia::t_texture, uint64_t>> textures; // with their versions
@@ -170,15 +170,15 @@ static float enough = 0.f;       // pixels, see nearly_all
 static bool own_drawing = false; // see t_frame
 static int wide = 0;             // how often it may still look far ahead, see find_same()
 
-static void report(const ImRect& area) { // in framebuffer pixels
+static void report(const t_rect& area) { // in framebuffer pixels
     found.add(area);
     if (found.pixels() > enough)
         found.whole = true;
 }
 
-static ImRect to_pixels(const ImRect& area) { // the ones it touches
-    const ImVec2 scale = celosia::ui::framebuffer_scale;
-    return ImRect(floorf(area.Min.x * scale.x), floorf(area.Min.y * scale.y), ceilf(area.Max.x * scale.x), ceilf(area.Max.y * scale.y));
+static t_rect to_pixels(const t_rect& area) { // the ones it touches
+    const t_vec2 scale = celosia::ui::framebuffer_scale;
+    return t_rect(floorf(area.Min.x * scale.x), floorf(area.Min.y * scale.y), ceilf(area.Max.x * scale.x), ceilf(area.Max.y * scale.y));
 }
 
 static void look_up_textures(const ImDrawData* data) {
@@ -231,7 +231,7 @@ static bool same_command(const ImDrawCmd& a, const ImDrawCmd& b) {
         a.UserCallback == b.UserCallback && a.UserCallbackData == b.UserCallbackData;
 }
 
-static bool same_list(const t_list& a, const ImDrawList& b) {
+static bool same_list(const t_list& a, const t_drawlist& b) {
     if (a.vertices.size() != (size_t)b.VtxBuffer.Size || a.indices.size() != (size_t)b.IdxBuffer.Size || a.commands.size() != (size_t)b.CmdBuffer.Size)
         return false;
     for (int i = 0; i < b.CmdBuffer.Size; i++)
@@ -373,7 +373,7 @@ static bool same_from(const ImDrawVert* a, int a_count, const ImDrawVert* b, int
 
 // both are at a vertex that's different: how many each has until they go on the same. false when that isn't close
 static bool find_same(const ImDrawVert* a, int a_count, const ImDrawVert* b, int b_count, int* a_skip, int* b_skip) {
-    for (int i = 1; i < ImMin(ImMin(a_count, b_count), 64); i++) // most often there are as many, in another color or place
+    for (int i = 1; i < smaller(smaller(a_count, b_count), 64); i++) // most often there are as many, in another color or place
         if (same_from(a + i, a_count - i, b + i, b_count - i)) {
             *a_skip = *b_skip = i;
             return true;
@@ -390,10 +390,10 @@ static bool find_same(const ImDrawVert* a, int a_count, const ImDrawVert* b, int
         if (window > 64 && wide-- <= 0)
             break;
         memset(places, -1, sizeof(places));
-        for (int i = ImMin(a_count, window) - 1; i >= 0; i--)
+        for (int i = smaller(a_count, window) - 1; i >= 0; i--)
             places[place(a[i])] = (int16_t)i;
         int least = INT_MAX;
-        for (int j = 0; j < ImMin(b_count, window) && j < least; j++) {
+        for (int j = 0; j < smaller(b_count, window) && j < least; j++) {
             const int i = places[place(b[j])];
             if (i >= 0 && i + j < least && same_from(a + i, a_count - i, b + j, b_count - j)) {
                 least = i + j;
@@ -411,7 +411,7 @@ static void find_runs(const t_side& last, const t_side& now) {
     runs.clear();
     int i = 0, j = 0;
     while (i < last.vertex_count && j < now.vertex_count) {
-        const int same = count_same(last.vertices + i, now.vertices + j, ImMin(last.vertex_count - i, now.vertex_count - j));
+        const int same = count_same(last.vertices + i, now.vertices + j, smaller(last.vertex_count - i, now.vertex_count - j));
         if (same > 0)
             runs.push_back({ i, j, same });
         i += same;
@@ -425,7 +425,7 @@ static void find_runs(const t_side& last, const t_side& now) {
             continue;
         }
         int tail = 0; // too much of it is different, but the end can be the same
-        while (tail < ImMin(last.vertex_count - i, now.vertex_count - j) && !memcmp(&last.vertices[last.vertex_count - 1 - tail], &now.vertices[now.vertex_count - 1 - tail], sizeof(ImDrawVert)))
+        while (tail < smaller(last.vertex_count - i, now.vertex_count - j) && !memcmp(&last.vertices[last.vertex_count - 1 - tail], &now.vertices[now.vertex_count - 1 - tail], sizeof(ImDrawVert)))
             tail++;
         if (tail > 0)
             runs.push_back({ last.vertex_count - tail, now.vertex_count - tail, tail });
@@ -433,7 +433,7 @@ static void find_runs(const t_side& last, const t_side& now) {
     }
 }
 
-static ImRect pending; // changed triangles next to each other, in units
+static t_rect pending; // changed triangles next to each other, in units
 static bool any_pending = false;
 
 static void report_pending() {
@@ -446,20 +446,20 @@ static void report_pending() {
 static void changed_triangles(t_side& side, int from, int to) {
     const ImDrawVert* const vertices = side.vertices + side.draw().VtxOffset;
     const ImDrawIdx* index = side.indices + side.at, * const end = side.indices + side.end;
-    const ImVec4 clip = side.draw().ClipRect;
+    const t_vec4 clip = side.draw().ClipRect;
     const bool several = from < to;
     from -= (int)side.draw().VtxOffset;
     to -= (int)side.draw().VtxOffset;
     do {
         const bool quad = several && index + 6 <= end && index[3] == index[0] && index[4] == index[2]; // two at once, text is made of them
-        const ImVec2 a = vertices[index[0]].pos, b = vertices[index[1]].pos, c = vertices[index[2]].pos, d = quad ? vertices[index[5]].pos : c;
-        const ImRect area(ImMax(ImMin(ImMin(a.x, b.x), ImMin(c.x, d.x)), clip.x), ImMax(ImMin(ImMin(a.y, b.y), ImMin(c.y, d.y)), clip.y),
-            ImMin(ImMax(ImMax(a.x, b.x), ImMax(c.x, d.x)), clip.z), ImMin(ImMax(ImMax(a.y, b.y), ImMax(c.y, d.y)), clip.w));
+        const t_vec2 a = vertices[index[0]].pos, b = vertices[index[1]].pos, c = vertices[index[2]].pos, d = quad ? vertices[index[5]].pos : c;
+        const t_rect area(larger(smaller(smaller(a.x, b.x), smaller(c.x, d.x)), clip.x), larger(smaller(smaller(a.y, b.y), smaller(c.y, d.y)), clip.y),
+            smaller(larger(larger(a.x, b.x), larger(c.x, d.x)), clip.z), smaller(larger(larger(a.y, b.y), larger(c.y, d.y)), clip.w));
         index += quad ? 6 : 3;
         if (area.Min.x >= area.Max.x || area.Min.y >= area.Max.y || (any_pending && pending.Contains(area)))
             continue;
         if (any_pending) {
-            const ImRect joined(ImMin(pending.Min.x, area.Min.x), ImMin(pending.Min.y, area.Min.y), ImMax(pending.Max.x, area.Max.x), ImMax(pending.Max.y, area.Max.y));
+            const t_rect joined(smaller(pending.Min.x, area.Min.x), smaller(pending.Min.y, area.Min.y), larger(pending.Max.x, area.Max.x), larger(pending.Max.y, area.Max.y));
             if (cost(joined) <= cost(pending) + cost(area)) {
                 pending = joined;
                 continue;
@@ -475,7 +475,7 @@ static void changed_triangles(t_side& side, int from, int to) {
 static bool reads_backdrop(int effect) { return effect >= 0 && (effects::commands[effect].shader->uses & effects::uses_backdrop); }
 
 // both sides are at glass that's the same: it still changes where something did behind it
-static void same_behind(const ImDrawData* data, const ImDrawList* list, int callback, int last_effect) {
+static void same_behind(const ImDrawData* data, const t_drawlist* list, int callback, int last_effect) {
     const int effect = (int)(intptr_t)list->CmdBuffer[callback].UserCallbackData;
     if (effect == last_glass) // another draw of it
         return;
@@ -487,7 +487,7 @@ static void same_behind(const ImDrawData* data, const ImDrawList* list, int call
     const t_region under = found;
     for (int i = 0; i < under.count; i++)
         if (under.rects[i].Overlaps(sight.needed)) {
-            ImRect part = under.rects[i];
+            t_rect part = under.rects[i];
             part.ClipWith(sight.needed);
             lost.add(part, true);
             report(sight.seen_from(part));
@@ -499,7 +499,7 @@ static void new_behind(int effect) { // there's none of it in the backdrop
         celosia::core::changes::lost[effect] = { .whole = true };
 }
 
-static void compare(const ImDrawData* data, const t_list* last_list, const ImDrawList* now_list) { // either can be null
+static void compare(const ImDrawData* data, const t_list* last_list, const t_drawlist* now_list) { // either can be null
     t_side last, now;
     if (last_list)
         last = t_side(last_list->vertices.data(), (int)last_list->vertices.size(), last_list->indices.data(), last_list->commands.data(), (int)last_list->commands.size());
@@ -551,7 +551,7 @@ static void compare(const ImDrawData* data, const t_list* last_list, const ImDra
             constexpr int block = 48;
             const int first = r->last - (int)last.draw().VtxOffset; // the lowest index that's in the run
             const int shift = r->now - (int)now.draw().VtxOffset - first;
-            const int count = ImMin(last.end - last.at, now.end - now.at);
+            const int count = smaller(last.end - last.at, now.end - now.at);
             int same = 0;
             for (; same + block <= count; same += block) {
                 const ImDrawIdx* const a = last.indices + last.at + same, * const b = now.indices + now.at + same;
@@ -611,7 +611,7 @@ static void compare(const ImDrawData* data, const t_list* last_list, const ImDra
     report_pending();
 }
 
-static void compare_same(const ImDrawData* data, const ImDrawList* list) { // it didn't change itself, only what's behind its glass can have
+static void compare_same(const ImDrawData* data, const t_drawlist* list) { // it didn't change itself, only what's behind its glass can have
     for (int i = 0; i < list->CmdBuffer.Size && !found.whole; i++) {
         const ImDrawCmd& command = list->CmdBuffer[i];
         if (command.UserCallback != celosia::platform::draw_effect)
@@ -622,7 +622,7 @@ static void compare_same(const ImDrawData* data, const ImDrawList* list) { // it
     }
 }
 
-static bool uses_changed(const ImDrawList* list) { // an effect that's not the same, or a texture
+static bool uses_changed(const t_drawlist* list) { // an effect that's not the same, or a texture
     if (!repainted.empty())
         return true;
     for (const ImDrawCmd& command : list->CmdBuffer)
@@ -640,7 +640,7 @@ static void remember(const ImDrawData* data, const std::vector<int>& partners, c
             std::swap(lists[n], before.lists[partners[n]]);
         if (same[n] && !lists[n].renamed)
             continue;
-        const ImDrawList* list = data->CmdLists[n];
+        const t_drawlist* list = data->CmdLists[n];
         t_list& kept = lists[n];
         kept.from = list;
         kept.vertices.assign(list->VtxBuffer.begin(), list->VtxBuffer.end());
@@ -715,7 +715,7 @@ celosia::core::changes::e_found celosia::core::changes::find() {
         for (; last < before.count && !found.whole; last++)
             compare(data, &before.lists[last], nullptr);
     }
-    found.clip(ImRect(ImVec2(0.f, 0.f), ImFloor(data->DisplaySize * data->FramebufferScale + ImVec2(0.5f, 0.5f)))); // the rest doesn't show
+    found.clip(t_rect(t_vec2(0.f, 0.f), floored(data->DisplaySize * data->FramebufferScale + t_vec2(0.5f, 0.5f)))); // the rest doesn't show
     undrawn.add(found);
     remember(data, partners, same);
     known = true;

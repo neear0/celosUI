@@ -64,7 +64,7 @@ static std::string read_as(const t_document& document) { // a line for each bloc
             marker += place.task == t_place::done ? "[x] " : place.task == t_place::to_do ? "[ ] " : "";
             before = (p >= places ? marker : std::string("  ")) + before;
         }
-        places = ImMax(places, block.place + 1);
+        places = larger(places, block.place + 1);
         out += before;
         const std::string_view text = std::string_view(document.text).substr(block.begin, block.end - block.begin);
         const auto lines = [&] {
@@ -175,7 +175,7 @@ static void reading_on() { // letter by letter comes to the same as all of it at
         once.read(so_far, true);
         if (read_as(grown) != read_as(once) || grown.text != once.text)
             differs = so_far;
-        for (int i = 0; i < ImMin(changed, (int)begins.size()) && differs.empty(); i++) // the ones before that are what they were
+        for (int i = 0; i < smaller(changed, (int)begins.size()) && differs.empty(); i++) // the ones before that are what they were
             if (grown.blocks[i].begin != begins[i] || grown.text.compare(0, grown.blocks[i].end, before, 0, grown.blocks[i].end) != 0)
                 differs = so_far;
     }
@@ -229,7 +229,7 @@ static void look_at_lines(t_layout& all, const t_document& document, int from, i
             x = piece.x + piece.width;
         }
         for (int i = line.begin; i < line.end && line.shaped < 0; ) {
-            const int next = ImMin(accessibility::word_at(says, i, true).second, line.end);
+            const int next = smaller(accessibility::word_at(says, i, true).second, line.end);
             const float left = all.place(document, line, i), right = all.place(document, line, next);
             if (left < line.x - 0.6f || right > line.x + line.width + 0.6f || right < left)
                 wrong("a letter is out of its line");
@@ -253,7 +253,7 @@ static void look_at_lines(t_layout& all, const t_document& document, int from, i
 static void look() { // what was laid out bit by bit has to be what's laid out at once, and nothing lost, cut or over each other
     static t_document grown_document;
     static t_layout grown, once;
-    width = IM_TRUNC(ImMax(width, core::font_size() * 4.f));
+    width = whole(larger(width, core::font_size() * 4.f));
     grown.changed(grown_document.read(text, growing));
     grown.update(grown_document, width, ui::right_to_left);
     t_document document;
@@ -299,7 +299,7 @@ static std::string any_text() {
     static const char* const plain[] = { "word", "a", "it's", "12.5", "(see)", "Donaudampfschifffahrtsgesellschaft", "\xC3\xA4\xC3\xB6\xC3\xBC", "\xE2\x80\x94", "e\xCC\x81", "\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E", "https://a.com/b?c=d", "\t", "\\*", "&amp;", "<b>" };
     static const char* const others[] = { "\xD9\x85\xD8\xB1\xD8\xAD\xD8\xA8\xD8\xA7", "\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D", "\xE0\xA4\xB9\xE0\xA4\xBF\xE0\xA4\xA8\xE0\xA5\x8D\xE0\xA4\xA6\xE0\xA5\x80" };
     const bool with_others = roll(4) == 0;
-    const auto word = [&]() -> std::string { return with_others && roll(3) == 0 ? others[roll(IM_ARRAYSIZE(others))] : plain[roll(IM_ARRAYSIZE(plain))]; };
+    const auto word = [&]() -> std::string { return with_others && roll(3) == 0 ? others[roll(count(others))] : plain[roll(count(plain))]; };
     const auto line = [&](int most) {
         std::string out;
         for (int i = roll(most) + 1; i > 0; i--) {

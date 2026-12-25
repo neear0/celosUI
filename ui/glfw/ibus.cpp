@@ -22,7 +22,7 @@ namespace {
         std::string path;        // its name there, empty while there's none
         uint32_t asked = 0;      // for one
         bool typing = false, knows = false; // text is typed in the window, and they were told
-        ImRect at, told;         // where
+        t_rect at, told;         // where
         std::string composed;    // what's being put together
         int cursor = 0, marked_from = 0, marked_to = 0; // in letters
         bool shows = false;
@@ -133,14 +133,14 @@ static void greet() { // the window gets a context, once
     context.asked = call("/org/freedesktop/IBus", service, "CreateInputContext", "s", name, true);
 }
 
-static bool same(const ImRect& a, const ImRect& b) { return a.Min.x == b.Min.x && a.Min.y == b.Min.y && a.Max.x == b.Max.x && a.Max.y == b.Max.y; }
+static bool same(const t_rect& a, const t_rect& b) { return a.Min.x == b.Min.x && a.Min.y == b.Min.y && a.Max.x == b.Max.x && a.Max.y == b.Max.y; }
 
 static void tell() { // whether text is typed and where, their list to pick from opens there
     if (context.path.empty())
         return;
     if (context.typing) {
-        const ImVec2 window = platform::window_rect().Min;
-        const ImRect at(context.at.Min + window, context.at.Max + window);
+        const t_vec2 window = platform::window_rect().Min;
+        const t_rect at(context.at.Min + window, context.at.Max + window);
         if (!same(at, context.told)) {
             t_writer values;
             for (const float value : { at.Min.x, at.Min.y, at.Max.x - at.Min.x, at.Max.y - at.Min.y })
@@ -191,7 +191,7 @@ static void type(std::string_view letters) {
     }
     unsigned int c;
     for (size_t at = 0; at < letters.size(); ) {
-        at += (size_t)ImMax(1, ImTextCharFromUtf8(&c, letters.data() + at, letters.data() + letters.size()));
+        at += (size_t)larger(1, read_character(&c, letters.data() + at, letters.data() + letters.size()));
         input::add_char(c);
     }
     windows::happened();
@@ -239,8 +239,8 @@ static std::string_view text_in(t_reader& in, int* marked_from = nullptr, int* m
             const uint32_t kind = in.number<uint32_t>(), look = in.number<uint32_t>(), from = in.number<uint32_t>(), to = in.number<uint32_t>();
             (void)look;
             if (kind == 3 && marked_from) { // a background of its own
-                *marked_from = (int)ImMin(from, 1u << 20);
-                *marked_to = (int)ImMin(to, 1u << 20);
+                *marked_from = (int)smaller(from, 1u << 20);
+                *marked_to = (int)smaller(to, 1u << 20);
             }
         }
     return letters;
@@ -397,7 +397,7 @@ void celosia_glfw::ibus::listen(int milliseconds) {
     }
 }
 
-void celosia_glfw::ibus::set_text_input(const ImRect* cursor) {
+void celosia_glfw::ibus::set_text_input(const t_rect* cursor) {
     context.typing = cursor != nullptr;
     const bool moved = cursor && !same(*cursor, context.at);
     if (cursor) {

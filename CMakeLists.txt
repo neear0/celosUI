@@ -104,7 +104,6 @@ if(CELOSUI_SCRIPTS)
 endif()
 
 set(imgui_sources
-    external/imgui/imgui.cpp
     external/imgui/imgui_draw.cpp
 )
 
@@ -120,6 +119,7 @@ set(font_sources # written by ui/resources/embed_resources.cmake
 )
 
 set(celosui_sources
+    ui/basics.cpp
     ui/accessibility/accessibility.cpp
     ui/core/core.cpp
     ui/core/surfaces.cpp
@@ -142,6 +142,7 @@ set(celosui_sources
     ui/render/background.cpp
     ui/render/groupbox.cpp
     ui/render/panel.cpp
+    ui/render/shapes.cpp
     ui/render/tabs.cpp
     ui/render/text.cpp
     ui/render/titlebar.cpp

@@ -5,7 +5,7 @@
 // window is cut out of it
 
 #ifdef _WIN32
-void celosia_glfw::x11::show_preview(const celosia::platform::t_preview&, const ImRect&) {}
+void celosia_glfw::x11::show_preview(const celosia::platform::t_preview&, const t_rect&) {}
 #else
 #define GLFW_EXPOSE_NATIVE_X11
 #include <GLFW/glfw3native.h>
@@ -19,7 +19,7 @@ static Window window = None;
 static Colormap colormap = None;
 static bool composited = false;
 static t_preview shown;
-static ImRect cut_out;
+static t_rect cut_out;
 
 static void remove(Display* display) {
     if (window != None)
@@ -48,7 +48,7 @@ static void draw(Display* display, const t_preview& preview, int width, int heig
 static void create(Display* display, const t_preview& preview) {
     const int screen = DefaultScreen(display);
     const Window root = RootWindow(display, screen);
-    const int width = ImMax((int)preview.rect.GetWidth(), 1), height = ImMax((int)preview.rect.GetHeight(), 1);
+    const int width = larger((int)preview.rect.GetWidth(), 1), height = larger((int)preview.rect.GetHeight(), 1);
     XVisualInfo visual = {};
     XSetWindowAttributes attributes = {};
     attributes.override_redirect = True;
@@ -57,7 +57,7 @@ static void create(Display* display, const t_preview& preview) {
         attributes.colormap = colormap = XCreateColormap(display, root, visual.visual, AllocNone);
     else {
         composited = false;
-        const ImVec4 color = ImGui::ColorConvertU32ToFloat4(preview.border);
+        const t_vec4 color = t_color(preview.border);
         XColor nearest = {};
         nearest.red = (unsigned short)(color.x * 65535.f);
         nearest.green = (unsigned short)(color.y * 65535.f);
@@ -76,35 +76,35 @@ static void create(Display* display, const t_preview& preview) {
         draw(display, preview, width, height);
 }
 
-static void cut(Display* display, const t_preview& preview, const ImRect& hole) {
+static void cut(Display* display, const t_preview& preview, const t_rect& hole) {
     std::vector<XRectangle> left;
     const auto add = [&](float x0, float y0, float x1, float y1) {
         if (x1 > x0 && y1 > y0)
             left.push_back({ (short)(x0 - preview.rect.Min.x), (short)(y0 - preview.rect.Min.y), (unsigned short)(x1 - x0), (unsigned short)(y1 - y0) });
     };
-    const auto add_around_hole = [&](const ImRect& part) {
+    const auto add_around_hole = [&](const t_rect& part) {
         if (!part.Overlaps(hole))
             return add(part.Min.x, part.Min.y, part.Max.x, part.Max.y);
-        const float top = ImMax(part.Min.y, hole.Min.y), bottom = ImMin(part.Max.y, hole.Max.y);
+        const float top = larger(part.Min.y, hole.Min.y), bottom = smaller(part.Max.y, hole.Max.y);
         add(part.Min.x, part.Min.y, part.Max.x, top);
         add(part.Min.x, top, hole.Min.x, bottom);
         add(hole.Max.x, top, part.Max.x, bottom);
         add(part.Min.x, bottom, part.Max.x, part.Max.y);
     };
-    const ImRect& all = preview.rect;
+    const t_rect& all = preview.rect;
     if (composited)
         add_around_hole(all);
     else {
-        const float border = ImMax(preview.border_size, 1.f);
-        add_around_hole(ImRect(all.Min.x, all.Min.y, all.Max.x, all.Min.y + border));
-        add_around_hole(ImRect(all.Min.x, all.Max.y - border, all.Max.x, all.Max.y));
-        add_around_hole(ImRect(all.Min.x, all.Min.y + border, all.Min.x + border, all.Max.y - border));
-        add_around_hole(ImRect(all.Max.x - border, all.Min.y + border, all.Max.x, all.Max.y - border));
+        const float border = larger(preview.border_size, 1.f);
+        add_around_hole(t_rect(all.Min.x, all.Min.y, all.Max.x, all.Min.y + border));
+        add_around_hole(t_rect(all.Min.x, all.Max.y - border, all.Max.x, all.Max.y));
+        add_around_hole(t_rect(all.Min.x, all.Min.y + border, all.Min.x + border, all.Max.y - border));
+        add_around_hole(t_rect(all.Max.x - border, all.Min.y + border, all.Max.x, all.Max.y - border));
     }
     XShapeCombineRectangles(display, window, ShapeBounding, 0, 0, left.data(), (int)left.size(), ShapeSet, Unsorted);
 }
 
-void celosia_glfw::x11::show_preview(const t_preview& preview, const ImRect& over) {
+void celosia_glfw::x11::show_preview(const t_preview& preview, const t_rect& over) {
     int event, error;
     if (glfwGetPlatform() != GLFW_PLATFORM_X11 || !XShapeQueryExtension(glfwGetX11Display(), &event, &error))
         return;

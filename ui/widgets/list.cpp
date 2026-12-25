@@ -56,7 +56,7 @@ struct t_heights { // of the rows, a binary indexed tree: changing one, summing 
     void set(int row, float height) {
         if (rows[row] == height)
             return;
-        const float change = height - ImMax(rows[row], 0.f);
+        const float change = height - larger(rows[row], 0.f);
         const int known = rows[row] < 0.f ? 1 : 0;
         rows[row] = height;
         for (int i = row + 1; i <= count(); i += i & -i) {
@@ -93,22 +93,22 @@ struct t_list {
     int averaged = 0;       // how many rows the estimate is the average of
     std::vector<t_built> built; // in its last frame
 };
-static std::unordered_map<ImGuiID, t_list> lists;
+static std::unordered_map<t_id, t_list> lists;
 
 void celosia::widgets::list(const char* label, int count, void (*row)(void* data, int index), void* data, const t_list_options& options) {
-    count = ImMax(count, 0);
+    count = larger(count, 0);
     if (core::measuring()) { // as far as it's known
         const auto known = lists.find(core::id(label));
-        const float row_height = IM_ROUND(core::font_size() + style::frame::size_padding.y + style::general::spacing.y);
+        const float row_height = rounded(core::font_size() + style::frame::size_padding.y + style::general::spacing.y);
         const float all = known != lists.end() && known->second.heights.count() == count ? known->second.heights.top(count) : row_height * count;
-        core::layout(ImVec2(core::available().x, ImMax(all - style::general::spacing.y, 0.f)));
+        core::layout(t_vec2(core::available().x, larger(all - style::general::spacing.y, 0.f)));
         return;
     }
     t_list& l = lists[core::id(label)];
     t_heights& heights = l.heights;
     core::t_surface* s = core::surface();
     if (heights.estimate == 0.f)
-        heights.estimate = IM_ROUND(core::font_size() + style::frame::size_padding.y + style::general::spacing.y);
+        heights.estimate = rounded(core::font_size() + style::frame::size_padding.y + style::general::spacing.y);
     const int rows_before = heights.count();
     heights.resize(count);
     if (l.scale > 0.f && l.scale != style::scale) { // the surface is scrolled as much further
@@ -117,12 +117,12 @@ void celosia::widgets::list(const char* label, int count, void (*row)(void* data
         l.total *= larger, l.end *= larger;
     }
 
-    const ImVec2 start(s->cursor.x, IM_TRUNC(s->cursor.y));
+    const t_vec2 start(s->cursor.x, whole(s->cursor.y));
     const bool at_end = s->scroll_target >= s->scroll_max - 1.f || s->scroll_target == l.end; // or nobody scrolled since it was sent there
-    const int first = heights.at(ImMax(s->clip.Min.y - start.y, 0.f)); // the first row that shows, it stays where it is
+    const int first = heights.at(larger(s->clip.Min.y - start.y, 0.f)); // the first row that shows, it stays where it is
     const float content_max = s->cursor_max.y;
     const float first_y = start.y + heights.top(first);
-    const int goal = heights.at(ImMax(s->clip.Min.y - start.y + s->scroll_target - s->scroll, 0.f)); // and where it's scrolling to
+    const int goal = heights.at(larger(s->clip.Min.y - start.y + s->scroll_target - s->scroll, 0.f)); // and where it's scrolling to
     const float goal_top = heights.top(goal);
     if (l.width != s->work.GetWidth() || l.scale != style::scale || l.font_size != core::font_size()) { // text wraps elsewhere, or everything has another size
         heights.forget();
@@ -132,7 +132,7 @@ void celosia::widgets::list(const char* label, int count, void (*row)(void* data
         l.averaged = 0;
     }
 
-    const ImGuiID list_id = core::id(label);
+    const t_id list_id = core::id(label);
     core::push_id(label);
     accessibility::begin(list_id, accessibility::e_role::list, label, { .count = count });
     int keyboard = -1; // the row it's in. it may have come there after that was built, the ones next to it have to be there when the next key comes
@@ -142,29 +142,29 @@ void celosia::widgets::list(const char* label, int count, void (*row)(void* data
     l.built.clear();
     const auto build = [&](int i, float y) { // returns where the next one goes
         const int items = core::item_count();
-        core::set_cursor(ImVec2(start.x - s->pos.x, y - s->pos.y + s->scroll));
+        core::set_cursor(t_vec2(start.x - s->pos.x, y - s->pos.y + s->scroll));
         core::push_id(i);
         accessibility::begin(core::id("##row"), accessibility::e_role::row, nullptr, { .position = i + 1, .count = count });
         row(data, i);
         accessibility::end();
         core::pop_id();
         l.built.push_back({ i, items, core::item_count() });
-        const float height = ImMax(s->cursor.y - y, 0.f);
+        const float height = larger(s->cursor.y - y, 0.f);
         heights.set(i, height);
         return y + height;
     };
     float y = 0.f; // where page down or the like sends the keyboard
-    const int sent_to = core::keyboard_goes(s->id, &y) ? heights.at(ImMax(y - start.y, 0.f)) : -1;
+    const int sent_to = core::keyboard_goes(s->id, &y) ? heights.at(larger(y - start.y, 0.f)) : -1;
     // a few rows that don't show are built without being drawn, for the keyboard to go to: the ones next to those that show
     // and next to the one it's in, where it's sent, and both ends of the list
     const auto build_hidden = [&](int from, int to, int next) {
         const int at = keyboard < 0 ? next : keyboard;
         int hidden[] = { 0, next, at - 1, at, at + 1, sent_to < 0 ? next : sent_to, count - 1 };
         std::sort(std::begin(hidden), std::end(hidden)); // tab goes through items in the order they're built
-        const ImRect clip = s->clip;
-        s->clip = ImRect();
-        s->drawlist.PushClipRect(ImVec2(0.f, 0.f), ImVec2(0.f, 0.f));
-        for (int k = 0; k < IM_ARRAYSIZE(hidden); k++)
+        const t_rect clip = s->clip;
+        s->clip = t_rect();
+        s->drawlist.PushClipRect(t_vec2(0.f, 0.f), t_vec2(0.f, 0.f));
+        for (int k = 0; k < (int)std::size(hidden); k++)
             if (hidden[k] >= from && hidden[k] < to && (k == 0 || hidden[k] != hidden[k - 1]))
                 build(hidden[k], first_y + heights.top(hidden[k]) - heights.top(first));
         s->drawlist.PopClipRect();
@@ -180,22 +180,22 @@ void celosia::widgets::list(const char* label, int count, void (*row)(void* data
     core::pop_id();
 
     const t_heights::t_node known = heights.up_to(count);
-    if (known.known >= ImMax(l.averaged * 2, 1)) { // now and then, every time would keep moving the scrollbar
-        heights.estimate = ImMax(IM_ROUND(known.sum / known.known), 1.f);
+    if (known.known >= larger(l.averaged * 2, 1)) { // now and then, every time would keep moving the scrollbar
+        heights.estimate = larger(rounded(known.sum / known.known), 1.f);
         l.averaged = known.known;
     }
 
     // what comes after the list goes where the rows on screen say it does, the surface's content gets as long as it is now
     const float total = heights.top(count), moved = start.y + heights.top(first) - first_y;
-    core::set_cursor(ImVec2(start.x - s->pos.x, start.y + total - moved - s->pos.y + s->scroll));
-    s->cursor_max.y = ImMax(content_max, start.y + total - (count > 0 ? style::general::spacing.y : 0.f));
+    core::set_cursor(t_vec2(start.x - s->pos.x, start.y + total - moved - s->pos.y + s->scroll));
+    s->cursor_max.y = larger(content_max, start.y + total - (count > 0 ? style::general::spacing.y : 0.f));
     s->scroll += moved; // from the next frame on, this one's items have their place already
     s->scroll_eased += moved;
     s->scroll_target += heights.top(goal) - goal_top;
 
     // at the end it stays there while the rows' heights turn out, and when some are added if it's to follow
     if (at_end && (options.follow || (rows_before == count && s->scroll_max > 0.f))) {
-        s->scroll_target = ImMax(0.f, s->content.y + total - l.total + s->padding.y * 2.f - s->inner.GetHeight()); // content is last frame's
+        s->scroll_target = larger(0.f, s->content.y + total - l.total + s->padding.y * 2.f - s->inner.GetHeight()); // content is last frame's
         if (s->scroll_target - s->scroll_eased > s->inner.GetHeight()) // far away, it doesn't scroll through all of it
             s->scroll_eased = s->scroll_target;
         l.end = s->scroll_target;

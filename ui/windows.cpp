@@ -21,7 +21,7 @@ namespace {
     };
     struct t_window : ui::t_state {
         std::string name, title;   // what it was opened with, and what shows of that
-        ImVec2 size;
+        t_vec2 size;
         std::function<void()> draw, draw_next;
         windows::t_options options;
         bool made = false;         // it's on the screen
@@ -31,7 +31,7 @@ namespace {
         t_window();
         ~t_window();
     };
-    struct t_place { ImVec2 pos, size; };
+    struct t_place { t_vec2 pos, size; };
 
     struct t_in { // its ui is the one that's worked with
         std::optional<ui::within> in;
@@ -72,7 +72,7 @@ static t_window* find(std::string_view name) {
     return nullptr;
 }
 
-void celosia::windows::open(std::string_view title, ImVec2 size, std::function<void()> draw, const t_options& options) {
+void celosia::windows::open(std::string_view title, t_vec2 size, std::function<void()> draw, const t_options& options) {
     if (t_window* const window = find(title)) {
         window->draw_next = std::move(draw); // it may be the one that's being drawn
         window->to_front = true;
@@ -102,30 +102,30 @@ bool celosia::windows::stays_above() { return current && !current->options.apart
 
 static bool make(t_window& window) {
     const float zoom = platform::zoom();
-    ImVec2 pos = window.options.pos;
+    t_vec2 pos = window.options.pos;
     if (const auto last = places.find(window.name); last != places.end() && pos.x == FLT_MAX) {
         pos = last->second.pos;
         if (window.options.resizable)
             window.size = last->second.size;
     }
-    const ImVec2 size = window.size * style::scale;
-    const ImVec2 top = pos + ImVec2(size.x * 0.5f, style::titlebar::height * 0.5f); // what it's moved by
+    const t_vec2 size = window.size * style::scale;
+    const t_vec2 top = pos + t_vec2(size.x * 0.5f, style::titlebar::height * 0.5f); // what it's moved by
     if (platform::on_screen() && (pos.x == FLT_MAX || !platform::screen_at(top).all.Contains(top))) { // in the middle of the first one, but all of it on the screen. also when the screen it was on is gone
-        const ImVec2 center = platform::window_rect().GetCenter();
-        const ImRect work = platform::screen_at(center).work;
-        pos = ImMax(work.Min, ImMin(center - size * 0.5f, work.Max - size));
-        pos = ImVec2(IM_TRUNC(pos.x), IM_TRUNC(pos.y));
+        const t_vec2 center = platform::window_rect().GetCenter();
+        const t_rect work = platform::screen_at(center).work;
+        pos = larger(work.Min, smaller(center - size * 0.5f, work.Max - size));
+        pos = t_vec2(whole(pos.x), whole(pos.y));
         const auto taken = [&pos] {
             return std::any_of(list.begin(), list.end(), [&pos](const auto& other) {
                 if (!other->made)
                     return false;
                 const ui::meanwhile in(other.get());
-                const ImVec2 there = platform::window_rect().Min;
+                const t_vec2 there = platform::window_rect().Min;
                 return there.x == pos.x && there.y == pos.y;
             });
         };
-        const ImVec2 step = ImTrunc(ImVec2(style::titlebar::height, style::titlebar::height));
-        while (taken() && work.Contains(ImRect(pos, pos + size + step))) // one after the other, so that all of them can be seen
+        const t_vec2 step = whole(t_vec2(style::titlebar::height, style::titlebar::height));
+        while (taken() && work.Contains(t_rect(pos, pos + size + step))) // one after the other, so that all of them can be seen
             pos += step;
     }
     const bool snapping = platform::snapping, topmost = platform::topmost;
@@ -180,7 +180,7 @@ static double due(const t_turn& turn) { return now() + ui::due_in(platform::fram
 static void bring_forward(t_turn& turn) {
     turn.came = true;
     const t_in in(turn);
-    turn.due = ImMin(turn.due, due(turn));
+    turn.due = smaller(turn.due, due(turn));
 }
 
 static void tell_others(const t_turn& from) { // they may show what was done in this one
@@ -275,7 +275,7 @@ static void wait_for_display() {
     const float step = 0.002f;
     if (!one_ready) {
         const t_in in(*next);
-        next->ready = platform::ready(list.empty() ? 0.1f : ImMax((float)(next->shown - start), step));
+        next->ready = platform::ready(list.empty() ? 0.1f : larger((float)(next->shown - start), step));
         next->shown = now() + step;
     }
     each_turn([&](t_turn& turn) { // the display may have shown the others along with it
@@ -298,9 +298,9 @@ bool celosia::platform::poll() {
     for (;;) {
         change_list();
         double next = DBL_MAX;
-        each_turn([&next](const t_turn& turn) { next = ImMin(next, turn.due); });
+        each_turn([&next](const t_turn& turn) { next = smaller(next, turn.due); });
         const double start = now();
-        const float wait = (float)ImMax(next - start, 0.0);
+        const float wait = (float)larger(next - start, 0.0);
         if (wait == 0.f)
             wait_for_display();
         handle_events(wait);

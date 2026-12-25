@@ -6,8 +6,8 @@
 struct ImDrawList;
 struct ImFont;
 
-// the types everything in celosia is made of: positions, colors, rectangles and ids. Dear ImGui, which draws it all, uses the
-// same ones, and its names for them (ImVec2, ImVec4, ImColor, ImRect, ImGuiID, ImU32, ImTextureID, ImDrawList, ImFont) work too
+// the types everything in celosia is made of: positions, colors, rectangles and ids. Dear ImGui's names for them (ImVec2, ImVec4,
+// ImColor, ImRect, ImGuiID, ImU32, ImTextureID, ImDrawList, ImFont) are the same types, see old_names.h
 
 namespace celosia {
 	using t_id = unsigned int;    // of an item or a surface, see core::id()

@@ -1,15 +1,15 @@
 #include "../ui.h"
 
-static void draw(ImGuiID id, const ImRect bb, const char* label, ImVec2 label_size, bool hovered, bool held) {
+static void draw(t_id id, const t_rect bb, const char* label, t_vec2 label_size, bool hovered, bool held) {
     const celosia::style::t_look::t_button& look = celosia::style::themes::active.button;
     const float rounding = (float)celosia::style::general::rounding;
-    const ImVec2 padding = celosia::style::frame::size_padding;
+    const t_vec2 padding = celosia::style::frame::size_padding;
     const float glow = celosia::animations::set(celosia::animations::key("button_glow", id), hovered ? 1.f : 0.f);
     const bool edge = !celosia::style::fills::button.has_edge();
     if (edge && glow > 0.01f) { // hovered buttons glow faintly in the accent
-        ImVec4 color = look.glow.get();
+        t_vec4 color = look.glow.get();
         color.w *= glow;
-        celosia::effects::glow(celosia::core::drawlist(), bb.Min, bb.Max, ImColor(color), rounding, look.glow_size * celosia::style::scale);
+        celosia::effects::glow(celosia::core::drawlist(), bb.Min, bb.Max, t_color(color), rounding, look.glow_size * celosia::style::scale);
     }
 
     const bool pushed = held && hovered;
@@ -18,18 +18,18 @@ static void draw(ImGuiID id, const ImRect bb, const char* label, ImVec2 label_si
         celosia::widgets::render_frame_animated(id, bb.Min, bb.Max, look.fill.get(hovered, pushed), rounding);
     if (edge)
         celosia::widgets::render_frame_border_animated(id, bb.Min, bb.Max, look.border.get(hovered, pushed), rounding);
-    celosia::render::text::draw_aligned(celosia::core::drawlist(), bb.Min + padding, bb.Max - padding, ImVec2(0.5f, 0.5f), look.text, label, celosia::render::text::label_end(label), &label_size, &bb);
+    celosia::render::text::draw_aligned(celosia::core::drawlist(), bb.Min + padding, bb.Max - padding, t_vec2(0.5f, 0.5f), look.text, label, celosia::render::text::label_end(label), &label_size, &bb);
 }
 
-bool celosia::widgets::button(const char* label, const ImVec2& size_arg) {
-    const ImVec2 padding = style::frame::size_padding;
-    const ImGuiID id = core::id(label);
-    const ImVec2 label_size = celosia::render::text::size(label, celosia::render::text::label_end(label));
+bool celosia::widgets::button(const char* label, const t_vec2& size_arg) {
+    const t_vec2 padding = style::frame::size_padding;
+    const t_id id = core::id(label);
+    const t_vec2 label_size = celosia::render::text::size(label, celosia::render::text::label_end(label));
 
-    const ImVec2 pos = core::cursor();
-    const ImVec2 size = core::item_size(size_arg, core::fill_width(label_size.x + padding.x * 2.0f), label_size.y + padding.y * 2.0f);
+    const t_vec2 pos = core::cursor();
+    const t_vec2 size = core::item_size(size_arg, core::fill_width(label_size.x + padding.x * 2.0f), label_size.y + padding.y * 2.0f);
 
-    const ImRect bb(pos, ImVec2(pos.x + size.x, pos.y + size.y));
+    const t_rect bb(pos, t_vec2(pos.x + size.x, pos.y + size.y));
     core::layout(size, padding.y);
     const bool visible = core::add(bb, id);
     accessibility::item(accessibility::e_role::button, label);

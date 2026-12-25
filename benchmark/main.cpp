@@ -245,11 +245,11 @@ static t_result run(const t_scene& scene, int frames, bool draw, const std::stri
 		int draws = 0, switches = 0;
 		for (const core::drawing::t_step& step : core::drawing::steps)
 			(step.callback ? switches : draws)++;
-		result.draws = ImMax(result.draws, draws);
-		result.switches = ImMax(result.switches, switches);
-		result.copied = ImMax(result.copied, platform::frame_stats.copied_pixels / 1000);
-		result.drawn = ImMax(result.drawn, platform::frame_stats.drawn_pixels / 1000);
-		result.allocations = ImMax(result.allocations, allocated);
+		result.draws = larger(result.draws, draws);
+		result.switches = larger(result.switches, switches);
+		result.copied = larger(result.copied, platform::frame_stats.copied_pixels / 1000);
+		result.drawn = larger(result.drawn, platform::frame_stats.drawn_pixels / 1000);
+		result.allocations = larger(result.allocations, allocated);
 	}
 	result.poll = median(poll);
 	result.build = median(build);
@@ -305,7 +305,7 @@ static void shader_costs(int frames) {
 	const double empty = cost(nullptr);
 	std::vector<std::pair<double, const effects::t_shader*>> costs;
 	for (const effects::t_shader* shader : effects::all())
-		costs.push_back({ ImMax(cost(shader) - empty, 0.0), shader });
+		costs.push_back({ larger(cost(shader) - empty, 0.0), shader });
 	std::sort(costs.begin(), costs.end(), std::greater<>());
 	printf("%-12s %9s   covering %.0fx%.0f once\n", "", "gpu ms", ui::size.x, ui::size.y);
 	for (const auto& [ms, shader] : costs)
@@ -443,7 +443,7 @@ int main(int argc, char** argv) {
 		else if (arg == "--window") windowed = true;
 		else if (arg == "--shaders") shaders = true;
 		else if (arg == "--cpu") draw = false;
-		else if (arg == "--frames" && value) { frames = ImMax(1, atoi(value)); i++; }
+		else if (arg == "--frames" && value) { frames = larger(1, atoi(value)); i++; }
 		else if (arg == "--check" && value) { check_path = value; i++; }
 		else if (arg == "--save" && value) { save_path = value; i++; }
 		else if (arg == "--capture" && value) { capture_dir = value; i++; }

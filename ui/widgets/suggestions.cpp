@@ -3,14 +3,14 @@
 // suggestions(): a list that belongs to a text box. the keyboard stays in the text box, which leaves up, down, enter, tab
 // and escape to the list while there is one (core::take_keys())
 
-static ImGuiID open = 0;     // the one that shows
+static t_id open = 0;     // the one that shows
 static int selected = 0, last_frame = -1;
 static bool hidden = false;  // by escape or a pick, until something is typed
-static ImVec2 mouse;         // the row under a mouse that isn't moved doesn't take over from the keys
+static t_vec2 mouse;         // the row under a mouse that isn't moved doesn't take over from the keys
 
 int celosia::widgets::suggestions(const char* label, const char* const items[], int count, int max_items) {
     const core::t_last box = core::last;
-    const ImGuiID id = core::id(label);
+    const t_id id = core::id(label);
     if (box.id == 0 || !core::editing(box.id) || !input::focused())
         return -1;
     if (open != id || last_frame < core::frame() - 1) {
@@ -29,7 +29,7 @@ int celosia::widgets::suggestions(const char* label, const char* const items[], 
 
     int picked = -1;
     bool moved = false;
-    selected = ImClamp(selected, 0, count - 1);
+    selected = clamp(selected, 0, count - 1);
     for (const int key : core::taken_keys()) {
         if (key == keys::up || key == keys::down) {
             selected = (selected + (key == keys::down ? 1 : count - 1)) % count;
@@ -45,20 +45,20 @@ int celosia::widgets::suggestions(const char* label, const char* const items[], 
     core::take_keys();
 
     const style::t_look::t_menu& look = style::themes::active.menu;
-    const ImVec2 padding = style::frame::size_padding, spacing = style::general::spacing;
+    const t_vec2 padding = style::frame::size_padding, spacing = style::general::spacing;
     const float row = core::font_size() + spacing.y;
-    const int rows = ImMin(count, ImMax(max_items, 1));
-    const ImVec2 size = ImTrunc(ImVec2(ImMax(core::item_width(), core::font_size() * 12.f), rows * row + padding.y));
-    ImRect anchor = box.rect;
-    anchor.Expand(ImVec2(0.f, IM_TRUNC(4.f * style::scale)));
-    core::t_surface* surface = popup::begin_floating(id, popup::place(anchor, size), size, ImVec2(padding.x, IM_TRUNC(padding.y * 0.5f)), true);
+    const int rows = smaller(count, larger(max_items, 1));
+    const t_vec2 size = whole(t_vec2(larger(core::item_width(), core::font_size() * 12.f), rows * row + padding.y));
+    t_rect anchor = box.rect;
+    anchor.Expand(t_vec2(0.f, whole(4.f * style::scale)));
+    core::t_surface* surface = popup::begin_floating(id, popup::place(anchor, size), size, t_vec2(padding.x, whole(padding.y * 0.5f)), true);
     accessibility::begin(id, accessibility::e_role::list, label, {}, accessibility::place_on_top);
     core::set_cursor(surface->padding);
     const float top = core::cursor().y;
     for (int i = 0; i < count; i++) {
         core::push_id(i);
-        const ImRect rect(surface->pos.x + padding.x * 0.5f, top + row * i, surface->inner.Max.x - padding.x * 0.5f, top + row * (i + 1));
-        const ImGuiID item = core::id("##item");
+        const t_rect rect(surface->pos.x + padding.x * 0.5f, top + row * i, surface->inner.Max.x - padding.x * 0.5f, top + row * (i + 1));
+        const t_id item = core::id("##item");
         bool hovered = false, held = false;
         const bool visible = core::add(rect, item, core::item_no_focus);
         accessibility::item(accessibility::e_role::option, items[i], { .state = i == selected ? accessibility::state_picked : 0u });
@@ -70,16 +70,16 @@ int celosia::widgets::suggestions(const char* label, const char* const items[], 
             if (hovered)
                 mouse = input::mouse_pos();
             render_frame_animated(item, rect.Min, rect.Max, look.row.get(i == selected, held), (float)style::general::rounding * 0.5f);
-            render::text::draw_aligned(core::drawlist(), ImVec2(rect.Min.x + padding.x * 0.5f, rect.Min.y), ImVec2(rect.Max.x - padding.x * 0.5f, rect.Max.y), ImVec2(0.f, 0.5f), look.text, items[i], render::text::label_end(items[i]));
+            render::text::draw_aligned(core::drawlist(), t_vec2(rect.Min.x + padding.x * 0.5f, rect.Min.y), t_vec2(rect.Max.x - padding.x * 0.5f, rect.Max.y), t_vec2(0.f, 0.5f), look.text, items[i], render::text::label_end(items[i]));
         }
         core::pop_id();
     }
-    core::set_cursor(ImVec2(surface->padding.x, top - surface->pos.y + surface->scroll));
-    core::layout(ImVec2(1.f, row * count));
+    core::set_cursor(t_vec2(surface->padding.x, top - surface->pos.y + surface->scroll));
+    core::layout(t_vec2(1.f, row * count));
     accessibility::end();
     if (moved) { // what the keys went to comes into view
         const float view = surface->inner.GetHeight() - surface->padding.y * 2.f;
-        surface->scroll_target = ImClamp(surface->scroll_target, row * (selected + 1) - view, row * selected);
+        surface->scroll_target = clamp(surface->scroll_target, row * (selected + 1) - view, row * selected);
     }
     core::end_surface();
     if (picked >= 0)

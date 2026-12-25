@@ -183,7 +183,9 @@ if (dialog::confirm("Delete the file?", "There's no way back.", "Delete")) widge
 
 Where things are:
 * `ui/ui.h`: the public namespaces (`platform`, `effects`, `resources`, `animations`, `variables`, ...)
-* `ui/types.h`: positions, colors, rectangles and ids (`t_vec2`, `t_color`, `t_rect`, `t_id`). ImGui's names for them (`ImVec2`, `ImColor`, `ImRect`, `ImGuiID`) are the same types and work too
+* `ui/types.h`: positions, colors, rectangles and ids (`t_vec2`, `t_color`, `t_rect`, `t_id`)
+* `ui/basics.h`: the small functions for them (`lerp()`, `clamp()`, `rgba()`, `hash()`) and for characters
+* `ui/old_names.h`: ImGui's names for both (`ImVec2`, `ImColor`, `ImLerp()`), for code that was written with them
 * `ui/render/`: the window parts (titlebar, tabs, groupboxes, panels, text)
 * `ui/core/`: what the widgets are built on (`core.h`): ids, the mouse over items, layout, and the window, scroll areas and popups. `changes.cpp` finds what's different from the last frame, `drawing.cpp` works out what the renderers draw and copy for it
 * `ui/accessibility/`: what screen readers are told, reduced motion and high contrast

@@ -7,18 +7,18 @@
 
 // the window being worked with, each has its own of these (listed at the end)
 static HWND hwnd = nullptr;
-static ImVec2 client_size; // from the window's events, 0 while it's minimized. the frame's off-screen
-static std::optional<ImRect> goes_to; // another size, client_size is that already. the window changes right before its first frame shows, or it would be seen with one that doesn't fit
+static t_vec2 client_size; // from the window's events, 0 while it's minimized. the frame's off-screen
+static std::optional<t_rect> goes_to; // another size, client_size is that already. the window changes right before its first frame shows, or it would be seen with one that doesn't fit
 static celosia::platform::e_window_state state = celosia::platform::window_normal;
 static celosia::platform::e_window_state before_full = celosia::platform::window_normal;
-static ImRect normal_rect; // while it's maximized or full screen, the size is at scale 1
+static t_rect normal_rect; // while it's maximized or full screen, the size is at scale 1
 static UINT window_dpi = USER_DEFAULT_SCREEN_DPI;
 static bool closing = false; // the user or close() wants it to
 static bool visible = false; // it's shown along with its first frame, so it's never seen empty
 static float shows_for = 1.f / 60.f; // a frame, on the monitor the window opened on
 static bool blurred = false; // the desktop behind it
 static bool takes_text = true; // set_text_input(), a new window has the input method on
-static ImRect takes_text_at;
+static t_rect takes_text_at;
 
 static std::vector<HWND> opened; // all of them, the one that was in front last is at the end
 static std::atomic<HWND> wakes = nullptr; // one of them, wake() comes from other threads
@@ -33,17 +33,17 @@ static void set_frame(bool on) { // the system only snaps and maximizes a window
     SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 }
 
-static ImRect placement() { // where it goes back to from being maximized or snapped
+static t_rect placement() { // where it goes back to from being maximized or snapped
     WINDOWPLACEMENT place = { sizeof(place) };
     MONITORINFO monitor = { sizeof(monitor) };
     if (!GetWindowPlacement(hwnd, &place) || !GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor))
         return celosia::platform::window_rect();
     const RECT& r = place.rcNormalPosition; // from the corner of the work area
-    const ImVec2 offset((float)(monitor.rcWork.left - monitor.rcMonitor.left), (float)(monitor.rcWork.top - monitor.rcMonitor.top));
-    return ImRect(ImVec2((float)r.left, (float)r.top) + offset, ImVec2((float)r.right, (float)r.bottom) + offset);
+    const t_vec2 offset((float)(monitor.rcWork.left - monitor.rcMonitor.left), (float)(monitor.rcWork.top - monitor.rcMonitor.top));
+    return t_rect(t_vec2((float)r.left, (float)r.top) + offset, t_vec2((float)r.right, (float)r.bottom) + offset);
 }
 
-static void place(ImRect rect) { // now
+static void place(t_rect rect) { // now
     goes_to.reset();
     SetWindowPos(hwnd, nullptr, (int)rect.Min.x, (int)rect.Min.y, (int)rect.GetWidth(), (int)rect.GetHeight(), SWP_NOZORDER | SWP_NOACTIVATE);
 }
@@ -53,14 +53,14 @@ static void arrive() {
         place(*goes_to);
 }
 
-void celosia_win32::window::resized(ImVec2 size, bool maximized) {
+void celosia_win32::window::resized(t_vec2 size, bool maximized) {
     goes_to.reset(); // the system knows better
     client_size = size;
     if (!hwnd || size.x <= 0.f || state == celosia::platform::window_fullscreen)
         return;
     if (maximized && state == celosia::platform::window_normal) { // by maximize(), or by the system's own ways to
-        const ImRect rect = placement();
-        normal_rect = ImRect(rect.Min, rect.Min + rect.GetSize() / celosia::style::scale);
+        const t_rect rect = placement();
+        normal_rect = t_rect(rect.Min, rect.Min + rect.GetSize() / celosia::style::scale);
     }
     state = maximized ? celosia::platform::window_maximized : celosia::platform::window_normal;
 }
@@ -69,7 +69,7 @@ void celosia_win32::window::hidden(bool now) {
     RECT area = {};
     if (!now)
         GetClientRect(hwnd, &area);
-    client_size = ImVec2((float)area.right, (float)area.bottom);
+    client_size = t_vec2((float)area.right, (float)area.bottom);
 }
 
 void celosia_win32::window::closed() { closing = true; }
@@ -86,13 +86,13 @@ RECT celosia_win32::window::client_area(HWND hwnd, const RECT& window) {
     return window;
 }
 
-void celosia_win32::window::rescaled(UINT dpi, ImVec2 pos) {
+void celosia_win32::window::rescaled(UINT dpi, t_vec2 pos) {
     if (dpi == window_dpi)
         return;
     celosia::style::set_scale(celosia::style::scale * dpi / window_dpi);
     window_dpi = dpi;
     if (state == celosia::platform::window_normal)
-        place(ImRect(pos, pos + celosia::ui::size));
+        place(t_rect(pos, pos + celosia::ui::size));
     else
         refit();
 }
@@ -102,7 +102,7 @@ void celosia_win32::window::refit() { // the monitor it's on, without the taskba
     if (state == celosia::platform::window_normal || !GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor))
         return;
     const RECT& r = state == celosia::platform::window_fullscreen ? monitor.rcMonitor : monitor.rcWork;
-    place(ImRect((float)r.left, (float)r.top, (float)r.right, (float)r.bottom));
+    place(t_rect((float)r.left, (float)r.top, (float)r.right, (float)r.bottom));
 }
 
 static bool create_renderer() { // ImGui's and the effects', on the device
@@ -117,7 +117,7 @@ static std::wstring wide(const char* text) {
     return out;
 }
 
-static bool create_window(const char* title, ImVec2 pos, ImVec2 size, float zoom, HWND owner, celosia::ui::t_state* its_state) { // hidden, size is at scale 1
+static bool create_window(const char* title, t_vec2 pos, t_vec2 size, float zoom, HWND owner, celosia::ui::t_state* its_state) { // hidden, size is at scale 1
     using namespace celosia;
     if (!celosia_win32::d3d::create_frames(size)) // before the window, which has to be made for them
         return false;
@@ -182,7 +182,7 @@ static void CALLBACK in_front(HWINEVENTHOOK, DWORD, HWND window, LONG, LONG, DWO
             raise(own);
 }
 
-bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
+bool celosia::platform::create(const char* title, t_vec2 pos, t_vec2 size) {
     closing = false;
     if (!celosia_win32::d3d::create_device(true) || !create_window(title, pos, size, 1.f, nullptr, nullptr) || !create_renderer()) {
         destroy(); // undoes whatever got made so far
@@ -197,7 +197,7 @@ bool celosia::platform::create(const char* title, ImVec2 pos, ImVec2 size) {
     return true;
 }
 
-bool celosia::platform::create_offscreen(ImVec2 size) {
+bool celosia::platform::create_offscreen(t_vec2 size) {
     client_size = size;
     ui::size = size;
     style::window::background = style::window::shader;
@@ -208,11 +208,11 @@ bool celosia::platform::create_offscreen(ImVec2 size) {
     return true;
 }
 
-bool celosia::platform::open_window(const char* title, ImVec2 pos, ImVec2 size, float zoom, bool apart, ui::t_state* its_state) {
+bool celosia::platform::open_window(const char* title, t_vec2 pos, t_vec2 size, float zoom, bool apart, ui::t_state* its_state) {
     if (device_lost) // the first one's next frame makes it again, this one is tried again after it
         return false;
     if (!on_screen()) {
-        client_size = ui::size = ImVec2(IM_ROUND(size.x * style::scale), IM_ROUND(size.y * style::scale));
+        client_size = ui::size = t_vec2(rounded(size.x * style::scale), rounded(size.y * style::scale));
         return celosia_win32::d3d::create_canvas(client_size);
     }
     const HWND first = [] { const ui::meanwhile in(nullptr); return hwnd; }();
@@ -356,14 +356,14 @@ void celosia::platform::set_cursor(ui::e_cursor cursor) {
         SetCursor(LoadCursor(nullptr, celosia_win32::window::cursor));
 }
 
-void celosia::platform::set_text_input(const ImRect* cursor) {
+void celosia::platform::set_text_input(const t_rect* cursor) {
     if (!hwnd)
         return;
     if (takes_text != (cursor != nullptr)) { // off, the letters an app uses as shortcuts don't start one
         takes_text = cursor != nullptr;
         ImmAssociateContextEx(hwnd, nullptr, takes_text ? IACE_DEFAULT : 0);
     }
-    const ImRect& last = takes_text_at;
+    const t_rect& last = takes_text_at;
     if (!takes_text || (cursor->Min.x == last.Min.x && cursor->Min.y == last.Min.y && cursor->Max.x == last.Max.x && cursor->Max.y == last.Max.y))
         return;
     takes_text_at = *cursor;
@@ -504,26 +504,26 @@ bool celosia::platform::key_held(int key) {
     return GetAsyncKeyState(key) & 0x8000;
 }
 
-ImVec2 celosia::platform::cursor_pos() {
+t_vec2 celosia::platform::cursor_pos() {
     if (!hwnd)
-        return ImVec2(-FLT_MAX, -FLT_MAX);
+        return t_vec2(-FLT_MAX, -FLT_MAX);
     POINT p;
     if (GetCursorPos(&p))
-        return ImVec2((float)p.x, (float)p.y);
-    return ImVec2(0, 0);
+        return t_vec2((float)p.x, (float)p.y);
+    return t_vec2(0, 0);
 }
 
-ImVec2 celosia::platform::display_size() {
+t_vec2 celosia::platform::display_size() {
     return client_size;
 }
 
-ImVec2 celosia::platform::framebuffer_scale() { // the window is dpi aware, a unit is a pixel
-    return ImVec2(1.f, 1.f);
+t_vec2 celosia::platform::framebuffer_scale() { // the window is dpi aware, a unit is a pixel
+    return t_vec2(1.f, 1.f);
 }
 
-ImRect celosia::platform::window_rect() {
+t_rect celosia::platform::window_rect() {
     if (!hwnd)
-        return ImRect(ImVec2(0.f, 0.f), client_size);
+        return t_rect(t_vec2(0.f, 0.f), client_size);
     if (goes_to)
         return *goes_to;
     RECT r;
@@ -532,20 +532,20 @@ ImRect celosia::platform::window_rect() {
         GetClientRect(hwnd, &r);
         MapWindowPoints(hwnd, nullptr, (POINT*)&r, 2);
     }
-    return ImRect((float)r.left, (float)r.top, (float)r.right, (float)r.bottom);
+    return t_rect((float)r.left, (float)r.top, (float)r.right, (float)r.bottom);
 }
 
-ImVec2 celosia::platform::screen_size() {
-    return ImVec2((float)GetSystemMetrics(SM_CXSCREEN), (float)GetSystemMetrics(SM_CYSCREEN));
+t_vec2 celosia::platform::screen_size() {
+    return t_vec2((float)GetSystemMetrics(SM_CXSCREEN), (float)GetSystemMetrics(SM_CYSCREEN));
 }
 
-celosia::platform::t_screen celosia::platform::screen_at(ImVec2 pos) {
+celosia::platform::t_screen celosia::platform::screen_at(t_vec2 pos) {
     t_screen screen;
     MONITORINFO monitor = { sizeof(monitor) };
     if (GetMonitorInfoW(MonitorFromPoint({ (LONG)pos.x, (LONG)pos.y }, MONITOR_DEFAULTTONEAREST), &monitor)) {
         const RECT& all = monitor.rcMonitor, &work = monitor.rcWork;
-        screen.all = ImRect((float)all.left, (float)all.top, (float)all.right, (float)all.bottom);
-        screen.work = ImRect((float)work.left, (float)work.top, (float)work.right, (float)work.bottom);
+        screen.all = t_rect((float)all.left, (float)all.top, (float)all.right, (float)all.bottom);
+        screen.work = t_rect((float)work.left, (float)work.top, (float)work.right, (float)work.bottom);
     }
     BOOL snaps = TRUE;
     if (SystemParametersInfoW(SPI_GETWINARRANGING, 0, &snaps, 0))
@@ -553,32 +553,32 @@ celosia::platform::t_screen celosia::platform::screen_at(ImVec2 pos) {
     return screen;
 }
 
-ImVec2 celosia::platform::size_before_snap() { // windows remembers another size for it than it has
+t_vec2 celosia::platform::size_before_snap() { // windows remembers another size for it than it has
     if (!hwnd || goes_to || state != window_normal || !resizable)
-        return ImVec2(0.f, 0.f);
-    const ImVec2 size = placement().GetSize(), now = window_rect().GetSize();
-    return size.x != now.x || size.y != now.y ? size : ImVec2(0.f, 0.f);
+        return t_vec2(0.f, 0.f);
+    const t_vec2 size = placement().GetSize(), now = window_rect().GetSize();
+    return size.x != now.x || size.y != now.y ? size : t_vec2(0.f, 0.f);
 }
 
-void celosia::platform::move(ImVec2 pos) {
+void celosia::platform::move(t_vec2 pos) {
     arrive();
     if (hwnd)
         SetWindowPos(hwnd, nullptr, (int)pos.x, (int)pos.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
-void celosia::platform::resize(ImVec2 size) {
-    const ImVec2 pos = window_rect().Min;
+void celosia::platform::resize(t_vec2 size) {
+    const t_vec2 pos = window_rect().Min;
     if (state == window_normal && client_size.x > 0.f)
-        set_window_rect(ImRect(pos, pos + size));
+        set_window_rect(t_rect(pos, pos + size));
 }
 
-bool celosia::platform::drag(int, ImVec2) { return false; }
+bool celosia::platform::drag(int, t_vec2) { return false; }
 
-void celosia::platform::set_window_rect(ImRect rect) {
+void celosia::platform::set_window_rect(t_rect rect) {
     if (!hwnd)
         return;
-    const ImVec2 size(IM_TRUNC(rect.GetWidth()), IM_TRUNC(rect.GetHeight()));
-    rect.Min = ImVec2(IM_TRUNC(rect.Min.x), IM_TRUNC(rect.Min.y));
+    const t_vec2 size(whole(rect.GetWidth()), whole(rect.GetHeight()));
+    rect.Min = t_vec2(whole(rect.Min.x), whole(rect.Min.y));
     rect.Max = rect.Min + size;
     if (!composed || state != window_normal || client_size.x <= 0.f || !goes_to && size.x == client_size.x && size.y == client_size.y) {
         place(rect);
@@ -604,8 +604,8 @@ static void change_state(celosia::platform::e_window_state to) {
         return;
     }
     if (state == platform::window_normal) {
-        const ImRect rect = platform::window_rect();
-        normal_rect = ImRect(rect.Min, rect.Min + rect.GetSize() / style::scale);
+        const t_rect rect = platform::window_rect();
+        normal_rect = t_rect(rect.Min, rect.Min + rect.GetSize() / style::scale);
     }
     state = to;
     if (platform::resizable)
@@ -615,8 +615,8 @@ static void change_state(celosia::platform::e_window_state to) {
     else {
         if (IsZoomed(hwnd))
             ShowWindow(hwnd, SW_RESTORE);
-        const ImVec2 size = normal_rect.GetSize() * style::scale;
-        platform::set_window_rect(ImRect(normal_rect.Min, normal_rect.Min + ImVec2(IM_ROUND(size.x), IM_ROUND(size.y))));
+        const t_vec2 size = normal_rect.GetSize() * style::scale;
+        platform::set_window_rect(t_rect(normal_rect.Min, normal_rect.Min + t_vec2(rounded(size.x), rounded(size.y))));
     }
 }
 

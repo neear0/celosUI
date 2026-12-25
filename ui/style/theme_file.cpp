@@ -70,7 +70,7 @@ namespace {
     }
     static_assert(all_there(), "a value of t_look is missing in fields, or in another place");
 
-    struct t_named_color { const char* name; ImColor t_theme::* at; };
+    struct t_named_color { const char* name; t_color t_theme::* at; };
     const t_named_color colors[] = {
         { "accent", &t_theme::accent }, { "background", &t_theme::background }, { "background_darker", &t_theme::background_darker }, { "frame_border", &t_theme::frame_border },
         { "frame_fill", &t_theme::frame_fill }, { "idle", &t_theme::idle }, { "held", &t_theme::held }, { "hovered", &t_theme::hovered }, { "active", &t_theme::active }, { "text", &t_theme::text },
@@ -92,7 +92,7 @@ namespace {
         { "icon.maximize", &themes::t_icons::maximize }, { "icon.restore", &themes::t_icons::restore }, { "icon.close", &themes::t_icons::close },
     };
     const char* const roles[] = { "accent", "accent_end", "on_accent", "text", "idle", "hovered", "held", "active", "panel", "frame", "background", "window" };
-    static_assert(IM_ARRAYSIZE(roles) == tones::role_count);
+    static_assert(count(roles) == tones::role_count);
     const char* const state_names[] = { ".idle", ".hovered", ".held" };
 
     const t_theme* built_in(std::string_view name) { // what a file can start from
@@ -109,7 +109,7 @@ namespace {
         std::string_view left;
         std::string_view peek() const {
             const std::string_view text = trim(left);
-            return text.substr(0, ImMin(text.find_first_of(" \t"), text.size()));
+            return text.substr(0, smaller(text.find_first_of(" \t"), text.size()));
         }
         std::string_view take() {
             const std::string_view word = peek();
@@ -133,7 +133,7 @@ namespace {
         }
     };
 
-    bool read_hex(std::string_view word, ImVec4* out) { // #RRGGBB or #RRGGBBAA
+    bool read_hex(std::string_view word, t_vec4* out) { // #RRGGBB or #RRGGBBAA
         unsigned int value = 0;
         if ((word.size() != 7 && word.size() != 9) || word[0] != '#')
             return false;
@@ -142,7 +142,7 @@ namespace {
             return false;
         if (word.size() == 7)
             value = value << 8 | 0xFF;
-        *out = ImColor((int)(value >> 24), (int)(value >> 16 & 0xFF), (int)(value >> 8 & 0xFF), (int)(value & 0xFF));
+        *out = t_color((int)(value >> 24), (int)(value >> 16 & 0xFF), (int)(value >> 8 & 0xFF), (int)(value & 0xFF));
         return true;
     }
 
@@ -157,7 +157,7 @@ namespace {
     bool read_term(t_words& words, t_tone* out) {
         float amount = 1.f;
         words.take_number(&amount);
-        ImVec4 own;
+        t_vec4 own;
         if (const int role = role_of(words.peek()); role >= 0) {
             *out = (tones::e_role)role;
             words.take();
@@ -233,10 +233,10 @@ namespace {
         out.append(text, std::to_chars(text, text + sizeof(text), value).ptr);
     }
 
-    std::string hex(const ImVec4& color, bool alpha) {
-        const ImU32 c = ImGui::ColorConvertFloat4ToU32(color);
+    std::string hex(const t_vec4& color, bool alpha) {
+        const t_rgba c = packed(color);
         char text[16];
-        ImFormatString(text, sizeof(text), alpha ? "#%02X%02X%02X%02X" : "#%02X%02X%02X", c & 0xFF, c >> 8 & 0xFF, c >> 16 & 0xFF, c >> 24);
+        snprintf(text, sizeof(text), alpha ? "#%02X%02X%02X%02X" : "#%02X%02X%02X", c & 0xFF, c >> 8 & 0xFF, c >> 16 & 0xFF, c >> 24);
         return text;
     }
 
@@ -244,7 +244,7 @@ namespace {
 
     std::string write_tone(const t_tone& tone) {
         const auto reads_back = [&](const std::string& text) { t_tone read; return read_tone(text, &read) && same(read, tone); };
-        const ImVec4 own(tone.add[0], tone.add[1], tone.add[2], tone.add[3]);
+        const t_vec4 own(tone.add[0], tone.add[1], tone.add[2], tone.add[3]);
         for (const bool alpha : { false, true })
             if (const std::string text = hex(own, alpha); reads_back(text))
                 return text;
@@ -355,13 +355,13 @@ bool celosia::style::themes::read(t_theme& theme, std::string_view text, std::st
     if (text.starts_with("\xEF\xBB\xBF")) // some editors start a file with it
         text.remove_prefix(3);
     for (int line = 1; !text.empty(); line++) {
-        const size_t end = ImMin(text.find('\n'), text.size());
+        const size_t end = smaller(text.find('\n'), text.size());
         const std::string_view all = trim(text.substr(0, end));
-        text.remove_prefix(ImMin(end + 1, text.size()));
+        text.remove_prefix(smaller(end + 1, text.size()));
         if (all.empty() || all[0] == '#') // a comment
             continue;
         const size_t equals = all.find('=');
-        const std::string_view key = trim(all.substr(0, ImMin(equals, all.size()))), value = equals < all.size() ? trim(all.substr(equals + 1)) : std::string_view();
+        const std::string_view key = trim(all.substr(0, smaller(equals, all.size()))), value = equals < all.size() ? trim(all.substr(equals + 1)) : std::string_view();
         bool right = true;
         const bool late = key == "base" && started;
         const bool known = equals < all.size() && read_value(out, key, value, &right);
@@ -385,7 +385,7 @@ std::string celosia::style::themes::write(const t_theme& theme, const t_theme& b
     if (built_in(base.name))
         line("base", base.name);
     for (const t_named_color& color : colors) {
-        const ImVec4& now = (theme.*color.at).Value;
+        const t_vec4& now = (theme.*color.at).Value;
         if (memcmp(&now, &(base.*color.at).Value, sizeof(now)) != 0)
             line(color.name, hex(now, true));
     }

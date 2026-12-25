@@ -9,11 +9,11 @@ static void raise_contrast(celosia::style::themes::t_theme& theme) {
 	const auto& system = celosia::platform::preferences();
 	const bool own = system.high_contrast && system.text.Value.w > 0.f;
 	const bool light = themes::luminance(theme.background) > 0.4f;
-	theme.background = own ? system.background : light ? ImColor(255, 255, 255) : ImColor(0, 0, 0);
-	theme.text = own ? system.text : light ? ImColor(0, 0, 0) : ImColor(255, 255, 255);
+	theme.background = own ? system.background : light ? t_color(255, 255, 255) : t_color(0, 0, 0);
+	theme.text = own ? system.text : light ? t_color(0, 0, 0) : t_color(255, 255, 255);
 	theme.background_darker = theme.idle = theme.frame_fill = theme.frame_border = theme.background;
-	theme.hovered = theme.active = ImColor(ImLerp(theme.background.Value, theme.text.Value, 0.25f));
-	theme.held = ImColor(ImLerp(theme.background.Value, theme.text.Value, 0.35f));
+	theme.hovered = theme.active = t_color(lerp(theme.background.Value, theme.text.Value, 0.25f));
+	theme.held = t_color(lerp(theme.background.Value, theme.text.Value, 0.35f));
 	theme.glass_floor = 1.f;
 
 	const t_tone text = tones::text, accent = tones::accent, faint = t_tone(tones::text).alpha(0.5f);
@@ -34,10 +34,10 @@ static void raise_contrast(celosia::style::themes::t_theme& theme) {
 	theme.markdown.quote_bar = theme.markdown.line = faint;
 	theme.markdown.code_fill = t_tone(tones::text).alpha(0.2f);
 	theme.popup.tint = tones::panel;
-	theme.dialog.behind = ImColor(0, 0, 0, 200);
+	theme.dialog.behind = t_color(0, 0, 0, 200);
 	theme.snap.border = accent;
-	theme.focus.thickness = ImMax(theme.focus.thickness, 3.f);
-	theme.disabled = ImMax(theme.disabled, 0.6f);
+	theme.focus.thickness = larger(theme.focus.thickness, 3.f);
+	theme.disabled = larger(theme.disabled, 0.6f);
 }
 
 static const celosia::style::themes::t_theme& goal_theme() {
@@ -51,39 +51,39 @@ static const celosia::style::themes::t_theme& goal_theme() {
 
 void celosia::style::themes::initialize() {
 	dark.name = "dark";
-	dark.text = ImColor(255, 255, 255, 255);
-	dark.background = ImColor(12, 12, 12, 180);
-	dark.background_darker = ImColor(10, 10, 10, 200);
-	dark.idle = ImColor(18, 18, 18, 255);
-	dark.hovered = ImColor(64, 64, 64, 255);
-	dark.held = ImColor(16, 16, 16, 255);
-	dark.active = ImColor(28, 28, 28, 255);
-	dark.frame_border = ImColor(0, 0, 0, 0);
-	dark.frame_fill = ImColor(16, 16, 16, 255);
+	dark.text = t_color(255, 255, 255, 255);
+	dark.background = t_color(12, 12, 12, 180);
+	dark.background_darker = t_color(10, 10, 10, 200);
+	dark.idle = t_color(18, 18, 18, 255);
+	dark.hovered = t_color(64, 64, 64, 255);
+	dark.held = t_color(16, 16, 16, 255);
+	dark.active = t_color(28, 28, 28, 255);
+	dark.frame_border = t_color(0, 0, 0, 0);
+	dark.frame_fill = t_color(16, 16, 16, 255);
 
 	light.name = "light";
-	light.text = ImColor(18, 18, 18, 255);
-	light.background = ImColor(242, 242, 245, 190);
-	light.background_darker = ImColor(226, 226, 230, 210);
-	light.idle = ImColor(252, 252, 252, 255);
-	light.hovered = ImColor(205, 205, 212, 255);
-	light.held = ImColor(190, 190, 198, 255);
-	light.active = ImColor(235, 235, 240, 255);
-	light.frame_border = ImColor(0, 0, 0, 0);
-	light.frame_fill = ImColor(236, 236, 240, 255);
+	light.text = t_color(18, 18, 18, 255);
+	light.background = t_color(242, 242, 245, 190);
+	light.background_darker = t_color(226, 226, 230, 210);
+	light.idle = t_color(252, 252, 252, 255);
+	light.hovered = t_color(205, 205, 212, 255);
+	light.held = t_color(190, 190, 198, 255);
+	light.active = t_color(235, 235, 240, 255);
+	light.frame_border = t_color(0, 0, 0, 0);
+	light.frame_fill = t_color(236, 236, 240, 255);
 	light.glass_floor = 0.6f;
 
 	// flat: greys, thin lines and the accent only where something is on or picked. nothing in it moves by itself
 	graphite = dark;
 	graphite.name = "graphite";
-	graphite.text = ImColor(226, 228, 232, 255);
-	graphite.background = ImColor(22, 23, 25, 255);
-	graphite.background_darker = ImColor(30, 31, 34, 255);
-	graphite.idle = ImColor(39, 41, 45, 255);
-	graphite.hovered = ImColor(52, 54, 59, 255);
-	graphite.held = ImColor(33, 35, 38, 255);
-	graphite.active = ImColor(46, 48, 53, 255);
-	graphite.frame_fill = ImColor(37, 38, 42, 255);
+	graphite.text = t_color(226, 228, 232, 255);
+	graphite.background = t_color(22, 23, 25, 255);
+	graphite.background_darker = t_color(30, 31, 34, 255);
+	graphite.idle = t_color(39, 41, 45, 255);
+	graphite.hovered = t_color(52, 54, 59, 255);
+	graphite.held = t_color(33, 35, 38, 255);
+	graphite.active = t_color(46, 48, 53, 255);
+	graphite.frame_fill = t_color(37, 38, 42, 255);
 	graphite.sizes.border = 1.f;
 	graphite.effects = { 0.f, 0.f, 0.f, 0.f, 0.f };
 	graphite.groupbox.title_start = graphite.groupbox.title_end = tones::frame;
@@ -100,12 +100,12 @@ void celosia::style::themes::initialize() {
 // puts the sizes that are different from before where the widgets read them
 static void use_sizes(const celosia::style::themes::t_sizes& now, const celosia::style::themes::t_sizes& before) {
 	using namespace celosia::style;
-	const auto whole = [](int& to, float size, float last) { if (size != last) to = (int)IM_ROUND(size * scale); };
+	const auto round_to = [](int& to, float size, float last) { if (size != last) to = (int)rounded(size * scale); };
 	const auto use = [](float& to, float size, float last) { if (size != last) to = size * scale; };
-	const auto cut = [](float& to, float size, float last) { if (size != last) to = ImTrunc(size * scale + 0.001f); }; // like set_scale() does
-	whole(general::rounding, now.rounding, before.rounding);
-	whole(general::rounding_window, now.rounding_window, before.rounding_window);
-	whole(general::rounding_popup, now.rounding_popup, before.rounding_popup);
+	const auto cut = [](float& to, float size, float last) { if (size != last) to = whole(size * scale + 0.001f); }; // like set_scale() does
+	round_to(general::rounding, now.rounding, before.rounding);
+	round_to(general::rounding_window, now.rounding_window, before.rounding_window);
+	round_to(general::rounding_popup, now.rounding_popup, before.rounding_popup);
 	use(general::padding.x, now.padding_x, before.padding_x);
 	use(general::padding.y, now.padding_y, before.padding_y);
 	use(general::spacing.x, now.spacing_x, before.spacing_x);
@@ -122,7 +122,7 @@ static void use_sizes(const celosia::style::themes::t_sizes& now, const celosia:
 	use(groupbox::height, now.groupbox_title, before.groupbox_title);
 }
 
-ImFont* celosia::style::themes::t_font::get() const { return size > 0.f ? resources::fonts::get(name, size) : resources::fonts::get(name); }
+t_typeface* celosia::style::themes::t_font::get() const { return size > 0.f ? resources::fonts::get(name, size) : resources::fonts::get(name); }
 
 void celosia::style::themes::set(const t_theme& theme, bool instant) {
 	target = theme;
@@ -138,7 +138,7 @@ void celosia::style::themes::set(const t_theme& theme, bool instant) {
 }
 
 void celosia::style::themes::update() {
-	static constexpr ImColor t_theme::* colors[] = { // the members that ease, the rest switch at once
+	static constexpr t_color t_theme::* colors[] = { // the members that ease, the rest switch at once
 		&t_theme::background, &t_theme::background_darker, &t_theme::frame_border, &t_theme::frame_fill,
 		&t_theme::idle, &t_theme::held, &t_theme::hovered, &t_theme::active, &t_theme::text,
 	};
@@ -146,12 +146,12 @@ void celosia::style::themes::update() {
 	const t_theme& target = goal_theme();
 	const float close = 0.0005f; // it never gets all the way there otherwise, less than a step of an 8 bit color
 	const float t = 1.f - expf(-animations::delta_time * ui::shared_step * lerp_speed); // the same share of the way each second, whatever the frame rate and however many windows there are
-	for (ImColor t_theme::* color : colors) {
-		const ImVec4 from = (active.*color).Value, to = (target.*color).Value;
+	for (t_color t_theme::* color : colors) {
+		const t_vec4 from = (active.*color).Value, to = (target.*color).Value;
 		if (from.x == to.x && from.y == to.y && from.z == to.z && from.w == to.w)
 			continue;
-		const float left = ImMax(ImMax(fabsf(to.x - from.x), fabsf(to.y - from.y)), ImMax(fabsf(to.z - from.z), fabsf(to.w - from.w)));
-		(active.*color).Value = left < close ? to : ImLerp(from, to, t);
+		const float left = larger(larger(fabsf(to.x - from.x), fabsf(to.y - from.y)), larger(fabsf(to.z - from.z), fabsf(to.w - from.w)));
+		(active.*color).Value = left < close ? to : lerp(from, to, t);
 		ui::animate();
 	}
 	// what the widgets make of it, a struct of floats
@@ -161,7 +161,7 @@ void celosia::style::themes::update() {
 		float* from = (float*)&look;
 		const float* to = (const float*)&goal;
 		for (size_t i = 0; i < sizeof(t_look) / sizeof(float); i++)
-			from[i] = fabsf(to[i] - from[i]) < close ? to[i] : ImLerp(from[i], to[i], t);
+			from[i] = fabsf(to[i] - from[i]) < close ? to[i] : lerp(from[i], to[i], t);
 		ui::animate();
 	}
 	if (memcmp(&active.sizes, &target.sizes, sizeof(t_sizes)) != 0) {
@@ -169,25 +169,25 @@ void celosia::style::themes::update() {
 		float* from = (float*)&active.sizes;
 		const float* to = (const float*)&target.sizes;
 		for (size_t i = 0; i < sizeof(t_sizes) / sizeof(float); i++)
-			from[i] = fabsf(to[i] - from[i]) < 0.02f || accessibility::less_motion ? to[i] : ImLerp(from[i], to[i], t);
+			from[i] = fabsf(to[i] - from[i]) < 0.02f || accessibility::less_motion ? to[i] : lerp(from[i], to[i], t);
 		use_sizes(active.sizes, before);
 		ui::animate();
 	}
-	active.glass_floor = fabsf(target.glass_floor - active.glass_floor) < close ? target.glass_floor : ImLerp(active.glass_floor, target.glass_floor, t);
+	active.glass_floor = fabsf(target.glass_floor - active.glass_floor) < close ? target.glass_floor : lerp(active.glass_floor, target.glass_floor, t);
 	apply();
 }
 
 float celosia::style::window::glass_cover() {
-	return ImLerp(themes::active.glass_floor, 1.f, glass_opacity);
+	return lerp(themes::active.glass_floor, 1.f, glass_opacity);
 }
 
 float celosia::style::window::glass_alpha(float alpha) {
 	const float glass = themes::active.effects.glass;
-	return glass >= 1.f ? alpha : ImLerp(1.f, alpha, ImMax(glass, 0.f));
+	return glass >= 1.f ? alpha : lerp(1.f, alpha, larger(glass, 0.f));
 }
 
-ImColor celosia::style::window::background_color() {
-	ImColor color = themes::active.background;
+t_color celosia::style::window::background_color() {
+	t_color color = themes::active.background;
 	if (background == blur) // the theme's alpha alone hides most of the blurred desktop
 		color.Value.w *= glass_cover();
 	color.Value.w = glass_alpha(color.Value.w);
@@ -195,15 +195,15 @@ ImColor celosia::style::window::background_color() {
 }
 
 void celosia::style::keep_in_limits() {
-	window::glass_blur = ImClamp(window::glass_blur, limits::glass_blur_min * scale, limits::glass_blur_max * scale);
-	window::glass_opacity = ImClamp(window::glass_opacity, limits::glass_opacity_min, 1.f);
-	window::noise = ImClamp(window::noise, 0.f, limits::noise_max);
+	window::glass_blur = clamp(window::glass_blur, limits::glass_blur_min * scale, limits::glass_blur_max * scale);
+	window::glass_opacity = clamp(window::glass_opacity, limits::glass_opacity_min, 1.f);
+	window::noise = clamp(window::noise, 0.f, limits::noise_max);
 
-	ImVec4& color = general::main_color.Value;
+	t_vec4& color = general::main_color.Value;
 	float h, s, v;
-	ImGui::ColorConvertRGBtoHSV(color.x, color.y, color.z, h, s, v);
+	to_hsv(color.x, color.y, color.z, h, s, v);
 	if (s < limits::saturation_min || v < limits::value_min) // a color already in limits isn't round tripped, it stays exactly as set
-		ImGui::ColorConvertHSVtoRGB(h, ImMax(s, limits::saturation_min), ImMax(v, limits::value_min), color.x, color.y, color.z);
+		from_hsv(h, larger(s, limits::saturation_min), larger(v, limits::value_min), color.x, color.y, color.z);
 	color.w = 1.f; // never see-through, the titles and checkmarks would fade into what's behind them
 }
 
@@ -261,8 +261,8 @@ namespace {
 // for a size in whole pixels: what it was before rounding, so going to another scale and back ends where it started. one that
 // was changed since the last time is taken as it is now
 struct t_exact { float size, whole; };
-static std::array<t_exact, IM_ARRAYSIZE(scaled)> exact{};
-static std::array<t_exact, IM_ARRAYSIZE(scaled_window)> exact_window{};
+static std::array<t_exact, count(scaled)> exact{};
+static std::array<t_exact, count(scaled_window)> exact_window{};
 
 static void scale_size(const t_scaled& size, t_exact& exact, float factor) {
 	if (size.whole == t_scaled::any) {
@@ -272,7 +272,7 @@ static void scale_size(const t_scaled& size, t_exact& exact, float factor) {
 	if (exact.whole != size.get())
 		exact.size = size.get();
 	exact.size *= factor;
-	exact.whole = size.whole == t_scaled::rounded ? (float)IM_ROUND(exact.size) : ImTrunc(exact.size + 0.001f); // a thousandth more before cutting off, or 3 can come back as 2.9999 and be cut to 2
+	exact.whole = size.whole == t_scaled::rounded ? (float)rounded(exact.size) : whole(exact.size + 0.001f); // a thousandth more before cutting off, or 3 can come back as 2.9999 and be cut to 2
 	size.set(exact.whole);
 }
 
@@ -292,10 +292,10 @@ void celosia::style::set_scale(float new_scale) {
 // something set, or going there and back every frame would add up to something
 struct t_sizes_at {
 	float scale;
-	std::array<float, IM_ARRAYSIZE(scaled)> sizes;
+	std::array<float, count(scaled)> sizes;
 };
 static t_sizes_at last_set{}, last_scaled{};
-static std::array<t_exact, IM_ARRAYSIZE(scaled)> exact_set{};
+static std::array<t_exact, count(scaled)> exact_set{};
 
 static t_sizes_at sizes_now(float scale) {
 	t_sizes_at now = { scale };

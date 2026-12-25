@@ -1,10 +1,10 @@
 #include "../ui.h"
 
-static void fade(ImDrawList* drawlist, int vtx_begin, int vtx_end, float alpha) { // scales the alpha of what's already in the draw list
+static void fade(t_drawlist* drawlist, int vtx_begin, int vtx_end, float alpha) { // scales the alpha of what's already in the draw list
 	for (int i = vtx_begin; i < vtx_end; i++) {
-		ImU32& col = drawlist->VtxBuffer[i].col;
-		const ImU32 a = (ImU32)(((col >> IM_COL32_A_SHIFT) & 0xFF) * alpha + 0.5f);
-		col = (col & ~IM_COL32_A_MASK) | (a << IM_COL32_A_SHIFT);
+		t_rgba& col = drawlist->VtxBuffer[i].col;
+		const t_rgba a = (t_rgba)(((col >> 24) & 0xFF) * alpha + 0.5f);
+		col = (col & ~0xFF000000u) | (a << 24);
 	}
 }
 
@@ -13,7 +13,7 @@ static float progress = 0.f; // 0 shows the tab, 1 has it covered and moved down
 static bool fading_out = false;
 
 void celosia::animations::functions::tab_switch() {
-	static const ImGuiID spacing = animations::key("groupbox_active_spacing");
+	static const t_id spacing = animations::key("groupbox_active_spacing");
 
 	if (tab_old.empty()) // the first tab is shown at once
 		tab_old = ui::tab_active;
@@ -31,14 +31,14 @@ void celosia::animations::functions::tab_switch() {
 		ui::tab_current = ui::tab_active;
 	}
 	else if (fading_out) {
-		progress = ImMin(progress + delta_time / style::frame::tab_switch_out, 1.f);
+		progress = smaller(progress + delta_time / style::frame::tab_switch_out, 1.f);
 		if (progress >= 1.f) {
 			fading_out = false;
 			ui::tab_current = ui::tab_active; // the new groupboxes appear while covered
 		}
 	}
 	else if (progress > 0.f)
-		progress = ImMax(progress - delta_time / style::frame::tab_switch_in, 0.f);
+		progress = larger(progress - delta_time / style::frame::tab_switch_in, 0.f);
 
 	if (progress > 0.f || ui::tab_current != ui::tab_active)
 		ui::animate();
@@ -52,7 +52,7 @@ void celosia::animations::functions::tab_switch() {
 	if (amount > 0.f && render::tab_content.drawlist) {
 		const float alpha = 1.f - amount;
 		fade(render::tab_content.drawlist, render::tab_content.vtx_begin, render::tab_content.vtx_end, alpha);
-		for (ImDrawList* child : render::tab_content.children)
+		for (t_drawlist* child : render::tab_content.children)
 			fade(child, 0, child->VtxBuffer.Size, alpha);
 	}
 }

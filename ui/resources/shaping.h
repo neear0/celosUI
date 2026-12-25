@@ -1,4 +1,5 @@
 #pragma once
+#include "../types.h"
 #include <string_view>
 #include <vector>
 
@@ -6,12 +7,11 @@
 // with the CELOSUI_SCRIPTS cmake setting. sheenbidi says in which order it's drawn, harfbuzz which glyphs and where. all other
 // text never gets here, it's still drawn a character at a time
 
-struct ImFont;
 struct ImFontAtlas;
 
 namespace celosia::resources::shaping {
 	struct t_glyph {
-		unsigned int c; // for ImFont::FindGlyph()
+		unsigned int c; // for t_typeface::FindGlyph()
 		float x, y;     // from the left of its line and its top
 	};
 	struct t_part { // what stays together: a character, or several that became one glyph
@@ -39,11 +39,11 @@ namespace celosia::resources::shaping {
 
 	bool needed(const char* text, const char* end); // there's something in it that can't be drawn a character at a time. never without CELOSUI_SCRIPTS
 	bool goes_left(std::string_view paragraph, bool without_letters); // by its first letter. numbers, signs and emoji aren't any, without_letters is for one that has nothing else
-	const t_layout& layout(ImFont* font, std::string_view text, float wrap_width = 0.f, e_direction direction = automatic); // kept while it's used, until the next one is asked for
-	struct t_span { int end; ImFont* font; float room; bool apart; }; // the text up to end is in that font, with some room left and right of all of it. apart: it goes from left to right whatever is around it, like code does
+	const t_layout& layout(t_typeface* font, std::string_view text, float wrap_width = 0.f, e_direction direction = automatic); // kept while it's used, until the next one is asked for
+	struct t_span { int end; t_typeface* font; float room; bool apart; }; // the text up to end is in that font, with some room left and right of all of it. apart: it goes from left to right whatever is around it, like code does
 	const t_layout& layout(const t_span* spans, int count, std::string_view text, float wrap_width = 0.f, e_direction direction = automatic); // the same for one in several fonts. glyphs are from the top of a line of their own
-	void draw(ImDrawList* drawlist, ImFont* font, float scale, ImVec2 pos, ImU32 color, const ImVec4& clip, const t_layout& layout, bool cut); // cut: at the clip rect, instead of leaving that to the gpu
-	void draw_parts(ImDrawList* drawlist, ImFont* font, ImVec2 pos, ImU32 color, const ImVec4& clip, const t_layout& layout, const t_line& line, int from, int to); // only those of its parts, that are in this font. pos: of the line, for it
+	void draw(t_drawlist* drawlist, t_typeface* font, float scale, t_vec2 pos, t_rgba color, const t_vec4& clip, const t_layout& layout, bool cut); // cut: at the clip rect, instead of leaving that to the gpu
+	void draw_parts(t_drawlist* drawlist, t_typeface* font, t_vec2 pos, t_rgba color, const t_vec4& clip, const t_layout& layout, const t_line& line, int from, int to); // only those of its parts, that are in this font. pos: of the line, for it
 
 	// for fonts.cpp:
 	void install(ImFontAtlas* atlas);
@@ -58,7 +58,7 @@ namespace celosia::resources::shaping {
 		float em = 0.f;     // the size it's drawn at
 		bool bold = false;  // that it's made
 	};
-	t_source source(ImFont* font, unsigned int c);
-	unsigned int glyph(int face, unsigned int index); // its number, for ImFont::FindGlyph()
-	unsigned int word(ImFont* font, std::string_view text); // the same for one that windows put together and drew, 0 when it can't
+	t_source source(t_typeface* font, unsigned int c);
+	unsigned int glyph(int face, unsigned int index); // its number, for t_typeface::FindGlyph()
+	unsigned int word(t_typeface* font, std::string_view text); // the same for one that windows put together and drew, 0 when it can't
 }
