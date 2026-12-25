@@ -327,23 +327,8 @@ static void draw_icon(t_vec2 center, bool folder) {
     const style::t_look::t_files& look = style::themes::active.files;
     const style::themes::t_icons& icons = style::themes::active.icons;
     t_drawlist* const list = core::drawlist();
-    const float size = core::font_size(), line = larger(1.f, rounded(size * 0.08f)), round = size * 0.12f;
-    if (render::icon(list, folder ? icons.folder : icons.file, center, size, folder ? look.folder : look.file))
-        return;
-    const auto rect = [&](float left, float top, float right, float bottom) { return t_rect(whole(center + t_vec2(left, top) * size), whole(center + t_vec2(right, bottom) * size)); };
-    if (folder) {
-        const t_rect tab = rect(-0.48f, -0.4f, 0.f, -0.2f), body = rect(-0.48f, -0.2f, 0.48f, 0.4f);
-        list->fill_rect(tab.min, tab.max, look.folder, round, corners::top);
-        list->fill_rect(body.min, body.max, look.folder, round, corners::right | corners::bottom_left);
-    }
-    else {
-        const t_rect page = rect(-0.34f, -0.46f, 0.34f, 0.46f);
-        list->rect(page.min, page.max, look.file, round, line);
-        for (const float y : { -0.12f, 0.12f }) {
-            const t_rect text = rect(-0.16f, y, 0.16f, y);
-            list->fill_rect(text.min, t_vec2(text.max.x, text.min.y + line), look.file);
-        }
-    }
+    if (!render::icon(list, folder ? icons.folder : icons.file, center, core::font_size(), folder ? look.folder : look.file))
+        folder ? render::folder(list, center, core::font_size(), look.folder) : render::page(list, center, core::font_size(), look.file);
 }
 
 static bool row_back(const t_rect& rect, t_id id, bool picked) { // what's behind one, true when it's pressed

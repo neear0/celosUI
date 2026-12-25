@@ -56,6 +56,7 @@ namespace {
         FIELD(files.row), FIELD(files.row_picked), FIELD(files.text), FIELD(files.about), FIELD(files.folder), FIELD(files.file),
         FIELD(drop.fill), FIELD(drop.border), FIELD(drop.fill_over), FIELD(drop.border_over), FIELD(drop.text), FIELD(drop.border_size), FIELD(drop.speed),
         FIELD(picture.fill), FIELD(picture.text), FIELD(picture.border), FIELD(picture.over), FIELD(picture.border_size), FIELD(picture.speed),
+        FIELD(attachment.fill), FIELD(attachment.border), FIELD(attachment.text), FIELD(attachment.about), FIELD(attachment.remove), FIELD(attachment.cross), FIELD(attachment.track), FIELD(attachment.sent), FIELD(attachment.behind), FIELD(attachment.failed), FIELD(attachment.border_size), FIELD(attachment.size), FIELD(attachment.width),
         FIELD(scrollbar.track), FIELD(scrollbar.grab),
         FIELD(focus.color), FIELD(focus.gap), FIELD(focus.thickness), FIELD(focus.speed),
         FIELD(groupbox.fill), FIELD(groupbox.title_start), FIELD(groupbox.title_end), FIELD(groupbox.title_minimal), FIELD(groupbox.text), FIELD(groupbox.border), FIELD(groupbox.border_size), FIELD(groupbox.slide),

@@ -296,6 +296,9 @@
     <ClCompile Include="ui\widgets\add_rect_filled_half_rounded.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\widgets\attachments.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\core\changes.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

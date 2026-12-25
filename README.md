@@ -420,6 +420,13 @@ While something is dragged over the window, whatever would take it has an outlin
 
 A file has a `path`, or its `contents` when it isn't on the computer yet. That's a picture dragged off a website, which arrives as the file it is there with its own name, one that was copied or a screenshot, which are PNGs, and what came with a mail. They're read in the background and come when they're there, so the window doesn't wait for the other program, and one that hangs can't take the app with it. Text goes into the text box like before.
 
+What came can show where it goes along, in a message or a mail:
+```cpp
+widgets::attachments("Files", &files);        // each has a button that takes it away
+widgets::attachments("Files", message.files); // or not, and the index of the one that was clicked comes back
+```
+Pictures are small ones, others have their name and kind, and they go into as many lines as it takes. Delete takes the one away that the keyboard is on. A list that knows more puts each `widgets::attachment()` into a `layout::flow()` itself: with `.sent = 0.4f` there's a line that says how much of it was sent, `.failed` makes it red, and `.about` is what's under its name. The look is `attachment` in the theme.
+
 A test is the other program: `app.drop("Message", { { path } })`, `app.paste({ .contents = png })`. An app that doesn't use any of it doesn't have it in its executable.
 
 ### Pictures

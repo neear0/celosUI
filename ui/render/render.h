@@ -24,6 +24,8 @@ namespace celosia::render {
 	void arrow(t_drawlist* drawlist, t_vec2 center, float radius, t_rgba color, bool sideways = false); // down, or to the right
 	void check_mark(t_drawlist* drawlist, t_vec2 pos, float size, t_rgba color); // pos is its upper left corner
 	void cross(t_drawlist* drawlist, t_vec2 center, float size, t_rgba color);
+	void page(t_drawlist* drawlist, t_vec2 center, float size, t_rgba color); // for a file. as tall as a line of that size, like folder()
+	void folder(t_drawlist* drawlist, t_vec2 center, float size, t_rgba color);
 	void spinner(t_drawlist* drawlist, t_vec2 center, float across, float alpha = 1.f); // widgets::spinner()'s
 	void checkered(t_drawlist* drawlist, const t_rect& rect, t_rgba color, float cell, float rounding = 0.f); // color over a checkerboard, which shows how see-through it is
 

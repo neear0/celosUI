@@ -4100,6 +4100,7 @@ static void states() { // one ui doesn't notice another being built between its 
         float amount = 0.3f;
         std::string name = "a name", notes = "some\nlines\nof\ntext\nto\nscroll";
         int picked = 0, side = 0;
+        std::vector<widgets::t_file> files = { a_picture(), { .name = "notes.txt" } };
     };
     static t_values app;
     static const char* const picks[] = { "one", "two", "three" };
@@ -4120,6 +4121,8 @@ static void states() { // one ui doesn't notice another being built between its 
         widgets::spinner("Busy");
         widgets::ask("Do it?", picks, 2);
         widgets::picture(a_picture(), { -1.f, 30.f }, { .how = widgets::picture_fills, .button = true });
+        widgets::attachments("Files", &app.files);
+        widgets::attachment({ .name = "sound.mp3" }, { .removable = true, .about = "1 MB", .sent = 0.5f });
         if (menu::context("menu")) {
             menu::item("One");
             if (menu::sub("More")) {
@@ -4754,7 +4757,8 @@ static void whose_drawing() { // accessibility::watcher, that's how tools::open(
     static int picked;
     static float amount, color[4];
     static std::string text, area;
-    on = true, picked = 1, amount = 0.5f, text = "text", area = "more\nof\nit";
+    static std::vector<widgets::t_file> files;
+    on = true, picked = 1, amount = 0.5f, text = "text", area = "more\nof\nit", files = { a_picture(), { .name = "notes.txt" } };
     static const t_color colors[] = { t_color(255, 0, 0), t_color(0, 0, 255) };
     memcpy(color, &colors[1], sizeof(color));
     const t_ui items = [] {
@@ -4774,6 +4778,8 @@ static void whose_drawing() { // accessibility::watcher, that's how tools::open(
         widgets::swatches("Swatches", color, colors, count(colors));
         widgets::card([] { widgets::text("on a card"); });
         widgets::picture(a_picture(), { 60.f, 40.f });
+        widgets::attachments("Files", &files);
+        widgets::attachment(files.front(), { .sent = 0.5f });
         widgets::markdown("Text", "# Title\n\nA line.\n\n> A quote.");
         render::groupbox::end();
     };
@@ -4804,7 +4810,7 @@ static void whose_drawing() { // accessibility::watcher, that's how tools::open(
         if (drawn[i] == 0)
             nothing += " " + std::string(tree.nodes[i].name.empty() ? "?" : tree.nodes[i].name);
     report("", parts.size() > 20 && elsewhere == 0, "what's drawn is told apart: " + std::to_string(parts.size()) + " pieces, each inside of what it's of");
-    report("", nothing == " celosUI Text", "all have a part of it but what only holds others:" + nothing);
+    report("", nothing == " celosUI Files it.png, Remove it.png notes.txt, Remove notes.txt Text", "all have a part of it but what only holds others:" + nothing);
     accessibility::watched = false;
     frame(items);
     report("", accessibility::tree().count == 0, "there's no tree when nobody needs it");

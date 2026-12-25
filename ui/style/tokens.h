@@ -314,6 +314,21 @@ namespace celosia::style {
 			float border_size = 1.f;
 			float speed = 10.f; // it fades in
 		} picture;
+		struct t_attachment { // a file in widgets::attachments()
+			t_states fill = { t(tones::text).alpha(0.05f), t(tones::text).alpha(0.1f), t(tones::text).alpha(0.07f) };
+			t_tone border = t(tones::text).alpha(0.1f);
+			t_tone text = tones::text;
+			t_tone about = t(tones::text).alpha(0.55f); // its kind, and the icon
+			t_states remove = { t(tones::panel).alpha(0.85f), tones::accent, t(tones::accent).brightness(0.85f) }; // the button that takes it away
+			t_states cross = { tones::text, tones::on_accent, tones::on_accent };
+			t_tone track = t(tones::text).alpha(0.2f);  // of the line that says how much of it was sent
+			t_tone sent = tones::accent;
+			t_tone behind = t(tones::background).alpha(0.6f); // over a picture meanwhile
+			t_tone failed = t_color(220, 70, 70);
+			float border_size = 1.f;
+			float size = 56.f;
+			float width = 200.f; // at most, of one that isn't a picture
+		} attachment;
 		struct t_scrollbar {
 			t_tone track = tones::panel;
 			t_states grab = { tones::idle, t_vec4(0.41f, 0.41f, 0.41f, 1.f), t_vec4(0.51f, 0.51f, 0.51f, 1.f) };

@@ -24,6 +24,24 @@ void celosia::render::cross(t_drawlist* drawlist, t_vec2 center, float size, t_r
 	drawlist->line(center + t_vec2(half, -half), center + t_vec2(-half, half), color, thickness);
 }
 
+static celosia::t_rect around(t_vec2 center, float size, t_vec2 min, t_vec2 max) { return t_rect(whole(center + min * size), whole(center + max * size)); }
+
+void celosia::render::page(t_drawlist* drawlist, t_vec2 center, float size, t_rgba color) {
+	const float line = larger(1.f, rounded(size * 0.08f));
+	const t_rect page = around(center, size, t_vec2(-0.34f, -0.46f), t_vec2(0.34f, 0.46f));
+	drawlist->rect(page.min, page.max, color, size * 0.12f, line);
+	for (const float y : { -0.12f, 0.12f }) {
+		const t_rect text = around(center, size, t_vec2(-0.16f, y), t_vec2(0.16f, y));
+		drawlist->fill_rect(text.min, t_vec2(text.max.x, text.min.y + line), color);
+	}
+}
+
+void celosia::render::folder(t_drawlist* drawlist, t_vec2 center, float size, t_rgba color) {
+	const t_rect tab = around(center, size, t_vec2(-0.48f, -0.4f), t_vec2(0.f, -0.2f)), body = around(center, size, t_vec2(-0.48f, -0.2f), t_vec2(0.48f, 0.4f));
+	drawlist->fill_rect(tab.min, tab.max, color, size * 0.12f, corners::top);
+	drawlist->fill_rect(body.min, body.max, color, size * 0.12f, corners::right | corners::bottom_left);
+}
+
 static celosia::t_rgba over(int grey, celosia::t_rgba color) { // color on an opaque grey
 	using namespace celosia;
 	const float amount = (color >> 24) / 255.f;
