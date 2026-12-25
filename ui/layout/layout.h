@@ -48,6 +48,14 @@ namespace celosia::layout {
 		grid(min_width, count, [](void* data, int index) { (*(std::remove_reference_t<T>*)data)(index); }, (void*)std::addressof(fill));
 	}
 
+	struct t_columns { // those, in the room there is now
+		int count;
+		float width, gap;
+		float left(int column) const { return rounded((width + gap) * column); }
+		float right(int column) const { return rounded((width + gap) * column + width); }
+	};
+	t_columns columns(float min_width);
+
 	// how big something would be, without drawing it: a card around text, a panel that has to know its height first. what's in it
 	// can't be used meanwhile, so run the same function again to have it. width 0 is the width there is. not for groupboxes
 	t_vec2 measure_cell(const t_cell& fill, float width);

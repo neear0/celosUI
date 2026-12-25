@@ -492,7 +492,7 @@ widgets::list("Messages", (int)messages.size(), [&](int i) {
     widgets::text(messages[i].text.c_str());
 }, { .follow = true }); // at the end it stays there when messages are added
 ```
-It scrolls with the groupbox or `scroll_area` it's in. Rows can have different heights and change them. The keyboard goes through all of them. A row out of view isn't built, so nothing an app has to do every frame belongs in one.
+It scrolls with the groupbox or `scroll_area` it's in. Rows can have different heights and change them. With `.min_width` there are several next to each other, as many as there's room for, like in a `layout::grid()`. The keyboard goes through all of them. A row out of view isn't built, so nothing an app has to do every frame belongs in one.
 
 Widgets go on surfaces (`ui/core/surfaces.cpp`): `window::begin()` is the window the UI fills, `scroll_area::begin()` a region in it that scrolls smoothly when its content doesn't fit, and `popup::begin()` a frosted popup under an anchor (above it when there's no room below), sized to what's in it. A click away from a popup or escape closes it. Items are clipped half a surface's padding in from its sides, the popup's frosted glass goes all the way to its edges. Underneath is `celosia::core` (`ui/core/core.h`): `core::id()` hashes a label with the ids pushed in the surface, `core::layout()` takes an item's room at the cursor and moves it to the next line (`core::same_line()` keeps it on this one), `core::add()` says whether the item can be seen and `core::button()` whether it's hovered, held or was clicked. The layout follows the rules ImGui's did, so items are on the same pixels they were when ImGui laid them out.
 
