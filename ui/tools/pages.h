@@ -17,19 +17,22 @@ namespace celosia::tools {
 		virtual void top() {} // what stays over it while it's scrolled
 		virtual void draw() = 0;
 		virtual void leave() {} // it isn't shown anymore, what it did in the app's window ends
+		virtual void point() {} // the one for point() starts with it
 	};
-	std::unique_ptr<t_page> costs_page();
+	std::unique_ptr<t_page> widgets_page();
 	std::unique_ptr<t_page> look_page();
 	std::unique_ptr<t_page> shaders_page();
+	std::unique_ptr<t_page> costs_page();
 
 	// drawing
 	style::t_tone faint(); // of text that explains
 	void explain(const char* text, const style::t_tone& color = faint()); // like widgets::paragraph()
-	void heading(const char* text);
+	void heading(const char* text, float above = 6.f); // with that much space over it when it isn't the first
 	void space(float height); // at scale 1
 	t_vec2 text(t_vec2 pos, const std::string& text, const style::t_tone& color, float align = 0.f); // align: 1 ends at pos. its size
 
 	std::string number(double value, int digits); // so many after the point
+	const char* kind_of(accessibility::e_role role); // "a button"
 
 	// a value to change is a row with its name, what changes it, and an arrow that puts it back
 	template<class N, class V, class B> void value_row(const char* id, const N& name, const V& value, const B& back) {

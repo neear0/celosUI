@@ -82,6 +82,7 @@ static void costs() {
 #endif
 
     app.click("Tools");
+    app.tools.click({ "Costs", accessibility::e_role::tab });
     app.show(70);
     check(app.is_open(tools::title) && app.tools.has("At rest") && app.tools.has("Nothing, it waits until something comes in"), "an app at rest is");
     std::string look, own_look;
@@ -550,11 +551,229 @@ static void changing_shaders() { // while the page shows them
 }
 #endif
 
+// what each thing is
+
+static bool wifi = true;
+static int fruit = 1, presses = 0, tried = 0, line_of_wifi = 0;
+static float hovered = 0.f; // the app's own thing
+static bool twice = false;
+
+static void pointed_window() {
+    tried += core::trial; // these frames nobody sees
+    in_window([] {
+        if (widgets::button("Tools"))
+            tools::open();
+        widgets::toggle("Wifi", &wifi), line_of_wifi = __LINE__;
+        const char* const names[] = { "apple", "pear", "plum" };
+        widgets::combo("Fruit", &fruit, names, 3);
+        const widgets::t_custom own = widgets::custom("Own one", { .size = { 30.f, 30.f } });
+        hovered = own.hovered;
+        presses += own.pressed;
+        if (own.visible)
+            own.drawlist->fill_rect(own.frame.min, own.frame.max, style::tones::accent, (float)style::general::rounding);
+        widgets::custom("##nameless", { .size = { 30.f, 30.f } });
+        for (int i = 0; i < (twice ? 2 : 1); i++)
+            widgets::button("Save");
+        render::groupbox::area(t_rect(400.f, 0.f, 780.f, 300.f)); // next to the others
+        render::groupbox::begin("Box", "what it's for");
+        widgets::text("In it");
+        render::groupbox::end();
+        core::layout(t_vec2(10.f, 900.f));
+        widgets::button("Far away");
+    });
+}
+
+static void pointed() {
+    t_page app(pointed_window);
+    app.use([] { style::window::background = style::window::blur; }); // the other one moves
+    testing::t_app& tools = app.tools;
+    const auto on_button = [](const char* name) { return testing::t_what(name, accessibility::e_role::button); };
+    const auto row = [](const char* name) { return testing::t_what(name, accessibility::e_role::option); };
+    const auto shown = [&](const char* name) { return tools.has({ name, accessibility::e_role::heading }); };
+    const auto points = [&] {
+        bool on = false;
+        app.use([&] { on = input::pointing.on; });
+        return on;
+    };
+    const auto middle = [&](const char* name) { // of one of the app's, in its window
+        const accessibility::t_node* const node = app.find(name);
+        return node ? node->rect.center() : t_vec2(-1.f, -1.f);
+    };
+
+    app.click("Tools");
+    app.show(3);
+    check(tools.has(row("Wifi")) && tools.has(row("Own one")) && tools.has(row("In it")) && tools.has(row("Far away")), "everything in the window is in a list");
+
+    // pointing at it
+    tools.click("Point at it");
+    const t_vec2 own = middle("Own one");
+    app.use([&] { input::add_mouse_pos(own); });
+    app.show(2);
+    const bool over = hovered > 0.f;
+    app.click(own);
+    app.show(40);
+    check(!over && presses == 0 && shown("Own one") && tools.on(row("Own one")) && !points(), "a click while pointing picks what's there, and nothing in the app gets it");
+    app.click("Own one");
+    check(presses == 1 && shown("Own one"), "the next one is the app's again");
+    tools.click("Point at it");
+    app.wheel("Own one", -2.f);
+    const bool scrolled = (app.find("Tools")->state & accessibility::state_hidden) != 0;
+    app.wheel("Own one", 20.f);
+    const bool still = points();
+    app.press(keys::escape);
+    check(scrolled && still && !points() && !(app.find("Tools")->state & accessibility::state_hidden), "the wheel scrolls meanwhile, escape ends it");
+    tools.click("Point at it");
+    tools.press(keys::escape);
+    check(!points(), "in the tools' window too");
+    app.use(tools::point);
+    const bool again = points();
+    app.click(middle("Own one"), input::right);
+    check(again && !points() && presses == 1, "and so does the right button");
+
+    // what it is
+    tools.click(row("Wifi"));
+    const accessibility::t_node* const wifi_node = app.find("Wifi");
+    const t_vec2 size = wifi_node ? wifi_node->rect.size() : t_vec2();
+    check(shown("Wifi") && tools.has("size: " + std::to_string((int)rounded(size.x)) + " \xC3\x97 " + std::to_string((int)rounded(size.y))) && tools.has("state: on") && tools.has({ "celosUI", accessibility::e_role::link }), "it says what it is, and what it's in");
+    check(tools.has("toggle.track_on") && tools.has("toggle.text") && tools.has("toggle.width") && tools.has("accent") && !tools.has("toggle.track.idle") && !tools.has("button.text") && !tools.has("combo.text"), "and which values it's drawn with");
+    app.click("Wifi");
+    app.show(5);
+    tools.settle();
+    check(tools.has("state: off, has the keyboard") && tools.has("toggle.track.idle") && !tools.has("toggle.track_on"), "others when it's off");
+    tools.fill("toggle.text", "#FF0000");
+    t_color text;
+    app.use([&] { text = themes::active.toggle.text; });
+    check(packed(text) == rgba(255, 0, 0), "its values can be changed right there");
+    tools.click("Put toggle.text back");
+    tools.click("More of toggle");
+    check(tools.has("toggle.glow_size"), "the ones it only uses at other times are there too");
+    tools.click(row("Own one"));
+    check(tools.has("accent") && tools.has("size.rounding") && !tools.has("size.frame_padding"), "an app's own widget has values as well");
+    tools.click(row("Box"));
+    check(tools.has("about: what it's for") && tools.has("groupbox.fill") && !tools.has("toggle.text"), "and what others are in");
+    tools.click({ "celosUI", accessibility::e_role::link });
+    check(shown("celosUI") && tools.has("It's what everything is in"), "a click on what it's in goes there");
+    tools.click(row("button"));
+    const std::string repeated = "One before it has the same label, so this one can't be used. \"Save##2\" is another one that shows the same text.";
+    const bool nameless = tools.has("A screen reader can't say what it is. accessibility::name(\"...\") after it gives it a name, a tooltip does too.");
+    tools.click(row("Save"));
+    const bool alone = !tools.has(repeated);
+    twice = true;
+    app.show(3);
+    app.use(tools::point);
+    app.click(middle("Save") + t_vec2(0.f, 40.f));
+    app.show(40);
+    check(nameless && alone && shown("Save") && tools.has(repeated), "it says when something has no name, or the same as another one");
+    twice = false;
+    app.show(3);
+    check(tools.has("It isn't in the window right now."), "and when it's gone");
+
+    // the list
+    tools.fill("Search", "TOG");
+    const bool found = tools.has(row("Wifi")) && !tools.has(row("Own one"));
+    tools.fill("Search", "own butt");
+    check(found && tools.has(row("Own one")) && !tools.has(row("Wifi")) && !tools.has(row("Save")), "it can be searched, also for what kind of thing it is");
+    tools.fill("Search", "nothing like it");
+    check(tools.has("There's nothing like that in the window"), "or for nothing");
+    app.use(tools::point);
+    app.click(middle("Wifi"));
+    app.show(40);
+    check(shown("Wifi") && tools.on(row("Wifi")) && tools.value("Search").empty(), "what's picked in the app is there anyway");
+    tools.click(row("Far away"));
+    const accessibility::t_node* const far_away = app.find("Far away");
+    check(far_away && !(far_away->state & accessibility::state_hidden) && !tools.has("state: out of view") && shown("Far away"), "one that's out of view is scrolled to");
+    tools.click(row("Tools"));
+
+    // where it is
+    const auto pixel = [&](t_vec2 at) { // in the app
+        const std::vector<unsigned char> pixels = app.picture();
+        const size_t from = ((size_t)at.y * 800 + (size_t)at.x) * 4;
+        return from + 3 < pixels.size() ? rgba(pixels[from], pixels[from + 1], pixels[from + 2]) : 0;
+    };
+    const t_rgba pink = rgba(255, 0, 255);
+    app.show(70); // what was picked is marked for a second
+    const accessibility::t_node* const own_node = app.find("Own one");
+    const t_vec2 side = !own_node ? t_vec2() : t_vec2(from_the_right ? own_node->rect.max.x - 1.f : own_node->rect.min.x, own_node->rect.center().y); // at the window's edge, so the line is on it
+    const bool plain = pixel(side) != pink;
+    tools.hover(row("Own one"));
+    app.show(2);
+    const bool marked = pixel(side) == pink;
+    tools.hover("Search");
+    app.show(2);
+    check(plain && marked && pixel(side) != pink, "the one the mouse is on in the list is marked in the app");
+
+    // popups
+    app.click("Fruit");
+    app.show(2);
+    app.use(tools::point);
+    app.click(middle("plum"));
+    app.show(5);
+    tools.settle();
+    check(shown("plum") && tools.has({ "Fruit", accessibility::e_role::link }) && tools.has("combo.row.idle") && app.has({ "plum", accessibility::e_role::option }) && fruit == 1, "what's in a popup can be looked at without closing it");
+    app.press(keys::escape);
+
+    // nothing of it stays
+    const auto state_of_app = [&] {
+        std::string out;
+        app.use([&] { out = themes::write(themes::chosen(), themes::dark) + std::to_string(packed(style::general::main_color)) + std::to_string(style::general::spacing.y) + std::to_string(ui::size.x); });
+        return out + app.everything();
+    };
+    app.use([] { style::general::main_color = t_color(0, 200, 100); });
+    app.show(70);
+    const std::string before = state_of_app();
+    const std::vector<unsigned char> picture = app.picture();
+    tried = 0;
+    tools.click(row("Box"));
+    tools.hover("Search");
+    app.show(90);
+    const int before_rest = tried;
+    app.show(30);
+    bool rests = false, tools_rest = false;
+    app.use([&] { rests = ui::idle(); });
+    tools.use([&] { tools_rest = ui::idle(); });
+    check(tools.has("groupbox.fill") && tried > 20 && tried < 300 && tried == before_rest && state_of_app() == before && app.picture() == picture, "finding it out leaves nothing behind");
+    check(rests && tools_rest, "and then both windows rest");
+#ifdef CELOSUI_DEBUG
+    tools.click(row("Wifi"));
+    const std::string place = "tools.cpp:" + std::to_string(line_of_wifi);
+    if (check(tools.has({ place, accessibility::e_role::link }), "in a debug build it says where in the code it's made")) {
+        tools.click({ place, accessibility::e_role::link });
+        std::string copied;
+        tools.use([&] { copied = platform::clipboard(); });
+        check(copied.ends_with(place) && copied.size() > place.size() + 5, "with its folders to copy");
+
+        const std::filesystem::path file = std::filesystem::temp_directory_path() / "celosui_opened.txt";
+        std::filesystem::remove(file);
+        const std::string editor = "echo {line} {file} > \"" + file.string() + "\"";
+#ifdef _WIN32
+        _putenv_s("CELOSUI_EDITOR", editor.c_str());
+#else
+        setenv("CELOSUI_EDITOR", editor.c_str(), 1);
+#endif
+        tools.click({ place, accessibility::e_role::link });
+        std::string opened;
+        for (int tries = 0; tries < 200 && opened.empty(); tries++) { // it's another program
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            std::getline(std::ifstream(file), opened);
+        }
+        check(opened.starts_with(std::to_string(line_of_wifi) + " ") && opened.find("tools.cpp") != opened.npos, ("or to open in an editor " + opened).c_str());
+        std::filesystem::remove(file);
+    }
+    app.press(tools::key, { keys::shift });
+    check(points(), "shift + f12 points right away");
+#endif
+    tools.click("Close");
+    bool watched = true, over_it = true;
+    app.use([&] { watched = accessibility::watched || core::trials, over_it = core::over != nullptr; });
+    check(!points() && !watched && !over_it, "once they're closed the app is alone again");
+}
+
 int main(int argc, char** argv) {
     from_the_right = argc > 1 && !strcmp(argv[1], "--from-the-right");
     if (!testing::start({ 800.f, 600.f }))
         return 1;
     costs();
+    pointed();
     look();
     shaded();
 #ifdef CELOSUI_SHADER_RELOAD

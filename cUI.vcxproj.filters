@@ -404,7 +404,13 @@
     <ClCompile Include="ui\inputsystem.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\tools\code_places.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\tools\costs_page.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\tools\inspect.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ui\tools\look_page.cpp">
@@ -420,6 +426,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ui\tools\values.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\tools\widgets_page.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
@@ -524,6 +533,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\layout\layout.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\tools\inspect.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\tools\pages.h">

@@ -166,11 +166,14 @@ set(celosui_sources
     ui/style/theme_setup.cpp
     ui/style/tokens.cpp
     ui/layout/layout.cpp
+    ui/tools/code_places.cpp
     ui/tools/costs_page.cpp
+    ui/tools/inspect.cpp
     ui/tools/look_page.cpp
     ui/tools/shaders_page.cpp
     ui/tools/theme_values.cpp
     ui/tools/values.cpp
+    ui/tools/widgets_page.cpp
     ui/tools/tools.cpp
     ui/code/compare.cpp
     ui/code/languages.cpp

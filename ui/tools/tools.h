@@ -5,10 +5,11 @@
 //   if (widgets::button("Tools")) tools::open();
 namespace celosia::tools {
 	void open();  // about the window it's called from. one that's open already comes to the front, and is about this one then
+	void point(); // the same, and what's clicked in that window next is looked at: what it is, where in the code it's made and what it's drawn with. nothing there gets that click, escape ends it. shift and the key do that too
 	void close();
 	bool is_open();
 	inline constexpr const char* title = "Tools##celosui"; // of the window, for windows:: and tests
-	inline int key = 0x7B; // keys::f12, in a debug build. 0 is none
+	inline int key = 0x7B; // f12, which is keys::f1 + 11, in a debug build. 0 is none
 
 	void follow_key(); // for ui::begin()
 }

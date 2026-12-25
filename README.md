@@ -90,11 +90,16 @@ Underneath, `ui::fixed_step` makes every frame take the same time, `input::add_*
 
 ## Tools
 F12 in a debug build opens a window that looks into the app's while it runs, `tools::open()` does it in any build:
-* **Costs**: what the last frames took on the processor and on the graphics card, and which part of the window was drawn again. When an app doesn't rest it says why, by name: "Working, a progress bar", a shader that moves, something the app draws itself. Pointing at a frame in the graph shows what that one took, a click keeps it there. "Copy as text" is for comparing before and after, or for asking somebody.
+* **Widgets**: what each thing in the window is. "Point at it", or shift + F12 in the app, and a click there picks one without using it, and so does the list of everything in the window. It says what it's called, what it's in, how large it is and which state it's in, the line of your code that makes it, and every value of the theme it's drawn with right now, to change right there. That works for what an app draws itself, too. It also says when a screen reader couldn't tell what something is, and when two things share a label. A click on the line of code copies it, or opens it when `CELOSUI_EDITOR` is set, to `code -g {file}:{line}` for example.
 * **Look**: every color, size, font and speed there is, found by its name and changed while the app runs. Colors are picked, the theme's own among them, or typed like in a file: `accent alpha 0.3`. Holding a name down makes what uses it blink in the app. What's changed can be put back value by value, it's still there after the app went to another theme and back, and "Save" makes a [theme file](#themes-in-files) of it, or saves right into the one the app watches.
 * **Shaders**: the ones in the window with their parameters, and the line of code that gives them those. Other values can be tried out until the app is closed, "Copy as code" is what to write when they're right. Any shader of the app can be put on all buttons, tabs or panels to see how it looks there. Holding "Where it is" down shows where it is, and the time can go slower or stand still. What the compiler finds wrong in one that was just saved is on top, with the lines around it. A comment behind a parameter explains it here too, and says how far its slider goes when it has `0 to 2` or `up to 8` in it.
+* **Costs**: what the last frames took on the processor and on the graphics card, and which part of the window was drawn again. When an app doesn't rest it says why, by name: "Working, a progress bar", a shader that moves, something the app draws itself. Pointing at a frame in the graph shows what that one took, a click keeps it there. "Copy as text" is for comparing before and after, or for asking somebody.
+
+![the tools with a toggle of the demo picked, and the outline around it in the demo](assets/preview_tools.png)
 
 An app that doesn't call `tools::open()` doesn't have any of it in its release build. While they're closed nothing is counted.
+
+To find out which values something is drawn with, the tools call the function that draws the window some more times, about a hundred, with other values of the theme in each. Nobody sees these frames, they get no input and nothing of them stays. What shouldn't happen in them, like an app that counts its own frames, can be left out while `core::trial` is true.
 
 ## The demo
 The demo is in `examples/demo/`: the window is `demo::window()` in `main_window.cpp`, with the sidebar's tabs in `sidebar.cpp`:
