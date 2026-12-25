@@ -346,7 +346,9 @@
     <ClCompile Include="ui\widgets\underline_tabs.cpp" />
     <ClCompile Include="ui\widgets\tab_button.cpp" />
     <ClCompile Include="ui\widgets\list.cpp" />
+    <ClCompile Include="ui\code\compare.cpp" />
     <ClCompile Include="ui\code\languages.cpp" />
+    <ClCompile Include="ui\code\patch.cpp" />
     <ClCompile Include="ui\code\read_code.cpp" />
     <ClCompile Include="ui\markdown\document_layout.cpp" />
     <ClCompile Include="ui\markdown\read.cpp" />
@@ -417,6 +419,8 @@
     <ClInclude Include="ui\accessibility\accessibility.h" />
     <ClInclude Include="ui\layout\layout.h" />
     <ClInclude Include="ui\code\code.h" />
+    <ClInclude Include="ui\code\compare.h" />
+    <ClInclude Include="ui\code\patch.h" />
     <ClInclude Include="ui\markdown\document_layout.h" />
     <ClInclude Include="ui\markdown\markdown.h" />
     <ClInclude Include="ui\widgets\widgets.h" />
