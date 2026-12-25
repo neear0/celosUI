@@ -27,7 +27,7 @@ The rules that follow from it:
 - **Options cost nothing until they're used.** A shader or an override an app doesn't use adds no work to its frames.
 - **Pay only for what's on screen.** Work follows what's visible and what changed, not how much the app holds.
 - **Never wait on the system in a frame.** What the window can tell us through an event isn't asked for every frame.
-- **Dear ImGui keeps shrinking.** What's left of it are the two renderers. Parts get replaced where that makes CelosUI faster or its API cleaner, not for its own sake. FreeType and stb stay.
+- **Dear ImGui keeps shrinking.** What's left of it is the D3D11 renderer. Parts get replaced where that makes CelosUI faster or its API cleaner, not for its own sake. FreeType and stb stay.
 
 ## Done
 

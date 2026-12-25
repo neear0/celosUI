@@ -262,11 +262,12 @@ elseif(CELOSUI_PLATFORM STREQUAL "glfw")
         ui/glfw/platform_glfw.cpp
         ui/glfw/preview_x11.cpp
         ui/glfw/queue_vulkan.cpp
+        ui/glfw/renderer_vulkan.cpp
         ui/glfw/textures_vulkan.cpp
         ui/glfw/vulkan_create.cpp
+        ui/glfw/window_vulkan.cpp
     )
     set(backend_sources
-        external/imgui/vulkan/imgui_impl_vulkan.cpp
         ${volk_SOURCE_DIR}/volk.c
     )
 else()
@@ -354,8 +355,8 @@ foreach(effect gradient glow noise)
 endforeach()
 celosui_add_shader(celosui ui/shaders/background.hlsl OWN_MAIN)
 celosui_add_shader(celosui ui/shaders/blur.hlsl OWN_MAIN BACKDROP)
-foreach(pass cover halve soften drawing) # what the renderers run before a blur, and what draws everything that isn't an effect
-    if(pass STREQUAL "cover")
+foreach(pass cover halve soften place drawing) # what the renderers run before a blur, and what draws everything that isn't an effect
+    if(pass STREQUAL "cover" OR pass STREQUAL "place")
         set(stage vertex)
     else()
         set(stage pixel)
@@ -378,7 +379,6 @@ if(CELOSUI_PLATFORM STREQUAL "win32")
     target_link_libraries(celosui PRIVATE d3d11 dcomp dwmapi imm32 uiautomationcore)
 else()
     target_include_directories(celosui PRIVATE ${vulkan_headers_SOURCE_DIR}/include ${volk_SOURCE_DIR})
-    target_compile_definitions(celosui PRIVATE IMGUI_IMPL_VULKAN_NO_PROTOTYPES)
     target_link_libraries(celosui PRIVATE glfw ${CMAKE_DL_LIBS})
     if(NOT WIN32)
         find_package(X11 REQUIRED) # for blur_x11.cpp, drag_x11.cpp and preview_x11.cpp

@@ -29,7 +29,7 @@ function(celosui_compile_shader name source stage header_variable array_variable
         foreach(directory ${arg_INCLUDES} ${library_shaders})
             list(APPEND includes -I${directory})
         endforeach()
-        # -D: the source is hlsl, --auto-sampled-textures: texture + sampler pairs become the combined image samplers ImGui binds
+        # -D: the source is hlsl, --auto-sampled-textures: texture + sampler pairs become the combined image samplers the renderer binds
         set(array ${name}_spirv)
         set(output ${output_dir}/${array}.h)
         set(compile ${CELOSUI_GLSLANG} -D -V -S ${glslang_stage} -e main ${includes} --auto-sampled-textures)

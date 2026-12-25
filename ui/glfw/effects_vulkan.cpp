@@ -1,11 +1,11 @@
 #include "../glfw/ui_glfw.h"
-#include "shaders/cover_spirv.h"
+#include "shaders/drawing_spirv.h"
 #include "shaders/halve_spirv.h"
 #include "shaders/soften_spirv.h"
 #include "../resources/loading.h"
 
-// vulkan side of celosia::effects: every effect is a pipeline made from ImGui's own (same vertex shader, layout and blending,
-// except those reading the backdrop, which don't blend) with the effect's fragment shader, which the draw list callback binds. the constants of all of a frame's effects
+// vulkan side of celosia::effects: every effect is a pipeline like the renderer's own (same vertex shader, layout and blending,
+// except those reading the backdrop, which don't blend) with the effect's pixel shader, which the draw list callback binds. the constants of all of a frame's effects
 // go into one buffer, each effect binds it where its own start. the batch, for the effects drawn without a pipeline of their own, is at the front.
 // the blur needs what's been drawn so far: copies can't happen inside a render pass, so the pass is ended, the frame
 // is copied into the backdrop image, and drawing resumes in a render pass that keeps what's there. in between the copy is
@@ -18,10 +18,9 @@ namespace {
         VkPipeline handle = VK_NULL_HANDLE;
     };
 }
-enum { drawing, halve, soften, shaders }; // ImGui's own and the blur's, then one per shader by t_shader::index
+enum { drawing, halve, soften, shaders }; // what everything else is drawn with and the blur's, then one per shader by t_shader::index
 static std::vector<celosia::t_loading<t_pipeline>> pipelines;
 
-static VkSampler sampler = VK_NULL_HANDLE;        // the blur reads near the frame's edges, ImGui's sampler repeats
 static celosia_glfw::vulkan::t_image backdrop;    // copy of the frame the blur reads from. it's kept, a later frame may not need another one
 static bool backdrop_used = false;                // something was copied into it
 struct t_level { // of the backdrop, the blur draws into the smaller ones. see core::drawing::passes()
@@ -31,15 +30,10 @@ struct t_level { // of the backdrop, the blur draws into the smaller ones. see c
 };
 static std::vector<t_level> levels;
 static VkDescriptorPool backdrop_pool = VK_NULL_HANDLE;
-static VkRenderPass level_pass = VK_NULL_HANDLE;
-struct t_constant_buffer {
-    VkBuffer buffer = VK_NULL_HANDLE;
-    VkDeviceMemory memory = VK_NULL_HANDLE;
-    unsigned char* mapped = nullptr;
-    VkDeviceSize size = 0;
+struct t_frame_constants : celosia_glfw::vulkan::t_mapped {
     VkDescriptorSet set = VK_NULL_HANDLE;
 };
-static std::vector<t_constant_buffer> constant_buffers; // one per frame in flight
+static std::array<t_frame_constants, celosia_glfw::vulkan::frame_count> constant_buffers; // one per frame on its way
 static VkDescriptorPool constant_pool = VK_NULL_HANDLE;
 static VkDeviceSize alignment = 256;                    // of an effect's constants in the buffer
 static std::vector<uint32_t> offsets;                   // of each effect's this frame
@@ -49,36 +43,14 @@ static_assert(constants_range <= 16384 && celosia::effects::t_fill::max_floats *
 
 static VkDescriptorSet backdrop_set = VK_NULL_HANDLE; // what the blur is drawn with, null when there was no memory for it
 
-static VkShaderModule make_module(const void* code, size_t size) {
-    VkShaderModuleCreateInfo info = {};
-    info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-    info.codeSize = size;
-    info.pCode = (const uint32_t*)code;
-    VkShaderModule module;
-    return vkCreateShaderModule(celosia_glfw::vulkan::device, &info, nullptr, &module) == VK_SUCCESS ? module : VK_NULL_HANDLE;
-}
-
-static t_pipeline make_pipeline(VkRenderPass pass, VkShaderModule fragment = VK_NULL_HANDLE, bool blend = true, VkShaderModule vertex = VK_NULL_HANDLE) {
+static t_pipeline make_pipeline(const void* code, size_t size, bool blend = true, bool covers = false) {
     t_pipeline out;
-    out.result = ImGui_ImplVulkan_CreatePipeline(&out.handle, pass, fragment, blend, vertex);
-    return out;
-}
-
-static t_pipeline make_level_pipeline(const void* code, size_t size) { // for drawing into the backdrop's levels
-    const VkShaderModule vertex = make_module(cover_spirv, sizeof(cover_spirv)), fragment = make_module(code, size);
-    const t_pipeline out = vertex && fragment ? make_pipeline(level_pass, fragment, false, vertex) : t_pipeline{ VK_ERROR_OUT_OF_HOST_MEMORY };
-    vkDestroyShaderModule(celosia_glfw::vulkan::device, vertex, nullptr);
-    vkDestroyShaderModule(celosia_glfw::vulkan::device, fragment, nullptr);
+    out.result = celosia_glfw::renderer::create_pipeline(&out.handle, code, size, blend, covers);
     return out;
 }
 
 static t_pipeline make_effect_pipeline(const celosia::effects::t_shader& shader, const void* code, size_t size) {
-    const VkShaderModule module = make_module(code, size);
-    if (module == VK_NULL_HANDLE)
-        return { VK_ERROR_OUT_OF_HOST_MEMORY };
-    const t_pipeline out = make_pipeline(celosia_glfw::vulkan::resume_pass, module, !(shader.uses & celosia::effects::uses_backdrop));
-    vkDestroyShaderModule(celosia_glfw::vulkan::device, module, nullptr); // the pipeline doesn't need it anymore
-    return out;
+    return make_pipeline(code, size, !(shader.uses & celosia::effects::uses_backdrop));
 }
 
 static VkPipeline get(size_t index) { // null when it couldn't be made, the device is lost then
@@ -106,85 +78,59 @@ bool celosia::platform::replace_shader(const effects::t_shader& shader, const vo
     return true;
 }
 
-static void free_buffer(t_constant_buffer& b) { // the set stays
-    vkDestroyBuffer(celosia_glfw::vulkan::device, b.buffer, nullptr);
-    vkFreeMemory(celosia_glfw::vulkan::device, b.memory, nullptr); // unmaps it too
-    b.buffer = VK_NULL_HANDLE;
-    b.memory = VK_NULL_HANDLE;
-    b.mapped = nullptr;
-    b.size = 0;
-}
-
 static void destroy_constants() {
-    for (t_constant_buffer& b : constant_buffers)
-        free_buffer(b);
-    constant_buffers.clear();
+    for (t_frame_constants& b : constant_buffers) {
+        b.destroy();
+        b.set = VK_NULL_HANDLE;
+    }
     if (constant_pool) // the sets with it
         vkDestroyDescriptorPool(celosia_glfw::vulkan::device, constant_pool, nullptr);
     constant_pool = VK_NULL_HANDLE;
     current_constants = VK_NULL_HANDLE;
 }
 
-static bool create_constants(uint32_t frames) { // a set per frame, their buffers are made once it's known how big
+static bool create_constants() { // a set per frame, their buffers are made once it's known how big
     destroy_constants();
-    VkDescriptorPoolSize pool_size = { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, frames };
-    VkDescriptorPoolCreateInfo pool = {};
-    pool.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    pool.maxSets = frames;
+    const VkDescriptorPoolSize size = { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, celosia_glfw::vulkan::frame_count };
+    VkDescriptorPoolCreateInfo pool = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
+    pool.maxSets = size.descriptorCount;
     pool.poolSizeCount = 1;
-    pool.pPoolSizes = &pool_size;
-    if (vkCreateDescriptorPool(celosia_glfw::vulkan::device, &pool, nullptr, &constant_pool) != VK_SUCCESS)
+    pool.pPoolSizes = &size;
+    if (vkCreateDescriptorPool(celosia_glfw::vulkan::device, &pool, nullptr, &constant_pool) != VK_SUCCESS) {
+        constant_pool = VK_NULL_HANDLE;
         return false;
-    constant_buffers.resize(frames);
-    const VkDescriptorSetLayout layout = ImGui_ImplVulkan_GetConstantsSetLayout();
-    for (t_constant_buffer& b : constant_buffers) {
-        VkDescriptorSetAllocateInfo info = {};
-        info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    }
+    for (t_frame_constants& b : constant_buffers) {
+        VkDescriptorSetAllocateInfo info = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
         info.descriptorPool = constant_pool;
         info.descriptorSetCount = 1;
-        info.pSetLayouts = &layout;
-        if (vkAllocateDescriptorSets(celosia_glfw::vulkan::device, &info, &b.set) != VK_SUCCESS)
+        info.pSetLayouts = &celosia_glfw::renderer::constants_layout;
+        if (vkAllocateDescriptorSets(celosia_glfw::vulkan::device, &info, &b.set) != VK_SUCCESS) {
+            destroy_constants(); // the next frame tries again
             return false;
+        }
     }
     return true;
 }
 
-static bool make_buffer(t_constant_buffer& b, VkDeviceSize size) {
-    const VkDevice device = celosia_glfw::vulkan::device;
-    VkBufferCreateInfo info = {};
-    info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    info.size = size;
-    info.usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
-    info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    if (vkCreateBuffer(device, &info, nullptr, &b.buffer) != VK_SUCCESS)
+static bool grow(t_frame_constants& b, VkDeviceSize size) {
+    if (!b.replace(size, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT))
         return false;
-    VkMemoryRequirements requirements;
-    vkGetBufferMemoryRequirements(device, b.buffer, &requirements);
-    VkMemoryAllocateInfo allocation = {};
-    allocation.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-    allocation.allocationSize = requirements.size;
-    allocation.memoryTypeIndex = celosia_glfw::vulkan::memory_type(requirements.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT); // there's always one
-    if (vkAllocateMemory(device, &allocation, nullptr, &b.memory) != VK_SUCCESS || vkBindBufferMemory(device, b.buffer, b.memory, 0) != VK_SUCCESS ||
-        vkMapMemory(device, b.memory, 0, VK_WHOLE_SIZE, 0, (void**)&b.mapped) != VK_SUCCESS)
-        return false;
-    b.size = size;
-
-    VkDescriptorBufferInfo range = { b.buffer, 0, constants_range };
-    VkWriteDescriptorSet write = {};
-    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    const VkDescriptorBufferInfo range = { b.buffer, 0, constants_range };
+    VkWriteDescriptorSet write = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
     write.dstSet = b.set;
     write.descriptorCount = 1;
     write.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
     write.pBufferInfo = &range;
-    vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+    vkUpdateDescriptorSets(celosia_glfw::vulkan::device, 1, &write, 0, nullptr);
     return true;
 }
 
-bool celosia_glfw::effect_renderer::upload_constants(uint32_t slot, uint32_t slots) {
+VkDescriptorSet celosia_glfw::effect_renderer::upload_constants(uint32_t slot) {
     using namespace celosia::effects;
     current_constants = VK_NULL_HANDLE;
-    if (constant_buffers.size() != slots && !create_constants(slots)) // it's the first frame, or the swapchain was rebuilt with another number of images and the device was idle then
-        return false;
+    if (!constant_pool && !create_constants())
+        return VK_NULL_HANDLE;
 
     offsets.resize(commands.size());
     VkDeviceSize needed = constants_range; // the batch
@@ -194,20 +140,13 @@ bool celosia_glfw::effect_renderer::upload_constants(uint32_t slot, uint32_t slo
     }
     needed += constants_range; // the last one's range has to end inside the buffer as well
 
-    t_constant_buffer& b = constant_buffers[slot];
-    if (b.size < needed) {
-        free_buffer(b); // the slot's last frame is finished
-        if (!make_buffer(b, needed * 2)) {
-            free_buffer(b);
-            return false;
-        }
-    }
+    t_frame_constants& b = constant_buffers[slot];
+    if (b.size < needed && !grow(b, needed * 2)) // the slot's last frame is finished
+        return VK_NULL_HANDLE;
     memcpy(b.mapped, batch.data(), batch.size() * sizeof(t_batched));
     for (size_t i = 0; i < commands.size(); i++)
         memcpy(b.mapped + offsets[i], &constants[commands[i].first], commands[i].floats * sizeof(float));
-    current_constants = b.set;
-    ImGui_ImplVulkan_SetConstants(b.set, 0);
-    return true;
+    return current_constants = b.set;
 }
 
 bool celosia_glfw::effect_renderer::create() {
@@ -215,30 +154,20 @@ bool celosia_glfw::effect_renderer::create() {
     vkGetPhysicalDeviceProperties(celosia_glfw::vulkan::physical_device, &properties);
     alignment = larger(properties.limits.minUniformBufferOffsetAlignment, (VkDeviceSize)16);
 
-    level_pass = ImGui_ImplVulkanH_CreateRenderPass(celosia_glfw::vulkan::device, celosia_glfw::vulkan::frame_format, false, false, nullptr);
-    pipelines.emplace_back([] { return make_pipeline(celosia_glfw::vulkan::resume_pass); });
-    pipelines.emplace_back([] { return make_level_pipeline(halve_spirv, sizeof(halve_spirv)); });
-    pipelines.emplace_back([] { return make_level_pipeline(soften_spirv, sizeof(soften_spirv)); });
+    pipelines.emplace_back([] { return make_pipeline(drawing_spirv, sizeof(drawing_spirv)); });
+    pipelines.emplace_back([] { return make_pipeline(halve_spirv, sizeof(halve_spirv), false, true); });
+    pipelines.emplace_back([] { return make_pipeline(soften_spirv, sizeof(soften_spirv), false, true); });
     for (const celosia::effects::t_shader* shader : celosia::effects::all())
         pipelines.emplace_back([shader] { return make_effect_pipeline(*shader, shader->code, shader->size); });
-
-    VkSamplerCreateInfo info = {};
-    info.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-    info.magFilter = VK_FILTER_LINEAR;
-    info.minFilter = VK_FILTER_LINEAR;
-    info.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
-    info.addressModeU = info.addressModeV = info.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    info.maxAnisotropy = 1.0f;
-    info.maxLod = VK_LOD_CLAMP_NONE;
-    return vkCreateSampler(celosia_glfw::vulkan::device, &info, nullptr, &sampler) == VK_SUCCESS;
+    return true;
 }
 
 static bool make_backdrop() {
-    const ImGui_ImplVulkanH_Window* wd = &celosia_glfw::vulkan::window_data;
+    const celosia_glfw::vulkan::t_target& target = celosia_glfw::vulkan::target;
     if (!celosia_glfw::vulkan::canvas.image) // it's minimized, the backdrop is made along with it
         return true;
-    const uint32_t level_count = (uint32_t)celosia::effects::backdrop_levels(wd->Width, wd->Height);
-    if (!backdrop.create(wd->Width, wd->Height, wd->SurfaceFormat.format, VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, level_count))
+    const uint32_t level_count = (uint32_t)celosia::effects::backdrop_levels((int)target.width, (int)target.height);
+    if (!backdrop.create((int)target.width, (int)target.height, celosia_glfw::vulkan::frame_format, VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, level_count))
         return false;
 
     const VkDescriptorPoolSize pool_size = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, level_count + 1 };
@@ -254,7 +183,7 @@ static bool make_backdrop() {
     view.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
     view.image = backdrop.image;
     view.viewType = VK_IMAGE_VIEW_TYPE_2D;
-    view.format = wd->SurfaceFormat.format;
+    view.format = celosia_glfw::vulkan::frame_format;
     levels.resize(level_count);
     for (uint32_t i = 0; i < level_count; i++) {
         t_level& level = levels[i];
@@ -263,41 +192,51 @@ static bool make_backdrop() {
             return false;
         VkFramebufferCreateInfo framebuffer = {};
         framebuffer.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-        framebuffer.renderPass = level_pass;
+        framebuffer.renderPass = celosia_glfw::renderer::cover_pass;
         framebuffer.attachmentCount = 1;
         framebuffer.pAttachments = &level.view;
-        framebuffer.width = (uint32_t)wd->Width >> i;
-        framebuffer.height = (uint32_t)wd->Height >> i;
+        framebuffer.width = target.width >> i;
+        framebuffer.height = target.height >> i;
         framebuffer.layers = 1;
         if (vkCreateFramebuffer(celosia_glfw::vulkan::device, &framebuffer, nullptr, &level.framebuffer) != VK_SUCCESS)
             return false;
-        level.set = ImGui_ImplVulkan_AddTexture(backdrop_pool, sampler, level.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        level.set = celosia_glfw::renderer::create_texture_set(backdrop_pool, level.view);
+        if (!level.set)
+            return false;
     }
-    backdrop_set = ImGui_ImplVulkan_AddTexture(backdrop_pool, sampler, backdrop.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-    return true;
+    backdrop_set = celosia_glfw::renderer::create_texture_set(backdrop_pool, backdrop.view);
+    return backdrop_set != VK_NULL_HANDLE;
+}
+
+static void free_backdrop(celosia_glfw::vulkan::t_image& image, const std::vector<t_level>& levels, VkDescriptorPool pool) {
+    vkDestroyDescriptorPool(celosia_glfw::vulkan::device, pool, nullptr); // the sets with it
+    for (const t_level& level : levels) {
+        vkDestroyFramebuffer(celosia_glfw::vulkan::device, level.framebuffer, nullptr);
+        vkDestroyImageView(celosia_glfw::vulkan::device, level.view, nullptr);
+    }
+    image.destroy();
+}
+
+static void destroy_backdrop() { // once the frames on their way don't need it anymore
+    celosia::core::changes::lost.clear();
+    if (backdrop.image)
+        celosia_glfw::vulkan::later([image = backdrop, levels = std::move(levels), pool = backdrop_pool]() mutable { free_backdrop(image, levels, pool); });
+    backdrop = {};
+    levels.clear();
+    backdrop_pool = VK_NULL_HANDLE;
+    backdrop_set = VK_NULL_HANDLE;
+    backdrop_used = false;
 }
 
 void celosia_glfw::effect_renderer::create_backdrop() {
+    destroy_backdrop();
     if (!make_backdrop()) { // the blur draws a plain panel instead, see backdrop_texture()
         std::cerr << "[vulkan] couldn't make the blur's copy of the frame, it draws plain panels" << std::endl;
         destroy_backdrop();
     }
 }
 
-void celosia_glfw::effect_renderer::destroy_backdrop() { // the device has to be idle
-    celosia::core::changes::lost.clear();
-    backdrop_used = false;
-    if (backdrop_pool) { vkDestroyDescriptorPool(celosia_glfw::vulkan::device, backdrop_pool, nullptr); backdrop_pool = VK_NULL_HANDLE; } // the sets with it
-    backdrop_set = VK_NULL_HANDLE;
-    for (t_level& level : levels) {
-        vkDestroyFramebuffer(celosia_glfw::vulkan::device, level.framebuffer, nullptr);
-        vkDestroyImageView(celosia_glfw::vulkan::device, level.view, nullptr);
-    }
-    levels.clear();
-    backdrop.destroy();
-}
-
-void celosia_glfw::effect_renderer::destroy_window() { // the device has to be idle
+void celosia_glfw::effect_renderer::destroy_window() {
     destroy_backdrop();
     destroy_constants();
 }
@@ -308,35 +247,30 @@ void celosia_glfw::effect_renderer::destroy() { // after the windows'
     for (celosia::t_loading<t_pipeline>& p : pipelines)
         vkDestroyPipeline(celosia_glfw::vulkan::device, p.get().handle, nullptr);
     pipelines.clear();
-    if (level_pass) { vkDestroyRenderPass(celosia_glfw::vulkan::device, level_pass, nullptr); level_pass = VK_NULL_HANDLE; }
-    if (sampler) { vkDestroySampler(celosia_glfw::vulkan::device, sampler, nullptr); sampler = VK_NULL_HANDLE; }
 }
 
 static void blur_backdrop(const celosia::core::drawing::t_copy& copy) { // after the copy, into the smaller levels. outside of a render pass
-    const ImGui_ImplVulkanH_Window* wd = &celosia_glfw::vulkan::window_data;
+    const celosia_glfw::vulkan::t_target& target = celosia_glfw::vulkan::target;
     celosia::core::drawing::t_pass passes[4];
-    const int count = celosia::core::drawing::passes(copy, wd->Width, wd->Height, passes);
+    const int count = celosia::core::drawing::passes(copy, (int)target.width, (int)target.height, passes);
     if (count == 0)
         return;
     const VkCommandBuffer commands = celosia_glfw::effect_renderer::command_buffer;
-    const VkPipelineLayout layout = ImGui_ImplVulkan_GetPipelineLayout();
     for (int i = 0; i < count; i++) {
         const celosia::core::drawing::t_pass& pass = passes[i];
-        const VkExtent2D size = { (uint32_t)(wd->Width >> pass.level), (uint32_t)(wd->Height >> pass.level) };
         const VkImageMemoryBarrier draw_into = celosia_glfw::vulkan::barrier(backdrop.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0, VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, (uint32_t)pass.level, 1);
         vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 0, nullptr, 0, nullptr, 1, &draw_into);
 
         VkRenderPassBeginInfo info = {};
         info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-        info.renderPass = pass.parts.count == 1 ? level_pass : celosia_glfw::vulkan::resume_pass; // what's between them stays
+        info.renderPass = pass.parts.count == 1 ? celosia_glfw::renderer::cover_pass : celosia_glfw::renderer::resume_pass; // what's between them stays
         info.framebuffer = levels[pass.level].framebuffer;
         info.renderArea = celosia_glfw::vulkan::to_vulkan(pass.parts.bounds());
         vkCmdBeginRenderPass(commands, &info, VK_SUBPASS_CONTENTS_INLINE);
-        const VkViewport viewport = { 0.f, 0.f, (float)size.width, (float)size.height, 0.f, 1.f };
-        vkCmdSetViewport(commands, 0, 1, &viewport);
+        celosia_glfw::renderer::set_viewport(commands, target.width >> pass.level, target.height >> pass.level);
         bind(pass.soften ? soften : halve);
         const VkDescriptorSet sets[2] = { levels[pass.level - 1].set, current_constants };
-        vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 2, sets, 1, &offsets[copy.soften]);
+        vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, celosia_glfw::renderer::layout, 0, 2, sets, 1, &offsets[copy.soften]);
         for (int k = 0; k < pass.parts.count; k++) {
             const VkRect2D part = celosia_glfw::vulkan::to_vulkan(pass.parts.rects[k]);
             vkCmdSetScissor(commands, 0, 1, &part);
@@ -347,8 +281,7 @@ static void blur_backdrop(const celosia::core::drawing::t_copy& copy) { // after
         const VkImageMemoryBarrier read = celosia_glfw::vulkan::barrier(backdrop.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, (uint32_t)pass.level, 1);
         vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &read);
     }
-    const VkViewport viewport = { 0.f, 0.f, (float)wd->Width, (float)wd->Height, 0.f, 1.f }; // ImGui's, the scissor and texture are set for every draw
-    vkCmdSetViewport(commands, 0, 1, &viewport);
+    celosia_glfw::renderer::set_viewport(commands, target.width, target.height); // the frame's, its scissor and texture are set by the next draw
 }
 
 static void copy_frame(const celosia::core::drawing::t_copy& copy) {
@@ -400,7 +333,7 @@ void celosia::platform::draw_effect(const t_drawlist*, const t_draw* command) {
     for (const t_texture texture : effect.textures)
         if (texture)
             sets[count++] = *(const VkDescriptorSet*)texture;
-    vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, ImGui_ImplVulkan_GetPipelineLayout(), 1, count, sets, 1, &offsets[index]);
+    vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, celosia_glfw::renderer::layout, 1, count, sets, 1, &offsets[index]);
 }
 
 t_texture celosia::platform::backdrop_texture() {

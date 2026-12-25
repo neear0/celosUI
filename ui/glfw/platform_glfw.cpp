@@ -30,7 +30,6 @@ static std::vector<GLFWwindow*> opened; // all of them
 static std::atomic<bool> waits_for_events = false; // wake() comes from other threads
 static bool blur = false; // set_blur()
 static bool can_blur = false; // the compositor can blur the desktop behind a window
-static bool backends = false; // ImGui's vulkan backend is initialized
 static std::array<GLFWcursor*, celosia::ui::cursor_count> cursors{}; // the ones that were used
 
 static void input_callbacks(GLFWwindow* window); // the window's events into celosia::input, see below
@@ -52,21 +51,7 @@ static GLFWmonitor* monitor_at(t_vec2 pos) { // the monitor the window opens on,
     return glfwGetPrimaryMonitor();
 }
 
-static bool create_renderer() { // ImGui's and the effects', for all windows
-    using namespace celosia_glfw;
-    vulkan::resume_pass = ImGui_ImplVulkanH_CreateRenderPass(vulkan::device, vulkan::frame_format, false, true, nullptr);
-    ImGui_ImplVulkan_InitInfo init_info = {};
-    init_info.Instance = vulkan::instance;
-    init_info.PhysicalDevice = vulkan::physical_device;
-    init_info.Device = vulkan::device;
-    init_info.QueueFamily = vulkan::queue_family;
-    init_info.Queue = vulkan::queue;
-    init_info.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
-    init_info.CheckVkResultFn = vulkan::check_result;
-    ImGui_ImplVulkan_Init(&init_info, vulkan::resume_pass);
-    backends = true;
-    return effect_renderer::create();
-}
+static bool create_renderer() { return celosia_glfw::renderer::create() && celosia_glfw::effect_renderer::create(); } // for all windows
 
 static void follow_min_size() { // for the window manager's own ways to resize it, it goes along with the scale
     using namespace celosia;
@@ -255,7 +240,6 @@ void celosia::platform::wake() {
 }
 
 void celosia::platform::new_frame() {
-    ImGui_ImplVulkan_NewFrame();
     if (!glfw_window)
         return;
     celosia_glfw::x11::draws();
@@ -297,13 +281,7 @@ static void destroy_device() { // with everything on it
     vulkan::destroy_queue();
     textures::destroy();
     effect_renderer::destroy();
-    if (backends) {
-        ImGui_ImplVulkan_Shutdown();
-        backends = false;
-    }
-    if (vulkan::resume_pass)
-        vkDestroyRenderPass(vulkan::device, vulkan::resume_pass, nullptr);
-    vulkan::resume_pass = VK_NULL_HANDLE;
+    renderer::destroy();
     vulkan::destroy_device();
 }
 
