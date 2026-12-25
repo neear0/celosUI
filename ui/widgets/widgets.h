@@ -112,6 +112,7 @@ namespace celosia::widgets {
 		bool numbers = false;           // before the lines
 		int first = 1;                  // of the first one
 		int max_lines = 0;              // no more than that many show until a click on the row after them, 0 is all
+		int marked = 0;                 // the number of a line that stands out in red, one with a mistake
 	};
 	void code(const char* label, std::string_view text, const t_code_options& options = {});
 

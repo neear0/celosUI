@@ -14,8 +14,8 @@ namespace celosia::markdown {
 		const std::vector<int>* lines = nullptr;          // where the lines begin, when they have numbers
 		int source = 0;       // where the block begins in the text that those are about
 		int number = 1;       // of the first one in lines
-		static constexpr signed char by_line = 2;
-		signed char sign = 0; // 1: they were put in, -1: they were taken out. by_line: each of them begins with a + or a - when it was
+		static constexpr signed char by_line = 2, wrong = 3;
+		signed char sign = 0; // 1: they were put in, -1: they were taken out. by_line: each of them begins with a + or a - when it was. wrong: there's a mistake in it
 	};
 
 	struct t_words_of_code { // of a text that can get longer, it's read on from its last line then

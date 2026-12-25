@@ -480,6 +480,7 @@ They can be selected and copied like Markdown, without the numbers and signs, an
 * **Languages:** 69 of them, found by their name (`.language = "python"`) or by what a file ends with. One that's missing takes a few lines with its keywords, `code::add()` in `ui/code/code.h`. It's not a compiler, it goes by words, quotes and comments. That's enough for the colors, and it reads about 200 MB in a second.
 * **What didn't change** is folded away but for three lines around each change, a click shows it. `.around` says how many, -1 shows all of it.
 * **Long ones** are cut after `.max_lines`, with a row under them that shows the rest.
+* **A line with a mistake in it** stands out in red, `.marked` is its number.
 * **While it's written:** with `.growing` what isn't in the second text yet doesn't count as gone.
 * **Its look** is in the theme, `mine.code` has the colors of the words and `mine.diff` the ones of the lines.
 

@@ -198,7 +198,8 @@ namespace {
             const t_box& box = all.boxes[b];
             const t_face& face = all.face(0, e_style::code);
             const style::t_look::t_diff& look_diff = style::themes::active.diff;
-            const t_rgba number_color = look_diff.number, sign_color = about->sign < 0 ? look_diff.minus : look_diff.plus;
+            const bool wrong = about->sign == t_about::wrong;
+            const t_rgba sign_color = about->sign < 0 || wrong ? look_diff.minus : look_diff.plus, number_color = wrong ? sign_color : (t_rgba)look_diff.number;
             const std::vector<int>* const begins = about->lines;
             const float digit = face.font->advance('0');
             int source = -1;
@@ -213,7 +214,7 @@ namespace {
                     const int length = snprintf(text, sizeof(text), "%d", about->number + source);
                     drawlist->text(t_vec2(pos.x + all.numbers_end - digit * length, y), number_color, text, text + length, { face.font, face.size });
                 }
-                if (about->sign != 0)
+                if (about->sign != 0 && !wrong)
                     drawlist->text(t_vec2(pos.x + all.signs, y), sign_color, about->sign < 0 ? "-" : "+", nullptr, { face.font, face.size });
             }
         }
@@ -302,7 +303,7 @@ namespace {
                 begin_code(b, first_line(box.lines, box.lines_end));
                 if (all.sheet.on) {
                     if (about && about->sign != 0)
-                        drawlist->fill_rect(rect.min, rect.max, about->sign < 0 ? style::themes::active.diff.removed : style::themes::active.diff.added);
+                        drawlist->fill_rect(rect.min, rect.max, about->sign < 0 || about->sign == t_about::wrong ? style::themes::active.diff.removed : style::themes::active.diff.added);
                     if (about)
                         draw_numbers(b);
                     goes_on = b + 1 < (int)document.blocks.size();
