@@ -5,7 +5,7 @@
 #include <fstream>
 #include <iterator>
 #ifdef _WIN32
-#include <Windows.h>
+#include <windows.h>
 #endif
 
 // shows a markdown file, and what's new in it each time it's saved:

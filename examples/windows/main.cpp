@@ -1,7 +1,7 @@
 #include <ui/ui.h>
 
 #ifdef _WIN32
-#include <Windows.h>
+#include <windows.h>
 #endif
 
 // an app with more than one window: notes that open in a window each, and the settings for all of them

@@ -2,7 +2,7 @@
 #include "system/paths.h"
 
 #ifdef _WIN32
-#include <Windows.h>
+#include <windows.h>
 #include <objbase.h>
 #include <shellapi.h>
 #include <shlobj.h>

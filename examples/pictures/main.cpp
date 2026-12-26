@@ -3,7 +3,7 @@
 #include <ui/system/paths.h>
 
 #ifdef _WIN32
-#include <Windows.h>
+#include <windows.h>
 #endif
 
 // celos_pictures ~/Pictures

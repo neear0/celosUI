@@ -22,7 +22,7 @@ struct t_watched {
 static std::vector<t_watched> watched; // by t_shader::index
 
 static t_file_time last_saved(const std::vector<std::string>& files) {
-    t_file_time latest = (t_file_time::min)(); // in brackets, Windows.h has a min macro
+    t_file_time latest = (t_file_time::min)(); // in brackets, windows.h has a min macro
     for (const std::string& file : files) {
         std::error_code missing; // an editor may be replacing it right now
         const t_file_time saved = std::filesystem::last_write_time(file, missing);
