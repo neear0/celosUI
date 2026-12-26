@@ -218,7 +218,7 @@ static bool plan_copy(const t_draw_data* data, int begin, int end) {
             settled = false;
         }
     for (int r = 0; r < region.count && settled; r++)
-        if (from[r] >= glass[first].at && copy.parts.overlaps(region.rects[r])) {
+        if (from[r] > 0 && from[r] >= glass[first].at && copy.parts.overlaps(region.rects[r])) { // with 0 it's all drawn already, also when the glass is the frame's very first thing
             before[r] = glass[first].at;
             settled = false;
         }
