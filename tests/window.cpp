@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <thread>
 #include <utility>
 #ifdef _WIN32
@@ -153,16 +154,32 @@ static std::vector<t_rgba> on_screen(const t_rect& rect) { // 0xRRGGBB, a row af
 // a screen reader reads and uses the window from another thread, while the windows go on
 static std::atomic<int> pushed = 0;
 static std::string note = "two words";
+static std::atomic<bool> has_files = false; // a table with them in place of the rest
+static void draw_files() {
+    struct t_file { std::string name; int size; };
+    static const std::vector<t_file> files = [] {
+        std::vector<t_file> out;
+        for (int i = 0; i < 300; i++)
+            out.push_back({ "File " + std::to_string(i), i * 7 % 300 });
+        return out;
+    }();
+    static widgets::t_picked_rows picked;
+    widgets::table("Files", files, { { "Name", &t_file::name }, { "Size", &t_file::size } }, { .picked = &picked, .height = 200.f });
+}
 static void draw_form() {
     static bool wifi = false;
     static float volume = 20.f;
     window::begin("window checks", t_vec2(0.f, 0.f), ui::size);
     render::groupbox::area(t_rect(t_vec2(0.f, 0.f), ui::size));
     render::groupbox::begin("Form");
-    pushed += widgets::button("Push");
-    widgets::toggle("Wifi", &wifi);
-    widgets::slider_float("Volume", &volume, 0.f, 100.f);
-    widgets::text_box("Note", &note);
+    if (has_files)
+        draw_files();
+    else {
+        pushed += widgets::button("Push");
+        widgets::toggle("Wifi", &wifi);
+        widgets::slider_float("Volume", &volume, 0.f, 100.f);
+        widgets::text_box("Note", &note);
+    }
     render::groupbox::end();
     window::end();
 }
@@ -255,6 +272,131 @@ static void read(t_reader& reader, void (*reads)(t_reader&)) {
     });
 }
 
+struct t_listener : IUIAutomationEventHandler { // to what's told while it goes on
+    using t_told = std::set<std::pair<EVENTID, std::wstring>>; // each of them comes twice in the process that tells it, but only once in others
+    std::atomic<ULONG> holders = 1;
+    std::mutex mutex;
+    t_told told; // and what about
+    virtual ~t_listener() = default;
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++holders; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        const ULONG left = --holders;
+        if (left == 0)
+            delete this;
+        return left;
+    }
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID wanted, void** out) override {
+        const bool has = wanted == __uuidof(IUnknown) || wanted == __uuidof(IUIAutomationEventHandler);
+        *out = has ? static_cast<IUIAutomationEventHandler*>(this) : nullptr;
+        if (has)
+            AddRef();
+        return has ? S_OK : E_NOINTERFACE;
+    }
+    HRESULT STDMETHODCALLTYPE HandleAutomationEvent(IUIAutomationElement* about, EVENTID event) override {
+        BSTR name = nullptr;
+        about->get_CurrentName(&name);
+        const std::lock_guard lock(mutex);
+        told.emplace(event, name ? name : L"");
+        SysFreeString(name);
+        return S_OK;
+    }
+    bool heard(const t_told& all) {
+        return wait([&] {
+            const std::lock_guard lock(mutex);
+            return told == all;
+        });
+    }
+};
+
+static void read_files(t_reader& reader) { // the rows and columns of a table
+    has_files = true;
+    const ComPtr<IUIAutomationElement> table = reader.find(L"Files"), size = reader.find(L"Size"), row = reader.find(L"File 2, 14");
+    CONTROLTYPEID types[3] = {};
+    for (int i = 0; const ComPtr<IUIAutomationElement>& one : { table, size, row })
+        if (one)
+            one->get_CurrentControlType(&types[i++]);
+    expect(types[0] == UIA_DataGridControlTypeId && types[1] == UIA_HeaderItemControlTypeId && types[2] == UIA_DataItemControlTypeId, "a table is one, with the names of its columns and its rows");
+    if (!table || !size || !row)
+        return;
+
+    const auto called = [](const ComPtr<IUIAutomationElement>& element) {
+        BSTR out = nullptr;
+        if (element)
+            element->get_CurrentName(&out);
+        const std::wstring name(out ? out : L"");
+        SysFreeString(out);
+        return name;
+    };
+    const auto first_of = [&](const ComPtr<IUIAutomationElementArray>& all, int count) { // what the first one is called, when there are that many
+        int length = 0;
+        ComPtr<IUIAutomationElement> one;
+        if (all && SUCCEEDED(all->get_Length(&length)) && length == count)
+            all->GetElement(0, &one);
+        return called(one);
+    };
+    ComPtr<IUIAutomationGridPattern> grid;
+    ComPtr<IUIAutomationTablePattern> names;
+    table->GetCurrentPatternAs(UIA_GridPatternId, IID_PPV_ARGS(&grid));
+    table->GetCurrentPatternAs(UIA_TablePatternId, IID_PPV_ARGS(&names));
+    int rows = 0, columns = 0;
+    ComPtr<IUIAutomationElementArray> all;
+    expect(grid && names && SUCCEEDED(grid->get_CurrentRowCount(&rows)) && SUCCEEDED(grid->get_CurrentColumnCount(&columns)) && rows == 300 && columns == 2
+        && SUCCEEDED(names->GetCurrentColumnHeaders(&all)) && first_of(all, 2) == L"Name", "it says how many of them there are");
+
+    const auto cell = [&](int at_row, int at_column) {
+        ComPtr<IUIAutomationElement> out;
+        if (grid)
+            grid->GetItem(at_row, at_column, &out);
+        return out;
+    };
+    ComPtr<IUIAutomationGridItemPattern> place;
+    ComPtr<IUIAutomationTableItemPattern> under;
+    if (const ComPtr<IUIAutomationElement> one = cell(2, 1)) {
+        one->GetCurrentPatternAs(UIA_GridItemPatternId, IID_PPV_ARGS(&place));
+        one->GetCurrentPatternAs(UIA_TableItemPatternId, IID_PPV_ARGS(&under));
+    }
+    int at_row = -1, at_column = -1;
+    ComPtr<IUIAutomationElement> in;
+    ComPtr<IUIAutomationElementArray> above;
+    expect(called(cell(2, 1)) == L"14" && place && under && SUCCEEDED(place->get_CurrentRow(&at_row)) && SUCCEEDED(place->get_CurrentColumn(&at_column)) && at_row == 2 && at_column == 1
+        && SUCCEEDED(place->get_CurrentContainingGrid(&in)) && called(in) == L"Files" && SUCCEEDED(under->GetCurrentColumnHeaderItems(&above)) && first_of(above, 1) == L"Size", "a cell is found by its place, and says where it is and what its column is called");
+    expect(!cell(299, 0), "there's none in a row that doesn't show");
+
+    ComPtr<IUIAutomationSelectionPattern> selection;
+    ComPtr<IUIAutomationSelectionItemPattern> first, second;
+    table->GetCurrentPatternAs(UIA_SelectionPatternId, IID_PPV_ARGS(&selection));
+    row->GetCurrentPatternAs(UIA_SelectionItemPatternId, IID_PPV_ARGS(&first));
+    if (const ComPtr<IUIAutomationElement> other = reader.find(L"File 3, 21"))
+        other->GetCurrentPatternAs(UIA_SelectionItemPatternId, IID_PPV_ARGS(&second));
+    const auto picked = [&](int count, const wchar_t* name) { // so many, the first of them being that one
+        return wait([&] {
+            ComPtr<IUIAutomationElementArray> now;
+            return SUCCEEDED(selection->GetCurrentSelection(&now)) && first_of(now, count) == name;
+        });
+    };
+    BOOL many = FALSE;
+    ComPtr<t_listener> listener;
+    listener.Attach(new t_listener);
+    for (const EVENTID event : { UIA_SelectionItem_ElementSelectedEventId, UIA_SelectionItem_ElementAddedToSelectionEventId, UIA_SelectionItem_ElementRemovedFromSelectionEventId })
+        reader.automation->AddAutomationEventHandler(event, table.Get(), (TreeScope)(TreeScope_Element | TreeScope_Children | TreeScope_Descendants), nullptr, listener.Get());
+    expect(selection && first && second && SUCCEEDED(selection->get_CurrentCanSelectMultiple(&many)) && many && SUCCEEDED(first->Select()) && picked(1, L"File 2, 14")
+        && SUCCEEDED(second->AddToSelection()) && picked(2, L"File 2, 14") && SUCCEEDED(first->RemoveFromSelection()) && picked(1, L"File 3, 21"), "several rows can be picked, and let go of again");
+    expect(listener->heard({ { UIA_SelectionItem_ElementSelectedEventId, L"File 2, 14" }, { UIA_SelectionItem_ElementAddedToSelectionEventId, L"File 3, 21" },
+        { UIA_SelectionItem_ElementRemovedFromSelectionEventId, L"File 2, 14" } }), "which is told to who listens, too");
+    reader.automation->RemoveAllEventHandlers();
+
+    ComPtr<IUIAutomationInvokePattern> press;
+    size->GetCurrentPatternAs(UIA_InvokePatternId, IID_PPV_ARGS(&press));
+    const auto sorted = [&] {
+        BSTR out = nullptr;
+        size->get_CurrentItemStatus(&out);
+        const bool down = out && std::wstring_view(out) == L"Descending";
+        SysFreeString(out);
+        return down && called(cell(285, 1)) == L"14"; // the row that was used last still shows
+    };
+    expect(press && SUCCEEDED(press->Invoke()) && wait(sorted), "a column that's pressed sorts, and says so");
+}
+
 static void read_form(t_reader& reader) {
     const auto find = [&](const wchar_t* name) { return reader.find(name); };
     const ComPtr<IUIAutomation>& automation = reader.automation;
@@ -328,6 +470,7 @@ static void read_form(t_reader& reader) {
         return node && node->name == "Note";
     };
     expect(SUCCEEDED(text->SetFocus()) && wait(focused), "the keyboard can be sent to it");
+    read_files(reader);
 }
 #endif
 
@@ -1261,7 +1404,29 @@ static void screen_readers(const t_rect& rect) { // like orca, see screen_reader
         expect(ok && reader->name(push) == "Push", "nonsense gets an error, and nothing else happens");
         reader->ask("/", "org.freedesktop.DBus.Peer", "Ping", "", {}, &error);
         expect(error.empty(), "asked whether it's still there it says so, or newer systems forget it");
+
+        // the rows and columns of a table
+        has_files = true;
+        wait([] { return !reader->find("Files").empty(); });
+        const std::string table = reader->find("Files"), size = reader->find("Size"), row = reader->find("File 2, 14"), cell = reader->cell(table, 2, 1);
+        expect(reader->role(table) == t::table && reader->role(size) == t::column_header && reader->role(row) == t::table_row && reader->role(cell) == t::table_cell, "a table is one, with the names of its columns, its rows and cells");
+        expect(reader->number(table, "Table", "NRows") == 300 && reader->number(table, "Table", "NColumns") == 2, "it says how many of them there are");
+        expect(reader->name(cell) == "14" && reader->place_in_table(cell) == table + " 2 1" && reader->columns_over(cell) == std::vector<std::string>{ size }, "a cell is found by its place, and says where it is and what's over it");
+        expect(reader->cell(table, 299, 0) == t::nobody && reader->cell(table, -1, 0) == t::nobody && reader->cell(table, 2, 2) == t::nobody, "there's none in a row that doesn't show");
+        const auto picked = [&](const std::vector<int>& rows) { return wait([&] { return reader->picked_rows(table) == rows; }); };
+        expect(reader->pick_row(table, 2, true) && picked({ 2 }) && reader->pick_row(table, 4, true) && picked({ 2, 4 }) && reader->pick_row(table, 2, false) && picked({ 4 }), "several rows can be picked, and let go of again");
+        expect(reader->press(size) && wait([&] { return reader->name(reader->cell(table, 285, 1)) == "14"; }) && wait([&] { return reader->heard(size + " Object PropertyChange accessible-description 0 0 Descending"); }), "a column that's pressed sorts, and says so");
+        reader->ask(cell, "org.a11y.atspi.TableCell", "GetRowColumnSpan", "i", {}, &error);
+        ok = error == "org.freedesktop.DBus.Error.InvalidArgs";
+        reader->ask(size, "org.a11y.atspi.TableCell", "GetRowColumnSpan", "", {}, &error);
+        ok &= error == "org.freedesktop.DBus.Error.UnknownMethod";
+        for (const int number : { INT_MIN, -1, 0, 1, 2, 601, 602, INT_MAX }) {
+            reader->row_at(table, number, &error);
+            ok &= error.empty();
+        }
+        expect(ok && reader->row_at(table, 1) == -1 && reader->row_at(table, 2) == 0 && reader->row_at(table, 601) == 299 && reader->row_at(table, 602) == -1 && reader->number_of(table, 299, 1) == 601 && reader->number_of(table, 300, 0) == -1, "its cells have numbers, and the names of the columns the ones before");
     });
+    has_files = false;
     reader->turn(false);
     report(run([] { return !accessibility::active && !reader->knows_app(); }), "turned off again nothing is described");
     shown = draw;
