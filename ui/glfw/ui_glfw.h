@@ -112,6 +112,7 @@ namespace celosia_glfw {
 	namespace x11 { // the compositor blurring the desktop behind the window (kwin), see blur_x11.cpp
 		bool blur_supported(GLFWwindow* window);
 		void* handle(GLFWwindow* window); // the HWND, or x11's Window. null on another platform
+		bool find_pointer(t_vec2* pos);   // where the mouse is on the screen, also while there's no window. false when that isn't known
 		bool place(GLFWwindow* window, t_rect rect); // moves and resizes it at once, false on another platform
 		bool map(GLFWwindow* window); // brings back a minimized one without waiting for it, false on another platform
 		void show(GLFWwindow* window);             // glfwShowWindow(), and the desktop knows that the app is there

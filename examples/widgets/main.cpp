@@ -1,9 +1,5 @@
 #include <ui/ui.h>
 
-#ifdef _WIN32
-#include <windows.h>
-#endif
-
 // what opens over the window and what shows that something is going on: menus, dialogs, tooltips, toasts, suggestions,
 // progress bars, tabs and icon buttons, and laying widgets out in rows
 
@@ -130,23 +126,9 @@ static void draw_window() {
 }
 
 int main() {
-#ifdef _WIN32
-	SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32); // see examples/demo/main.cpp
-	SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-#endif
-	initialize::context();
 	variables::title = { "celos", "Widgets" };
 	platform::resizable = true;
 	platform::min_size = t_vec2(600.f, 420.f);
 	style::titlebar::buttons = true;
-	if (!platform::create("CelosUI widgets", t_vec2(0, 0), ui::size))
-		return 1;
-	initialize::fonts();
-
-	while (platform::poll())
-		ui::render(draw_window);
-
-	platform::destroy();
-	initialize::destroy();
-	return 0;
+	return ui::run("CelosUI widgets", draw_window);
 }

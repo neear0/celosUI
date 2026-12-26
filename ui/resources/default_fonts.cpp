@@ -11,7 +11,7 @@ static void add_optional_fonts() {}
 void celosia::initialize::fonts() {
     using namespace resources::font_data;
     namespace fonts = resources::fonts;
-    fonts::add("default", { poppins_regular, poppins_regular_size, 16.f }); // the first one is what everything without a font uses
+    fonts::add("default", { poppins_regular, poppins_regular_size, 16.f }); // what everything without a font uses
     fonts::add("default_smaller", { poppins_regular, poppins_regular_size, 14.f });
     fonts::add("title", { poppins_bold, poppins_bold_size, 24.f });
     fonts::add("bold", { poppins_bold, poppins_bold_size, 16.f });

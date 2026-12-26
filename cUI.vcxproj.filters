@@ -440,6 +440,9 @@
     <ClCompile Include="ui\inputsystem.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\run.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\shortcuts.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

@@ -59,7 +59,7 @@ namespace celosia {
 	};
 
 	namespace initialize {
-		void context();
+		void context(); // everything in style and the themes as it is at the start. there's no need to call it
 		void destroy(); // what it made, last of all
 		void fonts(); // the fonts the ui is drawn with: "default", "default_smaller", "title", "bold", "italic", "bold_italic" and "mono", and the ones for characters those don't have
 	}
@@ -84,7 +84,7 @@ namespace celosia {
 			};
 
 			t_typeface* add(const std::string& name, const t_font& font); // at any time. one by the same name is replaced, everything drawn with it changes. null when it isn't a font
-			t_typeface* get(std::string_view name); // the first one added when there's none by that name
+			t_typeface* get(std::string_view name); // when there's none by that name the one that's called "default", or the first one added
 			t_typeface* get(std::string_view name, float size); // the same font at another size (at scale 1)
 			bool has(std::string_view name);
 			std::vector<std::string_view> names(); // of all that were added
@@ -227,6 +227,7 @@ namespace celosia {
 		void end();                    // finishes the frame and shows it, when it's different from the last
 		void build(void (*window)());  // a frame without showing it, core::draw_data() has it
 		void render(void (*window)()); // a whole frame: window draws the app's window between begin() and end()
+		int run(const char* title, void (*window)()); // a whole app: its window, as large as ui::size, until that's closed. for main() to return, 1 when there's no window to show. what's set before it is there from the first frame on
 
 		// idling, see idle.cpp. a frame that looks like the one on screen isn't drawn, and once nothing moves poll() waits for an
 		// event before the next. moving shaders pause while the window isn't focused, so it gets there with those too
@@ -351,7 +352,8 @@ namespace celosia {
 	}
 
 	namespace platform { // one implementation per backend: win32/ (Win32 + D3D11) and glfw/ (GLFW + Vulkan). it's about the window that's being drawn
-		bool create(const char* title, t_vec2 pos, t_vec2 size); // window, device and renderer, call after initialize::context(). size is at scale 1, it becomes ui::size times style::scale (the window and the layout), see style::set_scale(). it's on the screen from its first frame on
+		inline constexpr t_vec2 in_the_middle = { FLT_MAX, FLT_MAX }; // of the screen the mouse is on, so where the user started the app
+		bool create(const char* title, t_vec2 pos, t_vec2 size); // window, device and renderer. size is at scale 1, it becomes ui::size times style::scale (the window and the layout), see style::set_scale(). it's on the screen from its first frame on
 		bool create_offscreen(t_vec2 size); // the same without a window, for tests and benchmarks: frames are drawn into an image that capture() reads. there's no input but what's added to celosia::input
 		bool resize_offscreen(t_vec2 size); // the one that's drawn, false when that's not possible
 		bool poll();         // handles the windows' events and waits for them, see windows.cpp. false once the window has been closed

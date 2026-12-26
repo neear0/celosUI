@@ -1589,7 +1589,6 @@ static int places_of_app(const std::string& folder, int start) { // --places, an
     platform::portable_folder = folder;
     platform::app_id = "celosui.places";
     platform::resizable = true;
-    initialize::context();
     windows::keep_places();
     if (!platform::create("CelosUI places", t_vec2(60.f, 60.f), t_vec2(420.f, 320.f)))
         return 77;
@@ -1656,6 +1655,39 @@ static int places_of_app(const std::string& folder, int start) { // --places, an
     initialize::destroy();
     return broken;
 }
+
+static void whole_window() {
+    draw();
+    static int frames = 0;
+    const t_rect at = platform::window_rect();
+    const bool there = close_to(at.center(), platform::screen_at(at.center()).work.center()) && close_to(ui::size, t_vec2(420.f, 320.f) * style::scale);
+    if (!there && ++frames < 100)
+        return;
+    report(there, "it opens in the middle of the screen");
+    platform::close();
+}
+
+static int whole_app() { // --whole, one that's nothing but ui::run()
+    platform::app_id = "celosui.whole";
+    ui::size = t_vec2(420.f, 320.f);
+    const int ended = ui::run("CelosUI whole", whole_window);
+    return ended ? ended : broken;
+}
+
+#ifndef _WIN32
+static int driverless_app() { // --driverless, one that can't open its window
+    setenv("VK_DRIVER_FILES", "/nowhere", 1);
+    setenv("VK_ICD_FILENAMES", "/nowhere", 1); // older ones look there
+    platform::app_name = "Notes & more";
+    platform::app_id = "celosui.driverless";
+    if (ui::run("All notes", draw) != 1)
+        return 2;
+    const std::string all = "Notify(\"Notes & more\" 0 \"celosui.driverless\" \"All notes\" \"" + std::string(platform::no_window) + "\" [] [urgency=2] 0)";
+    if (!reader->asks(all))
+        printf("         asked for: %s\n", reader->asked_for.c_str());
+    return !reader->asks(all);
+}
+#endif
 
 static void places(const t_rect& rect) {
     namespace fs = std::filesystem;
@@ -2021,7 +2053,12 @@ int main(int argc, char** argv) {
 #endif
     if (what == "--places")
         return places_of_app(argv[2], atoi(argv[3]));
-    initialize::context();
+    if (what == "--whole")
+        return whole_app();
+#ifndef _WIN32
+    if (what == "--driverless")
+        return driverless_app();
+#endif
     platform::resizable = true;
     int messages = 0;
     platform::on_message = [&](unsigned int, uintptr_t, intptr_t, intptr_t&) { messages++; return false; };
@@ -2352,6 +2389,10 @@ int main(int argc, char** argv) {
     going_away(rect);
     keys_from_elsewhere(rect);
     started_again(rect);
+    report(start_itself("--whole") == 0, "ui::run() is a whole app");
+#ifndef _WIN32
+    report(start_itself("--driverless") == 0, "one that can't open its window says so in a notification");
+#endif
     places(rect);
 #ifndef _WIN32
     keys_in_wayland(rect);

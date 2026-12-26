@@ -122,7 +122,7 @@ add_executable(app main.cpp)
 target_link_libraries(app PRIVATE celosui::celosui)
 celosui_add_shader(app shaders/aurora.hlsl) # a shader of your own, see Effects
 ```
-The demo is then left out, `CELOSUI_BUILD_EXAMPLES` turns it back on. `main.cpp` is the whole loop:
+and this is a whole app:
 ```cpp
 #include <ui/ui.h>
 
@@ -136,18 +136,11 @@ static void window() { // the app's window, drawn every frame
 }
 
 int main() {
-    celosia::initialize::context();
-    if (!celosia::platform::create("My app", { 0, 0 }, celosia::ui::size))
-        return 1;
-    celosia::initialize::fonts(); // the default ones, or add your own (see Fonts and images)
-
-    while (celosia::platform::poll())
-        celosia::ui::render(window);
-
-    celosia::platform::destroy();
-    celosia::initialize::destroy();
+    return celosia::ui::run("My app", window);
 }
 ```
+`ui::run()` opens the window in the middle of the screen and shows it until it's closed. When it can't be opened, because there's no driver for the graphics card for example, a message says so. The demo is left out this way, `CELOSUI_BUILD_EXAMPLES` turns it back on.
+
 An app builds its whole UI for every frame, and CelosUI finds out what's different from the last one: only those parts of the window are drawn, and nothing at all when it's the same. There's nothing to tell it. Only what an app draws with a callback of its own in the draw list can be anywhere, so a frame with one is drawn as a whole.
 
 Once nothing moves, `platform::poll()` waits for an event before the next one, at most `ui::idle_interval` seconds (0.1), after which the UI is built once to see if the app has something new to show. `ui::wake()` ends the wait right away, from any thread. The animated background and the sliding titles move 15 times a second, and pause while the window isn't focused.
@@ -162,9 +155,9 @@ std::thread([] {
 
 The window opens with its first frame in it. What it shows is ready by then: shaders and images are made on other threads while the app starts, and a frame only waits for the ones it shows. So however many an app has, it doesn't start later.
 
-Input is read right after the last frame showed, so a click or key is on screen with the next one. `platform::low_latency = false` before `create()` lets up to three frames wait in line instead, for a graphics card that can't keep up with the display.
+Input is read right after the last frame showed, so a click or key is on screen with the next one. `platform::low_latency = false` before `ui::run()` lets up to three frames wait in line instead, for a graphics card that can't keep up with the display.
 
-The window stays above others, `platform::topmost = false` before `create()` turns that off.
+The window stays above others, `platform::topmost = false` before `ui::run()` turns that off.
 
 Inside the window, a widget is a call that draws it and says what happened to it:
 ```cpp
@@ -234,7 +227,19 @@ What isn't needed all the time goes in a row that opens, and only runs while it'
 widgets::fold("Advanced", [&] { widgets::slider_float("Softness", &softness, 0.f, 1.f); });
 ```
 
-Where things are:
+### A loop of its own
+An app can also do by itself what `ui::run()` does:
+```cpp
+if (!platform::create("My app", platform::in_the_middle, ui::size))
+    return 1;
+initialize::fonts(); // the default ones, or add your own (see Fonts and images)
+while (platform::poll())
+    ui::render(window);
+platform::destroy();
+initialize::destroy();
+```
+
+### Where things are
 * `ui/ui.h`: the public namespaces (`platform`, `effects`, `resources`, `animations`, `variables`, ...)
 * `ui/types.h`: positions, colors, rectangles and ids (`t_vec2`, `t_color`, `t_rect`, `t_id`)
 * `ui/basics.h`: the small functions for them (`lerp()`, `clamp()`, `rgba()`, `hash()`) and for characters
@@ -361,11 +366,13 @@ It works in rows, lists, popups and disabled scopes like the built-in ones.
 Sizes you draw with are times `style::scale`. `examples/own_widgets/` (`build/celos_own`) has this lamp, a line of values, a rating with stars and a knob, with their test. What `custom()` is made of is in `core/core.h`, for widgets with more than one part like the color picker.
 
 ## The window
-`platform::create()` opens it. Set what you want of these before:
+Set what you want of these before `ui::run()` opens it:
 ```cpp
 celosia::platform::resizable = true;                         // by its edges, and a double click on the titlebar maximizes it
 celosia::style::titlebar::buttons = true;                    // minimize, maximize and close
 celosia::platform::min_size = { 600.f, 420.f };              // the user can't make it smaller
+celosia::ui::size = { 900.f, 600.f };                        // how large it is, on a screen without scaling
+celosia::windows::keep_places();                             // or as large as the user left it, and there, see Settings
 celosia::platform::app_name = "Celos";                       // what the system calls the app, the window's title without it
 celosia::platform::app_id = "com.example.celos";             // and what tells it from others. on linux its .desktop file is called that
 celosia::platform::set_icon({ logo_png, sizeof(logo_png) }); // a png that's compiled in, see Fonts and images
@@ -557,7 +564,7 @@ static std::vector<std::string> recent;
 variables::keep("volume", &volume);
 variables::keep("recent files", &recent);
 variables::keep("accent", &style::general::main_color);
-windows::keep_places(); // where the windows are, before platform::create()
+windows::keep_places(); // where the windows are
 ```
 There's nothing to do when one of them changes. They're compared after every frame, 300 in about a microsecond, and about a second after the last change another thread writes the file, all of it or nothing. What's like it was at first isn't in there, so the next version of the app can start with something else. `variables::reset("volume")` makes it that again, or all of them without a name.
 
@@ -853,7 +860,7 @@ Licenses of what gets compiled in:
 * stb_image: public domain or MIT
 
 The demo's Windows release build doesn't load DLLs from next to the executable, so a DLL someone places there (e.g. in Downloads) can't run inside it. Software using the UI should do the same:
-* call `SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32)` first thing in `main`, see `examples/demo/main.cpp`
+* call `SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32)` first thing in `main`, `ui::run()` does that (unless `platform::own_dlls` says that some come with the app)
 * link the C runtime statically (`/MT`) and pass `/DEPENDENTLOADFLAG:0x800` to the linker, see `cUI.vcxproj` or `CMakeLists.txt`
 
 Release builds also turn on Control Flow Guard (`/guard:cf`) and CET shadow stack support (`/CETCOMPAT`). On Linux the CMake build asks for the usual hardening (stack protector, fortify, full RELRO, non-executable stack, PIE) instead of relying on the compiler defaults.

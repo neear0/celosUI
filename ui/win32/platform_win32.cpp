@@ -109,6 +109,14 @@ static bool create_window(const char* title, t_vec2 pos, t_vec2 size, float zoom
     using namespace celosia;
     if (!celosia_win32::d3d::create_frames(size)) // before the window, which has to be made for them
         return false;
+    const bool in_the_middle = pos.x == FLT_MAX;
+    t_rect work;
+    if (in_the_middle) {
+        POINT mouse = {};
+        GetCursorPos(&mouse);
+        work = platform::screen_at(t_vec2((float)mouse.x, (float)mouse.y)).work;
+        pos = work.min;
+    }
     composed = celosia_win32::d3d::composed();
     hwnd = celosia_win32::window::create(celosia_win32::wide(title).c_str(), pos, size, (platform::topmost ? WS_EX_TOPMOST : 0) | (composed ? WS_EX_NOREDIRECTIONBITMAP : WS_EX_LAYERED), owner, its_state);
     if (!hwnd)
@@ -119,7 +127,9 @@ static bool create_window(const char* title, t_vec2 pos, t_vec2 size, float zoom
     ui::size = size * style::scale;
     window_dpi = GetDpiForWindow(hwnd);
     style::set_scale((float)window_dpi / USER_DEFAULT_SCREEN_DPI * zoom);
-    SetWindowPos(hwnd, nullptr, 0, 0, (int)ui::size.x, (int)ui::size.y, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    if (in_the_middle)
+        pos += larger(t_vec2(), (work.size() - ui::size) * 0.5f);
+    SetWindowPos(hwnd, nullptr, (int)pos.x, (int)pos.y, (int)ui::size.x, (int)ui::size.y, SWP_NOZORDER | SWP_NOACTIVATE);
     MONITORINFOEXW monitor = {};
     monitor.cbSize = sizeof(monitor);
     DEVMODEW mode = {};

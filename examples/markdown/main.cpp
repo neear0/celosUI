@@ -2,10 +2,6 @@
 #include <ui/system/paths.h>
 
 #include <filesystem>
-#ifdef _WIN32
-#include <windows.h>
-#endif
-
 // shows a markdown file, and what's new in it each time it's saved:
 //
 //   celos_markdown README.md
@@ -91,23 +87,9 @@ static void draw_window() {
 }
 
 int main() {
-#ifdef _WIN32
-	SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32); // see examples/demo/main.cpp
-	SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-#endif
-	initialize::context();
 	variables::title = { "celos", "Markdown" };
 	platform::resizable = true;
 	platform::topmost = false;
 	style::titlebar::buttons = true;
-	if (!platform::create("CelosUI Markdown", t_vec2(0.f, 0.f), ui::size))
-		return 1;
-	initialize::fonts();
-
-	while (platform::poll())
-		ui::render(draw_window);
-
-	platform::destroy();
-	initialize::destroy();
-	return 0;
+	return ui::run("CelosUI Markdown", draw_window);
 }

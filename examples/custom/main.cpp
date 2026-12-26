@@ -1,9 +1,5 @@
 #include <ui/ui.h>
 
-#ifdef _WIN32
-#include <windows.h>
-#endif
-
 // CelosUI with a look of its own, nothing in CelosUI is changed for it: a theme in a file (amber.theme), a button that's
 // different in one place, a toggle drawn by the app and widgets that are disabled
 
@@ -58,24 +54,10 @@ static void draw_window() {
 }
 
 int main(int argc, char** argv) {
-#ifdef _WIN32
-	SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32); // see examples/demo/main.cpp
-	SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-#endif
-	initialize::context();
 	variables::title = { "cus", "tom" };
 	style::themes::watch(argc > 1 ? argv[1] : CUSTOM_THEME); // sets it, and again when it's saved. celos_custom <file> shows another one
 	style::drawing::toggle = draw_toggle;
 	platform::resizable = true;
 	platform::min_size = t_vec2(600.f, 420.f);
-	if (!platform::create("CelosUI with a look of its own", t_vec2(0, 0), ui::size))
-		return 1;
-	initialize::fonts();
-
-	while (platform::poll())
-		ui::render(draw_window);
-
-	platform::destroy();
-	initialize::destroy();
-	return 0;
+	return ui::run("CelosUI with a look of its own", draw_window);
 }

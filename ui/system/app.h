@@ -16,6 +16,7 @@ namespace celosia::platform {
 	// "Celos", and which app that is: "com.example.celos", on linux its .desktop file is called that. set them before create(). without a
 	// name it's the title of the window, and that's also what tells it from other apps then
 	inline std::string app_name, app_id;
+	inline bool own_dlls = false; // ui::run() only lets windows load its own ones, nobody can put another next to the program then. this allows those that come with the app
 
 	// one at a time: when the app runs already, its window comes to the front and it gets what this one was started with. this one can end then.
 	// call it first of all, once app_id says which app it is
@@ -106,6 +107,7 @@ namespace celosia::platform {
 	std::string name_of_app();
 	std::string id_of_app();      // letters, digits, dots and lines. what its program is called when the app has none
 	inline const char* notice_opens = "Open"; // some systems have what a click on it does written on a button, for apps in another language
+	inline const char* no_window = "Its window can't be opened. The driver of the graphics card may be missing or too old."; // and what ui::run() says then
 	struct t_shown { // a notification that was sent
 		std::string name;
 		t_notice notice;

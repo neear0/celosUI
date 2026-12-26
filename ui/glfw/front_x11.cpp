@@ -7,6 +7,16 @@
 // starts it. window managers don't let an app do that by itself, the user may be typing somewhere else
 
 #ifdef _WIN32
+#include <windows.h>
+
+bool celosia_glfw::x11::find_pointer(t_vec2* pos) {
+    POINT p;
+    if (!GetCursorPos(&p))
+        return false;
+    *pos = t_vec2((float)p.x, (float)p.y);
+    return true;
+}
+
 void celosia_glfw::x11::show(GLFWwindow* window) { glfwShowWindow(window); }
 void celosia_glfw::x11::user_asked(const std::string&) {}
 void celosia_glfw::x11::activate(GLFWwindow*) {}
@@ -14,6 +24,18 @@ void celosia_glfw::x11::activate(GLFWwindow*) {}
 #define GLFW_EXPOSE_NATIVE_X11
 #include <GLFW/glfw3native.h>
 #include <X11/Xatom.h>
+
+bool celosia_glfw::x11::find_pointer(t_vec2* pos) {
+    if (glfwGetPlatform() != GLFW_PLATFORM_X11)
+        return false;
+    Window window;
+    int x, y, in_x, in_y;
+    unsigned int buttons;
+    if (!XQueryPointer(glfwGetX11Display(), DefaultRootWindow(glfwGetX11Display()), &window, &window, &x, &y, &in_x, &in_y, &buttons))
+        return false;
+    *pos = t_vec2((float)x, (float)y);
+    return true;
+}
 
 static std::string token; // the desktop's for that click
 static bool asked = false;
