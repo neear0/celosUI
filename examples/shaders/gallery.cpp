@@ -1,5 +1,4 @@
 #include "gallery.h"
-#include "../demo/demo.h" // the picture
 
 #include <shaders/aurora.h>
 #include <shaders/dots.h>
@@ -83,7 +82,7 @@ static void glass_box() {
 }
 
 void gallery::images() {
-	resources::images::add("test", demo::image_data::test, demo::image_data::test_size);
+	resources::images::add("test", image_data::test, image_data::test_size);
 }
 
 void gallery::window() {

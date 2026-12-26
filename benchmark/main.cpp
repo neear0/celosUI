@@ -1,4 +1,4 @@
-#include "../examples/demo/demo.h"
+#include "scene.h"
 #include "../examples/shaders/gallery.h"
 #include "allocations.h"
 
@@ -18,14 +18,14 @@
 #include <unistd.h>
 #endif
 
-// what a frame of the demo costs, in a few situations, always the same way: a fixed time step and scripted input, drawn
+// what a frame costs, in a few situations, always the same way: a fixed time step and scripted input, drawn
 // off-screen. draw calls, copied and drawn pixels and allocations don't depend on the machine, CI checks them against limits.txt.
 // most scenes draw all of every frame, which is what the first one of a window takes. in an app only what changed is drawn after
 // that, the ones that say "in parts" do the same
 //
 //   celosui_benchmark                    a table
 //   celosui_benchmark --window           the same in a real window, with what asking the window system costs. leave the mouse alone
-//   celosui_benchmark --start            how long the demo takes from being started to its first frame, in a window
+//   celosui_benchmark --start            how long an app takes from being started to its first frame, in a window
 //   celosui_benchmark --check limits.txt fails when a count went over its limit
 //   celosui_benchmark --save limits.txt  writes the counts as the new limits
 //   celosui_benchmark --capture dir      saves a picture of each scene, to compare before and after a change
@@ -206,7 +206,7 @@ static void table() { // a million rows, sorted and searched
 struct t_scene {
 	const char* name;
 	void (*window)();
-	const char* tab;                 // of the demo
+	const char* tab;                 // of scene::window()
 	std::function<void(int)> input;  // before frame n, counted from the scene's first
 	const style::themes::t_theme* theme = &style::themes::dark;
 	bool parts = false;              // only what changed is drawn, see core/changes.cpp
@@ -245,19 +245,19 @@ static void type(int frame) { // a letter, and then undoing it
 static style::themes::t_theme still; // the dark one without the moving background, which would change all of the window
 
 static const std::vector<t_scene> scenes = {
-	{ "widgets", demo::window, "Widgets", [](int) {} },
-	{ "appearance", demo::window, "Appearance", [](int) {} },
-	{ "moving", demo::window, "Widgets", hover_and_scroll },
-	{ "combo open", demo::window, "Widgets", [](int frame) { click(frame, 5, t_vec2(260.f, 390.f)); } },
+	{ "widgets", scene::window, "Widgets", [](int) {} },
+	{ "appearance", scene::window, "Appearance", [](int) {} },
+	{ "moving", scene::window, "Widgets", hover_and_scroll },
+	{ "combo open", scene::window, "Widgets", [](int frame) { click(frame, 5, t_vec2(260.f, 390.f)); } },
 	{ "20,000 rows", long_list, "", [](int) {} },
 	{ "shaders", gallery::window, "", [](int) { input::add_mouse_pos(t_vec2(120.f, 420.f)); } },
 	{ "list", list, "", scroll },
 	{ "typing", typing, "", type },
-	{ "flat", demo::window, "Widgets", [](int) {}, &style::themes::graphite }, // the first one without any of the effects
-	{ "in parts, flat", demo::window, "Widgets", hover, &style::themes::graphite, true },
-	{ "in parts, glass", demo::window, "Widgets", hover, &still, true },
+	{ "flat", scene::window, "Widgets", [](int) {}, &style::themes::graphite }, // the first one without any of the effects
+	{ "in parts, flat", scene::window, "Widgets", hover, &style::themes::graphite, true },
+	{ "in parts, glass", scene::window, "Widgets", hover, &still, true },
 	{ "in parts, typing", typing, "", type, &style::themes::graphite, true },
-	{ "from the right", demo::window, "Widgets", hover_and_scroll, &style::themes::dark, false, true }, // "moving", mirrored
+	{ "from the right", scene::window, "Widgets", hover_and_scroll, &style::themes::dark, false, true }, // "moving", mirrored
 	{ "answer", answers, "", [](int frame) { came_in = frame % 100 * 6; } }, // with six letters a frame
 	{ "chat", chat, "", [](int frame) { came_in = frame % 100 * 6; } },
 	{ "photos", photos, "", scroll },
@@ -451,7 +451,7 @@ struct t_start { // in ms
 
 static std::filesystem::path start_file() { return std::filesystem::temp_directory_path() / "celosui_start.txt"; }
 
-static int first_frame(t_clock::time_point started) { // what the demo and ui::run() do, in a program of its own that start_costs() starts
+static int first_frame(t_clock::time_point started) { // what an app and ui::run() do, in a program of its own that start_costs() starts
 	t_start times;
 	t_clock::time_point last = started;
 	const auto step = [&last] {
@@ -459,13 +459,13 @@ static int first_frame(t_clock::time_point started) { // what the demo and ui::r
 		return ms(before, last);
 	};
 	times.program = step();
-	demo::images();
+	gallery::images();
 	initialize::fonts();
 	if (!platform::create("CelosUI benchmark", platform::in_the_middle, ui::size))
 		return 1;
 	times.window = step();
 	platform::poll();
-	ui::build(demo::window);
+	ui::build(scene::window);
 	times.build = step();
 	ui::show();
 	times.show = step();
@@ -492,7 +492,7 @@ static int start_costs(const char* program) {
 	for (int i = 0; i < 11; i++) {
 		t_start& t = times.emplace_back();
 		if (!start_again(program) || !(std::ifstream(start_file()) >> t.program >> t.window >> t.build >> t.show)) {
-			fprintf(stderr, "the demo didn't start\n");
+			fprintf(stderr, "it didn't start\n");
 			return 1;
 		}
 	}
@@ -539,7 +539,7 @@ int main(int argc, char** argv) {
 	if (!(windowed ? platform::create("CelosUI benchmark", t_vec2(0, 0), ui::size) : platform::create_offscreen(ui::size)))
 		return 1;
 	initialize::fonts();
-	demo::images();
+	gallery::images();
 	ui::fixed_step = 1.f / 60.f;
 	platform::measure_gpu = draw;
 	if (shaders) {

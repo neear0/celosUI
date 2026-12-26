@@ -1,4 +1,4 @@
-add_executable(celosui_benchmark main.cpp allocations.cpp ../examples/demo/main_window.cpp ../examples/demo/sidebar.cpp ../examples/demo/image_data.cpp ../examples/shaders/gallery.cpp)
+add_executable(celosui_benchmark main.cpp allocations.cpp scene.cpp ../examples/shaders/image_data.cpp ../examples/shaders/gallery.cpp)
 target_link_libraries(celosui_benchmark PRIVATE celosui::celosui)
 foreach(shader aurora dots lens neon relief ripple shine spotlight stripes)
     celosui_add_shader(celosui_benchmark ../examples/shaders/shaders/${shader}.hlsl)
