@@ -82,6 +82,11 @@ static bool leads_on(const t_event& e) {
     return e.kind == t_event::mouse_button || (e.kind == t_event::key && e.down && (e.code == keys::tab || e.code == keys::enter || e.code == keys::escape));
 }
 
+static celosia::input::t_typed held_with(int key, unsigned int character) {
+    using namespace celosia;
+    return { key, character, keys_down[keys::control], keys_down[keys::shift], keys_down[keys::alt], keys_down[keys::super] || keys_down[keys::super + 1] };
+}
+
 bool celosia::input::settled() { return way == 0 && std::none_of(events.begin(), events.end(), leads_on); }
 
 void celosia::input::settle(bool stayed) {
@@ -144,7 +149,7 @@ void celosia::input::new_frame() {
             if (e.down) {
                 keys_pressed[e.code] = true; // a repeat as well
                 keys_pressed_first[e.code] |= !keys_down[e.code];
-                typed_now.push_back({ e.code, 0, keys_down[keys::control], keys_down[keys::shift], keys_down[keys::alt] });
+                typed_now.push_back(held_with(e.code, 0));
             }
             keys_down[e.code] = e.down;
             was_used = true;
@@ -152,7 +157,7 @@ void celosia::input::new_frame() {
         else if (e.kind == t_event::character) {
             if (way > 0)
                 break;
-            typed_now.push_back({ 0, (unsigned int)e.code, keys_down[keys::control], keys_down[keys::shift], keys_down[keys::alt] });
+            typed_now.push_back(held_with(0, (unsigned int)e.code));
             was_used = true;
         }
         else if (e.kind == t_event::focus) {
@@ -195,6 +200,39 @@ bool celosia::input::take(int key) {
         }
     return false;
 }
+
+static bool used_there(const celosia::input::t_typed& typed) { // by a text box, or by what the keyboard is on
+    using namespace celosia;
+    const int key = typed.key;
+    const bool moves = (key >= keys::page_up && key <= keys::down) || key == keys::tab;
+    if (typed.alt || typed.super)
+        return false;
+    if (core::typing()) {
+        if (typed.control)
+            return (moves && key != keys::tab) || key == keys::backspace || key == keys::del || key == keys::insert || key == keys::enter || (key && strchr("ACVXYZ", key));
+        return key < keys::f1 || key >= keys::f1 + 24;
+    }
+    return !typed.control && core::keyboard_nav && (key == keys::tab || (core::keyboard_shows() && (moves || key == keys::enter || key == keys::space)));
+}
+
+bool celosia::input::shortcut(std::string_view keys, bool repeat) {
+    if (typed_now.empty() || core::trial || core::disabled || core::measuring() || shortcuts::picking() || core::popup_level() < core::popup_count())
+        return false;
+    const t_shortcut wanted = shortcuts::read(keys);
+    for (auto it = typed_now.begin(); it != typed_now.end(); ++it) {
+        if (!shortcuts::fits(wanted, *it) || used_there(*it) || (!repeat && !keys_pressed_first[it->key]))
+            continue;
+        const auto next = it + 1;
+        const bool typed = next != typed_now.end() && next->character != 0;
+        if (typed && it->alt) // it was altgr, for a character
+            continue;
+        keys_pressed[it->key] = keys_pressed_first[it->key] = false;
+        typed_now.erase(it, typed ? next + 1 : next);
+        return true;
+    }
+    return false;
+}
+
 const std::string& celosia::input::composition() { return composed.text; }
 int celosia::input::composition_cursor() { return composed.cursor; }
 void celosia::input::composition_marked(int* from, int* to) {

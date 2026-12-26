@@ -737,6 +737,140 @@ static void tray() {
     check(!red.tray(), "it's gone when it isn't asked for anymore");
 }
 
+// keys
+
+static bool same_written(std::initializer_list<const char*> all) {
+    for (const char* text : all)
+        if (shortcuts::written(shortcuts::read(text)) != text) {
+            printf("        %s became %s\n", text, shortcuts::written(shortcuts::read(text)).c_str());
+            return false;
+        }
+    return true;
+}
+
+static void written_keys() {
+    check(same_written({ "Ctrl+S", "Ctrl+Shift+F5", "Alt+Left", "Ctrl++", "Ctrl+Alt+Shift+K", "F24", "K", "5", "+", "Ctrl+,", "Page Up", "Num 5", "Ctrl+Num +", "Shift+Num .", "Ctrl+\xC3\x96", "\xD0\x96", "Esc", "Alt+Enter", "Del" }), "shortcuts are read the way they're written");
+    check(same_written({ (std::string(shortcuts::words.super) + "+Space").c_str() }) && shortcuts::read("super+space") == shortcuts::read("Win + Space") && shortcuts::read("super+space").super, "the windows key has two names");
+    const auto becomes = [](const char* text, const char* to) { return shortcuts::written(shortcuts::read(text)) == to; };
+    check(becomes("ctrl + s", "Ctrl+S") && becomes("CONTROL+shift+delete", "Ctrl+Shift+Del") && becomes(" Return ", "Enter") && becomes("pgup", "Page Up") && becomes("Shift+Ctrl+Escape", "Ctrl+Shift+Esc") && becomes("ctrl+\xC3\xB6", "Ctrl+\xC3\x96") && becomes("numpad0", "Num 0"),
+        "and in the other ways they're usually written");
+    bool none = true;
+    for (const char* text : { "", " ", "Ctrl", "Ctrl+", "Hyper+K", "KK", "F0", "F25", "Ctrl+Shift", "S+Ctrl", "Num", "Num 55", "\xC3", "Ctrl+Ctrl" })
+        none &= shortcuts::read(text).empty() && shortcuts::written(shortcuts::read(text)).empty();
+    check(none, "what isn't one is none");
+    const shortcuts::t_words before = std::exchange(shortcuts::words, { .control = "Strg", .shift = "Umschalt", .del = "Entf", .number = "Ziffernblock" });
+    check(becomes("Ctrl+Shift+Del", "Strg+Umschalt+Entf") && same_written({ "Strg+Umschalt+Entf", "Strg+Ziffernblock +", "Ziffernblock 1" }), "they can be in another language");
+    shortcuts::words = before;
+}
+
+static std::string name; // typed
+
+static void short_ways() { // input::shortcut()
+    static bool boxes, buttons, repeats;
+    boxes = buttons = repeats = false;
+    name.clear();
+    t_page app([] {
+        in_window([] {
+            for (const char* keys : { "Ctrl+S", "Ctrl+Shift+S", "F5", "K", "Space", "Left", "Tab", "Ctrl+Z", "Ctrl+Enter", "Ctrl++", "Ctrl+-", "Ctrl+0", "Ctrl+Alt+Q", "Alt+Q", "Del", "Shift+F5" })
+                if (input::shortcut(keys, repeats))
+                    heard += heard.empty() ? keys : std::string(" ") + keys;
+            if (input::shortcut("/"))
+                core::edit(core::id("Name"));
+            if (buttons && widgets::button("Press"))
+                heard += "pressed";
+            if (boxes)
+                widgets::text_box("Name", &name);
+            if (dialog::begin("Sure?")) {
+                if (input::shortcut("Ctrl+D"))
+                    heard += "in the dialog";
+                widgets::text("Really?");
+                dialog::end();
+            }
+        });
+    });
+    app.press("Ctrl+S");
+    const bool once = took() == "Ctrl+S";
+    app.press("Ctrl+Shift+S");
+    app.press("F5");
+    app.press("K");
+    check(once && took() == "Ctrl+Shift+S F5 K", "a shortcut is heard when exactly its keys are pressed");
+    app.press("Ctrl++");
+    app.press("Ctrl+=");
+    app.press(keys::pad_0 + 11, { keys::control });
+    app.press("Ctrl+-");
+    app.press(keys::pad_0, { keys::control });
+    check(took() == "Ctrl++ Ctrl++ Ctrl+- Ctrl+0", "signs are, wherever they are and whether they need shift, on the number pad too");
+
+    const auto hold = [&app] {
+        for (int i = 0; i < 4; i++) {
+            app.use([] { input::add_key('K', true); });
+            app.frames(1);
+        }
+        app.use([] { input::add_key('K', false); });
+        app.settle();
+    };
+    hold();
+    const bool one = took() == "K";
+    repeats = true;
+    hold();
+    check(one && took() == "K K K K", "held they're heard once, or again and again");
+    repeats = false;
+
+    app.use([] {
+        for (const int key : { (int)keys::control, (int)keys::alt, (int)'Q' })
+            input::add_key(key, true);
+        input::add_char('@');
+        for (const int key : { (int)'Q', (int)keys::alt, (int)keys::control })
+            input::add_key(key, false);
+    });
+    app.settle();
+    const bool typed = took().empty();
+    app.press("Alt+Q");
+    app.press("Ctrl+Alt+Q");
+    check(typed && took() == "Alt+Q Ctrl+Alt+Q", "what's typed with altgr isn't one");
+
+    boxes = true;
+    app.settle();
+    app.click("Name");
+    app.type("k");
+    for (const char* keys : { "K", "Left", "Space", "Del", "Ctrl+Z", "Ctrl+Enter", "Ctrl+S", "F5", "Shift+F5", "Alt+Q" })
+        app.press(keys);
+    check(name == "k" && took() == "Ctrl+S F5 Shift+F5 Alt+Q", "while something is typed the text box has the ones that it needs");
+    app.press("Tab");
+    app.settle();
+    app.press(keys::escape);
+    app.use([] {
+        input::add_key(0xBF, true);
+        input::add_char('/');
+        input::add_key(0xBF, false);
+    });
+    app.settle();
+    app.type("found");
+    check(name == "found", "one can go to a text box, and isn't typed into it");
+    boxes = false;
+    buttons = true;
+    app.settle();
+    took();
+    app.click("Press");
+    const bool pressed = took() == "pressed";
+    app.press("Space");
+    const bool heard_it = took() == "Space";
+    app.press("Tab"); // the ring shows
+    app.press("Space");
+    check(pressed && heard_it && took() == "pressed", "space and the arrows are for what the keyboard is on, once that shows");
+
+    app.press(keys::escape);
+    app.use([] { dialog::open("Sure?"); });
+    app.settle();
+    app.press("Ctrl+S");
+    app.press("Ctrl+D");
+    const bool only = took() == "in the dialog";
+    app.press(keys::escape);
+    app.press("Ctrl+S");
+    app.press("Ctrl+D");
+    check(only && took() == "Ctrl+S", "nothing under a dialog hears of them");
+}
+
 int main(int argc, char** argv) {
     from_the_right = argc > 1 && !strcmp(argv[1], "--from-the-right");
     if (!testing::start({ 800.f, 600.f }))
@@ -753,5 +887,7 @@ int main(int argc, char** argv) {
     icons();
     closing();
     tray();
+    written_keys();
+    short_ways();
     return testing::finish();
 }

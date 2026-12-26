@@ -457,6 +457,32 @@ bool testing::t_app::press(int key, std::initializer_list<int> held, at where) {
     return true;
 }
 
+bool testing::t_app::press(std::string_view text, at where) {
+    const t_shortcut keys = shortcuts::read(text);
+    bool shift = false;
+    const int key = keys.key ? keys.key : shortcuts::key_with(keys.sign, &shift);
+    if (!key)
+        return fail("press: there are no keys called \"" + std::string(text) + "\"", where);
+    if (!there("press", where))
+        return false;
+    to_front();
+    const std::pair<bool, int> held[] = { { keys.super, keys::super }, { keys.control, keys::control }, { keys.alt, keys::alt }, { keys.shift || shift, keys::shift } };
+    for (const bool down : { true, false }) {
+        use([&] {
+            for (const auto& [is, other] : held)
+                if (is && down)
+                    input::add_key(other, true);
+            input::add_key(key, down);
+            for (const auto& [is, other] : held)
+                if (is && !down)
+                    input::add_key(other, false);
+        });
+        step();
+    }
+    settle();
+    return true;
+}
+
 bool testing::t_app::on(const t_what& what, at where) {
     const t_node* node = look(what, "on", where);
     return node && node->state & (accessibility::state_on | accessibility::state_picked | accessibility::state_open);

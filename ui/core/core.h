@@ -125,6 +125,7 @@ namespace celosia::core {
 	void show(t_id surface, const t_rect& rect); // scrolls so that it shows. a list that would stay at its end doesn't that frame
 	inline t_id reached = 0;          // the item add() is true for this frame wherever it is
 	t_id keyboard_item();             // what it's on, whether the ring shows or not, 0 when that's gone or under a popup
+	bool keyboard_shows();            // the ring did in the last frame, so enter, space and the arrows are for what it's on
 
 	// the item being typed into. a click on one with item_text or the keyboard reaching it starts it, a click elsewhere, tab and
 	// escape end it. it gets every other key (input::typed()), so the arrows, enter and space don't move the keyboard then

@@ -431,6 +431,9 @@
     <ClCompile Include="ui\inputsystem.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\shortcuts.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\system\app.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -491,6 +494,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\old_names.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\shortcuts.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\ui.h">
