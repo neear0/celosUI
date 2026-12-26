@@ -25,6 +25,7 @@ struct t_blurred { // the desktop behind it, as the compositor was told last
     t_vec2 size;
 };
 static t_blurred blurred;
+static bool special = false; // not one of the app's own, see x11::special
 static t_vec2 smallest; // what the window manager was told last, see follow_min_size()
 static t_rect told;     // where the window was put last, from here
 
@@ -100,7 +101,7 @@ static bool create_window(const char* title, t_vec2 pos, t_vec2 size, float zoom
 }
 
 static void follow_blur() { // the desktop behind the window is blurred as far as its corners go
-    const t_blurred now = { blur && can_blur && celosia::style::themes::active.effects.glass > 0.f, celosia::style::window::rounding(), window_size };
+    const t_blurred now = { blur && can_blur && !special && celosia::style::themes::active.effects.glass > 0.f, celosia::style::window::rounding(), window_size };
     if (now.on == blurred.on && (!now.on || now.rounding == blurred.rounding && now.size.x == blurred.size.x && now.size.y == blurred.size.y))
         return;
     blurred = now;
@@ -128,6 +129,7 @@ void celosia::platform::set_icon(const t_icon& to) {
 static void finish_window() {
     if (!celosia::platform::icon.rgba.empty())
         wear_icon();
+    special = celosia_glfw::x11::special && celosia_glfw::x11::special(glfw_window);
     input_callbacks(glfw_window);
     celosia_glfw::x11::offer_to_wait(glfw_window);
     celosia_glfw::x11::refuse_drops(glfw_window);
@@ -734,4 +736,4 @@ void celosia::platform::announce(const char* text, bool now) { celosia_glfw::ats
 bool celosia::platform::blur_supported() { return can_blur; } // only known after create(), the compositor is asked once
 void celosia::platform::set_blur(bool enabled) { blur = enabled; } // each window follows with its next frame
 
-static const celosia::ui::t_kept kept(celosia::ui::of_window, glfw_window, iconified, maximized, full, normal_rect, window_pos, window_size, framebuffer_size, last_scale, content_scale, shows_for, visible, to_front, blurred, smallest, told);
+static const celosia::ui::t_kept kept(celosia::ui::of_window, glfw_window, iconified, maximized, full, normal_rect, window_pos, window_size, framebuffer_size, last_scale, content_scale, shows_for, visible, to_front, blurred, special, smallest, told);

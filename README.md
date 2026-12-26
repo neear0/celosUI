@@ -506,7 +506,7 @@ const bool clicked = platform::tray({ .tip = "42 messages", .keeps_running = tru
 });
 if (clicked) platform::show();
 ```
-The system draws the menu, so it looks like those of the other icons there, and gets to know only what changed. It's the app's icon, or one of your own with `.icon`: a `platform::t_icon` that stays where it is, another one shows as soon as it's given. `.keeps_running` makes the user closing the window only hide it. The app then ends with `platform::close()` in the menu, or when Windows shuts down.
+The system draws the menu, so it looks like those of the other icons there, and gets to know only what changed. The bars of small Linux window managers, i3's, polybar or tint2, only have a place for the icon. There the menu and the tip are drawn by CelosUI, in the look of the app. It's the app's icon, or one of your own with `.icon`: a `platform::t_icon` that stays where it is, another one shows as soon as it's given. `.keeps_running` makes the user closing the window only hide it. The app then ends with `platform::close()` in the menu, or when Windows shuts down.
 
 Some desktops open the menu with the left mouse button too, so what a click does should be in it. And some have no place for icons, GNOME without an extension for example: `platform::has_tray()` says whether it shows, and closing the window closes it as usual there. In a test, `app.tray()` has the icon and what's in the menu, and `app.click_tray()`, `app.pick_in_tray("Quit")` and `app.close()` are the user.
 

@@ -17,10 +17,12 @@
 #else
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <X11/extensions/shape.h>
 #include <X11/extensions/sync.h>
 #include "desktop.h"
 #include "giver.h"
 #include "input_method.h"
+#include "small_panel.h"
 #endif
 
 // checks a real window: its size, maximized and full screen, and moving and resizing it with the real mouse. it takes the
@@ -1272,6 +1274,7 @@ static void screen_readers(const t_rect& rect) { // like orca, see screen_reader
 static int told = 0; // how often the user wanted to close it
 static bool has_icon = false, paused = false;
 static std::string seen; // what was clicked or picked
+static const platform::t_icon* own_icon = nullptr; // or the app's
 
 static void draw_outside() {
     draw();
@@ -1279,7 +1282,7 @@ static void draw_outside() {
         told++;
     if (!has_icon)
         return;
-    if (platform::tray({ .tip = paused ? "Paused" : "Runs", .keeps_running = true }, [] {
+    if (platform::tray({ .icon = own_icon, .tip = paused ? "Paused" : "Runs", .keeps_running = true }, [] {
         if (menu::item("_Pause", "Ctrl+P", paused)) {
             paused = !paused;
             seen += "pause ";
@@ -1474,6 +1477,117 @@ static void icon_in_panel(const t_rect& rect) { // the one of the tests' desktop
     report(run(platform::has_tray), "and it's in the next one");
     has_icon = false;
     report(run([] { return !reader->has_icon(); }) && !platform::has_tray(), "until it isn't asked for anymore");
+    shown = draw;
+    settle();
+}
+
+static void icon_in_small_panel(const t_rect& rect) { // one that only has room for a window of the app's
+    if (XGetSelectionOwner(display, XInternAtom(display, "_NET_SYSTEM_TRAY_S0", False)) != None) { // it wouldn't get it back
+        printf("skipped  the icon in a small panel, there's a real one\n");
+        return;
+    }
+    platform::set_window_rect(rect);
+    settle();
+    const auto works = [](const std::string& command) {
+        if (std::system(("xdotool " + command).c_str()))
+            printf("xdotool didn't work\n");
+    };
+    const auto keys = [&](std::initializer_list<const char*> all) {
+        for (const char* const key : all) {
+            works(std::string("key ") + key);
+            settle();
+        }
+    };
+    const auto holds = [] { // the menu has the keyboard, wherever it was
+        const bool taken = XGrabKeyboard(display, DefaultRootWindow(display), False, GrabModeAsync, GrabModeAsync, CurrentTime) == AlreadyGrabbed;
+        if (!taken)
+            XUngrabKeyboard(display, CurrentTime);
+        XSync(display, False);
+        return taken;
+    };
+    const auto covers = [] { // the size of what the menu's window has on the screen
+        Window root, parent, * all = nullptr;
+        unsigned int count = 0;
+        t_vec2 size;
+        XQueryTree(display, DefaultRootWindow(display), &root, &parent, &all, &count);
+        for (unsigned int i = 0; i < count; i++)
+            if (const std::vector<long> kind = property<long>(all[i], "_NET_WM_WINDOW_TYPE"); !kind.empty() && (Atom)kind[0] == XInternAtom(display, "_NET_WM_WINDOW_TYPE_POPUP_MENU", False)) {
+                int bounded, clipped, x, y, clip_x, clip_y;
+                unsigned int width, height, clip_width, clip_height;
+                XShapeQueryExtents(display, all[i], &bounded, &x, &y, &width, &height, &clipped, &clip_x, &clip_y, &clip_width, &clip_height);
+                size = t_vec2((float)width, (float)height);
+            }
+        if (all)
+            XFree(all);
+        return size;
+    };
+    const auto open = [] { return windows::is_open("##menu of the tray"); };
+    const auto change = [](bool comes) {
+        reader->has_panel = comes;
+        reader->change("org.kde.StatusNotifierWatcher", comes);
+    };
+    static const platform::t_icon half = [] {
+        platform::t_icon green(std::vector<unsigned char>(64 * 64 * 4), 64, 64);
+        for (size_t i = 0; i < green.rgba.size(); i += 4)
+            green.rgba[i + 1] = 255, green.rgba[i + 3] = 128;
+        return green;
+    }();
+    change(false);
+    own_icon = &half, has_icon = true, paused = false;
+    seen.clear();
+    shown = draw_outside;
+    settle();
+    const bool alone = !platform::has_tray();
+    auto panel = std::make_unique<t_small_panel>();
+    const auto looks = [&](unsigned long color) {
+        const bool ok = run([&] { return panel->middle() == color; });
+        if (!ok)
+            printf("         it's %lx\n", panel->middle());
+        return ok;
+    };
+    report(alone && run(platform::has_tray) && looks(0x00807F), "a small panel gets an icon the older way, once it's there");
+    move_mouse(t_small_panel::place().center());
+    report(run([] { return windows::is_open("##tip of the tray"); }), "when the mouse rests on it there's its tip");
+    works("click 3");
+    const bool opens = run([&] { return open() && holds(); });
+    settle();
+    const t_vec2 size = covers();
+    report(opens && !windows::is_open("##tip of the tray") && size.x > 50.f && size.x < 400.f && size.y > 50.f && size.y < 300.f, "a right click opens its menu, there's nothing around it");
+    keys({ "Down", "Return" });
+    report(run([] { return paused; }) && run([&] { return !open(); }) && !holds(), "it's used with the keyboard");
+    works("click 3");
+    run([&] { return open() && holds(); });
+    settle();
+    keys({ "Down", "Down", "Right", "Return" });
+    report(run([] { return seen == "pause the end "; }) && run([&] { return !open(); }), "and has others in it");
+    works("click 3");
+    run([&] { return open() && holds(); });
+    settle();
+    const float gap = whole((style::titlebar::height - style::titlebar::button_size) * 0.5f) + style::titlebar::button_size * 0.5f;
+    click(t_vec2(rect.max.x - gap, rect.min.y + gap)); // that hides the window
+    report(run([&] { return !open(); }) && !run(platform::hidden, 0.3f) && seen == "pause the end ", "a click anywhere else only closes it");
+    platform::hide();
+    run([] { return !shows(); });
+    click(t_small_panel::place().center());
+    report(run([] { return shows() && input::focused(); }) && seen == "pause the end click ", "a click brings a hidden window back");
+
+    panel.reset();
+    report(run([] { return !platform::has_tray(); }), "it's gone along with the panel");
+    panel = std::make_unique<t_small_panel>(true);
+    report(run(platform::has_tray) && looks(0x80008000), "the next one has it see-through");
+    panel->throws_out = true;
+    panel.reset();
+    const bool out = run([] { return !platform::has_tray(); });
+    panel = std::make_unique<t_small_panel>();
+    report(out && run(platform::has_tray), "a panel may also throw it out before it ends");
+    change(true);
+    const bool moved = run([&] { return reader->has_icon() && panel->icon == None; }) && platform::has_tray();
+    change(false);
+    report(moved && run([&] { return panel->icon != None; }) && run(platform::has_tray), "one that asks the app about it is better, as long as there is one");
+    has_icon = false;
+    report(run([&] { return panel->icon == None; }) && !platform::has_tray(), "until it isn't asked for anymore");
+    change(true);
+    own_icon = nullptr;
     shown = draw;
     settle();
 }
@@ -1829,6 +1943,7 @@ int main() {
     files_elsewhere(rect);
     given_files(rect);
     icon_in_panel(rect);
+    icon_in_small_panel(rect);
     screen_readers(rect);
 #endif
     several_windows(rect);

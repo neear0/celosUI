@@ -48,6 +48,18 @@ void celosia_glfw::x11::keep_above(GLFWwindow* window, GLFWwindow* other) {
         XSetTransientForHint(glfwGetX11Display(), glfwGetX11Window(window), glfwGetX11Window(other));
 }
 
+std::vector<t_rect> celosia_glfw::x11::rows_of(const t_rect& rect, int radius) { // they stay inside of the curve
+    std::vector<t_rect> out;
+    radius = smaller(radius, (int)smaller(rect.width(), rect.height()) / 2);
+    for (int y = 0; y < radius; y++) {
+        const float dy = radius - y - 0.5f, inset = ceilf(radius - sqrtf(radius * radius - dy * dy));
+        out.emplace_back(rect.min.x + inset, rect.min.y + y, rect.max.x - inset, rect.min.y + y + 1.f);
+        out.emplace_back(rect.min.x + inset, rect.max.y - 1.f - y, rect.max.x - inset, rect.max.y - y);
+    }
+    out.emplace_back(rect.min.x, rect.min.y + radius, rect.max.x, rect.max.y - radius);
+    return out;
+}
+
 static Atom blur_atom(Display* display, bool create) {
     return XInternAtom(display, "_KDE_NET_WM_BLUR_BEHIND_REGION", create ? False : True);
 }
@@ -86,19 +98,12 @@ void celosia_glfw::x11::set_blur(GLFWwindow* window, bool enabled, float roundin
         return;
     }
 
-    // rounded corners as one rectangle per row of pixels in them, kept inside the window's own curve
     int width, height;
     glfwGetWindowSize(window, &width, &height);
-    const int radius = smaller((int)rounding, smaller(width, height) / 2);
     std::vector<long> region; // xlib wants format 32 properties as longs
-    for (int y = 0; y < radius; y++) {
-        const float dy = radius - y - 0.5f;
-        const int inset = (int)ceilf(radius - sqrtf(radius * radius - dy * dy));
-        region.insert(region.end(), { inset, y, width - inset * 2, 1 });
-        region.insert(region.end(), { inset, height - 1 - y, width - inset * 2, 1 });
-    }
-    if (radius > 0)
-        region.insert(region.end(), { 0, radius, width, height - radius * 2 });
+    if (rounding >= 1.f)
+        for (const t_rect& row : rows_of(t_rect(0.f, 0.f, (float)width, (float)height), (int)rounding))
+            region.insert(region.end(), { (long)row.min.x, (long)row.min.y, (long)row.width(), (long)row.height() });
 
     const long whole_window = 0; // the property needs some data to point at even when it's empty
     XChangeProperty(display, handle, atom, XA_CARDINAL, 32, PropModeReplace,

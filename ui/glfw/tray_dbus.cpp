@@ -1,9 +1,11 @@
 #include "desktop.h"
+#include "tray.h"
 #include <algorithm>
 #include <mutex>
 
 // an icon next to the clock on linux. the desktop asks the app about it, over a connection of its own: it's gone when that is closed.
 // what it looks like and what's done with it is a StatusNotifierItem, and its menu a com.canonical.dbusmenu, which the desktop draws.
+// panels that only know the older way get it by x11, see tray_x11.cpp
 
 using namespace celosia;
 using namespace celosia_glfw::dbus;
@@ -17,7 +19,9 @@ static std::mutex& guard = *new std::mutex; // of the next ones
 static std::shared_ptr<const platform::t_tray_look>& look = *new std::shared_ptr<const platform::t_tray_look>;
 static uint32_t registering = 0, looking = 0; // calls that aren't answered yet
 static uint32_t version = 1;                  // of the menu
-static bool known = false;                    // the panel has it
+static bool known = false;                    // whoever keeps the icons of the panels has it
+static bool shows = false, docks = false;     // and there's a panel that shows it, or none, so it's for an older one
+static bool in_older = false;                 // and that has it
 static t_connection& bus = *new t_connection;
 
 static int number_of(const menu::t_entry& entry) { return larger((int)(entry.id & 0x7FFFFFFF), 1); } // in the menu, 0 is all of it
@@ -181,8 +185,8 @@ static void refuse(const t_message& call, const char* why) {
         bus.send(answer_to(call, why));
 }
 
-static void clicked_with(std::string token) { // a window may come up by it
-    ui::call([token = std::move(token)] { celosia_glfw::x11::user_asked(token); });
+void celosia_glfw::tray::clicked_with(std::string token) {
+    ui::call([token = std::move(token)] { x11::user_asked(token); });
 }
 
 static void menu_event(t_reader& in, const std::vector<menu::t_entry>& entries) { // isvu
@@ -198,7 +202,7 @@ static void menu_event(t_reader& in, const std::vector<menu::t_entry>& entries) 
     const auto one = std::find_if(entries.begin(), entries.end(), [number](const menu::t_entry& entry) { return number_of(entry) == number; });
     if (one == entries.end() || !one->enabled || one->line || one->opens)
         return;
-    clicked_with(time ? "_TIME" + std::to_string(time) : "");
+    celosia_glfw::tray::clicked_with(time ? "_TIME" + std::to_string(time) : "");
     platform::tray_picked(one->id);
 }
 
@@ -294,18 +298,31 @@ static void take_call(const t_message& call) {
     else if (in_menu)
         take_menu_call(call, *of);
     else if (call.member == "Activate") {
-        clicked_with("");
+        celosia_glfw::tray::clicked_with("");
         platform::tray_clicked();
         send_answer(call, "", out);
     }
     else if (call.member == "ProvideXdgActivationToken") { // the click comes right after it
-        clicked_with(std::string(in.text()));
+        celosia_glfw::tray::clicked_with(std::string(in.text()));
         send_answer(call, "", out);
     }
     else if (call.member == "ContextMenu" || call.member == "SecondaryActivate" || call.member == "Scroll")
         send_answer(call, "", out);
     else
         refuse(call, "UnknownMethod");
+}
+
+static void has_it(bool now) { // with the guard. the panel does
+    shows = now;
+    docks = !now;
+    celosia_glfw::tray::dock(now ? nullptr : look);
+    platform::tray_there(shows || in_older);
+}
+
+void celosia_glfw::tray::docked(bool now) {
+    const std::lock_guard lock(guard);
+    in_older = now;
+    platform::tray_there(shows || in_older);
 }
 
 static void enter() { // with the guard. the panel gets the icon
@@ -325,28 +342,28 @@ static void take(t_message& message) {
     t_reader in = { .bytes = message.body };
     const bool answers = message.type == t_message::answer || message.type == t_message::error;
     if (message.type == t_message::gone)
-        platform::tray_there(known = false);
+        has_it(known = false);
     else if (answers && message.answers == registering) {
         registering = 0;
         known = message.type == t_message::answer;
         if (!known)
-            platform::tray_there(false);
+            has_it(false);
     }
     else if (answers && message.answers == looking) {
         looking = 0;
         std::string_view type = message.type == t_message::answer ? in.signature() : std::string_view();
-        platform::tray_there(known && (type != "b" || in.number<uint32_t>()));
+        has_it(known && (type != "b" || in.number<uint32_t>()));
     }
     else if (message.type != t_message::signal)
         return;
     else if (message.member == "StatusNotifierHostRegistered")
-        platform::tray_there(known);
+        has_it(known);
     else if (message.member == "NameOwnerChanged" && in.text() == watcher) { // the panel started again, or it's gone
         in.text();
         if (!in.text().empty())
             enter();
         else
-            platform::tray_there(known = false);
+            has_it(known = false);
     }
 }
 
@@ -363,9 +380,10 @@ static void tell(const char* path, const char* interface, const char* member, co
 
 static void end() {
     bus.close(); // the panel hears of it
+    celosia_glfw::tray::undock();
     const std::lock_guard lock(guard);
     look = nullptr;
-    known = false;
+    known = shows = docks = in_older = false;
     registering = looking = 0;
     platform::tray_there(false);
 }
@@ -377,11 +395,15 @@ void celosia::platform::show_tray(const std::shared_ptr<const t_tray_look>& now)
     const std::shared_ptr<const t_tray_look> before = std::exchange(look, now);
     const bool heard = known || registering;
     version++;
+    if (docks)
+        celosia_glfw::tray::dock(now);
     lock.unlock();
     if (!before) {
         at_end(end);
-        if (!bus.open(session_address(), take))
-            return;
+        if (!bus.open(session_address(), take)) {
+            lock.lock();
+            return has_it(false);
+        }
         bus.watch_name(watcher);
         bus.watch(std::string("sender='") + watcher + "',member='StatusNotifierHostRegistered'");
         lock.lock();
