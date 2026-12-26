@@ -622,6 +622,121 @@ static void closing() {
     check(other.close() && closed(other), "and when nobody asks");
 }
 
+static bool has_icon, paused;
+static int level, messages;
+
+static std::string written(const platform::t_tray_look* look) { // its menu
+    std::string out;
+    for (const menu::t_entry& entry : look ? look->entries : std::vector<menu::t_entry>()) {
+        out += (out.empty() ? "" : ", ") + std::string((size_t)entry.level, '>') + (entry.line ? "-" : entry.label) + (entry.shortcut.empty() ? "" : " " + entry.shortcut);
+        out += std::string(entry.checked ? " on" : "") + (entry.enabled ? "" : " off") + (entry.opens ? ":" : "");
+    }
+    return out;
+}
+
+static void tray() {
+    paused = has_icon = false;
+    level = 1, messages = 0;
+    t_page app([] {
+        in_window([] {
+            widgets::text(paused ? "Paused" : "Runs");
+            if (widgets::button("Another"))
+                windows::open("Another", { 400.f, 300.f }, [] { in_window([] { widgets::button(platform::has_tray() ? "Something" : "No icon"); }); });
+        });
+        if (!has_icon)
+            return;
+        const std::string tip = std::to_string(messages) + " messages";
+        const bool clicked = platform::tray({ .tip = tip.c_str(), .keeps_running = true }, [] {
+            if (menu::item("Show"))
+                platform::show();
+            if (menu::item("Pause", "Ctrl+P", paused))
+                paused = !paused;
+            if (menu::sub("Level##of it")) {
+                for (int i = 0; i < 3; i++)
+                    if (menu::item(("Level " + std::to_string(i)).c_str(), nullptr, level == i))
+                        level = i;
+                if (menu::sub("More")) {
+                    if (menu::item("The end"))
+                        heard += "the end";
+                    menu::end();
+                }
+                menu::end();
+            }
+            menu::separator();
+            if (menu::item("Never", nullptr, false, false))
+                heard += "never";
+            if (menu::item("Quit"))
+                platform::close();
+        });
+        if (clicked) {
+            heard += "clicked";
+            platform::show();
+        }
+    });
+    const auto is = [&app](bool (*what)()) {
+        bool out = false;
+        app.use([&] { out = what(); });
+        return out;
+    };
+    check(!app.tray() && !is(platform::has_tray), "there's no icon next to the clock on its own");
+    has_icon = true;
+    app.settle();
+    check(app.tray() && app.tray()->tip == "0 messages" && is(platform::has_tray), "there is while it's asked for");
+    check(written(app.tray()) == "Show, Pause Ctrl+P, Level:, >Level 0, >Level 1 on, >Level 2, >More:, >>The end, -, Never off, Quit", "its menu is written like any other one");
+    const platform::t_tray_look* const before = app.tray();
+    app.frames(5);
+    check(app.tray() == before, "the system is only told when something changes");
+    app.pick_in_tray("Pause");
+    check(paused && app.has("Paused") && written(app.tray()).starts_with("Show, Pause Ctrl+P on,") && took().empty(), "what's picked in it happens, and shows in it");
+    app.pick_in_tray("Level 2");
+    app.pick_in_tray("The end");
+    check(level == 2 && written(app.tray()).find("Level 1, >Level 2 on") != std::string::npos && took() == "the end", "in a menu inside of it too");
+    app.use([before] {
+        for (const menu::t_entry& entry : platform::tray_look()->entries)
+            if (entry.label == "Never")
+                platform::tray_picked(entry.id);
+    });
+    app.settle();
+    messages = 3;
+    app.settle();
+    check(took().empty() && app.tray()->tip == "3 messages", "what can't be picked isn't");
+    app.click_tray();
+    check(took() == "clicked" && !is(platform::hidden), "a click arrives");
+
+    app.click("Another");
+    check(app.tray() && app.is_open("Another") && app.window("Another").has("Something"), "another window's frames don't take it away, and know about it");
+    check(!app.close() && is(platform::hidden) && !is(platform::closed), "closing the window hides it");
+    app.pick_in_tray("Pause");
+    app.frames(3);
+    check(!paused && is(platform::hidden) && app.tray(), "the app goes on");
+    app.click_tray();
+    check(!is(platform::hidden) && app.has("Runs") && app.window("Another").has("Something"), "until it's shown again");
+    app.close();
+    app.pick_in_tray("Show");
+    check(!is(platform::hidden) && took() == "clicked", "from the menu too");
+    check(app.window("Another").close() && !app.is_open("Another"), "another window of the app closes as always");
+    app.pick_in_tray("Quit");
+    check(is(platform::closed), "and the menu can end the app");
+
+    t_page other([] {
+        in_window([] {});
+        if (has_icon)
+            platform::tray();
+    });
+    check(other.tray() && other.tray()->entries.empty() && other.tray()->icon.rgba.empty(), "without a menu there's only the icon");
+    static const platform::t_icon icon({ 255, 0, 0, 255 }, 1, 1);
+    t_page red([] {
+        in_window([] {});
+        if (has_icon)
+            platform::tray({ .icon = &icon, .tip = "red" });
+    });
+    check(red.tray()->icon.rgba == icon.rgba, "of its own");
+    check(red.close(), "the window closes with it unless the app wants to go on");
+    has_icon = false;
+    red.settle();
+    check(!red.tray(), "it's gone when it isn't asked for anymore");
+}
+
 int main(int argc, char** argv) {
     from_the_right = argc > 1 && !strcmp(argv[1], "--from-the-right");
     if (!testing::start({ 800.f, 600.f }))
@@ -637,5 +752,6 @@ int main(int argc, char** argv) {
     calls();
     icons();
     closing();
+    tray();
     return testing::finish();
 }

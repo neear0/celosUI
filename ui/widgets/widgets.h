@@ -338,6 +338,24 @@ namespace celosia::menu {
 	bool sub(const char* label); // another menu next to it, opened by the mouse being on it, a click or the right arrow
 	void separator();
 	void end(); // for each that returned true
+
+	// a menu that the system shows, see platform::tray(). item() and the others write down what's in it while there's one of these
+	struct t_entry {
+		std::string label, shortcut;
+		t_id id = 0;
+		int level = 0;      // how many it's inside of
+		bool checked = false, enabled = true;
+		bool line = false;  // a separator
+		bool opens = false; // the ones after it that are a level deeper are in it
+	};
+	struct t_outside {
+		std::vector<t_entry>* entries = nullptr; // null only finds out whether they're the same as before
+		t_id picked = 0; // that one says that it was
+		t_id all = 0;    // a number for everything in it
+		int level = 0, lines = 0;
+		t_id inside[8] = {};
+	};
+	inline t_outside* outside = nullptr;
 }
 
 // a window in the middle that has to be answered, the ones under it can't be used until then. open() and begin() go by the

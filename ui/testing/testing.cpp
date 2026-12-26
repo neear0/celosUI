@@ -334,6 +334,36 @@ bool testing::t_app::click_notice(std::string_view name, int button, at where) {
     return true;
 }
 
+const platform::t_tray_look* testing::t_app::tray() {
+    const platform::t_tray_look* out = nullptr;
+    first().use([&out] { out = platform::tray_look().get(); });
+    return out;
+}
+
+bool testing::t_app::click_tray(at where) {
+    if (!tray())
+        return fail("click_tray: there's no icon", where);
+    first().use([] { platform::tray_clicked(); });
+    settle();
+    return true;
+}
+
+bool testing::t_app::pick_in_tray(std::string_view label, at where) {
+    const platform::t_tray_look* const look = tray();
+    if (!look)
+        return fail("pick_in_tray: there's no icon", where);
+    for (const menu::t_entry& entry : look->entries) {
+        if (entry.label != label || entry.line || entry.opens)
+            continue;
+        if (!entry.enabled)
+            return fail("pick_in_tray: \"" + entry.label + "\" is disabled", where);
+        first().use([&entry] { platform::tray_picked(entry.id); });
+        settle();
+        return true;
+    }
+    return fail("pick_in_tray: there's no \"" + std::string(label) + "\"", where);
+}
+
 bool testing::t_app::close() {
     bool closes = false;
     use([&closes] {

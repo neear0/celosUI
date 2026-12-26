@@ -1270,10 +1270,31 @@ static void screen_readers(const t_rect& rect) { // like orca, see screen_reader
 // what the app has outside of its window. on windows notifications come up in different ways, or not at all where nobody would see them
 
 static int told = 0; // how often the user wanted to close it
+static bool has_icon = false, paused = false;
+static std::string seen; // what was clicked or picked
+
 static void draw_outside() {
     draw();
-    if (platform::stay_open(true))
+    if (platform::stay_open(!has_icon))
         told++;
+    if (!has_icon)
+        return;
+    if (platform::tray({ .tip = paused ? "Paused" : "Runs", .keeps_running = true }, [] {
+        if (menu::item("_Pause", "Ctrl+P", paused)) {
+            paused = !paused;
+            seen += "pause ";
+        }
+        if (menu::sub("More")) {
+            if (menu::item("The end"))
+                seen += "the end ";
+            menu::end();
+        }
+        menu::separator();
+        menu::item("Never", nullptr, false, false);
+    })) {
+        seen += "click ";
+        platform::show();
+    }
 }
 
 static void going_away(const t_rect& rect) {
@@ -1315,6 +1336,24 @@ static void going_away(const t_rect& rect) {
     report(run([] { return told == 2; }), "also from the taskbar");
 #endif
 
+    has_icon = true;
+    const bool there = run(platform::has_tray);
+#ifdef _WIN32
+    report(true, there ? "there's an icon next to the clock" : "there's no place for an icon next to the clock here");
+#else
+    report(there, "there's an icon next to the clock");
+#endif
+    if (there) {
+        click(close_button);
+        report(run([] { return !shows(); }) && platform::hidden() && platform::poll(), "with that one the window's button only hides it");
+#ifdef _WIN32
+        report(SendMessageW((HWND)platform::native_window(), WM_QUERYENDSESSION, 0, 0) == TRUE, "but windows can shut down");
+#endif
+        platform::show();
+        run([] { return shows() && input::focused(); });
+    }
+    has_icon = false;
+    report(run([] { return !platform::has_tray(); }), "it's gone when nobody asks for it anymore");
     shown = draw;
     settle();
 }
@@ -1383,6 +1422,62 @@ static void notices(const t_rect& rect) {
     report(reader->asks(app + "0 \"\" \"The last one\" \"\" [\"default\", \"Open\"] [urgency=1, " + icon + "] -1)"), "one from right before the app ends still shows");
 #endif
 }
+
+#ifndef _WIN32
+static void icon_in_panel(const t_rect& rect) { // the one of the tests' desktop
+    platform::set_window_rect(rect);
+    settle();
+    const auto is = [](const std::string& what, const std::string& should) {
+        if (what != should)
+            printf("         it's %s\n", what.c_str());
+        return what == should;
+    };
+    has_icon = true, paused = false;
+    shown = draw_outside;
+    report(run(platform::has_tray) && reader->asks("RegisterStatusNotifierItem(\"/StatusNotifierItem\")"), "the panel gets an icon");
+    const std::string empty = "\"\"";
+    report(is(reader->icon_is("ToolTip"), "(\"\" [] \"Runs\" \"\")") && is(reader->icon_is("Id"), "\"celosui.checks\"") && is(reader->icon_is("Title"), "\"CelosUI window checks\"") && is(reader->icon_is("Menu"), "\"/StatusNotifierItem/menu\"")
+        && is(reader->icon_is("Nothing"), "org.freedesktop.DBus.Error.InvalidArgs"), "with what the app says about it");
+    const std::string sizes = reader->icon_is("IconPixmap");
+    report(sizes.starts_with("[(16 16 ") && sizes.find("(22 22 ") != std::string::npos && sizes.find("(64 64 ") != std::string::npos, "in the sizes that panels have");
+    const std::string menu = reader->menu();
+    std::vector<int> numbers; // of the ones in it
+    for (size_t at = menu.find('('); at != std::string::npos; at = menu.find('(', at + 1))
+        numbers.push_back(atoi(menu.c_str() + at + 1));
+    report(numbers.size() == 6 && numbers[0] == 0 && is(menu.substr(menu.find('(')), "(0 [children-display=\"submenu\"] [(" + std::to_string(numbers.size() > 1 ? numbers[1] : 0) + " [label=\"__Pause\", enabled=1, shortcut=[[\"Control\", \"P\"]]] []), ("
+        + std::to_string(numbers.size() > 2 ? numbers[2] : 0) + " [children-display=\"submenu\", label=\"More\", enabled=1] [(" + std::to_string(numbers.size() > 3 ? numbers[3] : 0) + " [label=\"The end\", enabled=1] [])]), ("
+        + std::to_string(numbers.size() > 4 ? numbers[4] : 0) + " [type=\"separator\"] []), (" + std::to_string(numbers.size() > 5 ? numbers[5] : 0) + " [label=\"Never\", enabled=0] [])])"), "and its menu");
+    if (numbers.size() != 6)
+        numbers.resize(6);
+    report(reader->menu(0, 1).find("The end") == std::string::npos && reader->menu(numbers[2]).find("The end") != std::string::npos && is(reader->menu(1), "org.freedesktop.DBus.Error.InvalidArgs"), "all of it or only a part");
+
+    reader->news();
+    seen.clear();
+    reader->pick_in_menu(numbers[1]);
+    std::string news;
+    report(run([] { return paused; }) && run([&] { news += reader->news(); return news == "NewToolTip LayoutUpdated "; }) && is(reader->icon_is("ToolTip"), "(\"\" [] \"Paused\" \"\")") && reader->menu().find("toggle-type=\"checkmark\", toggle-state=1") != std::string::npos,
+        "what's picked happens, and the panel hears what changed");
+    reader->pick_in_menu(numbers[3]);
+    reader->pick_in_menu(numbers[5]);
+    settle();
+    report(is(seen, "pause the end "), "in a menu in it too, but not what can't be picked");
+    platform::hide();
+    run([] { return !shows(); });
+    reader->click_icon();
+    report(run([] { return shows() && input::focused(); }) && is(seen, "pause the end click "), "a click brings a hidden window back");
+
+    reader->has_panel = false;
+    reader->change("org.kde.StatusNotifierWatcher", false);
+    report(run([] { return !platform::has_tray(); }), "the app knows when there's no panel anymore");
+    reader->has_panel = true;
+    reader->change("org.kde.StatusNotifierWatcher", true);
+    report(run(platform::has_tray), "and it's in the next one");
+    has_icon = false;
+    report(run([] { return !reader->has_icon(); }) && !platform::has_tray(), "until it isn't asked for anymore");
+    shown = draw;
+    settle();
+}
+#endif
 
 int main() {
 #ifdef _WIN32
@@ -1733,6 +1828,7 @@ int main() {
     files_to_pick(rect);
     files_elsewhere(rect);
     given_files(rect);
+    icon_in_panel(rect);
     screen_readers(rect);
 #endif
     several_windows(rect);
