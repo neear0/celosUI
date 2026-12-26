@@ -1,0 +1,28 @@
+#pragma code_page(65001)
+LANGUAGE 0, 0
+@icon@
+1 VERSIONINFO
+FILEVERSION @numbers@
+PRODUCTVERSION @numbers@
+FILEOS 0x40004
+FILETYPE 1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "000004b0"
+        BEGIN
+            VALUE "FileDescription", "@name@"
+            VALUE "ProductName", "@name@"
+            VALUE "Comments", "@about@"
+            VALUE "CompanyName", "@publisher@"
+            VALUE "FileVersion", "@version@"
+            VALUE "ProductVersion", "@version@"
+            VALUE "InternalName", "@target@"
+            VALUE "OriginalFilename", "@target@.exe"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0, 1200
+    END
+END

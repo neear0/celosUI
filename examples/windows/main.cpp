@@ -107,8 +107,6 @@ static void draw_notes() {
 }
 
 int main() {
-	platform::app_name = "Notes";
-	platform::app_id = "celosui.notes";
 	if (platform::runs_already()) // next to the clock maybe, its window shows now
 		return 0;
 	variables::title = { "celos", "Notes" };

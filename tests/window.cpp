@@ -1664,12 +1664,26 @@ static void whole_window() {
     if (!there && ++frames < 100)
         return;
     report(there, "it opens in the middle of the screen");
+#ifndef _WIN32
+    Display* const own = XOpenDisplay(nullptr);
+    Atom type;
+    int format;
+    unsigned long count = 0, left;
+    unsigned char* size = nullptr;
+    XGetWindowProperty(own, (Window)platform::native_window(), XInternAtom(own, "_NET_WM_ICON", False), 0, 2, False, XA_CARDINAL, &type, &format, &count, &left, &size);
+    report(count == 2 && ((const unsigned long*)size)[0] == 64 && ((const unsigned long*)size)[1] == 64, "with the icon that's compiled in");
+    if (size)
+        XFree(size);
+    XCloseDisplay(own);
+#endif
     platform::close();
 }
 
 static int whole_app() { // --whole, one that's nothing but ui::run()
     platform::app_id = "celosui.whole";
     ui::size = t_vec2(420.f, 320.f);
+    const std::vector<unsigned char> icon = resources::images::png(std::vector<unsigned char>(64 * 64 * 4, 255), 64, 64);
+    platform::icon_png = icon;
     const int ended = ui::run("CelosUI whole", whole_window);
     return ended ? ended : broken;
 }

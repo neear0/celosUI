@@ -1,0 +1,10 @@
+#include <ui/ui.h>
+@icon@
+// written by celosui_app(), what the app is called is there before main() begins
+[[maybe_unused]] static const bool told = [] {
+    using namespace celosia;
+    platform::app_name = "@name@";
+    platform::app_id = "@app_ID@";
+    platform::app_version = "@version@";
+@more@    return true;
+}();
