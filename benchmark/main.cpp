@@ -178,6 +178,31 @@ static void photos() { // four thousand, though only forty of them are different
 	window::end();
 }
 
+static void table() { // a million rows, sorted and searched
+	struct t_file { std::string name; int64_t size; int days; bool star; };
+	static std::vector<t_file> files = [] {
+		std::vector<t_file> out;
+		for (int i = 0; i < 1000000; i++)
+			out.push_back({ "file " + std::to_string(i), (int64_t)i * 7919 % 1000003, i % 3000, i % 7 == 0 });
+		return out;
+	}();
+	static std::string columns = "\"Size\" down";
+	static widgets::t_picked_rows picked;
+	window::begin("table", t_vec2(0.f, 0.f), ui::size);
+	render::titlebar();
+	render::groupbox::area(t_rect(t_vec2(0.f, style::titlebar::height), ui::size));
+	render::groupbox::begin("A million rows", "", render::groupbox::fullscreen);
+	const style::scoped at_once(widgets::table_reads, 10.f); // what's measured is a frame after that
+	widgets::table("Files", files, {
+		{ "Name", &t_file::name, { .key = true } },
+		{ "Size", &t_file::size, { .unit = " bytes" } },
+		{ "Days", &t_file::days, { .faint = true } },
+		{ "Star", &t_file::star },
+	}, { .picked = &picked, .find = "file 9", .columns = &columns });
+	render::groupbox::end();
+	window::end();
+}
+
 struct t_scene {
 	const char* name;
 	void (*window)();
@@ -236,6 +261,7 @@ static const std::vector<t_scene> scenes = {
 	{ "answer", answers, "", [](int frame) { came_in = frame % 100 * 6; } }, // with six letters a frame
 	{ "chat", chat, "", [](int frame) { came_in = frame % 100 * 6; } },
 	{ "photos", photos, "", scroll },
+	{ "table", table, "", scroll },
 };
 
 struct t_result {
