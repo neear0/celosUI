@@ -3,6 +3,9 @@
 #include "../system/paths.h"
 #include "../system/saved.h"
 #include <fstream>
+#if defined(_MSC_VER) && defined(_DEBUG)
+#include <crtdbg.h>
+#endif
 
 // what's on screen is known from what the ui tells screen readers (accessibility.h), so a widget that can be read can be
 // tested. the mouse and the keyboard go through input::add_*() like the real ones
@@ -39,7 +42,17 @@ static std::string quoted(const testing::t_what& what) {
     return "\"" + std::string(what.name) + "\"" + (what.role ? std::string(" (") + role_name(*what.role) + ")" : std::string());
 }
 
+static void never_wait() { // a debug build of visual c++ opens a window when it finds a mistake, like an index past the end, and goes on once somebody answers. nobody does on a server
+#if defined(_MSC_VER) && defined(_DEBUG)
+    for (const int kind : { _CRT_WARN, _CRT_ERROR, _CRT_ASSERT }) {
+        _CrtSetReportMode(kind, _CRTDBG_MODE_FILE | _CRTDBG_MODE_DEBUG);
+        _CrtSetReportFile(kind, _CRTDBG_FILE_STDERR);
+    }
+#endif
+}
+
 bool celosia::testing::start(t_vec2 size) {
+    never_wait();
     initialize::context();
     ui::size = first_size = size;
     if (!platform::create_offscreen(size)) {
