@@ -446,6 +446,9 @@
     <ClCompile Include="ui\system\app.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\system\as_text.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\system\file_window.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -461,7 +464,16 @@
     <ClCompile Include="ui\system\notices.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\system\own_folder.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\system\paths.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\system\saved.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\system\settings.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ui\system\starts.cpp">
@@ -619,6 +631,9 @@
     <ClInclude Include="ui\system\app.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="ui\system\as_text.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="ui\system\files.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -629,6 +644,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\system\paths.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\system\saved.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\system\settings.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\system\starts.h">

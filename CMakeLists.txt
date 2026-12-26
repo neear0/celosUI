@@ -169,12 +169,16 @@ set(celosui_sources
     ui/style/theme_setup.cpp
     ui/style/tokens.cpp
     ui/system/app.cpp
+    ui/system/as_text.cpp
     ui/system/files.cpp
     ui/system/folders.cpp
     ui/system/file_window.cpp
     ui/system/hotkeys.cpp
     ui/system/notices.cpp
+    ui/system/own_folder.cpp
     ui/system/paths.cpp
+    ui/system/saved.cpp
+    ui/system/settings.cpp
     ui/system/starts.cpp
     ui/system/take_files.cpp
     ui/system/tray.cpp

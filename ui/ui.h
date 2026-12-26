@@ -40,6 +40,7 @@
 #include "effects/effects.h"
 #include "system/app.h"
 #include "system/files.h"
+#include "system/settings.h"
 #include "tools/tools.h"
 #include "old_names.h"
 

@@ -24,5 +24,6 @@ namespace celosia {
 
 	t_folder read_folder(const std::string& path);
 	std::string home_folder();
+	bool make_folder(const std::string& path); // for the app's own files, nobody else can look into it. true when it's there
 	std::vector<t_place> find_places(const char* home_name, const char* computer_name); // the user's folders, what's pinned in the file manager, and drives
 }
