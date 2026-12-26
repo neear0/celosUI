@@ -2,6 +2,6 @@
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
 set(BUILD_TESTING ${CELOSUI_BUILD_TESTS})
 set(celosui_app_rules EXCLUDE_FROM_ALL) # only installed by their names: cmake --install build --component celos_chat --prefix ~/.local
-foreach(example demo chat custom markdown own_widgets pictures shaders testing widgets windows)
+foreach(example demo chat custom markdown own_widgets pictures shaders table testing widgets windows)
     add_subdirectory(${example})
 endforeach()
