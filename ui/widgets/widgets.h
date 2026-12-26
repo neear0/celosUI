@@ -282,7 +282,7 @@ namespace celosia::widgets {
 		accessibility::t_about about; // its value and state. slide() goes from its min to its max
 		bool label = true;       // to the right of it. false: it shows it itself, or not at all
 		bool shows_only = false; // can't be used, the mouse and the keyboard pass over it
-		int flags = core::item_none; // core::e_item_flags
+		int flags = core::item_none; // core::e_item_flags. item_moves when it looks at mouse() by itself while it's held, slide() says so already
 	};
 	enum e_slide { slide_right, slide_up, slide_turn }; // where the mouse is, or for a knob how far it's pulled up or down
 	struct t_custom : t_item {

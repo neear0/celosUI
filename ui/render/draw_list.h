@@ -101,6 +101,11 @@ namespace celosia {
 		const t_rect* clip = nullptr;     // letters are cut off at it one by one, which is cheaper than a clip rect of its own
 	};
 
+	// texture coordinates that no picture has, for what the renderer's shader draws without one. see shaders/drawing.hlsl
+	inline constexpr float plain_uv = -2048.f; // on x, only the color
+	inline constexpr float round_uv = -1024.f; // on x, see round()
+	inline constexpr float round_step = 8.f;   // on y, times twice the thickness in eighths of a pixel, one more for a corner that isn't round
+
 	inline constexpr int widest_line = 63; // thicker ones, and ones that aren't whole pixels, are made of more triangles
 
 	struct t_draw_frame { // what all lists need to know of the frame, core::new_frame() says it

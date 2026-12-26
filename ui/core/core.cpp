@@ -31,6 +31,7 @@ static float width = 0.f;        // the window's, x is width - x in it then
 static t_id active_id = 0;    // the item being held
 static bool active_alive = false; // it was there this frame
 static int active_frame = -1;     // the frame it was clicked
+static int active_flags = 0;      // what button() was told of it
 static t_id hovered_id = 0;   // the first item to be hovered this frame, the ones after it under the mouse aren't
 static t_id text_clicked = 0; // the text box of a right click in this frame
 static t_surface* hovered = nullptr;      // the surface under the mouse, from where they were last frame
@@ -107,8 +108,8 @@ t_rect celosia::core::in_window(const t_rect& rect) { return from_right ? flippe
 t_vec2 celosia::core::from_window(t_vec2 pos) {
 	return shared.turned && pos.x != -FLT_MAX ? t_vec2(pos.x - width + shared.turned_about, pos.y) : window_to_ui(pos);
 }
-t_rect celosia::core::clip_in_window(const t_surface* s) { return from_right ? flipped(clip_in_ui(s), width) : s->clip; }
 t_rect celosia::core::from_window(const t_rect& rect) { return from_right ? in_ui(flipped(rect, width)) : rect; }
+t_rect celosia::core::clip_in_window(const t_surface* s) { return from_right ? flipped(clip_in_ui(s), width) : s->clip; }
 t_rect celosia::core::window_rect() { return in_ui(t_rect(t_vec2(0.f, 0.f), ui::display_size)); }
 
 celosia::core::from_left::from_left() {
@@ -245,6 +246,8 @@ void celosia::core::new_frame() {
 	keys_taken.fill(false);
 	edit_cursor_set = false;
 	roots.clear();
+	if (widgets::drag::begins)
+		widgets::drag::begins();
 }
 
 static int find_focusable(t_id id) {
@@ -505,6 +508,8 @@ static void add_to_draw_data(t_surface* s) {
 
 void celosia::core::end_frame() {
 	widgets::draw_over();
+	if (widgets::drag::ends && !trial)
+		widgets::drag::ends();
 	if (over && !trial) {
 		begin_surface(hash("##over"), t_surface::popup, t_vec2(), ui::display_size, t_vec2())->shown = true;
 		over();
@@ -572,7 +577,7 @@ void celosia::core::end_frame() {
 // a frame that nobody sees leaves everything as it was: where things are and are scrolled to, what's open, where the keyboard is,
 // how far what eases got and what's drawn. it has the number of the one that comes next
 static auto all_but_surfaces() {
-	return std::tie(frame_count, data, roots, roots_last, values, active_id, active_alive, active_frame, hovered_id, text_clicked, hovered, wheel_target, scrolled, popups, focusables, focus_id, focus_from, focus_level, focus_visible, focus_default,
+	return std::tie(frame_count, data, roots, roots_last, values, active_id, active_alive, active_frame, active_flags, hovered_id, text_clicked, hovered, wheel_target, scrolled, popups, focusables, focus_id, focus_from, focus_level, focus_visible, focus_default,
 		focus_default_level, focus_next, activate_id, pressed_id, pressed_by_key, edit_id, edit_cursor, edit_cursor_set, last_place, take_next, taken, keys_taken, paging, paged_to, celosia::animations::values);
 }
 template<class... T> static std::tuple<T...> copy(const std::tuple<T&...>& of) { return of; }
@@ -807,6 +812,9 @@ bool celosia::core::add(const t_rect& bb, t_id id, int flags) {
 		return false;
 	const bool takes_focus = id != 0 && !disabled && !(flags & item_no_focus);
 	last = { id, bb, stack.back(), takes_focus };
+	last.vertices = stack.back()->drawlist.vertices.size();
+	last.indices = stack.back()->drawlist.indices.size();
+	last.areas = (int)stack.back()->children.size();
 #ifdef CELOSUI_DEBUG
 	if (id != 0 && !ids_added.insert(id).second)
 		repeated_id(id);
@@ -840,6 +848,21 @@ bool celosia::core::hoverable(const t_rect& bb, t_id id) {
 	return true;
 }
 
+void celosia::core::scroll_at_edge() {
+	const float room = 2.f * font_size(), speed = 30.f * font_size() * animations::delta_time; // right at the edge, or past it
+	const t_vec2 mouse = mouse_in_ui(), inside = clamp(mouse, t_vec2(1.f, 1.f), ui::display_size - t_vec2(1.f, 1.f));
+	for (t_surface* s = mouse.x != -FLT_MAX ? surface_under(inside) : nullptr; s; s = s->parent) {
+		const float edge = smaller(room, s->hover_rect.height() * 0.25f), above = s->hover_rect.min.y + edge - mouse.y, below = mouse.y - s->hover_rect.max.y + edge;
+		const float out = above > 0.f ? -above : larger(below, 0.f);
+		const double to = clamp(s->scroll_target + clamp(out / larger(edge, 1.f), -1.f, 1.f) * speed, 0.0, s->scroll_max);
+		if (s->kind == t_surface::window || out == 0.f || to == s->scroll_target)
+			continue;
+		s->scroll_target = to;
+		ui::animate();
+		return;
+	}
+}
+
 float celosia::core::wheel_to_side(const t_rect& bb, t_id id) {
 	const float notches = input::wheel_to_side();
 	if (notches == 0.f || measuring())
@@ -851,12 +874,12 @@ float celosia::core::wheel_to_side(const t_rect& bb, t_id id) {
 	return notches;
 }
 
-bool celosia::core::over_last() {
+bool celosia::core::over_last(bool whatever_is_held) {
 	if (measuring() || !last.surface || (last.surface != hovered && (!last.on_it || last.on_it != hovered)))
 		return false;
 	t_rect visible = in_ui(last.rect);
 	visible.clip(clip_in_ui(last.surface));
-	return visible.contains(mouse_in_ui()) && (active_id == 0 || (last.id != 0 && active_id == last.id));
+	return visible.contains(mouse_in_ui()) && (whatever_is_held || active_id == 0 || (last.id != 0 && active_id == last.id));
 }
 
 bool celosia::core::asks_for_menu() { return input::mouse_clicked(input::right) && (text_clicked == 0 || text_clicked == last.id) && over_last(); }
@@ -874,6 +897,7 @@ bool celosia::core::button(const t_rect& bb, t_id id, bool* out_hovered, bool* o
 		active_id = id;
 		active_alive = true;
 		active_frame = frame_count;
+		active_flags = flags;
 		if (!(flags & item_no_focus)) { // the keyboard carries on from here
 			focus_id = id;
 			focus_level = popup_depth;
@@ -1001,6 +1025,9 @@ void celosia::core::default_focus(t_id id) {
 
 t_id celosia::core::active() { return active_id == void_id ? 0 : active_id; }
 bool celosia::core::activated(t_id id) { return active_id == id && active_frame == frame_count; }
+bool celosia::core::only_pressed() { return active() == 0 || !(active_flags & (item_text | item_moves)); }
+void celosia::core::keeps_mouse() { active_flags |= item_moves; }
+void celosia::core::let_go() { active_id = void_id; }
 void celosia::core::keep_bytes(t_id id, uint64_t bytes) { values[id] = bytes; }
 
 bool celosia::core::kept_bytes(t_id id, uint64_t* bytes) {
@@ -1137,6 +1164,8 @@ void celosia::core::end_surface() {
 	s->content_height = height;
 	if (trial)
 		accessibility::drawing();
+	if (s->scrollbar)
+		next_to_scrollbar(s);
 	s->drawlist.pop_clip();
 	if (s->kind == t_surface::popup)
 		popup::border(s);
@@ -1165,8 +1194,6 @@ void celosia::core::close_popups(int level) {
 	if (level >= (int)popups.size())
 		return;
 	const t_popup closes = popups[level];
-	if (s->scrollbar)
-		next_to_scrollbar(s);
 	if (focus_level > level) { // the keyboard was in what closes, it goes back to what opened it
 		focus_id = closes.opener;
 		focus_level = level;
@@ -1194,5 +1221,5 @@ void celosia::core::begin_popup() {
 
 void celosia::core::end_popup() { popup_depth--; }
 
-static const celosia::ui::t_kept surfaces_kept(data, surfaces, stack, roots, roots_last, frame_count, default_font, values, from_right, width, active_id, active_alive, active_frame, hovered_id, text_clicked, hovered, wheel_target, scrolled, scrolled_to_side, popups, popup_depth, scratch, scratch_used, measures, last_before, celosia::core::over, celosia::core::trials);
+static const celosia::ui::t_kept surfaces_kept(data, surfaces, stack, roots, roots_last, frame_count, default_font, values, from_right, width, active_id, active_alive, active_frame, active_flags, hovered_id, text_clicked, hovered, wheel_target, scrolled, scrolled_to_side, popups, popup_depth, scratch, scratch_used, measures, last_before, celosia::core::over, celosia::core::trials);
 static const celosia::ui::t_kept keyboard_kept(focusables, focus_id, focus_from, focus_level, focus_visible, focus_default, focus_default_level, focus_next, activate_id, pressed_id, pressed_by_key, edit_id, edit_cursor, edit_cursor_set, last_place, take_next, taken, keys_taken, paging, paged_to, ring, ring_alpha);

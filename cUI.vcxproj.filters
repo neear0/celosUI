@@ -245,6 +245,9 @@
     <ClCompile Include="ui\render\background.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\render\copied.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\render\panel.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -405,6 +408,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ui\widgets\diff.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\widgets\drag.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ui\widgets\fold.cpp">
@@ -628,6 +634,9 @@
     <ClInclude Include="ui\render\draw_list.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="ui\render\copied.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="ui\render\render.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -692,6 +701,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\widgets\table.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\widgets\drag.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\widgets\table_columns.h">

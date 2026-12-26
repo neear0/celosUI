@@ -81,7 +81,7 @@ void celosia::core::next_to_scrollbar(t_surface* s) {
     const float clipped = std::exchange(s->clip.max.x, larger(s->clip.max.x, rect.max.x)); // the padding isn't part of it
     const t_id id = hash("#SCROLLY", s->id);
     bool hovered = false;
-    button(rect, id, &hovered, nullptr, item_no_focus);
+    button(rect, id, &hovered, nullptr, item_no_focus | item_moves);
     s->clip.max.x = clipped;
     if (hovered)
         grabbed.next_to = id;
@@ -113,7 +113,7 @@ void celosia::core::scrollbar(t_surface* s) {
     const t_id id = hash("#SCROLLY", s->id);
     add(frame, id, item_no_focus);
     bool hovered, held;
-    button(frame, id, &hovered, &held, item_no_focus);
+    button(frame, id, &hovered, &held, item_no_focus | item_moves);
     hovered |= grabbed.next_to == id;
     if (activated(id))
         grabbed.clicked_at = input::mouse_pos().y;

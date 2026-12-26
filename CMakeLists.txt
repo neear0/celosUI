@@ -144,6 +144,7 @@ set(celosui_sources
     ui/render/background.cpp
     ui/render/groupbox.cpp
     ui/render/panel.cpp
+    ui/render/copied.cpp
     ui/render/draw_list.cpp
     ui/render/shapes.cpp
     ui/render/drop_place.cpp
@@ -213,6 +214,7 @@ set(celosui_sources
     ui/widgets/color_edit.cpp
     ui/widgets/combo.cpp
     ui/widgets/disabled.cpp
+    ui/widgets/drag.cpp
     ui/widgets/image.cpp
     ui/widgets/picture.cpp
     ui/widgets/segmented.cpp

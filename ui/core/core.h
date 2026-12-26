@@ -80,8 +80,9 @@ namespace celosia::core {
 	// one that only shows something. button() is the mouse on an item: hovered while the mouse is over it (and no other item is
 	// held), held from a click on it until the button goes up, true the frame it goes up over it, or enter or space was pressed
 	// on it. item_no_focus: the keyboard skips it (a scrollbar, a drag area, a row of choices whose choices take it)
-	// item_text: it takes text, see edit()
-	enum e_item_flags { item_none = 0, item_no_focus = 1 << 0, item_text = 1 << 1 };
+	// item_text: it takes text, see edit(). item_moves: it goes along with the mouse while it's held, a slider or a scrollbar, so the
+	// row it's in doesn't
+	enum e_item_flags { item_none = 0, item_no_focus = 1 << 0, item_text = 1 << 1, item_moves = 1 << 2 };
 	bool add(const t_rect& bb, t_id id, int flags = item_none);
 	bool hoverable(const t_rect& bb, t_id id);
 	struct t_last {
@@ -91,15 +92,19 @@ namespace celosia::core {
 		bool takes_focus = false;
 		const struct t_surface* on_it = nullptr; // what scrolls in it, the mouse is on the item there too: the lines of a text area
 		t_vec2 menu_at = t_vec2(-1.f, -1.f);     // where the keyboard opens a menu for it: at the cursor of a text box. under it while that's below 0
+		int vertices = 0, indices = 0, areas = 0; // what was in the surface's draw list and its children before it was drawn, the ones after them are its
 	};
 	inline t_last last;      // the last item added, for what goes with the widget before it: a tooltip, a menu
-	bool over_last();        // the mouse is on it, also when it's disabled or only shows something
+	bool over_last(bool whatever_is_held = false); // the mouse is on it, also when it's disabled or only shows something. whatever_is_held: also while something else is
 	bool asks_for_menu();    // a right click on it, unless that was on a text box in it: a row that's being renamed
 	bool button(const t_rect& bb, t_id id, bool* hovered = nullptr, bool* held = nullptr, int flags = item_none);
 	t_id active();       // the item being held, 0 when there's none
 	inline bool disabled = false; // items being added can't be used, see widgets::disabled
 	inline bool passed_over = false; // tab and the arrows don't stop at items being added, the keyboard only gets there by a click or focus(). all rows of a table but one
 	bool activated(t_id id); // it was clicked this frame
+	bool only_pressed(); // what's held only waits for being let go, it neither moves nor takes text. or it's nothing, a click next to all items
+	void keeps_mouse();  // it does move, although it wasn't added with item_moves
+	void let_go();       // what's held isn't anymore, and that was no click. nothing else is either until the button goes up
 	void hover(t_id id); // hovered whatever button() said, for one dragged outside of itself (the scrollbar)
 
 	// what items remember between frames, by an id. a number, a position or something as small
@@ -222,13 +227,14 @@ namespace celosia::core {
 	float wheel_to_side(const t_rect& bb, t_id id);    // how many of them are for something that goes to the side, positive is to where a line begins. id: its surface's
 	float wheel_step(float room);                      // so far one goes in something that's this tall, or this wide for one to the side
 	void scrollbar(t_surface* surface);                 // draws it and lets it be dragged, see surfaces.cpp
+	void next_to_scrollbar(t_surface* surface);         // it's narrow, a little to the side of it is as good. once everything in the surface is there, that goes first
+	void scroll_at_edge();                              // the one under the mouse, while that's close to its top or bottom with something it drags
 
 	// popups open over the window in a stack, a popup opened from inside another one goes over it
 	void open_popup(t_id id, bool keyboard = false, bool modal = false); // keyboard: it goes into it, it does anyway when a key pressed what opened it. modal: a click elsewhere doesn't close it
 	int popup_count();               // how many are open
 	bool pressed_by_keyboard();      // what was pressed this frame was with enter or space
 	bool popup_open(t_id id);     // at the level being drawn
-	void next_to_scrollbar(t_surface* surface);         // it's narrow, a little to the side of it is as good. once everything in the surface is there, that goes first
 	void close_popup();              // the one being drawn and any over it
 	void close_popups(int level);    // from that level up
 	int modal_level();               // popups under this level can't be used, 0 when none is modal

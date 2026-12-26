@@ -366,6 +366,7 @@
     <ClCompile Include="ui\widgets\text_item.cpp" />
     <ClCompile Include="ui\widgets\toggle.cpp" />
     <ClCompile Include="ui\render\background.cpp" />
+    <ClCompile Include="ui\render\copied.cpp" />
     <ClCompile Include="ui\render\groupbox.cpp" />
     <ClCompile Include="ui\render\panel.cpp" />
     <ClCompile Include="ui\render\draw_list.cpp" />
@@ -411,6 +412,7 @@
     <ClCompile Include="ui\style\tokens.cpp" />
     <ClCompile Include="ui\ui.cpp" />
     <ClCompile Include="ui\widgets\button.cpp" />
+    <ClCompile Include="ui\widgets\drag.cpp" />
     <ClCompile Include="ui\widgets\picture.cpp" />
     <ClCompile Include="ui\widgets\shortcut.cpp" />
     <ClCompile Include="ui\widgets\table.cpp" />
@@ -476,10 +478,12 @@
     <ClInclude Include="ui\markdown\document_layout.h" />
     <ClInclude Include="ui\markdown\markdown.h" />
     <ClInclude Include="ui\markdown\view.h" />
+    <ClInclude Include="ui\widgets\drag.h" />
     <ClInclude Include="ui\widgets\table.h" />
     <ClInclude Include="ui\widgets\table_columns.h" />
     <ClInclude Include="ui\widgets\table_rows.h" />
     <ClInclude Include="ui\widgets\widgets.h" />
+    <ClInclude Include="ui\render\copied.h" />
     <ClInclude Include="ui\render\draw_list.h" />
     <ClInclude Include="ui\render\render.h" />
     <ClInclude Include="ui\debug\debug.h" />

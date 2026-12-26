@@ -224,6 +224,11 @@ namespace celosia::effects {
 	inline const t_fill& (*instead)(const t_fill& fill) = nullptr; // what's drawn in its place
 	inline float time_speed = 1.f; // 0 lets everything stand still, every window has its own
 
+	// for render::t_copy, what was in some frame once more and somewhere else. by: in framebuffer pixels
+	void begin_again(t_drawlist* drawlist, const t_command& command, const float* constants, t_vec2 by); // what's put into the draw list up to end_again() is drawn by it
+	void end_again(t_drawlist* drawlist);
+	int batch_again(const t_drawlist* drawlist, int vertex, const t_batched& one, t_vec2 by); // where it is in the batch now, -1 when there's no room left in it
+
 	void new_frame(); // forgets last frame's effects, called by ui::begin()
 	void mirror(int constants_from, int batched_from, float about); // where those from there on are, x becomes about - x. for a ui from the right
 	int backdrop_levels(int width, int height); // how many the backdrop has, each half as big as the one before it
