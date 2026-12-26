@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=@name@
+Exec=@target@@takes@
+StartupWMClass=@app_ID@
+StartupNotify=true
+Terminal=false
+@more@

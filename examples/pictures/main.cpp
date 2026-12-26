@@ -6,7 +6,6 @@
 using namespace celosia;
 
 int main() {
-	platform::app_id = "celosui.pictures";
 	if (platform::runs_already()) // that one shows the picture
 		return 0;
 	variables::title = { "celos", "Pictures" };

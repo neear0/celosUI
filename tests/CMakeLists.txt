@@ -47,6 +47,17 @@ if(WIN32)
 endif()
 add_test(NAME settings COMMAND celosui_settings_checks)
 set_tests_properties(settings PROPERTIES FAIL_REGULAR_EXPRESSION ${misused})
+
+set(celosui_app_rules EXCLUDE_FROM_ALL) # this one is only installed by its name
+celosui_app(celosui_app_checks app.cpp NAME "\"Möwe\" & \\Co, 100%" ID com.example.celosui-checks VERSION 1.2.3-beta ICON app_icon.png
+    ABOUT "Only a test; of \"everything\"" PUBLISHER Åsa OPENS text/plain text/markdown SCHEMES celosui-checks)
+add_test(NAME app COMMAND celosui_app_checks)
+if(WIN32)
+    target_link_libraries(celosui_app_checks PRIVATE version) # it reads its own
+else()
+    add_test(NAME app_installed COMMAND ${CMAKE_COMMAND} -DBUILD=${PROJECT_BINARY_DIR} -DCONFIG=$<CONFIG> -DTO=${CMAKE_CURRENT_BINARY_DIR}/installed -P ${CMAKE_CURRENT_SOURCE_DIR}/installed.cmake)
+endif()
+
 target_compile_definitions(celosui_pictures_checks PRIVATE PICTURES="${CMAKE_CURRENT_SOURCE_DIR}/pictures")
 foreach(shader tried ticking ${CMAKE_CURRENT_BINARY_DIR}/changed)
     cmake_path(ABSOLUTE_PATH shader BASE_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/shaders)

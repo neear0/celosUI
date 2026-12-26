@@ -3,6 +3,7 @@
 #include "selection_x11.h"
 #include "../system/given.h"
 #include <atomic>
+#include <future>
 #include <optional>
 #include <utility>
 
@@ -117,10 +118,15 @@ static void follow_blur() { // the desktop behind the window is blurred as far a
     celosia_glfw::x11::set_blur(glfw_window, now.on, now.rounding);
 }
 
+static void make_icons() {
+    icons.clear();
+    for (int size = 256; size >= 16; size = size > 64 || size == 32 ? size / 2 : size - 16) // 256 128 64 48 32 16. each out of the one before, that's less to add up
+        icons.push_back((icons.empty() ? celosia::platform::icon : icons.back()).sized(size));
+}
+
 static void wear_icon() {
-    if (icons.empty()) // each out of the one before, that's less to add up
-        for (int size = 256; size >= 16; size = size > 64 || size == 32 ? size / 2 : size - 16) // 256 128 64 48 32 16
-            icons.push_back((icons.empty() ? celosia::platform::icon : icons.back()).sized(size));
+    if (icons.empty())
+        make_icons();
     std::vector<GLFWimage> images;
     for (celosia::platform::t_icon& icon : icons)
         if (icon.width > 0)
@@ -180,6 +186,12 @@ bool celosia::platform::create(const char* title, t_vec2 pos, t_vec2 size) {
         return false;
     waits_for_events = true;
     celosia_glfw::desktop::ask();
+    std::future<void> own_icon;
+    if (icon.rgba.empty() && !icon_png.empty())
+        own_icon = std::async(std::launch::async, [] { // it's done long before the graphics device
+            icon = t_icon(icon_png.data(), (int)icon_png.size());
+            make_icons();
+        });
 
     const bool was_maximized = windows::put_back("", resizable, &pos, &size);
     if (!create_window(title, pos, size, 1.f, nullptr) || !celosia_glfw::vulkan::create_device(glfw_window) ||
@@ -193,6 +205,8 @@ bool celosia::platform::create(const char* title, t_vec2 pos, t_vec2 size) {
     if (!can_blur) // nothing blurs the desktop, use the shader background
         style::window::background = style::window::shader;
     set_blur(style::window::background == style::window::blur);
+    if (own_icon.valid())
+        own_icon.wait();
     finish_window();
     if (was_maximized)
         maximize();

@@ -453,21 +453,16 @@ if(MSVC)
     target_compile_options(celosui PRIVATE /MP)
 endif()
 
+include(cmake/celosui_app.cmake)
+add_executable(celosui_icons EXCLUDE_FROM_ALL cmake/app/icons.cpp) # it makes the icons of the apps while they're built
+target_link_libraries(celosui_icons PRIVATE celosui)
+
 if(CELOSUI_BUILD_TESTS)
     enable_testing()
 endif()
 
 if(CELOSUI_BUILD_EXAMPLES)
-    add_subdirectory(examples/chat)
-    add_subdirectory(examples/custom)
-    add_subdirectory(examples/demo)
-    add_subdirectory(examples/markdown)
-    add_subdirectory(examples/shaders)
-    add_subdirectory(examples/own_widgets)
-    add_subdirectory(examples/pictures)
-    add_subdirectory(examples/testing)
-    add_subdirectory(examples/widgets)
-    add_subdirectory(examples/windows)
+    add_subdirectory(examples)
 endif()
 
 if(CELOSUI_BUILD_TESTS)

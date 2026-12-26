@@ -20,7 +20,7 @@ namespace celosia::resources::font_data {
 }
 ")
     add_custom_command(OUTPUT ${output}
-        COMMAND ${CMAKE_COMMAND} -DFILE=${file} -DNAME=${name} -DOUTPUT=${output} -DHEADER=celosui_fonts/${name}.h -P ${script}
+        COMMAND ${CMAKE_COMMAND} -DFILE=${file} -DNAME=celosia::resources::font_data::${name} -DOUTPUT=${output} -DHEADER=celosui_fonts/${name}.h -DBY=celosui_embed_font -P ${script}
         DEPENDS ${file} ${script}
         COMMENT "Embedding font ${name}"
         VERBATIM

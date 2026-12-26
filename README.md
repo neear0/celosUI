@@ -12,6 +12,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 
 ## Features
 * A core of its own (`celosia::core`): ids, the mouse over items, layout, and the surfaces items go on, each with its own draw list
+* An app is two short files: `ui::run()` is its whole `main()`, and `celosui_app()` in CMake gives it an icon, a name and a version, in Windows and in the menus of Linux
 * Animations that step evenly whatever the frame rate
 * New and improved widgets: buttons, checkboxes, combo, color picker (`widgets::color_edit`), slider (`widgets::slider_float`), images (`widgets::image`), tab buttons, groupboxes
 * Tabs that lay themselves out (`render::tabs`, vertical or horizontal)
@@ -76,7 +77,7 @@ build/celosui_benchmark
 `tests/checks.cpp` feeds input into the UI and checks what it does. `celosui_benchmark` measures frames of the demo in a few situations: the time for building the UI, handing it to the GPU and drawing it, the draw calls, how many pixels are drawn and copied for the glass, and the memory allocations. Most situations draw all of every frame, the ones that say "in parts" only what changed, like an app does. `ctest` fails when one of those counts goes over `benchmark/limits.txt`. `--start` measures how long the demo takes from being started to its first frame, `--window` a real window, `--shaders` what each shader costs the GPU, `--capture dir` saves a picture of each scene to compare before and after a change, `--save benchmark/limits.txt` sets new limits.
 
 ### Testing your app
-The helpers in `ui/testing/testing.h` use your app's window the way a person would, without opening one. Things are found by what's written on them:
+The helpers in `ui/testing/testing.h` use your app's window the way a person would, without opening one. `celosui_app(app main.cpp window.cpp TEST test.cpp)` builds such a test along with the app. Things are found by what's written on them:
 ```cpp
 #include <ui/testing/testing.h>
 
@@ -114,20 +115,22 @@ The demo is in `examples/demo/`: the window is `demo::window()` in `main_window.
   * Glass: the background (the OS blur or the shader background, only where the OS can blur: Windows, and KDE Plasma on Linux), the glass presets (clear, frosted, solid), a slider for how strong the frosted glass blurs and one for how much the window covers the desktop with the OS blur
 
 ## Using it
-CMake builds CelosUI as a library. Add its folder to your project, or let CMake download it with FetchContent, and link it:
+CMake builds CelosUI as a library. Add its folder to your project, or let CMake download it with FetchContent. Then a whole app is a `CMakeLists.txt`
 ```cmake
-add_subdirectory(celosUI)
+cmake_minimum_required(VERSION 3.21)
+project(notes VERSION 1.0.0)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>") # the .exe needs nothing else on the computers it runs on
 
-add_executable(app main.cpp)
-target_link_libraries(app PRIVATE celosui::celosui)
-celosui_add_shader(app shaders/aurora.hlsl) # a shader of your own, see Effects
+add_subdirectory(celosUI)
+celosui_app(notes main.cpp NAME "My notes")
+celosui_add_shader(notes shaders/aurora.hlsl) # a shader of your own, see Effects
 ```
-and this is a whole app:
+and a `main.cpp`:
 ```cpp
 #include <ui/ui.h>
 
 static void window() { // the app's window, drawn every frame
-    celosia::window::begin("app", { 0, 0 }, celosia::ui::size);
+    celosia::window::begin("notes", { 0, 0 }, celosia::ui::size);
     celosia::render::background();
     celosia::render::titlebar();
     celosia::render::groupbox::area({ { 0, celosia::style::titlebar::height }, celosia::ui::size }); // where the groupboxes go
@@ -136,7 +139,7 @@ static void window() { // the app's window, drawn every frame
 }
 
 int main() {
-    return celosia::ui::run("My app", window);
+    return celosia::ui::run("My notes", window);
 }
 ```
 `ui::run()` opens the window in the middle of the screen and shows it until it's closed. When it can't be opened, because there's no driver for the graphics card for example, a message says so. The demo is left out this way, `CELOSUI_BUILD_EXAMPLES` turns it back on.
@@ -227,10 +230,26 @@ What isn't needed all the time goes in a row that opens, and only runs while it'
 widgets::fold("Advanced", [&] { widgets::slider_float("Softness", &softness, 0.f, 1.f); });
 ```
 
+### Its icon, name and version
+`celosui_app()` is an `add_executable()` that also knows what the system shows of an app. All of it can be left out:
+```cmake
+celosui_app(notes main.cpp notes.cpp
+    NAME "My notes"
+    ID com.example.notes              # what tells it from other apps, it stays the same in all versions
+    ICON icon.png                     # 512 x 512, the smaller sizes are made out of it
+    ABOUT "Notes that are there at once"
+    PUBLISHER "Ada"
+    OPENS text/plain text/markdown    # on linux it's offered for these files, see One at a time for how it gets them
+    SCHEMES notes                     # and for addresses, notes://all
+    CATEGORIES Office                 # where it is in the menus there
+    TEST test.cpp)                    # notes_test, the same app with this in place of main.cpp. for ctest, after enable_testing()
+```
+On Windows the icon, the name and the version are in the `.exe`. Only debug builds open a console, text is UTF-8 also in `main()`'s arguments and for Windows' own functions, and Windows leaves the scaling to CelosUI. On Linux `cmake --install build` puts the app and its icons in place and into the menus, for everyone in `/usr/local`, or with `--prefix ~/.local` for one user. A package made with CPack has the same in it. `platform::app_name`, `app_id` and `app_version` are what's written here.
+
 ### A loop of its own
 An app can also do by itself what `ui::run()` does:
 ```cpp
-if (!platform::create("My app", platform::in_the_middle, ui::size))
+if (!platform::create("My notes", platform::in_the_middle, ui::size))
     return 1;
 initialize::fonts(); // the default ones, or add your own (see Fonts and images)
 while (platform::poll())
@@ -238,6 +257,7 @@ while (platform::poll())
 platform::destroy();
 initialize::destroy();
 ```
+In a project that has its executable already, `target_link_libraries(app PRIVATE celosui::celosui)` is all it takes.
 
 ### Where things are
 * `ui/ui.h`: the public namespaces (`platform`, `effects`, `resources`, `animations`, `variables`, ...)
@@ -259,7 +279,7 @@ initialize::destroy();
 * `ui/shaders/`: the effect shaders
 * `ui/resources/`: fonts compiled into the binary, drawing their characters, loading images and pictures
 * `ui/system/`: picking files, those that are dropped and pasted, the app's name and icon, notifications and the icon next to the clock
-* `cmake/`: `celosui_add_shader()`
+* `cmake/`: `celosui_app()`, `celosui_add_shader()` and `celosui_embed_font()`
 * `examples/demo/`: the demo, `examples/chat/`: a chat that's made up, `examples/shaders/`: the shader gallery, `examples/custom/`: a look of its own, `examples/widgets/`: menus, dialogs, toasts and the like, `examples/own_widgets/`: widgets made by an app, `examples/windows/`: more than one window, `examples/markdown/`: a Markdown file, `examples/pictures/`: a folder full of photos, `examples/testing/`: a form and its test
 * `tests/` and `benchmark/`
 * `external/`: stb_image, the FreeType config, what's changed in GLFW
@@ -373,11 +393,8 @@ celosia::style::titlebar::buttons = true;                    // minimize, maximi
 celosia::platform::min_size = { 600.f, 420.f };              // the user can't make it smaller
 celosia::ui::size = { 900.f, 600.f };                        // how large it is, on a screen without scaling
 celosia::windows::keep_places();                             // or as large as the user left it, and there, see Settings
-celosia::platform::app_name = "Celos";                       // what the system calls the app, the window's title without it
-celosia::platform::app_id = "com.example.celos";             // and what tells it from others. on linux its .desktop file is called that
-celosia::platform::set_icon({ logo_png, sizeof(logo_png) }); // a png that's compiled in, see Fonts and images
 ```
-The icon is the one in the taskbar and when switching between windows, in notifications and next to the clock. One with 256 x 256 pixels is enough for all of them, and it can be another one at any time. On Windows it's the one in the `.exe` without it, which is also what Explorer shows.
+What isn't said with `celosui_app()` can be set here too, `platform::app_name` (the window's title without it), `app_id` and the icon. That one shows in the taskbar and when switching between windows, in notifications and next to the clock. `platform::set_icon({ logo_png, sizeof(logo_png) })` makes it another one at any time, a PNG that's compiled in (see Fonts and images).
 
 `ui::size` is the window's size, use it to lay out the window and it follows when the user resizes it. Setting it resizes the window. `platform::maximize()`, `fullscreen()`, `minimize()` and `restore()` do what they say, `window_state()` tells which it is, and `close()` ends the loop. Pulling a maximized window down brings its own size back under the mouse. Dropped at the edge of the screen a resizable window fills that half, in a corner a quarter and at the top all of it. A preview shows where before it's let go, `snap` in the theme is how that looks. `platform::snapping = false` turns both off. On Linux most desktops move the window themselves once the user pulls it, GNOME, KDE and Xfce for example, so it snaps there like every other window. Win+arrow works on Windows too, and on Windows 11 the maximize button has the system's layouts (for a button of your own, say where it is in `platform::maximize_button` every frame). Moved to a monitor with another DPI, the window and everything in it is scaled for that one (on Linux X11 has one scale for all of them).
 
@@ -543,14 +560,13 @@ In a Wayland session the desktop gives such keys away: KDE Plasma 6, GNOME since
 ### One at a time
 When the user starts the app while it runs already, or opens a file with it, the window that's there comes to the front and gets the file:
 ```cpp
-platform::app_id = "com.example.celos"; // first of all in main(), which app it is
-if (platform::runs_already())
+if (platform::runs_already()) // first of all in main(), once it's clear which app it is: celosui_app() knows, or platform::app_id = "com.example.celos"
     return 0;
 ```
 ```cpp
 for (const std::string& path : platform::started_with()) open(path); // in every frame
 ```
-`started_with()` has what the first one was started with too, so this is the only place for it. Files come by their whole path, whatever folder it was started in, and everything else the way it was given, UTF-8 on Windows too. That's also how a link gets to an app: when `celos://invite/42` is the app's, a click on it in a browser or a mail starts the app with it. The installer tells the system so, with `MimeType=x-scheme-handler/celos;` in the `.desktop` file on Linux and under `HKEY_CURRENT_USER\Software\Classes\celos` on Windows.
+`started_with()` has what the first one was started with too, so this is the only place for it. Files come by their whole path, whatever folder it was started in, and everything else the way it was given, UTF-8 on Windows too. That's also how a link gets to an app: when `celos://invite/42` is the app's, a click on it in a browser or a mail starts the app with it. The installer tells the system so: on Linux `SCHEMES celos` in `celosui_app()` does it, on Windows it's under `HKEY_CURRENT_USER\Software\Classes\celos`.
 
 A window that's hidden is shown, and one that's minimized comes back. `platform::started_again()` is for an app that wants to open another window then. Each user has their own, and one that hangs doesn't keep them from starting another. In a test, `app.start_again({ path })` is the user.
 
@@ -560,7 +576,7 @@ A line for each, and it's there again the next time the app starts:
 static float volume = 0.5f; // until the user sets it
 static std::vector<std::string> recent;
 
-// in main(), after platform::app_id
+// in main(), before ui::run()
 variables::keep("volume", &volume);
 variables::keep("recent files", &recent);
 variables::keep("accent", &style::general::main_color);
@@ -859,9 +875,9 @@ Licenses of what gets compiled in:
 * Poppins, JetBrains Mono and Noto (the fonts in `assets/`, and what `CELOSUI_CJK` downloads): SIL Open Font License 1.1, its text (`assets/OFL.txt`) has to be shipped with the software
 * stb_image: public domain or MIT
 
-The demo's Windows release build doesn't load DLLs from next to the executable, so a DLL someone places there (e.g. in Downloads) can't run inside it. Software using the UI should do the same:
-* call `SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32)` first thing in `main`, `ui::run()` does that (unless `platform::own_dlls` says that some come with the app)
-* link the C runtime statically (`/MT`) and pass `/DEPENDENTLOADFLAG:0x800` to the linker, see `cUI.vcxproj` or `CMakeLists.txt`
+On Windows, release builds don't load DLLs from next to the executable, so a DLL someone places there (e.g. in Downloads) can't run inside it. `ui::run()` and `celosui_app()` see to that, `OWN_DLLS` is for an app that comes with some. Software that uses neither should do the same:
+* call `SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32)` first thing in `main`
+* link the C runtime statically (`/MT`) and pass `/DEPENDENTLOADFLAG:0x800` to the linker, see `cUI.vcxproj`
 
 Release builds also turn on Control Flow Guard (`/guard:cf`) and CET shadow stack support (`/CETCOMPAT`). On Linux the CMake build asks for the usual hardening (stack protector, fortify, full RELRO, non-executable stack, PIE) instead of relying on the compiler defaults.
 
