@@ -294,6 +294,7 @@ elseif(CELOSUI_PLATFORM STREQUAL "glfw")
         ui/glfw/given_x11.cpp
         ui/glfw/ibus.cpp
         ui/glfw/input_method_x11.cpp
+        ui/glfw/listener_x11.cpp
         ui/glfw/offscreen_vulkan.cpp
         ui/glfw/platform_glfw.cpp
         ui/glfw/front_x11.cpp
@@ -305,6 +306,8 @@ elseif(CELOSUI_PLATFORM STREQUAL "glfw")
         ui/glfw/selection_x11.cpp
         ui/glfw/textures_vulkan.cpp
         ui/glfw/tray_dbus.cpp
+        ui/glfw/tray_menu_x11.cpp
+        ui/glfw/tray_x11.cpp
         ui/glfw/vulkan_create.cpp
         ui/glfw/window_vulkan.cpp
     )

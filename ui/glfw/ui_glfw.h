@@ -114,7 +114,9 @@ namespace celosia_glfw {
 		void user_asked(const std::string& token); // a click somewhere else, on a notification for example, is for the app. token is what came with it, or nothing
 		void activate(GLFWwindow* window);         // it comes to the front for that, window managers don't let an app do that by itself. see front_x11.cpp
 		void keep_above(GLFWwindow* window, GLFWwindow* other); // the window stays above the other one and goes along with it, before it's shown
+		inline bool (*special)(GLFWwindow* window) = nullptr; // called for each window once it's made, for a part that an app may not have. true when it's one of its own, the desktop isn't blurred behind those. see tray_menu_x11.cpp
 		void set_blur(GLFWwindow* window, bool enabled, float rounding); // rounding: the window's corners, the blur stays inside them
+		std::vector<t_rect> rows_of(const t_rect& rect, int radius); // one with round corners in ones without, which x11 can take: a row of pixels each where the corners are
 		void show_preview(const celosia::platform::t_preview& preview, const t_rect& over); // over: the app's window. see preview_x11.cpp
 		bool drag(GLFWwindow* window, int edges, t_vec2 from); // see platform::drag() and drag_x11.cpp
 		void took(GLFWwindow* window); // the mouse left the window or it moved, which is the window manager when it was asked

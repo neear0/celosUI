@@ -12,10 +12,42 @@
 #include <thread>
 #include <vector>
 
+// a connection of its own, as another program would have. its errors don't matter, whoever it talks to may be gone
+class t_own_display {
+public:
+    Display* const display;
+    Atom atom(const char* name) const { return XInternAtom(display, name, False); }
+
+    t_own_display() : display(XOpenDisplay(nullptr)) {
+        static const bool listens = (before = XSetErrorHandler(on_error), true);
+        (void)listens;
+        const std::lock_guard lock(guard);
+        all.push_back(display);
+    }
+    ~t_own_display() {
+        XCloseDisplay(display);
+        const std::lock_guard lock(guard);
+        std::erase(all, display);
+    }
+    t_own_display(const t_own_display&) = delete;
+
+private:
+    static inline std::mutex guard; // of the next one
+    static inline std::vector<Display*> all;
+    static inline int (*before)(Display*, XErrorEvent*) = nullptr;
+    static int on_error(Display* display, XErrorEvent* error) {
+        {
+            const std::lock_guard lock(guard);
+            if (std::find(all.begin(), all.end(), display) != all.end())
+                return 0;
+        }
+        return before(display, error);
+    }
+};
+
 // another program for the window test: what it has can be dragged to a window or is in the clipboard. it answers by itself, on a
 // thread of its own. what's large it gives in parts, and a file that isn't there yet it saves where it's told to
-
-class t_giver {
+class t_giver : t_own_display {
 public:
     struct t_thing { std::string type, bytes; };
     enum e_file { none, saves_at_once, saves_later, cannot }; // none: all it has is in things. cannot: it says so, what's in it is application/octet-stream
@@ -25,13 +57,7 @@ public:
     std::atomic<bool> taken = false;            // the last one of them
     std::atomic<bool> finished = false;
 
-    t_giver() : display(XOpenDisplay(nullptr)) {
-        static const bool listens = (before = XSetErrorHandler(on_error), true);
-        (void)listens;
-        {
-            const std::lock_guard lock(guard);
-            all.push_back(display);
-        }
+    t_giver() {
         window = XCreateSimpleWindow(display, DefaultRootWindow(display), 0, 0, 1, 1, 0, 0, 0);
         XSync(display, False);
         thread = std::thread([this] { listen(); });
@@ -39,9 +65,6 @@ public:
     ~t_giver() {
         stops = true;
         thread.join();
-        XCloseDisplay(display);
-        const std::lock_guard lock(guard);
-        std::erase(all, display);
     }
     void has(const std::vector<t_thing>& what, e_file file = none, const char* name = "") {
         const std::lock_guard lock(mutex);
@@ -80,19 +103,7 @@ public:
 
 private:
     struct t_parts { Window to; Atom property, type; std::string bytes; size_t at; };
-    static inline std::mutex guard; // of the next one
-    static inline std::vector<Display*> all;
-    static inline int (*before)(Display*, XErrorEvent*) = nullptr;
-    static int on_error(Display* display, XErrorEvent* error) { // who asked is gone
-        {
-            const std::lock_guard lock(guard);
-            if (std::find(all.begin(), all.end(), display) != all.end())
-                return 0;
-        }
-        return before(display, error);
-    }
     static int larger(int a, int b) { return a > b ? a : b; }
-    Atom atom(const char* name) { return XInternAtom(display, name, False); }
     void own(const char* selection) {
         XSetSelectionOwner(display, atom(selection), window, CurrentTime);
         XSync(display, False);
@@ -210,7 +221,6 @@ private:
     }
 
     static constexpr size_t part = 200000;
-    Display* display;
     Window window = None, target = None;
     std::vector<t_thing> things;
     std::vector<t_parts> parts;

@@ -1,4 +1,5 @@
 #include "ui_glfw.h"
+#include "listener_x11.h"
 #include "selection_x11.h"
 
 // x11 has no clipboard: whoever copied something is asked for it, each time and for the type that's needed, and what's large comes
@@ -13,7 +14,6 @@ void celosia_glfw::x11::copies() {}
 #include <X11/Xatom.h>
 #include <algorithm>
 #include <chrono>
-#include <mutex>
 #include <poll.h>
 #include <utility>
 
@@ -21,29 +21,10 @@ using celosia_glfw::x11::t_selection;
 
 static constexpr size_t most = 1u << 30; // bytes, nobody means to copy more than that
 
-// the other program's window is gone when it crashed. xlib ends this one as well then, unless there's somebody who says that it's fine
-static std::mutex guard;
-static std::vector<Display*> own; // the connections of all of them
-static int (*others)(Display*, XErrorEvent*) = nullptr;
-
-static int on_error(Display* display, XErrorEvent* error) {
-    {
-        const std::lock_guard lock(guard);
-        if (std::find(own.begin(), own.end(), display) != own.end())
-            return 0;
-    }
-    return others ? others(display, error) : 0;
-}
-
 t_selection::t_selection(const char* name, unsigned long time) : display(XOpenDisplay(DisplayString(glfwGetX11Display()))), time(time) {
     if (!display)
         return;
-    static const bool listens = (others = XSetErrorHandler(on_error), true);
-    (void)listens;
-    {
-        const std::lock_guard lock(guard);
-        own.push_back(display);
-    }
+    forgive(display, true);
     window = XCreateSimpleWindow(display, DefaultRootWindow(display), 0, 0, 1, 1, 0, 0, 0);
     XSelectInput(display, window, PropertyChangeMask);
     selection = XInternAtom(display, name, False);
@@ -54,8 +35,7 @@ t_selection::~t_selection() {
     if (!display)
         return;
     XCloseDisplay(display);
-    const std::lock_guard lock(guard);
-    std::erase(own, display);
+    forgive(display, false);
 }
 
 void t_selection::tell(unsigned long to, const char* what, const long (&data)[5]) {
