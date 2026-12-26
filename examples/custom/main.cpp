@@ -1,7 +1,7 @@
 #include <ui/ui.h>
 
 #ifdef _WIN32
-#include <Windows.h>
+#include <windows.h>
 #endif
 
 // CelosUI with a look of its own, nothing in CelosUI is changed for it: a theme in a file (amber.theme), a button that's

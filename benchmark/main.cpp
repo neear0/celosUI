@@ -10,7 +10,7 @@
 #include <sstream>
 #include <utility>
 #ifdef _WIN32
-#include <Windows.h>
+#include <windows.h>
 #include <process.h>
 #else
 #include <spawn.h>

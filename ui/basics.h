@@ -10,7 +10,7 @@
 // the small things everything else is made with: numbers, colors, ids and characters
 
 namespace celosia {
-	// not min and max, those are macros once Windows.h is there
+	// not min and max, those are macros once windows.h is there
 	template<class T> constexpr T smaller(T a, T b) { return a < b ? a : b; }
 	template<class T> constexpr T larger(T a, T b) { return a >= b ? a : b; }
 	template<class T> constexpr T clamp(T value, T low, T high) { return value < low ? low : value > high ? high : value; }

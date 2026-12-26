@@ -1,5 +1,5 @@
 #pragma once
-#include <Windows.h>
+#include <windows.h>
 #include <ole2.h>
 #include <shldisp.h>
 #include <shlobj.h>

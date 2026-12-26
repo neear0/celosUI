@@ -5,7 +5,7 @@
 #include <fstream>
 #include <thread>
 #ifdef _WIN32
-#include <Windows.h>
+#include <windows.h>
 #endif
 
 // what an app gets from the system besides a window: files to open. it's there off-screen as well, but nothing comes from

@@ -1,7 +1,7 @@
 #include <ui/ui.h>
 
 #ifdef _WIN32
-#include <Windows.h>
+#include <windows.h>
 #endif
 
 // what opens over the window and what shows that something is going on: menus, dialogs, tooltips, toasts, suggestions,

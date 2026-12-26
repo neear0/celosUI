@@ -9,7 +9,7 @@
 #include <thread>
 #include <utility>
 #ifdef _WIN32
-#include <Windows.h>
+#include <windows.h>
 #include <UIAutomation.h>
 #include <dwmapi.h>
 #include <wrl/client.h>

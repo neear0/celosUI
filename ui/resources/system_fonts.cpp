@@ -8,7 +8,7 @@ bool celosia::resources::system_fonts::draw(const t_wanted&, t_drawn*) { return 
 
 #else
 
-#include <Windows.h>
+#include <windows.h>
 #include <dwrite_3.h>
 #include <wrl/client.h>
 #pragma comment(lib, "dwrite.lib") // for cUI.vcxproj

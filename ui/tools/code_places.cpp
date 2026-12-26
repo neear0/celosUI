@@ -1,7 +1,7 @@
 #include "inspect.h"
 #include <algorithm>
 #ifdef _WIN32
-#include <Windows.h>
+#include <windows.h>
 #include <dbghelp.h> // after it
 #include <mutex>
 #elif __has_include(<execinfo.h>)

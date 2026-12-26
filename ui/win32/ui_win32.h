@@ -1,7 +1,7 @@
 #pragma once
 
 #include "../ui.h"
-#include <Windows.h>
+#include <windows.h>
 #include <windowsx.h>
 #include <imm.h>
 #include <d3d11.h>
