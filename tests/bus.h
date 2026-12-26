@@ -88,7 +88,7 @@ protected:
             return written(in, own);
         }
         case '(':
-            for (in.align(8); !in.broken && !signature.empty() && signature.front() != ')'; )
+            for (in.align(8); !signature.empty() && signature.front() != ')'; ) // also when nothing's there, the type goes all the same
                 out += (out.empty() ? "" : " ") + written(in, signature);
             break;
         case '{': {

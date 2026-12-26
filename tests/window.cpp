@@ -1267,6 +1267,8 @@ static void screen_readers(const t_rect& rect) { // like orca, see screen_reader
 }
 #endif
 
+// what the app has outside of its window. on windows notifications come up in different ways, or not at all where nobody would see them
+
 static int told = 0; // how often the user wanted to close it
 static void draw_outside() {
     draw();
@@ -1315,6 +1317,71 @@ static void going_away(const t_rect& rect) {
 
     shown = draw;
     settle();
+}
+
+static void notices(const t_rect& rect) {
+    platform::set_window_rect(rect);
+    settle();
+    const auto answered = [](const char* name, int button) { return run([&] { return platform::answered(name) == button; }); };
+#ifdef _WIN32
+    platform::notify("build", { .title = "The build <failed>", .text = "3 & 4 are red\nand the rest isn't", .buttons = { "Show them", "Try again" }, .urgent = true });
+    platform::notify("mail", { .title = "Ada" });
+    run([] { return false; }, 2.f);
+    platform::notify("build", { .title = "It's built", .silent = true });
+    run([] { return false; }, 1.f);
+    platform::take_back("build");
+    platform::take_back("mail");
+    report(!run([] { return platform::answered("build") != -1 || platform::answered("mail") != -1; }, 0.5f), "notifications come and go");
+    (void)answered;
+#else
+    const auto asks = [](const std::string& what) {
+        const bool ok = run([&] { return reader->asks(what); });
+        if (!ok)
+            printf("         asked for: %s\n", reader->asked_for.c_str());
+        return ok;
+    };
+    const std::string app = "Notify(\"CelosUI window checks\" ", desktop = "desktop-entry=\"celosui.checks\"", icon = desktop + ", image-data=(64 64 256 1 8 4 \"\")";
+    platform::notify("build", { .title = "The build <failed>", .text = "3 & 4 are red", .buttons = { "Show them", "Try again" }, .picture = "/tmp/a picture.png", .urgent = true });
+    report(asks(app + "0 \"\" \"The build <failed>\" \"3 &amp; 4 are red\" [\"default\", \"Open\", \"0\", \"Show them\", \"1\", \"Try again\"] [urgency=2, " + desktop + ", image-path=\"file:///tmp/a%20picture.png\"] 0)"), "the desktop is asked to show a notification");
+    platform::minimize();
+    run([] { return ui::display_size.x == 0.f; });
+    reader->click_notice("1");
+    report(answered("build", 1) && !run([] { return ui::display_size.x > 0.f; }, 0.3f), "a button of it arrives, and leaves the window alone");
+    platform::notify("build", { .title = "It's built", .silent = true });
+    report(asks(app + "0 \"\" \"It's built\" \"\" [\"default\", \"Open\"] [urgency=1, suppress-sound=1, " + icon + "] -1)"), "the next one is a new one after that");
+    reader->click_notice("default");
+    report(answered("build", platform::the_notice) && run([] { return ui::display_size.x > 0.f && input::focused(); }), "a click on the rest of it brings the window to the front");
+
+    platform::notify("mail", { .title = "Ada" });
+    const bool first = asks(app + "0 \"\" \"Ada\" \"\" [\"default\", \"Open\"] [urgency=1, " + icon + "] -1)");
+    settle();
+    platform::notify("mail", { .title = "Ada and Grace" });
+    report(first && asks(app + "9 \"\" \"Ada and Grace\" \"\" [\"default\", \"Open\"] [urgency=1, " + icon + "] -1)"), "one that's there changes");
+    platform::take_back("mail");
+    report(asks("CloseNotification(9)"), "and can be taken back");
+    platform::notify("mail", { .title = "Alan" });
+    asks(app + "0 \"\" \"Alan\" \"\" [\"default\", \"Open\"] [urgency=1, " + icon + "] -1)");
+    reader->close_notice();
+    report(run([] { return platform::notice_of("mail")->over.load(); }) && platform::answered("mail") == -1, "one that the user closes isn't clicked");
+
+    reader->plain_notices = true;
+    reader->change("org.freedesktop.Notifications", true);
+    settle();
+    platform::notify("mail", { .title = "Ada", .text = "3 < 4", .buttons = { "Read" } });
+    report(asks(app + "0 \"\" \"Ada\" \"3 < 4\" [] [urgency=1, " + icon + "] -1)"), "somebody else who shows them may know less");
+    reader->has_notices = false;
+    reader->change("org.freedesktop.Notifications", false);
+    settle();
+    platform::notify("mail", { .title = "Nobody is there" });
+    report(run([] { return platform::notice_of("mail")->over.load(); }), "with nobody the window shows it");
+    reader->has_notices = true;
+    reader->plain_notices = false;
+    reader->change("org.freedesktop.Notifications", true);
+    settle();
+    platform::notify("mail", { .title = "The last one" });
+    platform::end_parts(); // destroy() does it first
+    report(reader->asks(app + "0 \"\" \"The last one\" \"\" [\"default\", \"Open\"] [urgency=1, " + icon + "] -1)"), "one from right before the app ends still shows");
+#endif
 }
 
 int main() {
@@ -1656,6 +1723,7 @@ int main() {
     links(rect);
     pictures_from_files(rect);
     going_away(rect);
+    notices(rect);
 #ifdef _WIN32
     typing(rect);
     files_to_pick(rect);

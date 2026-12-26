@@ -76,6 +76,8 @@ namespace celosia::testing {
 		bool drag_over(const t_what& what, const t_things& things, at where = at::current()); // it stays there until it's dropped or somewhere else
 		bool drop(const t_what& what, const t_things& things, at where = at::current());
 		bool paste(const t_things& things, at where = at::current()); // copied elsewhere, and pasted where the keyboard is
+		const platform::t_notice* notice(std::string_view name); // what platform::notify() has the system show. null when there's none, or it was answered
+		bool click_notice(std::string_view name, int button = platform::the_notice, at where = at::current()); // the user clicks one of its buttons, or somewhere else on it
 		bool close(); // the user closes the window. false when it stays open or is only hidden, see platform::stay_open()
 		void wait(double seconds);
 		void frames(int count = 1);

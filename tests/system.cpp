@@ -497,6 +497,51 @@ static void addresses() {
     check(platform::file_at("https://example.com/a.png").empty() && platform::file_at("file://elsewhere/a").empty() && platform::file_at("file:///a%00b").empty() && platform::file_at("file://").empty() && platform::file_at("").empty(), "what isn't a file here is none");
 }
 
+// what the app has outside of its window
+
+static std::string heard;
+static std::string took() { return std::exchange(heard, {}); }
+
+static void notices() {
+    t_page app([] {
+        in_window([] {
+            if (widgets::button("Build"))
+                platform::notify("build", { .title = "The build failed", .text = "3 tests are red", .buttons = { "Show them", "Try again" } });
+            if (const int button = platform::answered("build"); button != -1)
+                heard += "build " + std::to_string(button);
+            if (platform::answered("mail") == platform::the_notice)
+                heard += "mail";
+        });
+    });
+    app.click("Build");
+    const platform::t_notice* const notice = app.notice("build");
+    check(notice && notice->title == "The build failed" && notice->text == "3 tests are red" && notice->buttons.size() == 2 && !app.notice("mail") && took().empty(), "a notification has what the app gave it");
+    app.click_notice("build", 1);
+    check(took() == "build 1" && !app.notice("build"), "the button that's clicked arrives, and it's gone");
+    app.frames(3);
+    check(took().empty(), "it does once");
+    app.click("Build");
+    app.click_notice("build");
+    check(took() == "build 100", "a click on the rest of it is one too");
+    app.click("Build");
+    app.use([] { platform::notify("build", { .title = "It's built" }); });
+    check(app.notice("build") && app.notice("build")->title == "It's built" && app.notice("build")->buttons.empty(), "another one by its name takes its place");
+    app.use([] { platform::take_back("build"); });
+    check(!app.notice("build"), "until it's taken back");
+
+    std::thread([] { platform::notify("mail", { .title = "Ada" }); }).join();
+    app.settle();
+    check(app.notice("mail") && app.notice("mail")->title == "Ada", "other threads can send one");
+    app.click_notice("mail");
+    check(took() == "mail", "and the app hears of it as always");
+    std::thread([] {
+        platform::notify("mail", { .title = "Ada again" });
+        platform::take_back("mail");
+    }).join();
+    app.settle();
+    check(!app.notice("mail"), "or take it back");
+}
+
 static void calls() { // from other threads
     static int called;
     static bool here;
@@ -588,6 +633,7 @@ int main(int argc, char** argv) {
 #endif
     given_files();
     addresses();
+    notices();
     calls();
     icons();
     closing();

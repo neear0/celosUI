@@ -282,6 +282,16 @@ HWND celosia_win32::window::create(LPCWSTR title, t_vec2 pos, t_vec2 size, DWORD
     );
 }
 
+HWND celosia_win32::window::create_hidden(WNDPROC heard) {
+    const std::wstring name = L"CelosUI " + std::to_wstring((uintptr_t)heard);
+    WNDCLASSW kind = {};
+    kind.lpfnWndProc = heard;
+    kind.hInstance = GetModuleHandleW(nullptr);
+    kind.lpszClassName = name.c_str();
+    RegisterClassW(&kind); // the second time it's there already
+    return CreateWindowExW(WS_EX_TOOLWINDOW, name.c_str(), L"", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, kind.hInstance, nullptr); // no child of HWND_MESSAGE, those don't hear what's for all windows
+}
+
 void celosia_win32::window::destroy(HWND hwnd) {
     DestroyWindow(hwnd); // fails harmlessly if the window was already closed
     UnregisterClassW(class_name().c_str(), GetModuleHandle(nullptr)); // and while there are others
