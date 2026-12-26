@@ -203,6 +203,22 @@ static void table() { // a million rows, sorted and searched
 	window::end();
 }
 
+static void in_order() { // ten thousand rows that can be put in another order
+	static std::vector<std::string> rows = [] {
+		std::vector<std::string> out;
+		for (int i = 0; i < 10000; i++)
+			out.push_back("Row " + std::to_string(i));
+		return out;
+	}();
+	window::begin("in order", t_vec2(0.f, 0.f), ui::size);
+	render::titlebar();
+	render::groupbox::area(t_rect(t_vec2(0.f, style::titlebar::height), ui::size));
+	render::groupbox::begin("10,000 rows", "", render::groupbox::fullscreen);
+	widgets::list("Rows", &rows, [](std::string& row) { widgets::card([&] { widgets::text(row.c_str()); }); });
+	render::groupbox::end();
+	window::end();
+}
+
 struct t_scene {
 	const char* name;
 	void (*window)();
@@ -242,6 +258,12 @@ static void type(int frame) { // a letter, and then undoing it
 		}
 }
 
+static void drag(int frame) { // takes one along, up and down over the others
+	input::add_mouse_pos(t_vec2(300.f, 250.f) + (frame > 10 ? t_vec2(20.f, 80.f * sinf(frame * 0.2f)) : t_vec2()));
+	if (frame == 10)
+		input::add_mouse_button(input::left, true);
+}
+
 static style::themes::t_theme still; // the dark one without the moving background, which would change all of the window
 
 static const std::vector<t_scene> scenes = {
@@ -262,6 +284,7 @@ static const std::vector<t_scene> scenes = {
 	{ "chat", chat, "", [](int frame) { came_in = frame % 100 * 6; } },
 	{ "photos", photos, "", scroll },
 	{ "table", table, "", scroll },
+	{ "dragging", in_order, "", drag },
 };
 
 struct t_result {
