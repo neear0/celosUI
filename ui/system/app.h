@@ -28,6 +28,13 @@ namespace celosia::platform {
 	std::vector<std::string> started_with();
 	bool started_again(); // once, the user started it while it runs. for one that opens a new window then
 
+	// a folder of the app's own, for what the user set, its files, how it was when it ended, or what it can make again. it's there once this
+	// returns
+	//   std::ofstream(path_of(platform::own_folder(platform::for_files) + "/notes.txt")) << notes;
+	enum e_folder { for_settings, for_files, for_state, for_cache };
+	std::string own_folder(e_folder what);
+	inline std::string portable_folder; // all of it in there, for an app that's carried around on a stick. "data" is next to the program, wherever it was started
+
 	struct t_icon { // a picture of any size, the system gets it as large as it wants it. 256 x 256 is enough for all of them
 		std::vector<unsigned char> rgba; // 4 bytes per pixel, row after row
 		int width = 0, height = 0;
@@ -95,8 +102,9 @@ namespace celosia::platform {
 	inline bool takes_arguments = true; // of the program. testing::start() switches it off, the ones it was started with are for the test
 	void start_again(const std::vector<std::string>& arguments); // while it runs, between two frames
 	inline std::string opened_as; // the title that create() got
+	std::string folder_for(e_folder what); // own_folder(), when it doesn't have to be there yet
 	std::string name_of_app();
-	std::string id_of_app();      // letters, digits, dots and lines, "celosia-ui" when the app has none
+	std::string id_of_app();      // letters, digits, dots and lines. what its program is called when the app has none
 	inline const char* notice_opens = "Open"; // some systems have what a click on it does written on a button, for apps in another language
 	struct t_shown { // a notification that was sent
 		std::string name;

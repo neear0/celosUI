@@ -6,7 +6,7 @@
 
 // an app with more than one window: notes that open in a window each, and the settings for all of them. closing the first window only hides it,
 // its icon next to the clock is still there then, and a new note can be started while another program is in front. starting it again shows the
-// window of the one that runs
+// window of the one that runs. what's set is there again the next time, the notes aren't: they'd be files of their own
 
 using namespace celosia;
 
@@ -16,6 +16,7 @@ struct t_note {
 	bool is_new = true;
 };
 static std::vector<std::shared_ptr<t_note>> notes; // a note's window has it as well, so it's there for as long as that needs it
+static bool light = false;
 static std::string new_note_keys = "Ctrl+Alt+N"; // from anywhere
 static bool keys_work = true;
 
@@ -58,7 +59,6 @@ static void new_note() {
 }
 
 static void draw_settings() {
-	static bool light = false;
 	begin_window("Settings", "For all of the windows");
 	if (widgets::toggle("Light theme", &light))
 		style::themes::set(light ? style::themes::light : style::themes::dark);
@@ -124,6 +124,11 @@ int main() {
 	platform::resizable = true;
 	platform::topmost = false;
 	style::titlebar::buttons = true;
+	variables::keep("light", &light);
+	if (light)
+		style::themes::set(style::themes::light);
+	variables::keep("accent", &style::general::main_color); // the theme has one too
+	variables::keep("new note", &new_note_keys);
 	if (!platform::create("CelosUI notes", t_vec2(80.f, 80.f), t_vec2(600.f, 420.f)))
 		return 1;
 	initialize::fonts();

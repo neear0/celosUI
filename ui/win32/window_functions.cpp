@@ -228,8 +228,10 @@ static LRESULT WINAPI wnd_proc(HWND hwnd, UINT msg, WPARAM w_param, LPARAM l_par
         celosia::platform::ask_to_close();
         return FALSE;
     case WM_ENDSESSION:
-        if (w_param) // otherwise it doesn't after all
+        if (w_param) { // otherwise it doesn't after all
             celosia::platform::close();
+            celosia::platform::end_parts(); // it can end the app as soon as this returns
+        }
         return 0;
     case WM_DESTROY:
         if (goes)

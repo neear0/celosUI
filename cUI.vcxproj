@@ -415,12 +415,16 @@
     <ClCompile Include="ui\effects\reload.cpp" />
     <ClCompile Include="ui\effects\source.cpp" />
     <ClCompile Include="ui\system\app.cpp" />
+    <ClCompile Include="ui\system\as_text.cpp" />
     <ClCompile Include="ui\system\file_window.cpp" />
     <ClCompile Include="ui\system\files.cpp" />
     <ClCompile Include="ui\system\folders.cpp" />
     <ClCompile Include="ui\system\hotkeys.cpp" />
     <ClCompile Include="ui\system\notices.cpp" />
+    <ClCompile Include="ui\system\own_folder.cpp" />
     <ClCompile Include="ui\system\paths.cpp" />
+    <ClCompile Include="ui\system\saved.cpp" />
+    <ClCompile Include="ui\system\settings.cpp" />
     <ClCompile Include="ui\system\starts.cpp" />
     <ClCompile Include="ui\system\take_files.cpp" />
     <ClCompile Include="ui\system\tray.cpp" />
@@ -503,10 +507,13 @@
     </ClCompile>
     <ClInclude Include="external\freetype_config\freetype\config\ftmodule.h" />
     <ClInclude Include="ui\system\app.h" />
+    <ClInclude Include="ui\system\as_text.h" />
     <ClInclude Include="ui\system\files.h" />
     <ClInclude Include="ui\system\folders.h" />
     <ClInclude Include="ui\system\given.h" />
     <ClInclude Include="ui\system\paths.h" />
+    <ClInclude Include="ui\system\saved.h" />
+    <ClInclude Include="ui\system\settings.h" />
     <ClInclude Include="ui\system\starts.h" />
     <ClInclude Include="ui\tools\inspect.h" />
     <ClInclude Include="ui\tools\pages.h" />

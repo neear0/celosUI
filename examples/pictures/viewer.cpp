@@ -74,6 +74,7 @@ static void one_of_them() {
 }
 
 void viewer() {
+	variables::keep("size", &width); // what the user picked is there again the next time
 	for (const std::string& path : platform::started_with()) // also when it's opened with a picture while it runs
 		open(path);
 

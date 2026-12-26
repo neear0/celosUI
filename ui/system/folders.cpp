@@ -83,11 +83,6 @@ static void read_entries(const std::string& path, t_folder& out) {
     FindClose(search);
 }
 
-std::string celosia::home_folder() {
-    const wchar_t* const path = _wgetenv(L"USERPROFILE");
-    return path && *path ? celosia_win32::narrow(path) : "C:\\";
-}
-
 static void add_users(std::vector<t_place>& places) { // they can be elsewhere, and have another name for the user than on the disk
     const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE));
     for (const KNOWNFOLDERID& id : { FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures, FOLDERID_Videos }) {
@@ -128,11 +123,6 @@ static void read_entries(const std::string& path, t_folder& out) {
         const bool hidden = name.starts_with('.');
         out.entries.push_back({ std::move(name), S_ISDIR(info.st_mode), hidden, S_ISREG(info.st_mode) ? (uint64_t)info.st_size : 0, info.st_mtime });
     }
-}
-
-std::string celosia::home_folder() {
-    const char* const path = getenv("HOME");
-    return path && *path ? path : "/";
 }
 
 static fs::path settings() {

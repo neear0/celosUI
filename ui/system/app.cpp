@@ -1,4 +1,27 @@
 #include "../ui.h"
+#include "paths.h"
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
+#ifdef _WIN32
+std::filesystem::path celosia::own_program() {
+    std::wstring path(MAX_PATH, L'\0');
+    DWORD size;
+    while ((size = GetModuleFileNameW(nullptr, path.data(), (DWORD)path.size())) == path.size()) // there's more of it
+        path.resize(path.size() * 2);
+    path.resize(size);
+    return path;
+}
+#else
+std::filesystem::path celosia::own_program() {
+    std::error_code error;
+    std::string path = std::filesystem::read_symlink("/proc/self/exe", error).string();
+    if (constexpr std::string_view gone = " (deleted)"; path.ends_with(gone)) // there's a newer one in its place
+        path.resize(path.size() - gone.size());
+    return path;
+}
+#endif
 
 std::string celosia::platform::name_of_app() { return app_name.empty() ? opened_as : app_name; }
 
@@ -6,7 +29,7 @@ std::string celosia::platform::id_of_app() {
     if (!app_id.empty())
         return app_id;
     std::string out;
-    for (const char c : name_of_app()) {
+    for (const char c : name_of_app().empty() ? utf8_of(own_program().stem()) : name_of_app()) {
         const char low = c >= 'A' && c <= 'Z' ? (char)(c + 0x20) : c;
         out += (low >= 'a' && low <= 'z') || (low >= '0' && low <= '9') ? low : '-';
     }

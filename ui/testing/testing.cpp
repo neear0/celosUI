@@ -1,6 +1,7 @@
 #include "testing.h"
 #include "../system/given.h"
 #include "../system/paths.h"
+#include "../system/saved.h"
 #include <fstream>
 
 // what's on screen is known from what the ui tells screen readers (accessibility.h), so a widget that can be read can be
@@ -51,6 +52,7 @@ bool celosia::testing::start(t_vec2 size) {
     accessibility::high_contrast = accessibility::off;
     accessibility::listen(true);
     platform::takes_arguments = false;
+    saved::in_memory(true);
     count_broken = 0;
     return true;
 }
@@ -341,6 +343,16 @@ void testing::t_app::start_again(const std::vector<std::string>& arguments) {
         platform::show();
     });
     settle();
+}
+
+std::string testing::t_app::settings() {
+    std::string out;
+    first().use([&out] { out = saved::memory(saved::settings); });
+    return out;
+}
+
+void testing::t_app::settings(std::string_view before) {
+    first().use([before] { saved::start_with(saved::settings, std::string(before)); });
 }
 
 const platform::t_tray_look* testing::t_app::tray() {

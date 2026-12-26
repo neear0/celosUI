@@ -1,4 +1,5 @@
 #include "inspect.h"
+#include "../system/paths.h"
 #include <algorithm>
 #ifdef _WIN32
 #include <windows.h>
@@ -7,7 +8,6 @@
 #elif __has_include(<execinfo.h>)
 #include <dlfcn.h>
 #include <execinfo.h>
-#include <filesystem>
 #include <link.h>
 #endif
 
@@ -123,9 +123,8 @@ static std::vector<t_code_place> look_up(const std::vector<void*>& stack) {
         }
     if (addresses.empty())
         return out;
-    std::error_code error;
-    std::string file = std::filesystem::read_symlink("/proc/self/exe", error).string(); // the name it was started by can be from another folder
-    if (program.dli_fname && (error || program.dli_fname[0] == '/')) // it can be one of the app's .so files, too
+    std::string file = celosia::own_program().string(); // the name it was started by can be from another folder
+    if (program.dli_fname && (file.empty() || program.dli_fname[0] == '/')) // it can be one of the app's .so files, too
         file = program.dli_fname;
     const std::string which = in_quotes(file) + addresses;
     FILE* const pipe = popen(("(llvm-symbolizer --output-style=GNU -a -C -i -f --obj=" + which + " || addr2line -Cfiae " + which + ") </dev/null 2>/dev/null").c_str(), "r");
