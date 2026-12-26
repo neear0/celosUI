@@ -131,6 +131,7 @@ namespace celosia::effects {
 	const t_fill& converted(const t_fill& fill); // the same with the ones its file has now, up to the next call
 	inline const t_fill& up_to_date(const t_fill& fill) { return fill.shader && fill.version != fill.shader->reloaded ? converted(fill) : fill; }
 	void look_changed(t_fill& fill); // what's in its struct, some of that it has twice
+	bool same(const t_fill& a, const t_fill& b); // the same shader with the same parameters, wherever they're from
 
 	// its parameters by their names and as text, for settings and files: "0.5", "true", "1 2", a color is "#3CAAAA" or one of the
 	// theme's like "accent", a picture is what resources::images has it as
@@ -238,7 +239,7 @@ namespace celosia::effects {
 }
 
 // shaders in place of the colors the widgets fill themselves with. empty, the default, keeps the color.
-//   style::fills::button = shaders::aurora{};                         every button
+//   style::fills::button = shaders::aurora{};                         every button. a theme can have them too, see themes::t_fills
 //   style::scoped look(style::fills::button, shaders::aurora{});      those up to the end of the scope
 namespace celosia::style::fills {
 	inline effects::t_fill window;   // render::background()

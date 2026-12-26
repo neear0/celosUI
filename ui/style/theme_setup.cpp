@@ -143,6 +143,27 @@ static void use_sizes(const celosia::style::themes::t_sizes& now, const celosia:
 	use(groupbox::height, now.groupbox_title, before.groupbox_title);
 }
 
+static celosia::style::themes::t_fills apps; // what the app had in style::fills where the theme has its own now
+
+// the same with the shaders
+static void use_fills(const celosia::style::themes::t_fills& now, const celosia::style::themes::t_fills& before) {
+	using namespace celosia;
+	for (const auto& [name, at, used] : style::themes::all_fills) {
+		const std::optional<effects::t_fill>& to = now.*at, & last = before.*at;
+		if (to ? last && effects::same(*to, *last) : !last)
+			continue;
+		if (!last)
+			apps.*at = *used;
+		if (to) {
+			*used = *to;
+			used->file = name; // for the tools, that's where it's from
+			used->line = 0;
+		}
+		else if (effects::same(*used, *last)) // or the app has set another one since
+			*used = (apps.*at).value_or(effects::t_fill());
+	}
+}
+
 t_typeface* celosia::style::themes::t_font::get() const { return size > 0.f ? resources::fonts::get(name, size) : resources::fonts::get(name); }
 
 void celosia::style::themes::set(const t_theme& theme, bool instant) {
@@ -151,6 +172,8 @@ void celosia::style::themes::set(const t_theme& theme, bool instant) {
 	active.name = theme.name;
 	active.fonts = theme.fonts;
 	active.icons = theme.icons;
+	use_fills(theme.fills, active.fills);
+	active.fills = theme.fills;
 	if (theme.accent.value.w > 0.f)
 		general::main_color = active.accent = theme.accent;
 	if (instant)
@@ -164,7 +187,8 @@ const celosia::style::themes::t_theme& celosia::style::themes::chosen() { return
 static auto in_use() { // everything that set() and update() change
 	using namespace celosia::style;
 	return std::tie(target, themes::active, general::main_color, general::accent, general::rounding, general::rounding_window, general::rounding_popup, general::padding, general::spacing, general::inner_spacing,
-		frame::size_padding, frame::border_size, scrollbar::width, layout::gap, titlebar::height, sidebar::width, groupbox::height);
+		frame::size_padding, frame::border_size, scrollbar::width, layout::gap, titlebar::height, sidebar::width, groupbox::height,
+		fills::window, fills::panel, fills::popup, fills::title, fills::button, fills::tab, fills::frame, fills::accent, apps);
 }
 template<class... T> static std::tuple<T...> copy(const std::tuple<T&...>& values) { return values; }
 
@@ -184,11 +208,12 @@ namespace celosia::style::themes {
 }
 
 void celosia::style::themes::swap(t_theme& a, t_theme& b) {
-	struct t_all { t_look look; std::string name; t_color colors[std::size(eased) + 1]; t_sizes sizes; t_fonts fonts; t_icons icons; float glass_floor; };
+	struct t_all { t_look look; std::string name; t_color colors[std::size(eased) + 1]; t_sizes sizes; t_fonts fonts; t_icons icons; t_fills fills; float glass_floor; };
 	static_assert(sizeof(t_all) == sizeof(t_theme), "what's new in a theme has to change places too");
 	using std::swap;
 	ui::swap_bytes((t_look*)&a, (t_look*)&b, sizeof(t_look));
 	ui::swap_bytes(&a.sizes, &b.sizes, sizeof(t_sizes));
+	ui::swap_bytes(&a.fills, &b.fills, sizeof(t_fills));
 	for (t_color t_theme::* color : eased)
 		swap(a.*color, b.*color);
 	swap(a.accent, b.accent);
@@ -383,5 +408,5 @@ void celosia::style::follow_scale(float from) {
 	last_scaled = sizes_now(scale);
 }
 
-static const celosia::ui::t_kept shared(celosia::ui::of_look, target, celosia::style::themes::version, exact, last_set, last_scaled, exact_set);
+static const celosia::ui::t_kept shared(celosia::ui::of_look, target, apps, celosia::style::themes::version, exact, last_set, last_scaled, exact_set);
 static const celosia::ui::t_kept kept(exact_window);

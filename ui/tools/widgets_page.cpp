@@ -33,9 +33,10 @@ namespace {
         bool go_to_it = false;                      // in the tree
         t_id was = 0;                               // what the app's window had in its last frame, as a number
 
-        t_id looked_at = 0;                         // by inspect(), with its state and the theme it had
+        t_id looked_at = 0;                         // by inspect(), with its state, the theme and the shaders it had
         unsigned int state = 0;
         std::string theme;
+        const effects::t_shader* shaders[std::size(themes::all_fills)] = {};
         int built = 0;                              // frames of the app's window since then
         bool waits = false;                         // for something to be found out
         tools::t_inspected found;
@@ -204,10 +205,15 @@ void t_widgets::look() {
 
     const t_node* const node = picked ? tree().find(picked) : nullptr;
     static constexpr unsigned int counts = accessibility::state_disabled | accessibility::state_on | accessibility::state_picked | accessibility::state_open;
-    if (const std::string& name = themes::chosen().name; node && (looked_at != picked || (node->state & counts) != state || name != theme)) { // it's drawn with other values then
+    bool other = false;
+    for (int i = 0; i < count(shaders); i++)
+        other |= shaders[i] != themes::all_fills[i].used->shader;
+    if (const std::string& name = themes::chosen().name; node && (looked_at != picked || (node->state & counts) != state || name != theme || other)) { // it's drawn with other values then
         looked_at = picked;
         state = node->state & counts;
         theme = name;
+        for (int i = 0; i < count(shaders); i++)
+            shaders[i] = themes::all_fills[i].used->shader;
         built = 0;
         tools::inspect(picked);
     }
@@ -495,7 +501,7 @@ void t_widgets::drawn_with() {
     // the ones for its kind of widget first, others have the rest too
     const auto shared = [&](int i) {
         const std::string_view group = values.rows[i].group;
-        return group == "colors" || group == "everything" || group == "size" || group == "font" || group == "icon" || group == "effects";
+        return group == "colors" || group == "everything" || group == "size" || group == "font" || group == "icon" || group == "effects" || group == "fill";
     };
     std::vector<std::string_view> groups;
     for (const int i : found.values)

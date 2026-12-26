@@ -450,23 +450,43 @@ static void shaded() {
     const accessibility::t_node* const button = app.find("Tools");
     const t_vec2 place = button ? button->rect.min + t_vec2(6.f, 14.f) : t_vec2();
     const float at = from_the_right ? 799.f - place.x : place.x; // it's in the window already
-    tools.click("Shader of buttons");
+    const style::themes::t_theme dark = style::themes::dark; // the tools change it
+    tools.click({ "fill.button", accessibility::e_role::combo });
     tools.click({ "tried", accessibility::e_role::option });
     app.show(20);
     const bool filled = shows(at, place.y, rgba(128, 0, 0));
     all = groups();
-#ifdef CELOSUI_SHADER_RELOAD
-    check(filled && all.size() == 3 && all[2] == "tried: put on buttons here, once", "one of the app's shaders can be put on all buttons");
-    tools.click({ "tried", accessibility::e_role::button });
-#endif
-    tools.click("Put buttons back");
-    check(!shows(at, place.y, rgba(128, 0, 0)) && tools.value("Shader of buttons") == "no shader", "and off them");
+    check(filled && !all.empty() && all.back() == "tried: the theme's fill.button, once", "one of the app's shaders can be put on all buttons");
+    tools.click({ "tried", accessibility::e_role::button }); // closes the first one, there's another amount in it
+    tools.click({ "fill.button", accessibility::e_role::combo });
+    tools.click({ "changed", accessibility::e_role::option });
+    app.show(20);
+    tools.click({ "changed", accessibility::e_role::button });
+    tools.set({ "amount", accessibility::e_role::number }, 0.25);
+    app.show(3);
+    std::string in_theme;
+    app.use([&] { in_theme = style::themes::write(style::themes::chosen(), dark); });
+    tools.click("Copy as code");
+    tools.use([&] { code = platform::clipboard(); });
+    check(shows(at, place.y, rgba(64, 0, 0)) && in_theme.ends_with("fill.button = changed\nfill.button.amount = 0.25\n") && code == "style::fills::button = shaders::changed{ .amount = 0.25f };", "it's in the theme then, with what's changed of it");
+    tools.click({ "Look", accessibility::e_role::tab });
+    tools.fill("Search", "fill.button");
+    const bool on_look = tools.value({ "fill.button", accessibility::e_role::combo }) == "changed" && tools.has("1 changed");
+    tools.click("Copy as text");
+    tools.use([&] { code = platform::clipboard(); });
+    tools.click("Put fill.button back");
+    const bool off = tools.value({ "fill.button", accessibility::e_role::combo }) == "no shader" && tools.has("0 changed");
+    tools.fill("Search", "");
+    tools.click({ "Shaders", accessibility::e_role::tab });
+    app.show(20);
+    check(on_look && code == in_theme && off, "and on its page, to save and to put back");
+    check(!shows(at, place.y, rgba(64, 0, 0)) && tools.value({ "fill.button", accessibility::e_role::combo }) == "no shader", "and off them");
     every_frame = true;
     app.show(20);
-    check(tools.disabled("Shader of buttons") && tools.value("Shader of buttons") == "tried", "unless the app does that itself in every frame");
+    check(tools.disabled({ "fill.button", accessibility::e_role::combo }) && tools.value({ "fill.button", accessibility::e_role::combo }) == "tried", "unless the app does that itself in every frame");
     every_frame = false;
     app.show(20);
-    check(!tools.disabled("Shader of buttons") && tools.value("Shader of buttons") == "tried", "and not only once");
+    check(!tools.disabled({ "fill.button", accessibility::e_role::combo }) && tools.value({ "fill.button", accessibility::e_role::combo }) == "tried", "and not only once");
     app.use([] { style::fills::button = {}; });
     app.show(20);
 
@@ -645,6 +665,23 @@ static void pointed() {
     app.use([&] { text = themes::active.toggle.text; });
     check(packed(text) == rgba(255, 0, 0), "its values can be changed right there");
     tools.click("Put toggle.text back");
+    app.click("Wifi");
+    app.show(5);
+    tools.settle();
+    const testing::t_what fill = { "fill.accent", accessibility::e_role::combo };
+    const bool none = tools.value(fill) == "no shader" && !tools.has("More of fill");
+    tools.click(fill);
+    tools.click(row("tried"));
+    app.show(3);
+    tools.settle();
+    bool filled = false;
+    app.use([&] { filled = style::fills::accent && themes::value(themes::chosen(), "fill.accent") == "tried"; });
+    check(none && filled && tools.value(fill) == "tried" && tools.has("shader: tried"), "one of the app's shaders too");
+    tools.click("Put fill.accent back");
+    app.click("Wifi");
+    app.show(5);
+    tools.settle();
+    check(!tools.has(fill) && !tools.has("shader: tried"), "where it's drawn with one");
     tools.click("More of toggle");
     check(tools.has("toggle.glow_size"), "the ones it only uses at other times are there too");
     tools.click(row("Own one"));
