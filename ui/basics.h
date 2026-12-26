@@ -5,6 +5,7 @@
 #include <cassert>
 #include <cstdint>
 #include <cstring>
+#include <string>
 #include <string_view>
 
 // the small things everything else is made with: numbers, colors, ids and characters
@@ -58,4 +59,7 @@ namespace celosia {
 	// reads the character text starts with (utf-8) and returns how many bytes it is, at least one. what isn't valid comes back
 	// as no_character
 	int read_character(unsigned int* c, const char* text, const char* end);
+	void write_character(std::string& to, unsigned int c); // at its end, as no_character when it isn't one or 0
+	unsigned int small_letter(unsigned int c); // of a large one, the others stay as they are. latin, greek and cyrillic ones
+	unsigned int large_letter(unsigned int c);
 }
