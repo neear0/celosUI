@@ -83,9 +83,17 @@ namespace celosia::core {
 	enum e_item_flags { item_none = 0, item_no_focus = 1 << 0, item_text = 1 << 1 };
 	bool add(const t_rect& bb, t_id id, int flags = item_none);
 	bool hoverable(const t_rect& bb, t_id id);
-	struct t_last { t_id id = 0; t_rect rect; struct t_surface* surface = nullptr; bool takes_focus = false; };
+	struct t_last {
+		t_id id = 0;
+		t_rect rect;
+		struct t_surface* surface = nullptr;
+		bool takes_focus = false;
+		const struct t_surface* on_it = nullptr; // what scrolls in it, the mouse is on the item there too: the lines of a text area
+		t_vec2 menu_at = t_vec2(-1.f, -1.f);     // where the keyboard opens a menu for it: at the cursor of a text box. under it while that's below 0
+	};
 	inline t_last last;      // the last item added, for what goes with the widget before it: a tooltip, a menu
 	bool over_last();        // the mouse is on it, also when it's disabled or only shows something
+	bool asks_for_menu();    // a right click on it, unless that was on a text box in it: a row that's being renamed
 	bool button(const t_rect& bb, t_id id, bool* hovered = nullptr, bool* held = nullptr, int flags = item_none);
 	t_id active();       // the item being held, 0 when there's none
 	inline bool disabled = false; // items being added can't be used, see widgets::disabled
@@ -221,6 +229,7 @@ namespace celosia::core {
 	void close_popups(int level);    // from that level up
 	int modal_level();               // popups under this level can't be used, 0 when none is modal
 	int popup_level();               // how many popups are being drawn, 0 outside of them
+	t_id popup_opener();             // what the keyboard was on when the one that's open over that level was, 0 without one. a text box whose menu it is
 	void begin_popup();              // drawing the popup open at popup_level(), popup_open() has to be true for it
 	void end_popup();
 }
