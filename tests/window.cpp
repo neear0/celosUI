@@ -599,6 +599,45 @@ static t_desktop* reader = nullptr;
 static const char* const other_name = "Another window";
 static const t_rect first_square(30.f, 100.f, 80.f, 150.f), other_square(100.f, 80.f, 200.f, 160.f); // in their windows
 static std::atomic<bool> switched = false;
+static void wheels(const t_rect& rect) { // on linux a touchpad has a test of its own, touchpad.cpp
+    static t_vec2 turned; // to the side and up
+    static bool exact, eased;
+    shown = [] {
+        draw();
+        const t_vec2 by(input::wheel_to_side(), input::wheel());
+        if (by == t_vec2())
+            return;
+        turned += by;
+        (input::wheel_is_exact() ? exact : eased) = true;
+    };
+    mouse_to(rect.center());
+    const auto turns = [](int down, int right, t_vec2 wanted, bool of_fingers) { // 120 is a notch
+        turned = {}, exact = eased = false;
+#ifdef _WIN32
+        if (down)
+            mouse_event(MOUSEEVENTF_WHEEL, 0, 0, (DWORD)-down, 0);
+        if (right)
+            mouse_event(MOUSEEVENTF_HWHEEL, 0, 0, (DWORD)right, 0);
+#else
+        for (int i = 0; i < abs(down + right) / 120; i++)
+            if (std::system(down > 0 ? "xdotool click 5" : down < 0 ? "xdotool click 4" : right > 0 ? "xdotool click 7" : "xdotool click 6"))
+                printf("xdotool didn't work\n");
+#endif
+        const bool there = run([&] { return fabsf(turned.x - wanted.x) < 0.001f && fabsf(turned.y - wanted.y) < 0.001f; });
+        run([] { return false; }, 0.1f);
+        if (!there || exact != of_fingers || eased == of_fingers)
+            printf("         %.4f up and %.4f to the side%s%s\n", turned.y, turned.x, exact ? ", exact" : "", eased ? ", eased" : "");
+        return there && exact == of_fingers && eased != of_fingers;
+    };
+    report(turns(240, 0, t_vec2(0.f, -2.f), false) && turns(-120, 0, t_vec2(0.f, 1.f), false), "a wheel turns");
+    report(turns(0, 120, t_vec2(-1.f, 0.f), false) && turns(0, -120, t_vec2(1.f, 0.f), false), "and tilts");
+#ifdef _WIN32
+    report(turns(30, 0, t_vec2(0.f, -0.25f), false), "a fine one turns by parts of a notch");
+    report(turns(37, 0, t_vec2(0.f, -37.f / 120.f * 0.65f), true) && turns(-120, 0, t_vec2(0.f, 0.65f), true), "and the fingers on a touchpad by any amount");
+#endif
+    shown = draw;
+}
+
 static bool other_moves = false;
 static int first_frames = 0, other_frames = 0;
 
@@ -2459,6 +2498,7 @@ int main(int argc, char** argv) {
     report(furthest <= 12.f && platform::window_rect().size().x == rect.width(), "let go of right away it doesn't stick to the mouse");
     platform::set_window_rect(rect);
     settle();
+    wheels(rect);
 
     mouse_to(rect.min + t_vec2(200.f, 20.f));
     for (int i = 0; i < 2; i++) {

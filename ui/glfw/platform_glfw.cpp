@@ -434,7 +434,7 @@ static void input_callbacks(GLFWwindow* window) {
     });
     glfwSetScrollCallback(window, [](GLFWwindow* w, double x, double y) {
         const t_event event(w);
-        celosia::input::add_wheel((float)y, (float)x);
+        celosia::input::add_wheel_or_fingers((float)y, (float)x);
     });
     glfwSetKeyCallback(window, [](GLFWwindow* w, int key, int scancode, int action, int) {
         const t_event event(w);

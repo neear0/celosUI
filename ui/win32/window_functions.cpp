@@ -122,11 +122,11 @@ static LRESULT WINAPI wnd_proc(HWND hwnd, UINT msg, WPARAM w_param, LPARAM l_par
     case WM_LBUTTONUP: mouse_button(hwnd, celosia::input::left, false); return 0;
     case WM_RBUTTONUP: mouse_button(hwnd, celosia::input::right, false); return 0;
     case WM_MBUTTONUP: mouse_button(hwnd, celosia::input::middle, false); return 0;
-    case WM_MOUSEWHEEL:
-        celosia::input::add_wheel((float)GET_WHEEL_DELTA_WPARAM(w_param) / (float)WHEEL_DELTA);
+    case WM_MOUSEWHEEL: // a touchpad's too, once the fingers are lifted windows itself goes on with it
+        celosia::input::add_wheel_or_fingers((float)GET_WHEEL_DELTA_WPARAM(w_param) / (float)WHEEL_DELTA);
         return 0;
     case WM_MOUSEHWHEEL: // to the right here
-        celosia::input::add_wheel(0.f, -(float)GET_WHEEL_DELTA_WPARAM(w_param) / (float)WHEEL_DELTA);
+        celosia::input::add_wheel_or_fingers(0.f, -(float)GET_WHEEL_DELTA_WPARAM(w_param) / (float)WHEEL_DELTA);
         return 0;
     case WM_KEYDOWN: case WM_SYSKEYDOWN: case WM_KEYUP: case WM_SYSKEYUP:
         if (w_param < 256) // celosia::keys are the virtual key codes
