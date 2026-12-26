@@ -228,6 +228,7 @@ namespace celosia {
 		// event before the next. moving shaders pause while the window isn't focused, so it gets there with those too
 		inline float idle_interval = 0.1f; // seconds a wait takes at most, the ui is then built once to see if the app changed something. FLT_MAX only builds it for events and wake()
 		void wake();    // ends the wait, from any thread: there's something new to show
+		void call(std::function<void()> f); // from any thread: f runs on the ui's before the next frame, so it can change what that shows
 		void animate(); // call it in a frame when something is moving that doesn't show yet, the next frame comes right away
 		void animate_in(float seconds); // the same for something that only changes in a while (the text box's blinking cursor), the window can idle until then
 		void redraw();  // the next frame is drawn even when it's the same
@@ -236,6 +237,7 @@ namespace celosia {
 		// for begin(), end(), poll() and the platform
 		void show(bool draw = true);     // draw false only looks whether it changed
 		void follow_title();             // tells the system when variables::title changed, show() does it every frame
+		inline thread_local bool its_thread = false; // this is the one that frames are built on
 		float wait_time();               // how long it may wait for an event, 0 for not at all
 		float due_in(float frame_time, bool came); // seconds until the next frame should be built, came: something came in for the window. one that wasn't drawn takes as long as the display's
 		float step_after(float seconds); // the frame time without the wait
@@ -523,5 +525,6 @@ namespace celosia {
 		void destroy();     // all of them, platform::destroy() calls it
 		void each(const std::function<void()>& f); // calls f for every window that's there, with its ui being the one that's worked with
 		void happened();    // something came in for the one that's worked with, its next frame doesn't wait
+		void make_calls();  // the ones ui::call() got since the last time
 	}
 }

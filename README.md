@@ -149,6 +149,14 @@ An app builds its whole UI for every frame, and CelosUI finds out what's differe
 
 Once nothing moves, `platform::poll()` waits for an event before the next one, at most `ui::idle_interval` seconds (0.1), after which the UI is built once to see if the app has something new to show. `ui::wake()` ends the wait right away, from any thread. The animated background and the sliding titles move 15 times a second, and pause while the window isn't focused.
 
+What another thread has for the UI goes there with `ui::call()`. The function runs between two frames, so nothing needs a lock:
+```cpp
+std::thread([] {
+    const std::string answer = ask_server();            // takes a while
+    ui::call([answer] { messages.push_back(answer); }); // the window shows it right away
+}).detach();
+```
+
 The window opens with its first frame in it. What it shows is ready by then: shaders and images are made on other threads while the app starts, and a frame only waits for the ones it shows. So however many an app has, it doesn't start later.
 
 Input is read right after the last frame showed, so a click or key is on screen with the next one. `platform::low_latency = false` before `create()` lets up to three frames wait in line instead, for a graphics card that can't keep up with the display.

@@ -14,6 +14,7 @@ static t_vec2 last_size; // of the window, ui::size is something else when the a
 static double last_begun = 0.0; // the last frame of any of the app's windows
 
 void celosia::ui::begin() {
+    its_thread = true;
     if (core::costs::counting)
         core::costs::begin();
     static const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();

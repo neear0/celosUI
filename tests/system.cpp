@@ -3,6 +3,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <thread>
 #ifdef _WIN32
 #include <Windows.h>
 #endif
@@ -496,6 +497,25 @@ static void addresses() {
     check(platform::file_at("https://example.com/a.png").empty() && platform::file_at("file://elsewhere/a").empty() && platform::file_at("file:///a%00b").empty() && platform::file_at("file://").empty() && platform::file_at("").empty(), "what isn't a file here is none");
 }
 
+static void calls() { // from other threads
+    static int called;
+    static bool here;
+    called = 0;
+    t_page app([] { in_window([] { widgets::text(("Called " + std::to_string(called)).c_str()); }); });
+    std::thread([] {
+        ui::call([] {
+            called++;
+            here = ui::its_thread;
+            ui::call([] { called += 10; });
+        });
+    }).join();
+    check(called == 0, "nothing's called in between");
+    app.frames(1);
+    check(called == 1 && here && app.has("Called 1"), "it's called on the ui's thread, right before a frame");
+    app.frames(1);
+    check(called == 11 && app.has("Called 11"), "what that calls for comes before the next one");
+}
+
 int main(int argc, char** argv) {
     from_the_right = argc > 1 && !strcmp(argv[1], "--from-the-right");
     if (!testing::start({ 800.f, 600.f }))
@@ -507,5 +527,6 @@ int main(int argc, char** argv) {
 #endif
     given_files();
     addresses();
+    calls();
     return testing::finish();
 }

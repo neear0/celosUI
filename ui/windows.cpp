@@ -1,6 +1,7 @@
 #include "ui.h"
 #include <algorithm>
 #include <atomic>
+#include <mutex>
 #include <optional>
 #include <utility>
 
@@ -48,6 +49,8 @@ static t_turn first;                      // that one's
 static std::unordered_map<std::string, t_place> places; // where they were closed, the size at scale 1
 static t_window* current = nullptr;       // the one being worked with, null is the first
 static std::atomic<bool> woken = false;   // ui::wake()
+static std::vector<std::function<void()>>& calls = *new std::vector<std::function<void()>>; // ui::call(). other threads may still make some when the app ends
+static std::mutex& calling = *new std::mutex; // of that
 
 static double now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
@@ -236,6 +239,8 @@ void celosia::windows::destroy() {
             platform::close_window();
         }
     list.clear();
+    const std::lock_guard lock(calling);
+    calls.clear();
 }
 
 void celosia::windows::each(const std::function<void()>& f) {
@@ -255,6 +260,24 @@ void celosia::windows::happened() { (current ? current->turn : first).came = tru
 void celosia::ui::wake() {
     woken = true;
     platform::wake();
+}
+
+void celosia::ui::call(std::function<void()> f) {
+    {
+        const std::lock_guard lock(calling);
+        calls.push_back(std::move(f));
+    }
+    wake();
+}
+
+void celosia::windows::make_calls() {
+    std::vector<std::function<void()>> now;
+    {
+        const std::lock_guard lock(calling);
+        now.swap(calls);
+    }
+    for (const std::function<void()>& f : now) // what they call for in turn waits for the next time
+        f();
 }
 
 // a window isn't built before its last frame is on screen, so its input is as new as it can be (platform::low_latency). one can
@@ -289,6 +312,7 @@ static void wait_for_display() {
 
 bool celosia::platform::poll() {
     if (!on_screen()) {
+        windows::make_calls();
         windows::step();
         return true;
     }
@@ -306,6 +330,8 @@ bool celosia::platform::poll() {
             wait_for_display();
         handle_events(wait);
         const bool all = woken.exchange(false);
+        if (all)
+            windows::make_calls();
         bool known = all;
         each_turn([&known](const t_turn& turn) { known |= turn.came; });
         if (!known && wait > 0.001f && now() < start + wait - 0.001)

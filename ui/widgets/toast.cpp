@@ -1,8 +1,6 @@
 #include "../ui.h"
 #include <algorithm>
-#include <atomic>
 #include <mutex>
-#include <thread>
 #include <utility>
 
 // toast(): messages stacked up from the bottom right corner, they slide in from the side and out again
@@ -20,7 +18,6 @@ struct t_toast {
 static std::vector<t_toast> toasts;
 static std::vector<t_toast> from_threads; // the ones from other threads than the ui's, for the app's first window
 static std::mutex adding;
-static std::atomic<std::thread::id> ui_thread;
 
 static void add(std::vector<t_toast>& to, t_toast&& toast) {
     for (t_toast& other : to)
@@ -36,7 +33,7 @@ void celosia::widgets::toast(const char* text, e_toast kind, float seconds, cons
     {
         const std::lock_guard lock(adding);
         static int count = 0;
-        add(ui_thread == std::this_thread::get_id() ? toasts : from_threads, { count++, text, kind, seconds, about ? about : "" });
+        add(ui::its_thread ? toasts : from_threads, { count++, text, kind, seconds, about ? about : "" });
     }
     ui::wake();
 }
@@ -44,7 +41,6 @@ void celosia::widgets::toast(const char* text, e_toast kind, float seconds, cons
 namespace celosia::widgets { void draw_toasts(); }
 
 void celosia::widgets::draw_toasts() {
-    ui_thread = std::this_thread::get_id();
     if (windows::is_first()) {
         const std::lock_guard lock(adding);
         for (t_toast& toast : from_threads)
