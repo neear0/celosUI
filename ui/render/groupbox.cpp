@@ -49,7 +49,8 @@ void celosia::render::groupbox::body(t_drawlist* drawlist, const t_vec2 offset, 
 	const t_color a = look.title_start, b = look.title_end;
 	t_color text_color = look.text;
 
-	render::panel(drawlist, t_vec2(offset.x, offset.y + height / 2), offset_max, look.fill, (float)style::general::rounding);
+	const bool see_through = style::groupbox::title_style == style::groupbox::minimal && look.title_minimal.get().w < 1.f; // then the panel shows behind all of the title
+	render::panel(drawlist, t_vec2(offset.x, offset.y + (see_through ? 0.f : height / 2)), offset_max, look.fill, (float)style::general::rounding);
 
 	switch (style::groupbox::title_style) {
 	case style::groupbox::minimal:
