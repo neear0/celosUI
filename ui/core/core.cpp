@@ -1164,6 +1164,8 @@ void celosia::core::close_popups(int level) {
 	if (level >= (int)popups.size())
 		return;
 	const t_popup closes = popups[level];
+	if (s->scrollbar)
+		next_to_scrollbar(s);
 	if (focus_level > level) { // the keyboard was in what closes, it goes back to what opened it
 		focus_id = closes.opener;
 		focus_level = level;

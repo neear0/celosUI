@@ -53,19 +53,52 @@ void celosia::core::scroll_by(t_surface* s, float notches) {
     s->scroll_target = clamp((s->scrollbar ? s->scroll_target : s->scroll) - step, 0.0, s->scroll_max);
 }
 
-static float click_to_grab_center = 0.f; // where on the scrollbar's grab it was clicked, it stays there under the mouse while dragged
+namespace {
+    struct t_grabbed { // a scrollbar, by the mouse
+        t_id id = 0;
+        float from_center = 0.f;    // where on its grab, it stays there under the mouse
+        float clicked_at = 0.f;
+        t_id next_to = 0;           // the mouse isn't on it, but close
+        t_id clicked_next_to = 0;   // in the frame before
+    };
+}
+static t_grabbed grabbed;
+
+static t_rect scrollbar_rect(const celosia::core::t_surface* s) { return t_rect(larger(s->pos.x, s->pos.x + s->size.x - celosia::style::scrollbar::width), s->inner.min.y, s->pos.x + s->size.x, s->inner.max.y); }
+static float scrollbar_shows(const t_rect& frame) { // it fades out while it's too short to grab
+    if (frame.width() <= 0.f || frame.height() <= 0.f)
+        return 0.f;
+    const float around = celosia::style::frame::size_padding.y * 2.f;
+    return frame.height() < celosia::core::font_size() + around ? saturate((frame.height() - celosia::core::font_size()) / around) : 1.f;
+}
+
+void celosia::core::next_to_scrollbar(t_surface* s) {
+    t_rect rect = scrollbar_rect(s);
+    if (trial || scrollbar_shows(rect) < 1.f)
+        return;
+    rect.max.x = rect.min.x;
+    rect.min.x -= rounded(8.f * style::scale);
+    const float clipped = std::exchange(s->clip.max.x, larger(s->clip.max.x, rect.max.x)); // the padding isn't part of it
+    const t_id id = hash("#SCROLLY", s->id);
+    bool hovered = false;
+    button(rect, id, &hovered, nullptr, item_no_focus);
+    s->clip.max.x = clipped;
+    if (hovered)
+        grabbed.next_to = id;
+    else if (grabbed.next_to == id)
+        grabbed.next_to = 0;
+    if (activated(id) && grabbed.id != id) {
+        grabbed.clicked_next_to = id;
+        grabbed.clicked_at = input::mouse_pos().y;
+    }
+}
 
 void celosia::core::scrollbar(t_surface* s) {
-    const float width = style::scrollbar::width;
-    const t_rect frame(larger(s->pos.x, s->pos.x + s->size.x - width), s->inner.min.y, s->pos.x + s->size.x, s->inner.max.y);
-    if (frame.width() <= 0.f || frame.height() <= 0.f)
-        return;
-    // too short to grab, it fades out
-    float alpha = 1.f;
-    if (frame.height() < font_size() + style::frame::size_padding.y * 2.f)
-        alpha = saturate((frame.height() - font_size()) / (style::frame::size_padding.y * 2.f));
+    const t_rect frame = scrollbar_rect(s);
+    const float alpha = scrollbar_shows(frame);
     if (alpha <= 0.f)
         return;
+    const t_grabbed before = grabbed;
 
     t_rect bb = frame;
     bb.expand(t_vec2(-clamp(whole((frame.width() - 2.f) * 0.5f), 0.f, 3.f), -clamp(whole((frame.height() - 2.f) * 0.5f), 0.f, 3.f)));
@@ -80,26 +113,40 @@ void celosia::core::scrollbar(t_surface* s) {
     const t_id id = hash("#SCROLLY", s->id);
     add(frame, id, item_no_focus);
     bool hovered, held;
-    button(bb, id, &hovered, &held, item_no_focus);
+    button(frame, id, &hovered, &held, item_no_focus);
+    hovered |= grabbed.next_to == id;
+    if (activated(id))
+        grabbed.clicked_at = input::mouse_pos().y;
+    if (grabbed.clicked_next_to == id) {
+        grabbed.clicked_next_to = 0;
+        held = true; // however short that click was
+    }
+    if (!held && grabbed.id == id)
+        grabbed.id = 0;
 
     const int64_t scroll_max = larger((int64_t)1, total - visible);
     int64_t scroll = (int64_t)s->scroll;
     float grab_v = saturate((float)((double)scroll / scroll_max)) * (track - grab_height) / track;
     if (held && alpha >= 1.f && grab_norm < 1.f) {
-        const float clicked = saturate((input::mouse_pos().y - bb.min.y) / track);
+        const auto on_track = [&](float y) { return saturate((y - bb.min.y) / track); };
+        const float mouse = on_track(input::mouse_pos().y);
         hover(id);
         bool seek = false; // clicked off the grab, it jumps there
-        if (activated(id)) {
+        if (grabbed.id != id) {
+            grabbed.id = id;
+            const float clicked = on_track(grabbed.clicked_at);
             seek = clicked < grab_v || clicked > grab_v + grab_norm;
-            click_to_grab_center = seek ? 0.f : clicked - grab_v - grab_norm * 0.5f;
+            grabbed.from_center = seek ? 0.f : clicked - grab_v - grab_norm * 0.5f;
         }
-        const double scroll_norm = saturate((clicked - click_to_grab_center - grab_norm * 0.5f) / (1.f - grab_norm));
+        const double scroll_norm = saturate((mouse - grabbed.from_center - grab_norm * 0.5f) / (1.f - grab_norm));
         scroll = (int64_t)(scroll_norm * scroll_max);
         grab_v = saturate((float)((double)scroll / scroll_max)) * (track - grab_height) / track;
         if (seek)
-            click_to_grab_center = clicked - grab_v - grab_norm * 0.5f;
+            grabbed.from_center = mouse - grab_v - grab_norm * 0.5f;
         s->scroll_target = scroll_norm * scroll_max;
     }
+    if (trial)
+        grabbed = before;
 
     const style::t_look::t_scrollbar& look = style::themes::active.scrollbar;
     t_drawlist* drawlist = s->parent ? &s->parent->drawlist : &s->drawlist; // a scroll area's goes into what it's in, before its content
@@ -211,4 +258,4 @@ void celosia::popup::close_current() {
     core::close_popup();
 }
 
-static const celosia::ui::t_kept kept(click_to_grab_center);
+static const celosia::ui::t_kept kept(grabbed);

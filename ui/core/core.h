@@ -227,6 +227,7 @@ namespace celosia::core {
 	int popup_count();               // how many are open
 	bool pressed_by_keyboard();      // what was pressed this frame was with enter or space
 	bool popup_open(t_id id);     // at the level being drawn
+	void next_to_scrollbar(t_surface* surface);         // it's narrow, a little to the side of it is as good. once everything in the surface is there, that goes first
 	void close_popup();              // the one being drawn and any over it
 	void close_popups(int level);    // from that level up
 	int modal_level();               // popups under this level can't be used, 0 when none is modal
