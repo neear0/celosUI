@@ -778,7 +778,7 @@ float4 effect_main(float2 uv, float2 pixel) // uv is 0 to 1 across the shape, pi
     return lerp(color_a, color_b, wave * 0.5 + 0.5);
 }
 ```
-one line of CMake, or in Visual Studio the file added to the project:
+one line of CMake, which takes several files too, or in Visual Studio the file added to the project:
 ```cmake
 celosui_add_shader(app shaders/plasma.hlsl)
 ```

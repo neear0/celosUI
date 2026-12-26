@@ -53,9 +53,9 @@ function(celosui_compile_shader name source stage header_variable array_variable
     endif()
 endfunction()
 
-# adds a shader to a target: compiles it, embeds it, registers it and makes a c++ struct of its parameters. what it includes is
+# adds shaders to a target: compiles each, embeds it, registers it and makes a c++ struct of its parameters. what it includes is
 # found by itself.
-#   celosui_add_shader(<target> <file.hlsl>)
+#   celosui_add_shader(<target> <file.hlsl>...)
 #
 # aurora.hlsl has an effect_main() that says what color a pixel is, and its parameters:
 #   parameter(color, tint, accent)
@@ -73,6 +73,11 @@ endfunction()
 # library nothing uses its registration by itself, the linker leaves it out unless effects::shaders::<file name> is used
 function(celosui_add_shader target source)
     cmake_parse_arguments(PARSE_ARGV 2 arg "BACKDROP;OWN_MAIN" "" "DEPENDS")
+    if(arg_UNPARSED_ARGUMENTS) # the others
+        set(options ${ARGN})
+        list(REMOVE_ITEM options ${arg_UNPARSED_ARGUMENTS})
+        celosui_add_shader(${target} ${arg_UNPARSED_ARGUMENTS} ${options})
+    endif()
     get_filename_component(source ${source} ABSOLUTE)
     get_filename_component(name ${source} NAME_WE)
     get_filename_component(source_dir ${source} DIRECTORY)
