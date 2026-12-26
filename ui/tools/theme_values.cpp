@@ -15,13 +15,23 @@ static int current_theme = -1; // the one the app has now
 static int seen = -1;          // themes::version
 static const ui::t_kept kept(ui::of_app, originals, known_themes, current_theme, seen);
 
-static std::string text_of(const t_theme& theme, const std::string& name) {
-    return name == "accent" && theme.accent.value.w <= 0.f ? "" : themes::value(theme, name); // see-through is the one the user picked
+static int fill_of(const std::string& name) { // which of all_fills that is
+    int i = 0;
+    while (i < count(themes::all_fills) && name != themes::all_fills[i].name)
+        i++;
+    return i;
+}
+
+static std::string text_of(const t_theme& theme, const themes::t_value& value) {
+    if (value.kind == themes::value_shader)
+        if (const auto& fill = theme.fills.*themes::all_fills[fill_of(value.name)].at; fill && *fill)
+            return effects::as_code(*fill);
+    return value.name == "accent" && theme.accent.value.w <= 0.f ? "" : themes::value(theme, value.name); // see-through is the one the user picked
 }
 
 static bool same(const t_theme& a, const t_theme& b) {
     const auto& values = themes::values();
-    return a.name == b.name && std::all_of(values.begin(), values.end(), [&](const themes::t_value& value) { return themes::value(a, value.name) == themes::value(b, value.name); });
+    return a.name == b.name && std::all_of(values.begin(), values.end(), [&](const themes::t_value& value) { return text_of(a, value) == text_of(b, value); });
 }
 
 static int read_numbers(std::string_view text, float (&numbers)[2]) { // how many there are, the words between them are left out
@@ -40,7 +50,7 @@ static float hundredths(float value) { return rounded(value * 100.f) / 100.f; }
 // the app's theme
 
 void t_theme_values::read(t_row& row) {
-    row.now = text_of(known_themes[current_theme].now, row.value->name);
+    row.now = text_of(known_themes[current_theme].now, *row.value);
     if (row.colored() && !style::tones::read(row.tone, row.now))
         row.tone = t_tone();
     if (row.value->kind == themes::value_font && !read_numbers(row.now, row.numbers))
@@ -73,8 +83,7 @@ void t_theme_values::look() {
             originals.push_back(*theme);
             known_themes.push_back({ *theme, *theme });
         }
-    const bool first = rows[0].start.empty() && rows[1].start.empty();
-    if (seen != themes::version || first) { // it's another one
+    if (seen != themes::version) { // it's another one
         const t_theme& theme = themes::chosen();
         const auto at = std::find_if(known_themes.begin(), known_themes.end(), [&](const t_known_theme& other) { return other.now.name == theme.name; });
         current_theme = (int)(at - known_themes.begin());
@@ -84,8 +93,11 @@ void t_theme_values::look() {
             at->start = at->now = theme;
         seen = themes::version;
         blinking = -1;
+    }
+    if (read_at != seen) {
+        read_at = seen;
         for (t_row& row : rows) {
-            row.start = text_of(known_themes[current_theme].start, row.value->name);
+            row.start = text_of(known_themes[current_theme].start, *row.value);
             read(row);
             if (row.value->kind != themes::value_number)
                 continue;
@@ -110,7 +122,9 @@ void t_theme_values::look() {
 void t_theme_values::set(const t_theme& theme, bool keep) {
     const tools::t_there there;
     themes::set(theme, true);
-    seen = themes::version;
+    seen = read_at = themes::version;
+    for (const auto& fill : themes::all_fills)
+        fill.used->known = true; // it isn't the app that has put it there
     if (keep) {
         known_themes[current_theme].now = theme;
         if (current_theme < count(own)) // the app may set another one, and this one again
@@ -119,24 +133,26 @@ void t_theme_values::set(const t_theme& theme, bool keep) {
     windows::each([] { windows::happened(); }); // they may be resting
 }
 
-void t_theme_values::change(t_row& row, const std::string& to) {
+bool t_theme_values::change(const std::string& name, const std::string& to) {
     t_theme theme = known_themes[current_theme].now;
-    const bool users = row.value->name == "accent" && to.empty(); // the one the user picked
+    const bool users = name == "accent" && to.empty(); // the one the user picked
     if (users)
         theme.accent = t_color(0, 0, 0, 0);
-    else if (!themes::set_value(theme, row.value->name, to)) {
-        row.wrong = true;
-        return;
-    }
-    row.wrong = false;
+    else if (!themes::set_value(theme, name, to))
+        return false;
     blinking = -1;
     if (users) {
         const tools::t_there there;
         style::general::main_color = known_themes[current_theme].main;
     }
     set(theme);
-    read(row);
+    for (t_row& row : rows)
+        if (name.starts_with(row.value->name))
+            read(row);
+    return true;
 }
+
+void t_theme_values::change(t_row& row, const std::string& to) { row.wrong = !change(row.value->name, to); }
 
 void t_theme_values::pick(const t_theme& theme) {
     const tools::t_there there;
@@ -159,7 +175,7 @@ void t_theme_values::put_all_back() {
 void t_theme_values::blink(int row) { // up to three times a second is fine for everyone. -1 ends it
     if (row != blinking) {
         if (blinking >= 0 && lit)
-            pick(known_themes[current_theme].now), seen = themes::version;
+            pick(known_themes[current_theme].now), seen = read_at = themes::version;
         blinking = row;
         lit = false;
         since = ui::time;
@@ -173,7 +189,7 @@ void t_theme_values::blink(int row) { // up to three times a second is fine for 
             themes::set_value(theme, rows[row].value->name, "#FF00FF");
         pick(theme);
         const tools::t_there there;
-        seen = themes::version;
+        seen = read_at = themes::version;
         lit = on;
     }
     ui::animate_in(0.02f);
@@ -301,12 +317,48 @@ void t_theme_values::font(t_row& row) { // which one, and how large
         });
 }
 
+void t_theme_values::shader(t_row& row) { // which one all widgets of a kind have
+    const int fill = fill_of(row.value->name);
+    const effects::t_shader* now = taken[fill];
+    if (!now) {
+        const tools::t_there there;
+        now = themes::all_fills[fill].used->shader;
+    }
+    std::vector<const char*> names = { "no shader" };
+    int picked = 0;
+    for (const effects::t_shader* const shader : effects::all())
+        if (shader->make) {
+            picked = shader == now ? (int)names.size() : picked;
+            names.push_back(shader->name);
+        }
+    {
+        const widgets::disabled off(taken[fill]);
+        if (widgets::combo("##shader", &picked, names.data(), (int)names.size())) {
+            change(row, picked > 0 ? names[picked] : "");
+            const tools::t_there there;
+            if (picked == 0 && *themes::all_fills[fill].used) // the app has one of its own there
+                change(row, "none");
+        }
+        accessibility::name(row.value->name.c_str());
+    }
+    if (taken[fill])
+        widgets::tooltip("The app sets this one in every frame");
+}
+
+static const char* about_fill(int fill) {
+    static constexpr const char* about[] = { "What render::background() draws", "The groupboxes, the titlebar and render::panel()", "Of combos, menus and dialogs", "Of the groupboxes", "", "", "Of combos, text boxes and choices",
+        "What's filled in it: a toggle that's on, a slider up to its knob, the picked choice" };
+    static_assert(count(about) == count(themes::all_fills));
+    return about[fill];
+}
+
 void t_theme_values::draw_row(int index, bool full_name) {
     t_row& row = rows[index];
+    const bool is_shader = row.value->kind == themes::value_shader;
     tools::value_row(row.value->name.c_str(),
         [&] {
             const std::string_view name = full_name ? std::string_view(row.value->name) : row.name;
-            if (tools::value_name(name, row.colored() ? "Hold it down to see where in the app this is" : nullptr, row.colored() ? ("Where " + row.value->name + " is").c_str() : nullptr))
+            if (tools::value_name(name, row.colored() ? "Hold it down to see where in the app this is" : is_shader ? about_fill(fill_of(row.value->name)) : nullptr, row.colored() ? ("Where " + row.value->name + " is").c_str() : nullptr))
                 held = index;
         },
         [&] {
@@ -319,12 +371,28 @@ void t_theme_values::draw_row(int index, bool full_name) {
                 layout::row({ layout::grow(), layout::grow() }, [&] { two_numbers(row, 0); }, [&] { two_numbers(row, 1); });
             else if (kind == themes::value_font)
                 font(row);
+            else if (is_shader)
+                shader(row);
             else
                 text(row);
         },
         [&] {
-            if (tools::put_back(row.value->name, row.now != row.start, row.start.empty() ? "what the user picks" : row.start.c_str()))
+            const char* const was = !row.start.empty() ? row.start.c_str() : is_shader ? "what the app has" : row.group == "icon" ? "a shape" : "what the user picks";
+            if (!tools::put_back(row.value->name, row.now != row.start, was))
+                return;
+            if (!is_shader) {
                 change(row, row.start);
+                return;
+            }
+            t_theme theme = known_themes[current_theme].now;
+            theme.fills.*themes::all_fills[fill_of(row.value->name)].at = known_themes[current_theme].start.fills.*themes::all_fills[fill_of(row.value->name)].at;
+            set(theme);
+            read(row);
         });
 }
 
+void t_theme_values::draw_shaders() {
+    for (int i = 0; i < (int)rows.size(); i++)
+        if (rows[i].value->kind == themes::value_shader)
+            draw_row(i, false);
+}

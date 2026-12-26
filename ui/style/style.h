@@ -1,4 +1,5 @@
 #pragma once
+#include <optional>
 #include "tokens.h"
 
 namespace celosia::style {
@@ -133,6 +134,15 @@ namespace celosia::style {
 			std::string minimize, maximize, restore, close;
 			std::string folder, file;
 		};
+		// shaders in place of the colors the widgets fill themselves with: theme.fills.button = shaders::aurora{}. set() puts them into
+		// style::fills. what the app has there itself stays where the theme says nothing, an empty effects::t_fill says that there's none
+		struct t_fills {
+			std::optional<effects::t_fill> window, panel, popup, title, button, tab, frame, accent;
+		};
+		inline constexpr struct { const char* name; std::optional<effects::t_fill> t_fills::* at; effects::t_fill* used; } all_fills[] = {
+			{ "fill.window", &t_fills::window, &fills::window }, { "fill.panel", &t_fills::panel, &fills::panel }, { "fill.popup", &t_fills::popup, &fills::popup }, { "fill.title", &t_fills::title, &fills::title },
+			{ "fill.button", &t_fills::button, &fills::button }, { "fill.tab", &t_fills::tab, &fills::tab }, { "fill.frame", &t_fills::frame, &fills::frame }, { "fill.accent", &t_fills::accent, &fills::accent },
+		};
 
 		// a whole look: copy one, change it and give it to set(). the palette is here, what each widget makes of it is in t_look
 		struct t_theme : t_look {
@@ -155,6 +165,7 @@ namespace celosia::style {
 			t_sizes sizes;
 			t_fonts fonts;
 			t_icons icons;
+			t_fills fills;
 
 			float glass_floor = 0.f; // with the blur background: the least window::glass_cover() goes, a light theme over a dark desktop is grey otherwise
 		};
@@ -186,7 +197,7 @@ namespace celosia::style {
 
 		// the same value by value, for an app that lets its user change them one by one like tools::open() does. they're called what
 		// they are in a file: "accent", "size.padding", "button.fill.hovered"
-		enum e_value { value_color, value_tone, value_number, value_numbers, value_font, value_text }; // numbers: two of them, or one for both
+		enum e_value { value_color, value_tone, value_number, value_numbers, value_font, value_text, value_shader }; // numbers: two of them, or one for both. shader: its parameters are "fill.window.speed", "none" is without one and "" what the app has
 		struct t_value { std::string name; e_value kind; };
 		const std::vector<t_value>& values(); // all there are
 		std::string value(const t_theme& theme, std::string_view name); // as text, empty when there's none by that name

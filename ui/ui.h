@@ -27,6 +27,7 @@
 #include "resources/pictures.h"
 
 #include "state.h"
+#include "effects/effects.h"
 #include "style/style.h"
 #include "core/core.h"
 #include "core/drawing.h"
@@ -37,7 +38,6 @@
 #include "layout/layout.h"
 #include "shortcuts.h"
 #include "widgets/widgets.h"
-#include "effects/effects.h"
 #include "system/app.h"
 #include "system/files.h"
 #include "system/settings.h"

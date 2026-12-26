@@ -42,6 +42,13 @@ bool celosia::effects::t_parameter::same(const void* a, const void* b) const {
     return one.from == two.from && (one.from || !memcmp(&one.value, &two.value, sizeof(one.value)));
 }
 
+bool celosia::effects::same(const t_fill& a, const t_fill& b) {
+    if (!a || !b || a.shader != b.shader)
+        return a.shader == b.shader;
+    const t_fill one = up_to_date(a), other = up_to_date(b);
+    return std::all_of(one.shader->parameters.begin(), one.shader->parameters.end(), [&](const t_parameter& parameter) { return parameter.same(one.look + parameter.at, other.look + parameter.at); });
+}
+
 void celosia::effects::look_changed(t_fill& fill) {
     fill.images = 0;
     for (const t_parameter& parameter : fill.shader->parameters)

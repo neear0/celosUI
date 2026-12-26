@@ -24,7 +24,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * The rest of a chat: a message box with commands, rows for what's being done, cards with a question that has to be answered first
 * Every color, size and speed of the widgets can be changed, in a theme, for a part of the window or for one widget, and an app can draw a widget itself
 * Shader effects: gradients, glow, frosted glass blur, an animated background and film grain
-* Shaders of your own on any widget, from one function in one file, reloaded while the app runs in debug builds
+* Shaders of your own on any widget, from one function in one file, reloaded while the app runs in debug builds. A line in a theme's file puts them where they go
 * Borderless, translucent window with the OS blur behind it (Windows, KDE Plasma on Linux) or the shader background
 * Text in any size with accents, Greek, Cyrillic, arrows, symbols and emoji, and Chinese, Japanese, Korean, Arabic, Hebrew, Hindi and more with a build setting. FreeType draws each character the first time it shows
 * A whole UI from right to left with one setting, for Arabic and Hebrew
@@ -98,7 +98,7 @@ Underneath, `ui::fixed_step` makes every frame take the same time, `input::add_*
 F12 in a debug build opens a window that looks into the app's while it runs, `tools::open()` does it in any build:
 * **Widgets**: what each thing in the window is. "Point at it", or shift + F12 in the app, and a click there picks one without using it, and so does the list of everything in the window. It says what it's called, what it's in, how large it is and which state it's in, the line of your code that makes it, and every value of the theme it's drawn with right now, to change right there. That works for what an app draws itself, too. It also says when a screen reader couldn't tell what something is, and when two things share a label. A click on the line of code copies it, or opens it when `CELOSUI_EDITOR` is set, to `code -g {file}:{line}` for example.
 * **Look**: every color, size, font and speed there is, found by its name and changed while the app runs. Colors are picked, the theme's own among them, or typed like in a file: `accent alpha 0.3`. Holding a name down makes what uses it blink in the app. What's changed can be put back value by value, it's still there after the app went to another theme and back, and "Save" makes a [theme file](#themes-in-files) of it, or saves right into the one the app watches.
-* **Shaders**: the ones in the window with their parameters, and the line of code that gives them those. Other values can be tried out until the app is closed, "Copy as code" is what to write when they're right. Any shader of the app can be put on all buttons, tabs or panels to see how it looks there. Holding "Where it is" down shows where it is, and the time can go slower or stand still. What the compiler finds wrong in one that was just saved is on top, with the lines around it. A comment behind a parameter explains it here too, and says how far its slider goes when it has `0 to 2` or `up to 8` in it.
+* **Shaders**: the ones in the window with their parameters, and the line of code that gives them those. Other values can be tried out until the app is closed, "Copy as code" is what to write when they're right. Any shader of the app can be put on all buttons, tabs or panels to see how it looks there. That's in the theme then, and in its file once it's saved on the Look page. Holding "Where it is" down shows where it is, and the time can go slower or stand still. What the compiler finds wrong in one that was just saved is on top, with the lines around it. A comment behind a parameter explains it here too, and says how far its slider goes when it has `0 to 2` or `up to 8` in it.
 * **Costs**: what the last frames took on the processor and on the graphics card, and which part of the window was drawn again. When an app doesn't rest it says why, by name: "Working, a progress bar", a shader that moves, something the app draws itself. Pointing at a frame in the graph shows what that one took, a click keeps it there. "Copy as text" is for comparing before and after, or for asking somebody.
 
 ![the tools with a toggle of the demo picked, and the outline around it in the demo](assets/preview_tools.png)
@@ -328,11 +328,16 @@ size.rounding = 8
 size.padding = 12 8
 font.text = mono 15
 icon.check = ✓
+# one of the app's shaders behind everything, see Effects
+fill.window = plasma
+fill.window.speed = 0.3
 ```
 ```cpp
 style::themes::watch("amber.theme"); // sets it, and again each time the file is saved while the app runs
 ```
 The names are the ones in C++, with `size.`, `font.` and `icon.` for the shared ones (`font.text`, `font.small`, `font.title`, `font.icons`, and `font.bold`, `font.italic`, `font.bold_italic` and `font.code` for Markdown). A color is `#RRGGBB`, `#RRGGBBAA` or, for the widgets, one of the theme's: `accent`, `accent_end`, `on_accent`, `text`, `idle`, `hovered`, `held`, `active`, `panel`, `frame`, `background` and `window`. They can be put together, `0.8 idle + 0.2 text`, and changed after that with `alpha`, `mix` and `brightness`. Without `.idle`, `.hovered` or `.held` a line sets all three.
+
+**Shaders** go on what `style::fills` has: `fill.window`, `fill.panel`, `fill.popup`, `fill.title`, `fill.button`, `fill.tab`, `fill.frame` and `fill.accent`. The lines after one set its parameters, those that aren't there keep their defaults. Where a theme says nothing the app's own stay, and `none` takes them off. So with a few shaders in the app, a theme is a text file that can turn its window into something else, without a compiler.
 
 `themes::load()` reads a file into a theme without setting it and `themes::save()` writes one, `read()` and `write()` do that with text. A mistake leaves the theme as it was and says which line it's on, `watch()` prints that. `examples/custom/amber.theme` is one to start from, and so is what the [tools](#tools) save.
 
@@ -794,7 +799,7 @@ style::fills::button = shaders::plasma{};                          // every butt
     widgets::button("Delete");                                     // only the ones in this scope
 }
 ```
-Rounded corners, smooth edges, clipping, banding and fading along with a tab are taken care of. `style::fills` has `window`, `panel`, `popup`, `title`, `button`, `tab`, `frame` and `accent` (what's filled in the accent: a toggle that's on, a slider up to its knob, the picked segment). `render::background()` draws `window`. `style::scoped` works with any other value in `style` too.
+Rounded corners, smooth edges, clipping, banding and fading along with a tab are taken care of. `style::fills` has `window`, `panel`, `popup`, `title`, `button`, `tab`, `frame` and `accent` (what's filled in the accent: a toggle that's on, a slider up to its knob, the picked segment). `render::background()` draws `window`. `style::scoped` works with any other value in `style` too. A theme can bring its own, `my_theme.fills.button = shaders::plasma{}` or a line [in its file](#themes-in-files).
 
 **Parameters** are `float`, `float2`, `float4`, `int`, `bool`, `color`, `image` and `pixels`, a size at scale 1 that arrives as big as the display needs it. A color's default is `float4(red, green, blue, alpha)` or one of the theme's: `accent`, `accent_end`, `background`, `panel` or `text`. Those follow the theme when it changes, in C++ they're `effects::theme::accent` and so on. Files it includes are found by themselves, from the folder the shader is in, and can have parameters too. A mistake in one stops the build and says the line it's on.
 

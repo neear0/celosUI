@@ -1,13 +1,15 @@
-#include "pages.h"
+#include "theme_values.h"
 #include <algorithm>
 #include <charconv>
 
 // the shaders in the app's window with what the app gives them. other values can be tried out, which go over the app's until
-// it's closed, and copied as code. what's wrong in one that was saved while the app runs shows here too, see effects/reload.cpp
+// it's closed, and copied as code. those of the theme are changed in the theme, the Look page saves it. what's wrong in one that was
+// saved while the app runs shows here too, see effects/reload.cpp
 
 using namespace celosia;
+namespace themes = style::themes;
 using effects::t_fill, effects::t_shader;
-using style::t_tone;
+using style::t_tone, themes::t_theme;
 
 namespace {
     struct t_row { // a parameter
@@ -24,7 +26,7 @@ namespace {
     struct t_group { // a shader that has its parameters from one line of the app's code
         const t_shader* shader;
         t_fill given;
-        std::string place;         // which line that is
+        std::string place;         // which line that is, or what the theme calls it
         std::vector<t_rect> where; // in the window, none while it isn't there
         std::vector<t_row> rows;
         int version = -1;          // the t_shader::reloaded they're from
@@ -42,22 +44,15 @@ namespace {
         std::vector<std::string> which; // the names of its parameters that have another one
     };
 
-    struct t_put { // on a kind of widget with this page
-        int kind;
-        t_fill before;
-    };
-
     class t_shaders final : public tools::t_page {
     public:
         void draw() override;
         void leave() override;
     private:
+        tools::t_theme_values theme;
         std::vector<t_group> groups;      // in the order they came
         std::vector<t_shown> library;     // the ones without parameters
-        struct t_kind {
-            int given = 0;                   // in how many frames in a row the app put one on it
-            const t_shader* taken = nullptr; // the one it has in every frame, another one would be gone right away
-        } of_kinds[8];
+        int given[std::size(themes::all_fills)] = {}; // in how many frames in a row the app put one on all widgets of that kind
         int frame = -1; // the app's last one that was looked at
         const std::vector<t_rect>* held = nullptr; // where the one is whose name is held down
         bool showing = false;
@@ -76,24 +71,11 @@ namespace {
         void color(t_group& group, t_row& row);
         void text(t_group& group, t_row& row);
         void picture(t_group& group, t_row& row);
-        void draw_kind(int kind);
-    };
-
-    const struct { const char* name, * code, * about; t_fill* fill; } kinds[] = { // of widgets
-        { "window", "style::fills::window", "What render::background() draws", &style::fills::window },
-        { "panels", "style::fills::panel", "The groupboxes, the titlebar and render::panel()", &style::fills::panel },
-        { "popups", "style::fills::popup", "Of combos, menus and dialogs", &style::fills::popup },
-        { "titles", "style::fills::title", "Of the groupboxes", &style::fills::title },
-        { "buttons", "style::fills::button", "", &style::fills::button },
-        { "tabs", "style::fills::tab", "", &style::fills::tab },
-        { "frames", "style::fills::frame", "Of combos, text boxes and choices", &style::fills::frame },
-        { "accent", "style::fills::accent", "What's filled in it: a toggle that's on, a slider up to its knob, the picked choice", &style::fills::accent },
     };
 }
 
-static std::vector<t_put> put;
 static std::vector<t_tried> tried;
-static const ui::t_kept kept(ui::of_app, put, tried);
+static const ui::t_kept kept(ui::of_app, tried);
 static std::vector<t_shown> shown; // in the app's window
 static int shown_in = -1;          // in which frame
 static const ui::t_kept window_kept(shown, shown_in);
@@ -180,28 +162,23 @@ static void wake() { // the app's windows, they may be resting
     windows::each([] { ui::redraw(); windows::happened(); });
 }
 
-static std::vector<t_put>::iterator put_on(int kind) {
-    return std::find_if(put.begin(), put.end(), [&](const t_put& one) { return one.kind == kind; });
-}
+static bool of_theme(const t_group& group) { return group.given.file && !group.given.line && std::string_view(group.given.file).starts_with("fill."); }
+static std::string name_in_theme(const t_group& group, const t_row& row) { return std::string(group.given.file) + "." + row.parameter->name; }
 
 void t_shaders::look_at_kinds() { // which of them the app gives a shader in every frame, on its own or in a style::scoped
-    static_assert(count(kinds) == std::extent_v<decltype(of_kinds)>);
     if (frame == core::frame())
         return;
     frame = core::frame();
     bool again = false;
-    for (int i = 0; i < count(kinds); i++) {
-        t_fill& fill = *kinds[i].fill;
-        t_kind& kind = of_kinds[i];
-        kind.given = fill.known ? 0 : kind.given + 1;
-        if (const auto mine = put_on(i); !fill.known && mine != put.end())
-            put.erase(mine); // that was the app's turn
+    for (int i = 0; i < count(given); i++) {
+        t_fill& fill = *themes::all_fills[i].used;
+        given[i] = fill.known ? 0 : given[i] + 1;
         fill.known = true;
-        kind.taken = kind.given > 1 ? fill.shader : nullptr;
-        again |= kind.given == 1;
+        theme.taken[i] = given[i] > 1 ? fill.shader : nullptr;
+        again |= given[i] == 1;
         for (const t_shown& one : shown)
-            if (one.from == &fill && one.given && !kind.taken && !same_line(fill, one.given))
-                kind.taken = one.shader;
+            if (one.from == &fill && one.given && !theme.taken[i] && !same_line(fill, one.given))
+                theme.taken[i] = one.shader;
     }
     if (again) { // its next frame says whether that was for once
         ui::redraw();
@@ -232,21 +209,27 @@ void t_shaders::look() { // at what the app's window has
             at = groups.insert(at, t_group{ one.shader });
             const std::string_view file = one.given.file ? one.given.file : "";
             at->place = one.given.line > 0 ? std::string(file.substr(file.find_last_of("/\\") + 1)) + ", line " + std::to_string(one.given.line) : "";
-            for (const auto& kind : kinds)
-                if (file == kind.code)
-                    at->place = std::string("put on ") + (kind.fill == &style::fills::accent ? "the accent" : kind.fill == &style::fills::window ? "the window" : kind.name) + " here";
         }
         at->given = one.given;
+        if (of_theme(*at))
+            at->place = "the theme's " + std::string(one.given.file);
         at->where = one.places;
     }
+    const t_theme& now = theme.known()[theme.current()].now, & start = theme.known()[theme.current()].start;
     for (t_group& group : groups) {
         if (group.version != group.shader->reloaded)
             find_rows(group);
         const auto other = find_tried(group.given);
+        const bool in_theme = of_theme(group);
         for (t_row& row : group.rows) {
             const char* const name = row.parameter->name;
             row.start = effects::value(group.given, name);
-            row.now = other != tried.end() && std::find(other->which.begin(), other->which.end(), name) != other->which.end() ? effects::value(other->values, name) : row.start;
+            if (in_theme && themes::value(now, group.given.file) == group.shader->name) {
+                row.now = themes::value(now, name_in_theme(group, row));
+                row.start = themes::value(start, group.given.file) == group.shader->name ? themes::value(start, name_in_theme(group, row)) : effects::value(*group.shader, name);
+            }
+            else
+                row.now = other != tried.end() && std::find(other->which.begin(), other->which.end(), name) != other->which.end() ? effects::value(other->values, name) : row.start;
             if (t_tone tone; row.parameter->type == effects::parameter_color && style::tones::read(tone, row.now))
                 row.color = tone.get();
             else if (const size_t second = row.now.find(' '); second != row.now.npos)
@@ -269,6 +252,7 @@ void t_shaders::find_rows(t_group& group) { // its file may have been saved with
 }
 
 void t_shaders::leave() {
+    theme.leave();
     const tools::t_there there;
     effects::watch = nullptr;
     shown.clear();
@@ -280,6 +264,10 @@ void t_shaders::leave() {
 }
 
 void t_shaders::change(t_group& group, t_row& row, const std::string& to) {
+    if (of_theme(group)) {
+        row.wrong = !theme.change(name_in_theme(group, row), to);
+        return;
+    }
     auto at = find_tried(group.given);
     t_fill values = at != tried.end() ? at->values : group.given;
     row.wrong = !effects::set_value(values, row.parameter->name, to);
@@ -448,7 +436,7 @@ void t_shaders::draw_group(int index) {
                 if (!widgets::button("Copy as code"))
                     return;
                 const std::string code = effects::as_code(with_tried(effects::up_to_date(group.given)));
-                platform::set_clipboard(group.given.line > 0 || !group.given.file ? code : std::string(group.given.file) + " = " + code + ";");
+                platform::set_clipboard(of_theme(group) ? "style::fills::" + std::string(group.given.file).substr(5) + " = " + code + ";" : code);
                 widgets::toast("Copied", widgets::toast_success, 2.f);
             },
             [&] {
@@ -458,10 +446,16 @@ void t_shaders::draw_group(int index) {
                 widgets::tooltip("Hold it down to see where in the app this is");
             },
             [&] {
-                if (others > 0 && widgets::button("Put all back")) {
-                    none_tried(find_tried(group.given));
-                    wake();
+                if (others == 0 || !widgets::button("Put all back"))
+                    return;
+                if (of_theme(group)) {
+                    for (t_row& row : group.rows)
+                        if (row.now != row.start)
+                            change(group, row, row.start);
+                    return;
                 }
+                none_tried(find_tried(group.given));
+                wake();
             });
     });
     core::pop_id();
@@ -489,52 +483,6 @@ void t_shaders::draw_time() {
     windows::happened();
 }
 
-void t_shaders::draw_kind(int kind) { // which shader all of them have
-    std::vector<const char*> names = { "no shader" };
-    std::vector<const t_shader*> shaders = { nullptr };
-    for (const t_shader* const shader : effects::all())
-        if (shader->make)
-            names.push_back(shader->name), shaders.push_back(shader);
-    const t_shader* now;
-    {
-        const tools::t_there there;
-        now = kinds[kind].fill->shader;
-    }
-    const t_shader* const taken = of_kinds[kind].taken;
-    int picked = (int)(std::find(shaders.begin(), shaders.end(), taken ? taken : now) - shaders.begin());
-    const auto set = [&](const t_shader* shader) {
-        const tools::t_there there;
-        t_fill& fill = *kinds[kind].fill;
-        if (put_on(kind) == put.end())
-            put.push_back({ kind, fill });
-        fill = shader ? t_fill(*shader, kinds[kind].code, 0) : t_fill();
-        fill.known = true;
-        windows::each([] { ui::redraw(); windows::happened(); });
-    };
-    tools::value_row(kinds[kind].name,
-        [&] { tools::value_name(kinds[kind].name, kinds[kind].about); },
-        [&] {
-            {
-                const widgets::disabled off(taken);
-                if (widgets::combo("##shader", &picked, names.data(), (int)names.size()))
-                    set(shaders[picked]);
-                accessibility::name((std::string("Shader of ") + kinds[kind].name).c_str());
-            }
-            if (taken)
-                widgets::tooltip("The app sets this one in every frame");
-        },
-        [&] {
-            const auto other = put_on(kind);
-            const bool changed = !taken && other != put.end();
-            if (!tools::put_back(kinds[kind].name, changed, changed && other->before.shader ? other->before.shader->name : "no shader"))
-                return;
-            const tools::t_there there;
-            *kinds[kind].fill = other->before;
-            put.erase(other);
-            windows::each([] { ui::redraw(); windows::happened(); });
-        });
-}
-
 void t_shaders::draw_mistake(const effects::t_mistake& mistake) {
     core::push_id(mistake.shader->name);
     const std::string file = mistake.file.substr(mistake.file.find_last_of("/\\") + 1);
@@ -546,6 +494,7 @@ void t_shaders::draw_mistake(const effects::t_mistake& mistake) {
 }
 
 void t_shaders::draw() {
+    theme.look();
     look();
     held = nullptr;
     const style::scoped aligned(style::layout::align, 0.f);
@@ -561,8 +510,8 @@ void t_shaders::draw() {
 
     if (std::any_of(effects::all().begin(), effects::all().end(), [](const t_shader* shader) { return shader->make; })) {
         tools::heading("On all widgets of a kind");
-        for (int i = 0; i < count(kinds); i++)
-            draw_kind(i);
+        theme.draw_shaders();
+        tools::explain("They're in the theme, the Look page saves it as a file.");
     }
 
     if (!library.empty()) {

@@ -1,7 +1,7 @@
 #include <ui/ui.h>
 
-// CelosUI with a look of its own, nothing in CelosUI is changed for it: a theme in a file (amber.theme), a button that's
-// different in one place, a toggle drawn by the app and widgets that are disabled
+// CelosUI with a look of its own, nothing in CelosUI is changed for it: a theme in a file (amber.theme) with shaders to try, a button
+// that's different in one place, a toggle drawn by the app and widgets that are disabled
 
 using namespace celosia;
 

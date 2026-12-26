@@ -1,5 +1,6 @@
 #include "../ui.h"
 #include "../system/paths.h"
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <cstddef>
@@ -7,7 +8,9 @@
 
 // themes as text, a value a line: "button.fill.hovered = accent alpha 0.3". see "Themes in files" in the README
 
+using namespace celosia;
 using namespace celosia::style;
+using effects::t_fill, effects::t_shader, effects::t_parameter;
 using themes::t_theme;
 
 namespace {
@@ -327,8 +330,55 @@ namespace {
         return field.kind == number ? text_of(*(const float*)at) : write_tone(((const t_tone*)at)[state]);
     }
 
-    // true when there's a value by that name. right: it could be read
-    bool read_value(t_theme& theme, std::string_view key, std::string_view value, bool* right) {
+    std::string text_of(const std::optional<t_fill>& fill) { return !fill ? "" : *fill ? fill->shader->name : "none"; }
+
+    bool of_fill(std::string_view key, const char* fill, std::string_view* parameter) { // "fill.window.speed" is speed
+        if (!key.starts_with(fill) || key.size() < strlen(fill) + 2 || key[strlen(fill)] != '.')
+            return false;
+        *parameter = key.substr(strlen(fill) + 1);
+        return true;
+    }
+
+    // true when there's a value by that name, and it's set if it can be that. why is what's wrong with it otherwise
+    bool read_fill(t_theme& theme, std::string_view key, std::string_view value, std::string* why) {
+        for (const auto& [name, at, used] : themes::all_fills) {
+            std::optional<t_fill>& fill = theme.fills.*at;
+            if (std::string_view parameter; of_fill(key, name, &parameter)) {
+                if (!fill || !*fill)
+                    *why = std::string(name) + " needs a shader before its " + std::string(parameter);
+                else if (const auto& all = fill->shader->parameters; std::none_of(all.begin(), all.end(), [&](const t_parameter& one) { return one.name == parameter; }))
+                    *why = text_of(fill) + " has no " + std::string(parameter);
+                else if (!effects::set_value(*fill, parameter, value))
+                    *why = "\"" + std::string(value) + "\" isn't something its " + std::string(parameter) + " can be";
+                return true;
+            }
+            if (key != name)
+                continue;
+            const t_shader* const shader = effects::find(value);
+            if (value.empty()) // what the app has there
+                fill.reset();
+            else if (value == "none")
+                fill.emplace();
+            else if (shader && shader->make)
+                fill.emplace(*shader, name, 0);
+            else {
+                *why = "there's no shader \"" + std::string(value) + "\"";
+                const char* before = ", there's ";
+                for (const t_shader* const other : effects::all())
+                    if (other->make) // it can fill something
+                        *why += std::exchange(before, ", ") + std::string(other->name);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    // true when there's a value by that name. right: it could be read. why: what's wrong with it, when there's more to say than that
+    bool read_value(t_theme& theme, std::string_view key, std::string_view value, bool* right, std::string* why) {
+        if (read_fill(theme, key, value, why)) {
+            *right = why->empty();
+            return true;
+        }
         t_words words{ value };
         for (const t_field& field : fields) {
             const std::string_view name = field.name;
@@ -419,13 +469,14 @@ bool celosia::style::themes::read(t_theme& theme, std::string_view text, std::st
         const size_t equals = all.find('=');
         const std::string_view key = trim(all.substr(0, smaller(equals, all.size()))), value = equals < all.size() ? trim(all.substr(equals + 1)) : std::string_view();
         bool right = true;
+        std::string why;
         const bool late = key == "base" && started;
-        const bool known = equals < all.size() && read_value(out, key, value, &right);
+        const bool known = equals < all.size() && read_value(out, key, value, &right, &why);
         started |= key != "name";
         if (known && right && !late)
             continue;
         if (error)
-            *error = "line " + std::to_string(line) + ": " + (equals >= all.size() ? "there's no = in it" : late ? "base has to come before the rest" : !known ? "there's no \"" + std::string(key) + "\"" : "\"" + std::string(value) + "\" isn't something " + std::string(key) + " can be");
+            *error = "line " + std::to_string(line) + ": " + (!why.empty() ? why : equals >= all.size() ? "there's no = in it" : late ? "base has to come before the rest" : !known ? "there's no \"" + std::string(key) + "\"" : "\"" + std::string(value) + "\" isn't something " + std::string(key) + " can be");
         return false;
     }
     theme = std::move(out);
@@ -453,6 +504,18 @@ std::string celosia::style::themes::write(const t_theme& theme, const t_theme& b
     for (const t_icon_at& icon : icons)
         if (theme.icons.*icon.at != base.icons.*icon.at)
             line(icon.name, theme.icons.*icon.at);
+    for (const auto& [name, at, used] : all_fills) {
+        const std::optional<t_fill>& fill = theme.fills.*at, & before = base.fills.*at;
+        if (fill ? before && effects::same(*fill, *before) : !before)
+            continue;
+        line(name, text_of(fill));
+        if (!fill || !*fill)
+            continue;
+        const t_fill now = effects::up_to_date(*fill), usual = effects::up_to_date(*fill->shader);
+        for (const t_parameter& parameter : now.shader->parameters)
+            if (const std::string value = effects::value(now, parameter.name); !value.empty() && !parameter.same(now.look + parameter.at, usual.look + parameter.at))
+                line(std::string(name) + "." + parameter.name, value);
+    }
     for (const t_field& field : fields) {
         const char* const now = place_of(theme, field), * const before = place_of(base, field);
         for (int i = 0; i < (field.kind == states ? 3 : 1); i++)
@@ -474,6 +537,8 @@ const std::vector<themes::t_value>& celosia::style::themes::values() {
             out.push_back({ font.name, value_font });
         for (const t_icon_at& icon : icons)
             out.push_back({ icon.name, value_text });
+        for (const auto& fill : all_fills)
+            out.push_back({ fill.name, value_shader });
         for (const t_field& field : fields)
             for (int i = 0; i < (field.kind == states ? 3 : 1); i++)
                 out.push_back({ std::string(field.name) + (field.kind == states ? state_names[i] : ""), field.kind == number ? value_number : value_tone });
@@ -497,6 +562,11 @@ std::string celosia::style::themes::value(const t_theme& theme, std::string_view
     for (const t_icon_at& icon : icons)
         if (name == icon.name)
             return theme.icons.*icon.at;
+    for (const auto& [fill, at, used] : all_fills)
+        if (std::string_view parameter; name == fill)
+            return text_of(theme.fills.*at);
+        else if (of_fill(name, fill, &parameter))
+            return theme.fills.*at ? effects::value(*(theme.fills.*at), parameter) : "";
     for (const t_field& field : fields)
         if (name.starts_with(field.name)) {
             const std::string_view left = name.substr(strlen(field.name));
@@ -511,7 +581,8 @@ std::string celosia::style::themes::value(const t_theme& theme, std::string_view
 
 bool celosia::style::themes::set_value(t_theme& theme, std::string_view name, std::string_view value) {
     bool right = true;
-    return read_value(theme, name, trim(value), &right) && right;
+    std::string why;
+    return read_value(theme, name, trim(value), &right, &why) && right;
 }
 
 bool celosia::style::tones::read(t_tone& tone, std::string_view text) { return read_tone(text, &tone); }

@@ -28,3 +28,10 @@ slider.knob_border = accent
 checkbox.size = 1.4
 segmented.pill = accent brightness 0.8
 groupbox.title_end = accent brightness 0.6
+
+# shaders, the ones in examples/shaders. take the # in front of some away and save
+#fill.window = aurora
+#fill.window.strength = 0.5
+#fill.button = spotlight
+#fill.button.radius = 60
+#fill.accent = stripes

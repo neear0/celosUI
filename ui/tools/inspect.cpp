@@ -46,6 +46,7 @@ namespace {
         bool filled = false;                // it only holds others: what's in it is looked at
         size_t outside = 0;                 // how much of the call stack is outside of the app's frame
 
+        bool shaded[std::size(themes::all_fills)] = {}; // the kinds of widgets that have a shader, the theme's or the app's
         int waited = 0;                     // frames, until nothing moved
         bool begun = false;
         int restless = 0;                   // how often it was different without anything being changed
@@ -219,6 +220,16 @@ static std::string another(const themes::t_theme& theme, const themes::t_value& 
             return now.find(' ') != now.npos ? numbers([more](float size) { return size + more; }) : now + " " + tools::number(resources::fonts::size_of(resources::fonts::get(now)) + more, 2);
         }
         case themes::value_text: return now == "+" ? "x" : "+";
+        case themes::value_shader: {
+            for (int i = 0; i < count(themes::all_fills); i++)
+                if (value.name == themes::all_fills[i].name && current.shaded[i])
+                    return "none";
+            const auto& all = effects::all();
+            const auto any = std::find_if(all.begin(), all.end(), [](const effects::t_shader* shader) { // one without a picture may have nothing to show
+                return shader->make && std::none_of(shader->parameters.begin(), shader->parameters.end(), [](const effects::t_parameter& parameter) { return parameter.type == effects::parameter_image; });
+            });
+            return any != all.end() ? (*any)->name : now;
+        }
         default: // what goes up to 1 may be there already
             const bool share = value.name.starts_with("effects.") || value.name == "disabled" || value.name == "glass_floor";
             return numbers([share, less](float number) { return share ? (number > 0.5f ? number * 0.5f : number + 0.5f) : less ? number * 0.6f : number * 1.5f + 4.f; });
@@ -242,6 +253,8 @@ static void find_values(void (*window)()) { // core::trials
     it.outside = tools::call_stack().size() - 1; // all but this function, which goes on from somewhere else
     const double until = seconds() + 0.008; // of one real frame
     const std::vector<themes::t_value>& values = themes::values();
+    for (int i = 0; i < count(themes::all_fills); i++)
+        it.shaded[i] = (bool)*themes::all_fills[i].used;
     themes::try_out([&] {
         const themes::t_theme theme = themes::chosen();
         const auto with = [&window, &theme, main = style::general::main_color](const themes::t_theme& other) {

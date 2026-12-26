@@ -1195,6 +1195,69 @@ static void parameters_by_name() { // of a shader, and as text
     report("", value(fill, "one").empty() && !set_value(fill, "one", "1") && as_code(fill).empty(), "no shader has none");
 }
 
+static void theme_shaders() { // "fill.button = plain" in a theme
+    namespace themes = style::themes;
+    const themes::t_theme before = themes::active;
+    void (*button)() = [] { core::set_cursor(t_vec2(100, 100)); widgets::button("##filled", t_vec2(100, 40)); };
+    const auto shows = [&](const t_color& color) { return is(picture(button), 150, 120, color.value); };
+    const t_color red(255, 0, 0), blue(0, 0, 255), orange(1.f, 0.5f, 0.f, 1.f);
+    std::string error;
+    const auto set = [&](std::string_view text) {
+        themes::t_theme theme = themes::dark;
+        const bool right = themes::read(theme, text, &error);
+        themes::set(theme, true);
+        return right;
+    };
+    report("", set("fill.button = plain\nfill.button.tint = #FF0000") && shows(red) && set("fill.button = plain") && shows(orange), "a theme's file puts a shader on all buttons, with its parameters " + error);
+    report("", set("text = #FFFF00") && !shows(orange) && !style::fills::button, "another theme takes it off again");
+
+    style::fills::button = shaders::plain{ .tint = blue };
+    bool good = set("text = #FFFF00") && shows(blue) && set("fill.button = plain") && shows(orange) && set("fill.button = none") && !style::fills::button && set("fill.panel = plain") && shows(blue);
+    report("", good, "the app's own is there where a theme says nothing about it");
+    set("fill.button = plain");
+    style::fills::button = shaders::plain{ .tint = red };
+    good = shows(red) && set("fill.button = plain\ntext = #FFFF00") && shows(red) && set("text = #FFFF00") && shows(red);
+    report("", good, "one that the app sets after the theme stays");
+    style::fills::button = {};
+
+    themes::t_theme mine = themes::dark, again;
+    mine.fills.button = shaders::plain{ .tint = red };
+    mine.fills.window = shaders::probe{ .two = t_vec2(0.25f, 1.f), .tint = effects::theme::text };
+    mine.fills.tab = effects::t_fill();
+    const std::string text = themes::write(mine);
+    good = text == "name = dark\nbase = dark\nfill.window = probe\nfill.window.two = 0.25 1\nfill.window.tint = text\nfill.button = plain\nfill.button.tint = #FF0000\nfill.tab = none\n";
+    good &= themes::read(again, text, &error) && themes::write(again) == text && again.fills.tab && !*again.fills.tab && themes::read(again, "fill.tab =\nfill.button=\nfill.window =", &error) && themes::write(again) == themes::write(themes::dark);
+    report("", good, "given to it in code they're written and read again " + error);
+    themes::set(mine, true);
+    const bool on = shows(red);
+    themes::try_out([&] {
+        themes::t_theme other = themes::chosen();
+        themes::set_value(other, "fill.button.tint", "#0000FF");
+        themes::set_value(other, "fill.popup", "plain");
+        themes::set(other, true);
+        good = effects::value(style::fills::button, "tint") == "#0000FF" && style::fills::popup;
+    });
+    report("", on && good && shows(red) && !style::fills::popup, "trying another one out changes nothing");
+
+    const auto value = [&](const char* name) { return themes::value(mine, name); };
+    good = value("fill.window") == "probe" && value("fill.window.count") == "3" && value("fill.tab") == "none" && value("fill.tab.count").empty() && value("fill.popup").empty() && value("fill.popup.count").empty() && value("fill.window.").empty() && value("fill.windows").empty();
+    good &= themes::set_value(mine, "fill.window.count", "7") && value("fill.window.count") == "7" && themes::set_value(mine, "fill.popup", "around") && value("fill.popup.outside") == "20" && !themes::set_value(mine, "fill.window", "gradient") && value("fill.window.count") == "7" && themes::set_value(mine, "fill.window", "") && !mine.fills.window;
+    report("", good, "each has its name, for an app that lets its user change them");
+
+    std::string wrong;
+    for (const auto& [text, says] : { std::pair("text = #FFFFFF\nfill.window = plasma", "line 2: there's no shader \"plasma\", there's "), { "fill.window = gradient", "line 1: there's no shader \"gradient\", there's " },
+        { "fill.button.tint = #FF0000", "line 1: fill.button needs a shader before its tint" }, { "fill.button = none\nfill.button.tint = #FF0000", "line 2: fill.button needs a shader before its tint" },
+        { "fill.button = plain\nfill.button.tin = #FF0000", "line 2: plain has no tin" }, { "fill.button = plain\nfill.button.tint = 12", "line 2: \"12\" isn't something its tint can be" }, { "fill.buttons = plain", "line 1: there's no \"fill.buttons\"" } }) {
+        again = themes::dark;
+        if (themes::read(again, text, &error) || !error.starts_with(says) || themes::write(again) != themes::write(themes::dark))
+            wrong += error + "; ";
+    }
+    themes::read(again, "fill.window = plasma", &error);
+    report("", wrong.empty() && error.find("plain") != std::string::npos && error.find("glow") == std::string::npos, "a mistake says what there is " + wrong);
+    themes::set(before, true);
+    frame([] {});
+}
+
 static void lost_device() {
     std::vector<unsigned char> dots(32 * 32 * 4);
     for (size_t i = 0; i < dots.size(); i++)
@@ -5060,6 +5123,7 @@ int main(int argc, char** argv) {
     find_shader();
     shader_parameters();
     parameters_by_name();
+    theme_shaders();
     shader_outside();
     if (!from_the_right) { // what's in a picture or a shader isn't mirrored
         shader_pictures();
