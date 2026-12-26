@@ -33,7 +33,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * The system's own window to pick files, folders and where to save, without the app standing still, and one of its own where the system has none
 * Notifications with buttons, and an icon next to the clock with a menu that's written like any other
 * Shortcuts in one line, `input::shortcut("Ctrl+S")`, on every keyboard layout, also ones that work while another program is in front, and a widget to pick them with
-* What the user set is there again the next time, with a line for each, and starting the app while it runs brings its window to the front
+* What the user set and where the windows were is there again the next time, with a line for each, and starting the app while it runs brings its window to the front
 * Idles when nothing moves: a frame that would look the same isn't drawn, and the window then waits for an event
 * Tools in the app itself, like a browser's: what its frames cost, what keeps it awake, and its look and its shaders to change while it runs
 * Keyboard navigation: tab and shift+tab go through the items, the arrows to the nearest one that way, page up, page down, home and end scroll and take it along, enter and space press it, the menu key opens what a right click does, escape closes a popup. A ring in the accent slides to the item the keyboard is on, what it moves to scrolls into view, and a slider takes left and right, the color picker all four (shift for bigger steps). `core::keyboard_nav` turns it off
@@ -557,6 +557,7 @@ static std::vector<std::string> recent;
 variables::keep("volume", &volume);
 variables::keep("recent files", &recent);
 variables::keep("accent", &style::general::main_color);
+windows::keep_places(); // where the windows are, before platform::create()
 ```
 There's nothing to do when one of them changes. They're compared after every frame, 300 in about a microsecond, and about a second after the last change another thread writes the file, all of it or nothing. What's like it was at first isn't in there, so the next version of the app can start with something else. `variables::reset("volume")` makes it that again, or all of them without a name.
 
@@ -565,6 +566,8 @@ Bools, numbers, enums, texts, `t_vec2`, colors and lists of them are written as 
 variables::keep("curve", &curve, write_curve, read_curve); // std::string (const t_curve&), bool (std::string_view, t_curve*)
 ```
 `variables::keep_config()` keeps everything in `variables::config`. The file is text, a line like `volume = 0.3` for each, in `~/.config/<app_id>/settings.txt` on Linux and `%APPDATA%\<app_id>\settings.txt` on Windows. What's written there by hand stays, and so does what only another version of the app knows. Anyone who sees the file can read it, so nothing secret belongs in there.
+
+With `windows::keep_places()` the windows are where they were and as large, maximized if they were, the ones of `windows::open()` too. One that was on a screen that's gone opens on another one.
 
 `platform::own_folder(platform::for_files)` is where an app's own files go on each system, and there's one for what it can make again, `platform::for_cache`. `platform::portable_folder = "data"` has all of it next to the program, for an app that's carried around. In a test nothing is written: `app.settings()` is what would be in the file, and `app.settings("volume = 0.3")` what's in it when the app starts.
 

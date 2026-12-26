@@ -22,6 +22,7 @@ int main() {
 	platform::resizable = true;
 	platform::topmost = false;
 	style::titlebar::buttons = true;
+	windows::keep_places(); // it's where it was the last time
 	if (!platform::create("CelosUI pictures", t_vec2(0.f, 0.f), ui::size))
 		return 1;
 	initialize::fonts();

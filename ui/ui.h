@@ -544,6 +544,7 @@ namespace celosia {
 		void open(std::string_view title, t_vec2 size, std::function<void()> draw, const t_options& options = {}); // size at scale 1. one that's open already comes to the front. what follows a ## in the title isn't shown
 		void close(std::string_view title);
 		bool is_open(std::string_view title);
+		void keep_places(); // all of them, the first one too, are where they were the next time the app starts, as large and maximized if they were. before platform::create()
 
 		bool is_first();    // the window being drawn is the one platform::create() made
 		std::string_view name(); // what it was opened with, empty for that one
@@ -557,5 +558,14 @@ namespace celosia {
 		void each(const std::function<void()>& f); // calls f for every window that's there, with its ui being the one that's worked with
 		void happened();    // something came in for the one that's worked with, its next frame doesn't wait
 		void make_calls();  // the ones ui::call() got since the last time
+		struct t_place {
+			t_vec2 pos, size; // on the screen, and at scale 1. while it's maximized that's what it goes back to. no size when it was never anything else
+			bool maximized = false;
+			bool operator==(const t_place&) const = default;
+		};
+		t_by_name<t_place>& places(); // where they were the last time, by their name. the first one doesn't have any
+		void note_place(); // of the one that's worked with
+		inline void (*keep_place)(std::string_view name, const t_place& place) = nullptr; // keep_places() has it, it's another one than before
+		bool put_back(std::string_view name, bool resizable, t_vec2* pos, t_vec2* size); // to where it was, if that's still on a screen. true when it was maximized
 	}
 }

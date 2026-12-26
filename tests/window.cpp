@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <csignal>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -1570,6 +1571,104 @@ static int desktop_with_icon() { // --desktop, another program that starts this 
 }
 #endif
 
+static int start_itself(const std::string& arguments) { // and wait for it, what it returned
+#ifdef _WIN32
+    DWORD code = 100;
+    const HANDLE program = start(this_program(path_of(arguments).wstring()));
+    run([program] { return !program || WaitForSingleObject(program, 0) == WAIT_OBJECT_0; }, 20.f);
+    GetExitCodeProcess(program, &code);
+    CloseHandle(program);
+    return (int)code;
+#else
+    const int status = std::system(("'" + std::filesystem::read_symlink("/proc/self/exe").string() + "' " + arguments).c_str());
+    return WIFEXITED(status) ? WEXITSTATUS(status) : 100;
+#endif
+}
+
+static int places_of_app(const std::string& folder, int start) { // --places, an app of its own that's started a few times
+    platform::portable_folder = folder;
+    platform::app_id = "celosui.places";
+    platform::resizable = true;
+    initialize::context();
+    windows::keep_places();
+    if (!platform::create("CelosUI places", t_vec2(60.f, 60.f), t_vec2(420.f, 320.f)))
+        return 77;
+    initialize::fonts();
+    const t_rect place(200.f, 150.f, 733.f, 501.f), other(260.f, 210.f, 621.f, 480.f), last(90.f, 80.f, 590.f, 480.f);
+    windows::open("Another", t_vec2(300.f, 200.f), draw, { .resizable = true, .apart = true });
+    run([] { return windows::state("Another") != nullptr; });
+    settle();
+    const auto of_other = [](const std::function<void()>& f) {
+        const ui::meanwhile in(windows::state("Another"));
+        f();
+    };
+    const auto at_place = [&](const t_rect& where) { return run([&] { return is(platform::window_normal) && close_to(platform::window_rect(), where) && close_to(ui::size, where.size()); }); };
+    const auto other_there = [&] {
+        t_rect there;
+        return run([&] {
+            of_other([&] { there = platform::window_rect(); });
+            return close_to(there, other);
+        });
+    };
+    switch (start) {
+    case 1:
+        report(close_to(ui::size, t_vec2(420.f, 320.f) * style::scale), "the first time an app starts its window is as large as it says");
+        platform::set_window_rect(place);
+        of_other([&] { platform::set_window_rect(other); });
+        report(at_place(place) && other_there(), "both windows go somewhere else");
+        break;
+    case 2:
+        report(at_place(place), "the next time it's there again");
+        report(other_there(), "another window of the app too");
+        platform::focus(); // the other one is above it, and wine loses track of one that's maximized from below
+        run([] { return input::focused(); });
+        settle();
+        platform::maximize();
+        report(run([] { return is(platform::window_maximized); }), "it's maximized");
+        break;
+    case 3:
+        report(run([] { return is(platform::window_maximized); }), "and is again the next time");
+        platform::restore();
+        report(at_place(place), "but it goes back to where it was before");
+        platform::hide();
+        run([] { return !shows(); });
+        break;
+    case 4:
+        report(at_place(place), "one that was hidden when the app ended shows where it was");
+        platform::set_window_rect(last);
+        report(at_place(last), "it's moved again");
+#ifdef _WIN32
+        SendMessageW((HWND)platform::native_window(), WM_ENDSESSION, TRUE, 0); // windows ends the app after that
+        TerminateProcess(GetCurrentProcess(), broken ? 1 : 137);
+#else
+        run([] { return false; }, 1.5f);
+        if (!broken)
+            raise(SIGKILL);
+#endif
+        break;
+    case 5:
+        report(at_place(last), "and it's there after the app was killed");
+        break;
+    default: // the screen it was on isn't there anymore
+        report(platform::screen_at(t_vec2()).all.contains(platform::window_rect()) && close_to(ui::size, t_vec2(400.f, 300.f) * style::scale), "one that was on a screen that's gone is on another one");
+    }
+    platform::destroy();
+    initialize::destroy();
+    return broken;
+}
+
+static void places(const t_rect& rect) {
+    namespace fs = std::filesystem;
+    platform::set_window_rect(rect);
+    settle();
+    const fs::path folder = fs::temp_directory_path() / ("celosui places " + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const auto starts = [&](int start, int ends = 0) { return start_itself("--places \"" + tidy(folder) + "\" " + std::to_string(start)) == ends; };
+    report(starts(1) && starts(2) && starts(3) && starts(4, 137) && starts(5), "windows are where they were when the app ended"); // the fourth is killed
+    std::ofstream(folder / "windows.txt") << "(first) = 90000 90000 400 300\n";
+    report(starts(6), "also when that's nowhere now");
+    fs::remove_all(folder);
+}
+
 static void started_again(const t_rect& rect) { // while another program is in front
     namespace fs = std::filesystem;
     platform::set_window_rect(rect);
@@ -1920,6 +2019,8 @@ int main(int argc, char** argv) {
     t_desktop reads;
     reader = &reads;
 #endif
+    if (what == "--places")
+        return places_of_app(argv[2], atoi(argv[3]));
     initialize::context();
     platform::resizable = true;
     int messages = 0;
@@ -2251,6 +2352,7 @@ int main(int argc, char** argv) {
     going_away(rect);
     keys_from_elsewhere(rect);
     started_again(rect);
+    places(rect);
 #ifndef _WIN32
     keys_in_wayland(rect);
 #endif
