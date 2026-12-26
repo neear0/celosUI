@@ -72,6 +72,7 @@ namespace celosia::testing {
 		bool type(std::string_view text, at where = at::current());
 		bool press(int key, std::initializer_list<int> held = {}, at where = at::current()); // press('S', { keys::control })
 		bool press(std::string_view keys, at where = at::current());  // "Ctrl+S"
+		bool hotkey(std::string_view keys, at where = at::current()); // the same while another program is in front, see platform::hotkey()
 		bool pick(std::string_view name, const std::vector<std::string>& paths, at where = at::current()); // what the user picks in the window that dialog::open_file(name) and the others open, which there is none of here. nothing is closing it
 		// what the user drags here from another program, see widgets::takes_files(). false when it isn't taken there, which isn't broken
 		bool drag_over(const t_what& what, const t_things& things, at where = at::current()); // it stays there until it's dropped or somewhere else

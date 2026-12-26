@@ -176,6 +176,9 @@
     <ClCompile Include="ui\win32\given_win32.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\win32\hotkeys_win32.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\win32\icons.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -444,6 +447,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ui\system\folders.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\system\hotkeys.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ui\system\notices.cpp">

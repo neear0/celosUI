@@ -32,7 +32,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * Smooth scrolling
 * The system's own window to pick files, folders and where to save, without the app standing still, and one of its own where the system has none
 * Notifications with buttons, and an icon next to the clock with a menu that's written like any other
-* Shortcuts in one line, `input::shortcut("Ctrl+S")`, on every keyboard layout
+* Shortcuts in one line, `input::shortcut("Ctrl+S")`, on every keyboard layout, also ones that work while another program is in front
 * Idles when nothing moves: a frame that would look the same isn't drawn, and the window then waits for an event
 * Tools in the app itself, like a browser's: what its frames cost, what keeps it awake, and its look and its shaders to change while it runs
 * Keyboard navigation: tab and shift+tab go through the items, the arrows to the nearest one that way, page up, page down, home and end scroll and take it along, enter and space press it, the menu key opens what a right click does, escape closes a popup. A ring in the accent slides to the item the keyboard is on, what it moves to scrolls into view, and a slider takes left and right, the color picker all four (shift for bigger steps). `core::keyboard_nav` turns it off
@@ -373,10 +373,10 @@ The icon is the one in the taskbar and when switching between windows, in notifi
 
 `ui::size` is the window's size, use it to lay out the window and it follows when the user resizes it. Setting it resizes the window. `platform::maximize()`, `fullscreen()`, `minimize()` and `restore()` do what they say, `window_state()` tells which it is, and `close()` ends the loop. Pulling a maximized window down brings its own size back under the mouse. Dropped at the edge of the screen a resizable window fills that half, in a corner a quarter and at the top all of it. A preview shows where before it's let go, `snap` in the theme is how that looks. `platform::snapping = false` turns both off. On Linux most desktops move the window themselves once the user pulls it, GNOME, KDE and Xfce for example, so it snaps there like every other window. Win+arrow works on Windows too, and on Windows 11 the maximize button has the system's layouts (for a button of your own, say where it is in `platform::maximize_button` every frame). Moved to a monitor with another DPI, the window and everything in it is scaled for that one (on Linux X11 has one scale for all of them).
 
-On Windows `platform::on_message` gets every message of the app's windows before CelosUI does, for hotkeys and whatever else isn't here, and `platform::native_window()` is the `HWND` of the one it's for:
+On Windows `platform::on_message` gets every message of the app's windows before CelosUI does, for whatever isn't here, and `platform::native_window()` is the `HWND` of the one it's for:
 ```cpp
 celosia::platform::on_message = [](unsigned int message, uintptr_t w_param, intptr_t l_param, intptr_t& result) {
-    return message == WM_HOTKEY && toggle_window(); // true when it's handled
+    return message == WM_DISPLAYCHANGE && look_again(); // true when it's handled
 };
 ```
 
@@ -518,6 +518,14 @@ if (clicked) platform::show();
 The system draws the menu, so it looks like those of the other icons there, and gets to know only what changed. The bars of small Linux window managers, i3's, polybar or tint2, only have a place for the icon. There the menu and the tip are drawn by CelosUI, in the look of the app. It's the app's icon, or one of your own with `.icon`: a `platform::t_icon` that stays where it is, another one shows as soon as it's given. `.keeps_running` makes the user closing the window only hide it. The app then ends with `platform::close()` in the menu, or when Windows shuts down.
 
 Some desktops open the menu with the left mouse button too, so what a click does should be in it. And some have no place for icons, GNOME without an extension for example: `platform::has_tray()` says whether it shows, and closing the window closes it as usual there. In a test, `app.tray()` has the icon and what's in the menu, and `app.click_tray()`, `app.pick_in_tray("Quit")` and `app.close()` are the user.
+
+### Keys that work anywhere
+Also while another program is in front, or the window is hidden:
+```cpp
+if (platform::hotkey("Ctrl+Alt+N", "New note")) new_note();
+```
+They're the app's for as long as they're asked for in every frame, and no other program hears of them. What a window does about them may bring it to the front, with `platform::show()` or by opening another one. `platform::hotkey(keys).works` is false when another program has them already.
+In a Wayland session the desktop gives such keys away: KDE Plasma 6, GNOME since version 48 and Hyprland do, and may ask the user first. An app is known there by its `app_id`, which is what its `.desktop` file is called. Elsewhere they only work while a window that uses X11 is in front, like the app's own, and `.works` is false. In a test, `app.hotkey("Ctrl+Alt+N")` is the user.
 
 ## More than one UI
 The globals belong to one UI. For another that shares nothing with it but the window, fonts, images and shaders, a test that shouldn't affect the next one for example, keep a `ui::t_state`:

@@ -172,6 +172,7 @@ set(celosui_sources
     ui/system/files.cpp
     ui/system/folders.cpp
     ui/system/file_window.cpp
+    ui/system/hotkeys.cpp
     ui/system/notices.cpp
     ui/system/take_files.cpp
     ui/system/tray.cpp
@@ -239,6 +240,7 @@ if(CELOSUI_PLATFORM STREQUAL "win32")
         ui/win32/effects_d3d11.cpp
         ui/win32/file_dialog.cpp
         ui/win32/given_win32.cpp
+        ui/win32/hotkeys_win32.cpp
         ui/win32/icons.cpp
         ui/win32/notices_win32.cpp
         ui/win32/platform_win32.cpp
@@ -293,6 +295,8 @@ elseif(CELOSUI_PLATFORM STREQUAL "glfw")
         ui/glfw/drag_x11.cpp
         ui/glfw/effects_vulkan.cpp
         ui/glfw/given_x11.cpp
+        ui/glfw/hotkeys_portal.cpp
+        ui/glfw/hotkeys_x11.cpp
         ui/glfw/ibus.cpp
         ui/glfw/input_method_x11.cpp
         ui/glfw/keys_glfw.cpp
@@ -313,6 +317,9 @@ elseif(CELOSUI_PLATFORM STREQUAL "glfw")
         ui/glfw/vulkan_create.cpp
         ui/glfw/window_vulkan.cpp
     )
+    if(WIN32)
+        list(APPEND celosui_sources ui/win32/hotkeys_win32.cpp) # it doesn't need the rest of what's there
+    endif()
     set(other_sources ${volk_SOURCE_DIR}/volk.c)
 else()
     message(FATAL_ERROR "unknown CELOSUI_PLATFORM '${CELOSUI_PLATFORM}', use win32 or glfw")

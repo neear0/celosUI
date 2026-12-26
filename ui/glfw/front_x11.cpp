@@ -12,6 +12,7 @@ void celosia_glfw::x11::activate(GLFWwindow*) {}
 #else
 #define GLFW_EXPOSE_NATIVE_X11
 #include <GLFW/glfw3native.h>
+#include <X11/Xatom.h>
 
 static std::string token; // the desktop's for that click
 static bool asked = false;
@@ -53,8 +54,10 @@ void celosia_glfw::x11::activate(GLFWwindow* window) {
     event.xclient.format = 32;
     event.xclient.data.l[0] = 2; // the user wants it, and not only the app
     event.xclient.data.l[1] = time == std::string::npos ? CurrentTime : (long)strtoul(token.c_str() + time + 5, nullptr, 10);
+    // xfce's takes the time of the last thing that it saw instead, and what's in front may be newer than that. so it sees something
+    XChangeProperty(display, handle, XInternAtom(display, "CELOSUI_ASKED", False), XA_CARDINAL, 32, PropModeReplace, reinterpret_cast<const unsigned char*>(&event.xclient.data.l[1]), 1);
     XSendEvent(display, DefaultRootWindow(display), False, SubstructureNotifyMask | SubstructureRedirectMask, &event);
-    if (!token.empty())
+    if (!token.empty() && time != 0) // more than a time
         end_start(display, handle);
     XFlush(display);
 }
