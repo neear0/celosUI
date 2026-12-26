@@ -8,7 +8,7 @@
 
 struct t_heights { // of the rows, a binary indexed tree: changing one, summing up to one and finding the one at a height take log n steps
     struct t_node { // of the rows a power of two before it, up to it
-        float sum = 0.f;
+        double sum = 0.0;
         int known = 0;
     };
     std::vector<float> rows; // below 0: not known yet
@@ -26,9 +26,9 @@ struct t_heights { // of the rows, a binary indexed tree: changing one, summing 
         return total;
     }
 
-    float top(int row) const {
+    double top(int row) const {
         const t_node before = up_to(row);
-        return before.sum + (row - before.known) * estimate;
+        return before.sum + (double)(row - before.known) * estimate;
     }
 
     void resize(int count) { // cutting some off leaves the others' nodes as they are, new ones at the end start out unknown
@@ -66,7 +66,7 @@ struct t_heights { // of the rows, a binary indexed tree: changing one, summing 
         }
     }
 
-    int at(float y) const { // the row there, count() past the last one
+    int at(double y) const { // the row there, count() past the last one
         int row = 0;
         int step = 1;
         while (step <= count() / 2)
@@ -75,7 +75,7 @@ struct t_heights { // of the rows, a binary indexed tree: changing one, summing 
             if (row + step > count())
                 continue;
             const t_node& node = tree[row + step - 1];
-            const float height = node.sum + (step - node.known) * estimate;
+            const double height = node.sum + (double)(step - node.known) * estimate;
             if (height <= y) { // the row is after these
                 y -= height;
                 row += step;
@@ -89,8 +89,9 @@ struct t_built { int index, from, to; }; // its items are the ones from this cor
 struct t_list {
     t_heights heights;
     float width = 0.f, scale = 0.f, font_size = 0.f; // what the heights are for
-    float total = 0.f;      // of all rows
-    float end = -1.f;       // where the surface was sent to stay at its end, -1 when it wasn't
+    double total = 0.0;     // of all rows
+    double end = -1.0;      // where the surface was sent to stay at its end, -1 when it wasn't
+    double above = 0.0;     // what's in the surface before it
     int averaged = 0;       // how many rows the estimate is the average of
     int columns = 0;        // how many there are in a row
     std::vector<t_built> built; // in its last frame
@@ -105,7 +106,7 @@ void celosia::widgets::list(const char* label, int all, void (*fill)(void* data,
     if (core::measuring()) { // as far as it's known
         const auto known = lists.find(core::id(label));
         const float row_height = rounded(core::font_size() + style::frame::size_padding.y + columns.gap);
-        const float height = known != lists.end() && known->second.heights.count() == count ? known->second.heights.top(count) : row_height * count;
+        const float height = known != lists.end() && known->second.heights.count() == count ? (float)known->second.heights.top(count) : row_height * count;
         core::layout(t_vec2(core::available().x, larger(height - columns.gap, 0.f)));
         return;
     }
@@ -123,13 +124,18 @@ void celosia::widgets::list(const char* label, int all, void (*fill)(void* data,
         l.total *= larger, l.end *= larger;
     }
 
-    const t_vec2 start(s->cursor.x, whole(s->cursor.y));
-    const bool at_end = s->scroll_target >= s->scroll_max - 1.f || s->scroll_target == l.end; // or nobody scrolled since it was sent there
-    int first = heights.at(larger(s->clip.min.y - start.y, 0.f)); // the first row that shows, it stays where it is
+    // where it begins. millions of pixels up the cursor is only close to that, then it's where it was last
+    const double content_top = core::content_top(s), above = whole(s->cursor.y) - content_top;
+    if (s->scroll < 4000000.0 || fabs(above - l.above) > 16.0)
+        l.above = above;
+    const double start = content_top + l.above;
+    const float left = s->cursor.x - s->pos.x;
+    const bool at_end = s->scroll_target >= s->scroll_max - 1.0 || s->scroll_target == l.end; // or nobody scrolled since it was sent there
+    int first = heights.at(larger(s->clip.min.y - start, 0.0)); // the first row that shows, it stays where it is
     const float content_max = s->cursor_max.y;
-    const float first_y = start.y + heights.top(first);
-    int goal = heights.at(larger(s->clip.min.y - start.y + s->scroll_target - s->scroll, 0.f)); // and where it's scrolling to
-    const float goal_top = heights.top(goal);
+    const double first_y = start + heights.top(first);
+    int goal = heights.at(larger(s->clip.min.y - start + s->scroll_target - s->scroll, 0.0)); // and where it's scrolling to
+    const double goal_top = heights.top(goal);
     if (l.width != s->work.width() || l.scale != style::scale || l.font_size != core::font_size()) { // text wraps elsewhere, or everything has another size
         heights.forget();
         l.width = s->work.width();
@@ -163,8 +169,8 @@ void celosia::widgets::list(const char* label, int all, void (*fill)(void* data,
         core::pop_id();
         l.built.push_back({ i, items, core::item_count() });
     };
-    const auto build = [&](int row, float y) { // returns where the next one goes
-        core::set_cursor(t_vec2(start.x - s->pos.x, y - s->pos.y + s->scroll));
+    const auto build = [&](int row, double y, bool shows) { // returns where the next one goes
+        core::set_cursor(left, y - s->pos.y + s->scroll);
         if (cells) {
             const t_vec2 pos = core::cursor(), room = core::room();
             float height = 0.f;
@@ -177,12 +183,13 @@ void celosia::widgets::list(const char* label, int all, void (*fill)(void* data,
         }
         else
             add(row);
-        const float height = larger(s->cursor.y - y + columns.gap - style::general::spacing.y, 0.f);
-        heights.set(row, height);
+        const float height = larger((float)(s->cursor.y - y) + columns.gap - style::general::spacing.y, 0.f);
+        if (shows || heights.rows[row] < 0.f) // one that's far away isn't measured as well
+            heights.set(row, height);
         return y + height;
     };
     float y = 0.f; // where page down or the like sends the keyboard
-    const int sent_to = core::keyboard_goes(s->id, &y) ? heights.at(larger(y - start.y, 0.f)) : -1;
+    const int sent_to = core::keyboard_goes(s->id, &y) ? heights.at(larger(y - start, 0.0)) : -1;
     // a few rows that don't show are built without being drawn, for the keyboard to go to: the ones next to those that show
     // and next to the one it's in, where it's sent, and both ends of the list
     const auto build_hidden = [&](int from, int to, int next) {
@@ -194,42 +201,42 @@ void celosia::widgets::list(const char* label, int all, void (*fill)(void* data,
         s->drawlist.push_clip(t_vec2(0.f, 0.f), t_vec2(0.f, 0.f));
         for (int k = 0; k < (int)std::size(hidden); k++)
             if (hidden[k] >= from && hidden[k] < to && (k == 0 || hidden[k] != hidden[k - 1]))
-                build(hidden[k], first_y + heights.top(hidden[k]) - heights.top(first));
+                build(hidden[k], first_y + heights.top(hidden[k]) - heights.top(first), false);
         s->drawlist.pop_clip();
         s->clip = clip;
     };
 
     build_hidden(0, first, first - 1);
     int end = first;
-    for (float y = first_y; end < count && y < s->clip.max.y; end++)
-        y = build(end, y);
+    for (double y = first_y; end < count && y < s->clip.max.y; end++)
+        y = build(end, y, true);
     build_hidden(end, count, end);
     accessibility::end();
     core::pop_id();
 
     const t_heights::t_node known = heights.up_to(count);
     if (known.known >= larger(l.averaged * 2, 1)) { // now and then, every time would keep moving the scrollbar
-        heights.estimate = larger(rounded(known.sum / known.known), 1.f);
+        heights.estimate = larger(rounded((float)(known.sum / known.known)), 1.f);
         l.averaged = known.known;
     }
 
     // what comes after the list goes where the rows on screen say it does, the surface's content gets as long as it is now
-    const float total = heights.top(count), moved = start.y + heights.top(first) - first_y;
-    core::set_cursor(t_vec2(start.x - s->pos.x, start.y + total - moved - s->pos.y + s->scroll));
-    s->cursor_max.y = larger(content_max, start.y + total - (count > 0 ? columns.gap : 0.f));
+    const double total = heights.top(count), moved = start + heights.top(first) - first_y;
+    core::set_cursor(left, start + total - moved - s->pos.y + s->scroll);
+    s->cursor_max.y = larger(content_max, (float)(start + total - (count > 0 ? columns.gap : 0.f)));
     s->scroll += moved; // from the next frame on, this one's items have their place already
     s->scroll_eased += moved;
     s->scroll_target += heights.top(goal) - goal_top;
 
     // at the end it stays there while the rows' heights turn out, and when some are added if it's to follow
-    if (at_end && !s->sent && (options.follow || (rows_before == count && s->scroll_max > 0.f))) {
-        s->scroll_target = larger(0.f, s->content.y + total - l.total + s->padding.y * 2.f - s->inner.height()); // content is last frame's
+    if (at_end && !s->sent && (options.follow || (rows_before == count && s->scroll_max > 0.0))) {
+        s->scroll_target = larger(0.0, s->content_height + total - l.total + s->padding.y * 2.f - s->inner.height()); // content is last frame's
         if (s->scroll_target - s->scroll_eased > s->inner.height()) // far away, it doesn't scroll through all of it
             s->scroll_eased = s->scroll_target;
         l.end = s->scroll_target;
     }
     else
-        l.end = -1.f;
+        l.end = -1.0;
     l.total = total;
 }
 

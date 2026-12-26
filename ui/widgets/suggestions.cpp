@@ -93,12 +93,12 @@ int celosia::widgets::suggestions(const char* label, const char* const items[], 
         add_row(i);
     if (with >= end)
         add_row(with);
-    core::set_cursor(t_vec2(surface->padding.x, top - surface->pos.y + surface->scroll));
+    core::set_cursor(t_vec2(surface->padding.x, top - surface->pos.y + (float)surface->scroll));
     core::layout(t_vec2(1.f, row * count));
     accessibility::end();
     if (moved) { // what the keys went to comes into view
         const float view = surface->inner.height() - surface->padding.y * 2.f;
-        surface->scroll_target = clamp(surface->scroll_target, row * (selected + 1) - view, row * selected);
+        surface->scroll_target = clamp(surface->scroll_target, (double)(row * (selected + 1) - view), (double)(row * selected));
     }
     core::end_surface();
     if (picked >= 0)

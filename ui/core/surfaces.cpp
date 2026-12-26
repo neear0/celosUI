@@ -37,7 +37,7 @@ void celosia::scroll_area::end() {
 void celosia::core::scroll_by(t_surface* s, float notches) {
     const float step = whole(smaller(5.f * font_size(), s->inner.height() * 0.67f)) * notches * style::general::scroll_multiplier;
     // from where it's heading, so quick wheel ticks add up. without a scrollbar there's nothing to ease
-    s->scroll_target = clamp((s->scrollbar ? s->scroll_target : s->scroll) - step, 0.f, s->scroll_max);
+    s->scroll_target = clamp((s->scrollbar ? s->scroll_target : s->scroll) - step, 0.0, s->scroll_max);
 }
 
 static float click_to_grab_center = 0.f; // where on the scrollbar's grab it was clicked, it stays there under the mouse while dragged
@@ -59,7 +59,7 @@ void celosia::core::scrollbar(t_surface* s) {
     const float track = bb.height();
 
     // the grab is as big as the part that shows, never shorter than grab_min
-    const int64_t visible = (int64_t)s->inner.height(), total = (int64_t)smaller(s->content.y + s->padding.y * 2.f, 1e15f);
+    const int64_t visible = (int64_t)s->inner.height(), total = (int64_t)smaller(s->content_height + s->padding.y * 2.f, 1e15);
     const int64_t total_or_visible = larger(larger(total, visible), (int64_t)1);
     const float grab_height = clamp(track * ((float)visible / (float)total_or_visible), style::scrollbar::grab_min, track);
     const float grab_norm = grab_height / track;
@@ -71,7 +71,7 @@ void celosia::core::scrollbar(t_surface* s) {
 
     const int64_t scroll_max = larger((int64_t)1, total - visible);
     int64_t scroll = (int64_t)s->scroll;
-    float grab_v = saturate((float)scroll / (float)scroll_max) * (track - grab_height) / track;
+    float grab_v = saturate((float)((double)scroll / scroll_max)) * (track - grab_height) / track;
     if (held && alpha >= 1.f && grab_norm < 1.f) {
         const float clicked = saturate((input::mouse_pos().y - bb.min.y) / track);
         hover(id);
@@ -80,9 +80,9 @@ void celosia::core::scrollbar(t_surface* s) {
             seek = clicked < grab_v || clicked > grab_v + grab_norm;
             click_to_grab_center = seek ? 0.f : clicked - grab_v - grab_norm * 0.5f;
         }
-        const float scroll_norm = saturate((clicked - click_to_grab_center - grab_norm * 0.5f) / (1.f - grab_norm));
+        const double scroll_norm = saturate((clicked - click_to_grab_center - grab_norm * 0.5f) / (1.f - grab_norm));
         scroll = (int64_t)(scroll_norm * scroll_max);
-        grab_v = saturate((float)scroll / (float)scroll_max) * (track - grab_height) / track;
+        grab_v = saturate((float)((double)scroll / scroll_max)) * (track - grab_height) / track;
         if (seek)
             click_to_grab_center = clicked - grab_v - grab_norm * 0.5f;
         s->scroll_target = scroll_norm * scroll_max;
@@ -168,7 +168,7 @@ bool celosia::popup::begin_centered(t_id id, t_vec2 padding, float width) {
     if (!is_open(id))
         return false;
     const t_surface* existing = core::find(id);
-    const t_vec2 size = fit_size(t_vec2(width - padding.x * 2.f, existing ? existing->content.y : 0.f), padding, 0.f, FLT_MAX);
+    const t_vec2 size = fit_size(t_vec2(width - padding.x * 2.f, existing ? (float)existing->content_height : 0.f), padding, 0.f, FLT_MAX);
     core::begin_popup();
     glass(core::begin_surface(id, t_surface::popup, core::window_rect().min + (ui::display_size - size) * 0.5f, size, padding));
     core::surface()->item_width = size.x - padding.x * 2.f;
@@ -181,7 +181,7 @@ bool celosia::popup::begin(t_id id, const t_rect& anchor, t_vec2 padding, float 
 
     // sized to what it held last frame. the frame it opens it isn't shown, there's nothing to size it by yet
     const t_surface* existing = core::find(id);
-    const t_vec2 size = fit_size(existing ? existing->content : t_vec2(0.f, 0.f), padding, min_width, max_height);
+    const t_vec2 size = fit_size(existing ? t_vec2(existing->content_width, (float)existing->content_height) : t_vec2(0.f, 0.f), padding, min_width, max_height);
     const t_vec2 pos = existing && existing->frame == core::frame() - 1 ? ::place(anchor, size) : anchor.bottom_left();
 
     core::begin_popup();

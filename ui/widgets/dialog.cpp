@@ -54,7 +54,7 @@ bool celosia::dialog::confirm(const char* title, const char* text, const char* y
     const auto width = [&](const char* label) { return render::text::size(label, render::text::label_end(label)).x + padding.x * 2.f; };
     const core::t_surface* surface = core::surface(); // the buttons are on the right
     const float x = surface->size.x - surface->padding.x - width(no) - gap - width(yes);
-    core::set_cursor(t_vec2(larger(x, surface->padding.x), core::cursor().y - surface->pos.y + surface->scroll + padding.y));
+    core::set_cursor(t_vec2(larger(x, surface->padding.x), core::cursor().y - surface->pos.y + (float)surface->scroll + padding.y));
     const bool cancelled = widgets::button(no);
     core::same_line(gap);
     core::default_focus(core::id(no));

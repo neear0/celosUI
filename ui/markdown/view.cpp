@@ -335,8 +335,8 @@ namespace {
                 selection.says = selection.hash(document);
                 core::t_surface* const s = core::surface();
                 const float mouse = input::mouse_pos().y, over = mouse < clip.min.y ? mouse - clip.min.y : mouse > clip.max.y ? mouse - clip.max.y : 0.f;
-                if (over != 0.f && s->scroll_max > 0.f) { // it goes on there, the faster the further away
-                    s->scroll_target = clamp(s->scroll_target + over * 10.f * smaller(ui::delta_time, 0.1f), 0.f, s->scroll_max);
+                if (over != 0.f && s->scroll_max > 0.0) { // it goes on there, the faster the further away
+                    s->scroll_target = clamp(s->scroll_target + over * 10.f * smaller(ui::delta_time, 0.1f), 0.0, s->scroll_max);
                     ui::animate();
                 }
             }
