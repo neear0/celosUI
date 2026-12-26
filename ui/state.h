@@ -81,6 +81,8 @@ namespace celosia::ui {
 		const e_whose whose;
 	};
 
+	void swap_bytes(void* a, void* b, size_t size); // of something plain
+
 	// which ones, once for each: static const ui::t_kept kept(one, another). a new ui has what they are here if they're plain
 	// values, anything else starts empty
 	template<class... T> class t_kept final : public t_part {
@@ -98,8 +100,13 @@ namespace celosia::ui {
 		}
 		void swap(t_state::t_slot& slot) const override {
 			each([](auto& live, auto& value, const auto&) {
-				using std::swap;
-				swap(live, value);
+				using t_value = std::remove_reference_t<decltype(value)>;
+				if constexpr (std::is_trivially_copyable_v<t_value> && sizeof(t_value) > 64) // std::swap goes through an array one by one
+					swap_bytes(&live, &value, sizeof(t_value));
+				else {
+					using std::swap;
+					swap(live, value);
+				}
 			}, static_cast<t_values&>(slot));
 		}
 	private:

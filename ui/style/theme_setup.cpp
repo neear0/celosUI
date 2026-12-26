@@ -169,17 +169,40 @@ void celosia::style::themes::try_out(const std::function<void()>& f) {
 	apply();
 }
 
-void celosia::style::themes::update() {
-	static constexpr t_color t_theme::* colors[] = { // the members that ease, the rest switch at once
+namespace celosia::style::themes {
+	static constexpr t_color t_theme::* eased[] = { // these colors take a while to change, the rest switches at once
 		&t_theme::background, &t_theme::background_darker, &t_theme::frame_border, &t_theme::frame_fill,
 		&t_theme::idle, &t_theme::held, &t_theme::hovered, &t_theme::active, &t_theme::text,
 	};
+}
+
+void celosia::style::themes::swap(t_theme& a, t_theme& b) {
+	struct t_all { t_look look; std::string name; t_color colors[std::size(eased) + 1]; t_sizes sizes; t_fonts fonts; t_icons icons; float glass_floor; };
+	static_assert(sizeof(t_all) == sizeof(t_theme), "what's new in a theme has to change places too");
+	using std::swap;
+	ui::swap_bytes((t_look*)&a, (t_look*)&b, sizeof(t_look));
+	ui::swap_bytes(&a.sizes, &b.sizes, sizeof(t_sizes));
+	for (t_color t_theme::* color : eased)
+		swap(a.*color, b.*color);
+	swap(a.accent, b.accent);
+	swap(a.name, b.name);
+	swap(a.glass_floor, b.glass_floor);
+	for (size_t i = 0; i < sizeof(t_fonts) / sizeof(t_font); i++) {
+		t_font& one = ((t_font*)&a.fonts)[i], & other = ((t_font*)&b.fonts)[i];
+		swap(one.name, other.name);
+		swap(one.size, other.size);
+	}
+	for (size_t i = 0; i < sizeof(t_icons) / sizeof(std::string); i++)
+		swap(((std::string*)&a.icons)[i], ((std::string*)&b.icons)[i]);
+}
+
+void celosia::style::themes::update() {
 	reload_changed();
 	const t_theme& target = goal_theme();
 	const scoped who(core::costs::because, "the theme");
 	const float close = 0.0005f; // it never gets all the way there otherwise, less than a step of an 8 bit color
 	const float t = 1.f - expf(-animations::delta_time * ui::shared_step * lerp_speed); // the same share of the way each second, whatever the frame rate and however many windows there are
-	for (t_color t_theme::* color : colors) {
+	for (t_color t_theme::* color : eased) {
 		const t_vec4 from = (active.*color).value, to = (target.*color).value;
 		if (from.x == to.x && from.y == to.y && from.z == to.z && from.w == to.w)
 			continue;

@@ -158,6 +158,7 @@ namespace celosia::style {
 
 			float glass_floor = 0.f; // with the blur background: the least window::glass_cover() goes, a light theme over a dark desktop is grey otherwise
 		};
+		void swap(t_theme& a, t_theme& b); // for ui::t_kept, std::swap makes a third one with all of its texts
 
 		inline t_theme dark;
 		inline t_theme light;

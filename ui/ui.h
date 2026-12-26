@@ -54,6 +54,7 @@ namespace celosia {
 			const auto it = this->find(name);
 			return it != this->end() ? it->second : this->try_emplace(std::string(name)).first->second;
 		}
+		friend void swap(t_by_name& a, t_by_name& b) noexcept { a.swap(b); } // the map's own, std::swap makes a third one
 	};
 
 	namespace initialize {
