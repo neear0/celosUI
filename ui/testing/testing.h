@@ -76,6 +76,7 @@ namespace celosia::testing {
 		bool drag_over(const t_what& what, const t_things& things, at where = at::current()); // it stays there until it's dropped or somewhere else
 		bool drop(const t_what& what, const t_things& things, at where = at::current());
 		bool paste(const t_things& things, at where = at::current()); // copied elsewhere, and pasted where the keyboard is
+		bool close(); // the user closes the window. false when it stays open or is only hidden, see platform::stay_open()
 		void wait(double seconds);
 		void frames(int count = 1);
 		bool settle(); // false when it still moves after 3 seconds

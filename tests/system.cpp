@@ -516,6 +516,56 @@ static void calls() { // from other threads
     check(called == 11 && app.has("Called 11"), "what that calls for comes before the next one");
 }
 
+static bool unsaved;
+
+static void closing() {
+    static bool asks;
+    static const auto draw = [] {
+        if (asks && platform::stay_open(unsaved))
+            dialog::open("Close without saving?");
+        if (dialog::confirm("Close without saving?", "What you wrote is lost then.", "Close"))
+            platform::close();
+    };
+    const auto closed = [](testing::t_app& app) {
+        bool out = false;
+        app.use([&out] { out = platform::closed(); });
+        return out;
+    };
+    asks = unsaved = true;
+    t_page app([] {
+        in_window([] {
+            draw();
+            if (widgets::button("Another"))
+                windows::open("Another", { 400.f, 300.f }, [] { in_window(draw); });
+        });
+    });
+    check(!app.close() && app.has("Close without saving?") && !closed(app), "a window with something to lose stays open and can ask");
+    app.click("Cancel");
+    check(!closed(app) && !app.has("Close without saving?"), "it stays when the user wants it to");
+    app.close();
+    app.click({ "Close", accessibility::e_role::button });
+    check(closed(app), "or goes");
+
+    t_page other([] {
+        in_window([] {
+            draw();
+            if (widgets::button("Another"))
+                windows::open("Another", { 400.f, 300.f }, [] { in_window(draw); });
+        });
+    });
+    other.click("Another");
+    testing::t_app& another = other.window("Another");
+    check(!another.close() && another.has("Close without saving?") && !other.has("Close without saving?") && other.is_open("Another"), "each window asks for itself");
+    another.click({ "Close", accessibility::e_role::button });
+    check(!other.is_open("Another") && !closed(other), "and closes alone");
+    unsaved = false;
+    other.click("Another");
+    check(another.close() && !other.is_open("Another"), "with nothing to lose it closes at once");
+    asks = false, unsaved = true;
+    other.settle();
+    check(other.close() && closed(other), "and when nobody asks");
+}
+
 int main(int argc, char** argv) {
     from_the_right = argc > 1 && !strcmp(argv[1], "--from-the-right");
     if (!testing::start({ 800.f, 600.f }))
@@ -528,5 +578,6 @@ int main(int argc, char** argv) {
     given_files();
     addresses();
     calls();
+    closing();
     return testing::finish();
 }

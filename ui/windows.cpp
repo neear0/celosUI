@@ -48,6 +48,12 @@ static std::vector<std::unique_ptr<t_window>>& list = *new std::vector<std::uniq
 static t_turn first;                      // that one's
 static std::unordered_map<std::string, t_place> places; // where they were closed, the size at scale 1
 static t_window* current = nullptr;       // the one being worked with, null is the first
+static bool away = false;                 // hide()
+static struct {
+    bool closes = false; // close()
+    bool stays = false, said = false; // stay_open(), and whether it was called in this frame
+    bool wanted = false; // the user wants to close it, and it stays
+} close_state;
 static std::atomic<bool> woken = false;   // ui::wake()
 static std::vector<std::function<void()>>& calls = *new std::vector<std::function<void()>>; // ui::call(). other threads may still make some when the app ends
 static std::mutex& calling = *new std::mutex; // of that
@@ -232,6 +238,93 @@ ui::t_state* celosia::windows::state(std::string_view title) {
     return window && window->made ? window : nullptr;
 }
 
+template<class F> static void with_what_stays_above(const F& f) { // the one that's worked with, and when it's the first one the others that go along with it
+    f();
+    for (const auto& window : list)
+        if (!current && window->made && !window->options.apart) {
+            const ui::meanwhile in(window.get());
+            f();
+        }
+}
+
+void celosia::platform::hide() {
+    std::optional<ui::meanwhile> in;
+    if (windows::stays_above())
+        in.emplace(nullptr);
+    with_what_stays_above([] {
+        if (std::exchange(away, true))
+            return;
+        input::add_mouse_pos(t_vec2(-FLT_MAX, -FLT_MAX));
+        input::add_focus(false);
+        set_shown(false);
+    });
+}
+
+void celosia::platform::show() {
+    if (!hidden())
+        return focus();
+    std::optional<ui::meanwhile> in;
+    if (windows::stays_above())
+        in.emplace(nullptr);
+    with_what_stays_above([] {
+        if (!std::exchange(away, false))
+            return;
+        set_shown(true);
+        ui::redraw();
+        windows::happened();
+    });
+}
+
+bool celosia::platform::hidden() { return away; }
+
+bool celosia::platform::stays() { return close_state.stays; }
+void celosia::platform::close() { close_state.closes = true; }
+bool celosia::platform::closed() { return close_state.closes; }
+
+void celosia::platform::ask_to_close() {
+    if (close_state.stays) {
+        close_state.wanted = true;
+        windows::happened();
+    }
+    else if (windows::is_first() && close_hides && close_hides())
+        hide();
+    else
+        close();
+}
+
+static void look_for_stay() { // after a frame
+    if (!core::trial && !std::exchange(close_state.said, false))
+        close_state.stays = false;
+}
+
+bool celosia::platform::stay_open(bool stays) {
+    if (core::trial)
+        return false;
+    ui::after_frames(look_for_stay);
+    close_state.stays = stays;
+    close_state.said = true;
+    if (close_state.wanted)
+        ui::animate(); // like for a click, what comes of it may only show in the next frame
+    return std::exchange(close_state.wanted, false);
+}
+
+static std::vector<void (*)()> parts;
+
+void celosia::platform::at_end(void (*f)()) {
+    if (std::find(parts.begin(), parts.end(), f) == parts.end())
+        parts.push_back(f);
+}
+
+void celosia::platform::end_parts() {
+    for (void (*const f)() : std::exchange(parts, {}))
+        f();
+}
+
+void celosia::windows::start() {
+    close_state = {};
+    away = false;
+}
+
 void celosia::windows::destroy() {
     for (t_window* window : everywhere)
         if (std::exchange(window->made, false)) {
@@ -352,4 +445,5 @@ bool celosia::platform::poll() {
 }
 
 static const ui::t_kept shared(ui::of_app, list, first, places);
+static const ui::t_kept its(close_state, away);
 static const ui::t_kept kept(ui::of_window, current);

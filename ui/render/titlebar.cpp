@@ -55,7 +55,7 @@ static void buttons() {
 		if (button == e_button::minimize)
 			platform::minimize();
 		else if (button == e_button::close)
-			platform::close();
+			platform::ask_to_close();
 		else
 			platform::window_state() == platform::window_normal ? platform::maximize() : platform::restore();
 	}

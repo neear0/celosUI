@@ -95,7 +95,6 @@ namespace celosia_win32 {
 		// from the window's messages, about the one being worked with
 		void resized(t_vec2 size, bool maximized); // the client area
 		void hidden(bool now); // it can't be seen, or comes back
-		void closed(); // it should be, or is already
 		RECT client_area(HWND hwnd, const RECT& window); // of a window there, all of it
 		void rescaled(UINT dpi, t_vec2 pos); // it's on a monitor with another scale, windows says where it should go
 		void refit(); // the taskbar or the monitor changed, a maximized or full screen window follows

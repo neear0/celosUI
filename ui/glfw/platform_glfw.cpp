@@ -17,8 +17,8 @@ static t_vec2 window_pos, window_size, framebuffer_size;
 static t_vec2 last_scale(1.f, 1.f); // framebuffer_scale()
 static float content_scale = 1.f; // of the monitor it's on
 static float shows_for = 1.f / 60.f; // a frame, on the monitor the window opened on
-static bool closing = false; // close()
 static bool visible = false; // it's shown along with its first frame, so it's never seen empty
+static bool to_front = false; // with that one it also comes to the front, see set_shown()
 struct t_blurred { // the desktop behind it, as the compositor was told last
     bool on = false;
     float rounding = 0.f;
@@ -115,10 +115,20 @@ static void show_window() {
         return;
     vkQueueWaitIdle(celosia_glfw::vulkan::queue); // or it's empty for as long as the first frame takes
     glfwShowWindow(glfw_window);
+    if (std::exchange(to_front, false))
+        celosia_glfw::x11::activate(glfw_window);
+}
+
+void celosia::platform::set_shown(bool shown) {
+    if (!glfw_window)
+        return;
+    if (!shown && std::exchange(visible, false))
+        glfwHideWindow(glfw_window);
+    to_front = shown;
 }
 
 bool celosia::platform::create(const char* title, t_vec2 pos, t_vec2 size) {
-    closing = false;
+    windows::start();
     if (volkInitialize() != VK_SUCCESS) {
         std::cerr << "[vulkan] no vulkan loader found, install your gpu's vulkan driver" << std::endl;
         return false;
@@ -211,7 +221,7 @@ void celosia::platform::close_window() {
     std::erase(opened, glfw_window);
     glfwDestroyWindow(glfw_window);
     glfw_window = nullptr;
-    iconified = maximized = full = visible = false;
+    iconified = maximized = full = visible = to_front = false;
     blurred = {};
     smallest = {};
 }
@@ -222,7 +232,6 @@ void celosia::platform::set_title(const char* title) {
 }
 
 bool celosia::platform::on_screen() { return !opened.empty(); }
-bool celosia::platform::closed() { return closing || (glfw_window && glfwWindowShouldClose(glfw_window)); }
 float celosia::platform::frame_time() { return shows_for; }
 float celosia::platform::zoom() { return style::scale / content_scale; }
 bool celosia::platform::ready(float seconds) { return celosia_glfw::vulkan::ready(seconds); }
@@ -270,7 +279,7 @@ void celosia::platform::new_frame() {
 }
 
 t_vec2 celosia::platform::display_size() {
-    return iconified ? t_vec2(0, 0) : window_size;
+    return iconified || hidden() ? t_vec2(0, 0) : window_size;
 }
 
 t_vec2 celosia::platform::framebuffer_scale() { // the last one known while the window is minimized
@@ -317,6 +326,7 @@ bool celosia::platform::renew_device() {
 }
 
 void celosia::platform::destroy() { // also cleans up after a create() that failed partway
+    end_parts();
     windows::destroy();
     if (celosia_glfw::vulkan::device)
         vkDeviceWaitIdle(celosia_glfw::vulkan::device);
@@ -459,7 +469,11 @@ static void input_callbacks(GLFWwindow* window) {
         const t_event event(w);
         maximized = now != 0;
     });
-    glfwSetWindowCloseCallback(window, [](GLFWwindow* w) { const t_event event(w); }); // see closed()
+    glfwSetWindowCloseCallback(window, [](GLFWwindow* w) {
+        const t_event event(w);
+        glfwSetWindowShouldClose(w, GLFW_FALSE);
+        celosia::platform::ask_to_close();
+    });
     glfwSetWindowContentScaleCallback(window, [](GLFWwindow* w, float now, float) { // it's on another monitor. never on x11, which has one scale
         const t_event event(w);
         celosia::style::set_scale(celosia::style::scale * now / content_scale); // ui::size too, the window follows
@@ -583,6 +597,7 @@ static bool bring_back() { // when it's minimized
         return false;
     if (!celosia_glfw::x11::map(glfw_window)) // glfw waits until the window shows, and never stops when gnome says something else first
         glfwRestoreWindow(glfw_window);
+    celosia_glfw::x11::activate(glfw_window);
     glfwFocusWindow(glfw_window); // gnome only brings it back for this
     return true;
 }
@@ -602,17 +617,25 @@ void celosia::platform::minimize() {
     std::optional<ui::meanwhile> in;
     if (windows::stays_above()) // the one it stays above takes it along
         in.emplace(nullptr);
+    if (!glfw_window || hidden())
+        return;
     show_window(); // one that isn't there yet can't be
-    if (glfw_window)
-        glfwIconifyWindow(glfw_window);
+    glfwIconifyWindow(glfw_window);
 }
 
 void celosia::platform::focus() {
-    if (glfw_window && !bring_back())
-        glfwFocusWindow(glfw_window);
+    if (hidden())
+        return show();
+    if (!glfw_window || bring_back())
+        return;
+    celosia_glfw::x11::activate(glfw_window);
+    glfwFocusWindow(glfw_window);
 }
 
-void celosia::platform::close() { closing = true; }
+void celosia::platform::attention() {
+    if (glfw_window)
+        glfwRequestWindowAttention(glfw_window);
+}
 
 void celosia::platform::show_preview(const t_preview& preview) {
     if (glfw_window)
@@ -685,4 +708,4 @@ void celosia::platform::announce(const char* text, bool now) { celosia_glfw::ats
 bool celosia::platform::blur_supported() { return can_blur; } // only known after create(), the compositor is asked once
 void celosia::platform::set_blur(bool enabled) { blur = enabled; } // each window follows with its next frame
 
-static const celosia::ui::t_kept kept(celosia::ui::of_window, glfw_window, iconified, maximized, full, normal_rect, window_pos, window_size, framebuffer_size, last_scale, content_scale, shows_for, closing, visible, blurred, smallest, told);
+static const celosia::ui::t_kept kept(celosia::ui::of_window, glfw_window, iconified, maximized, full, normal_rect, window_pos, window_size, framebuffer_size, last_scale, content_scale, shows_for, visible, to_front, blurred, smallest, told);
