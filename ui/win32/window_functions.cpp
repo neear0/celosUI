@@ -23,20 +23,6 @@ static void mouse_moved(HWND hwnd, POINT pos, DWORD area = 0) { // in the window
     celosia::input::add_mouse_pos(t_vec2((float)pos.x, (float)pos.y));
 }
 
-std::wstring celosia_win32::wide(std::string_view text) {
-    std::wstring out((size_t)MultiByteToWideChar(CP_UTF8, 0, text.data(), (int)text.size(), nullptr, 0), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, text.data(), (int)text.size(), out.data(), (int)out.size());
-    return out;
-}
-
-std::string celosia_win32::narrow(const wchar_t* text, int length) {
-    if (length < 0)
-        length = (int)wcslen(text);
-    std::string out((size_t)WideCharToMultiByte(CP_UTF8, 0, text, length, nullptr, 0, nullptr, nullptr), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, text, length, out.data(), (int)out.size(), nullptr, nullptr);
-    return out;
-}
-
 static void typed(wchar_t unit) { // utf-16, a character past the first 65536 comes in two
     if (IS_HIGH_SURROGATE(unit)) {
         high = unit;

@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#undef interface // for windows.h that's another word for struct
 
 // d-bus, the way programs on linux talk to each other: input methods and screen readers are reached over it. it's a socket to a
 // program that passes on messages, each one a call, the answer to one, or a signal

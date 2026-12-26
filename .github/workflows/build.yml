@@ -55,6 +55,16 @@ jobs:
         shell: bash
         run: build/Release/celosui_benchmark --cpu && build/Release/celosui_benchmark --start
 
+  glfw-on-windows: # only whether it builds, github's windows has no driver for vulkan
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build g++-mingw-w64-x86-64-posix glslang-tools
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCELOSUI_PLATFORM=glfw -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_C_COMPILER=x86_64-w64-mingw32-gcc-posix -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++-posix
+      - run: cmake --build build
+
   visual-studio:
     runs-on: windows-2022
     strategy:

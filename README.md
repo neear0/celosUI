@@ -51,7 +51,7 @@ cmake --build build --config Release
 ```
 CMake picks the backend with `CELOSUI_PLATFORM`:
 * `win32`: Win32 + DirectX 11, the default on Windows. The OS blurs the desktop behind the window here and with `glfw` on KDE Plasma, everywhere else the shader background is used.
-* `glfw`: GLFW + Vulkan, the default on Linux (it also builds on Windows). GLFW, the Vulkan headers and [volk](https://github.com/zeux/volk) are downloaded while configuring, so Vulkan only has to be installed as a driver.
+* `glfw`: GLFW + Vulkan, the default on Linux. It also builds on Windows, without what only `win32` has there: the system's file window and notifications, the icon next to the clock, screen readers and the keys for snapping. GLFW, the Vulkan headers and [volk](https://github.com/zeux/volk) are downloaded while configuring, so Vulkan only has to be installed as a driver.
 
 On Linux you need a compiler, CMake, the X11 development packages and a Vulkan driver. On Debian/Ubuntu:
 ```

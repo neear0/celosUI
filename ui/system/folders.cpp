@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <cstdlib>
 #ifdef _WIN32
-#include "../win32/ui_win32.h"
+#include "../win32/utf16.h"
 #include <shlobj.h>
 #else
 #include <fstream>

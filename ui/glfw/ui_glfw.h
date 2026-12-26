@@ -108,7 +108,7 @@ namespace celosia_glfw {
 
 	namespace x11 { // the compositor blurring the desktop behind the window (kwin), see blur_x11.cpp
 		bool blur_supported(GLFWwindow* window);
-		void* handle(GLFWwindow* window); // x11's Window, null on another platform
+		void* handle(GLFWwindow* window); // the HWND, or x11's Window. null on another platform
 		bool place(GLFWwindow* window, t_rect rect); // moves and resizes it at once, false on another platform
 		bool map(GLFWwindow* window); // brings back a minimized one without waiting for it, false on another platform
 		void user_asked(const std::string& token); // a click somewhere else, on a notification for example, is for the app. token is what came with it, or nothing

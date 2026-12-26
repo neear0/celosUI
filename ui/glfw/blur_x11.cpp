@@ -6,12 +6,15 @@
 // window. the window needs an alpha channel for any of it to show, see external/glfw_patch/patch.cmake
 
 #ifdef _WIN32
+#define GLFW_EXPOSE_NATIVE_WIN32
+#include <GLFW/glfw3native.h>
+
 bool celosia_glfw::x11::blur_supported(GLFWwindow*) {
     return false;
 }
 
 void celosia_glfw::x11::set_blur(GLFWwindow*, bool, float) {}
-void* celosia_glfw::x11::handle(GLFWwindow*) { return nullptr; }
+void* celosia_glfw::x11::handle(GLFWwindow* window) { return glfwGetWin32Window(window); }
 bool celosia_glfw::x11::place(GLFWwindow*, t_rect) { return false; }
 bool celosia_glfw::x11::map(GLFWwindow*) { return false; }
 void celosia_glfw::x11::keep_above(GLFWwindow*, GLFWwindow*) {}
