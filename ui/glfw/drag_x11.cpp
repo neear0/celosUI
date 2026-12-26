@@ -40,7 +40,11 @@ namespace {
 }
 static t_wait waits;
 
-static int look_at(GLFWwindow* window, const XEvent* event) {
+static int look_at(GLFWwindow* window, const XEvent* event) { // no window: it's for all of them
+    if (celosia_glfw::x11::wheel && celosia_glfw::x11::wheel(event))
+        return 1;
+    if (!window)
+        return 0;
     if (celosia_glfw::x11::drag_event && celosia_glfw::x11::drag_event(window, event))
         return 1;
     const bool asks = event->type == ClientMessage && event->xclient.message_type == XInternAtom(event->xany.display, "WM_PROTOCOLS", False)

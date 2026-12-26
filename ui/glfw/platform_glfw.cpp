@@ -271,6 +271,7 @@ void celosia::platform::close_window() {
     show_preview({}); // it may be held somewhere
     celosia_glfw::x11::stop_waiting();
     celosia_glfw::x11::forget_input_method(glfw_window);
+    celosia_glfw::x11::wheel_left(glfw_window);
     celosia_glfw::atspi::close_window(glfw_window);
     std::erase(opened, glfw_window);
     glfwDestroyWindow(glfw_window);
@@ -415,9 +416,11 @@ static void input_callbacks(GLFWwindow* window) {
             double x, y;
             glfwGetCursorPos(w, &x, &y);
             celosia::input::add_mouse_pos(t_vec2((float)x, (float)y));
+            celosia_glfw::x11::wheel_over(w);
         }
         else {
             celosia::input::add_mouse_pos(t_vec2(-FLT_MAX, -FLT_MAX));
+            celosia_glfw::x11::wheel_left(w);
             celosia_glfw::x11::took(w);
         }
     });
