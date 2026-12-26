@@ -20,6 +20,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * Themes: dark, light and graphite, a flat one without any effects, eased between when switched
 * Text boxes with selection, undo, the clipboard, a right-click menu and input methods, that stay fast with a megabyte of text in them
 * Tables with a million rows that are sorted, searched and picked from while it goes on at full speed, with columns the user arranges
+* Anything can be dragged to somewhere else with a line of code at either end, and lists have rows the user puts in another order, with the mouse or the keyboard
 * Markdown with headings, lists, tables, code and links, also while it's still being written
 * Code in 69 languages with its words in colors, and what changed between two versions of it
 * The rest of a chat: a message box with commands, rows for what's being done, cards with a question that has to be answered first
@@ -293,7 +294,7 @@ In a project that has its executable already, `target_link_libraries(app PRIVATE
 * `ui/resources/`: fonts compiled into the binary, drawing their characters, loading images and pictures
 * `ui/system/`: picking files, those that are dropped and pasted, the app's name and icon, notifications and the icon next to the clock
 * `cmake/`: `celosui_app()`, `celosui_add_shader()` and `celosui_embed_font()`
-* `examples/demo/`: the demo, `examples/chat/`: a chat that's made up, `examples/shaders/`: the shader gallery, `examples/custom/`: a look of its own, `examples/widgets/`: menus, dialogs, toasts and the like, `examples/own_widgets/`: widgets made by an app, `examples/windows/`: more than one window, `examples/markdown/`: a Markdown file, `examples/table/`: a table with a million rows, `examples/pictures/`: a folder full of photos, `examples/testing/`: a form and its test
+* `examples/demo/`: the demo, `examples/chat/`: a chat that's made up, `examples/shaders/`: the shader gallery, `examples/custom/`: a look of its own, `examples/widgets/`: menus, dialogs, toasts and the like, `examples/own_widgets/`: widgets made by an app, `examples/windows/`: more than one window, `examples/markdown/`: a Markdown file, `examples/table/`: a table with a million rows, `examples/board/`: cards that are dragged from one column to another, `examples/pictures/`: a folder full of photos, `examples/testing/`: a form and its test
 * `tests/` and `benchmark/`
 * `external/`: stb_image, the FreeType config, what's changed in GLFW
 
@@ -393,7 +394,7 @@ bool lamp(const char* label, bool* on) {
 It works in rows, lists, popups and disabled scopes like the built-in ones.
 
 * **Where:** `w.frame` is the part to draw on, `w.rect` has the label too. A size of 0 is as wide as a combo and as tall as a button, one below 0 goes to that far from the end of the room there is.
-* **Reacting:** `w.hovered` and `w.held` go from 0 to 1, eased. `w.ease("name", goal)` eases a number or a color of yours, nothing has to be kept for it. `w.mouse()` is where the mouse is on it.
+* **Reacting:** `w.hovered` and `w.held` go from 0 to 1, eased. `w.ease("name", goal)` eases a number or a color of yours, nothing has to be kept for it. `w.mouse()` is where the mouse is on it. One that follows the mouse while it's held says so with `.flags = core::item_moves`, or a card it's in could be dragged along.
 * **Colors:** tones follow the theme and fade when the widget is disabled, `style::tones::accent` or `style::t_tone(style::tones::accent).alpha(0.5f)`. A struct of tones and sizes gives it a look that `style::scoped` can change.
 * **A value:** give `.about` what it goes from and to, then `w.slide(&value)` has the mouse, the keyboard and screen readers change it. `slide_up` is for an upright one and `slide_turn` for a knob.
 * **Other keys:** `core::focus_key(w.id, keys::del)` is true when the keyboard is on it and one is pressed.
@@ -690,6 +691,35 @@ It scrolls with the groupbox or `scroll_area` it's in. Rows can have different h
 Widgets go on surfaces (`ui/core/surfaces.cpp`): `window::begin()` is the window the UI fills, `scroll_area::begin()` a region in it that scrolls smoothly when its content doesn't fit, and `popup::begin()` a frosted popup under an anchor (above it when there's no room below), sized to what's in it. A click away from a popup or escape closes it. Items are clipped half a surface's padding in from its sides, the popup's frosted glass goes all the way to its edges. Underneath is `celosia::core` (`ui/core/core.h`): `core::id()` hashes a label with the ids pushed in the surface, `core::layout()` takes an item's room at the cursor and moves it to the next line (`core::same_line()` keeps it on this one), `core::add()` says whether the item can be seen and `core::button()` whether it's hovered, held or was clicked. The layout follows the rules ImGui's did, so items are on the same pixels they were when ImGui laid them out.
 
 The wheel scrolls what's under the mouse, and stays with it for as long as it turns, also when another area comes by there. Its steps are eased. On a touchpad everything goes along with the fingers instead, and on by itself when they're lifted while they move, on Windows and Linux. `style::general::scroll_multiplier` is how far a notch goes, `scroll_speed` how fast that is and `scroll_friction` how soon a push ends. For a widget of your own, `input::wheel()` has all of it in notches, small parts of one from a touchpad, and `input::wheel_is_exact()` says that it's meant to go there at once.
+
+## Dragging
+One line after a widget lets it be dragged, and one after another widget takes what's dropped on it:
+```cpp
+widgets::button(song.name.c_str());
+widgets::drags(song.id); // what arrives there
+
+widgets::button("Favorites");
+if (const auto id = widgets::takes<t_song_id>())
+    favorites.push_back(*id);
+```
+Anything can be what arrives. Its type says where it can go, so an album doesn't end up between the songs.
+
+![a card on its way from one column to another, a line shows where it goes](assets/preview_board.png)
+
+* **Next to the mouse** is the widget itself, the way it looks right then and with its shaders, and it's faint at its place. A label can be there instead, `widgets::drags(song.id, "One song")`, or any widgets: `widgets::drags(picked, [] { widgets::text("3 songs"); })`.
+* **Where it goes:** `widgets::takes_between` is over or under a widget, and `takes_beside` to the left or to the right of it. A line shows where, and `.after` of what arrives says which it was. `takes_inside` is anywhere in a `scroll_area`, a popup or the window. Of several places under the mouse it's the smallest. One with a text, `takes<t_song_id>(widgets::takes_inside, "Put it here")`, has an outline as soon as something for it is on its way.
+* **On its way** an area scrolls while something is held at its edge, and escape or a right click ends it. `widgets::dragged<t_song_id>()` is what's on its way, `.copy` says that ctrl was held in the end. Sliders, texts, scrollbars and the like in a card that can be dragged keep the mouse for themselves.
+
+A list that gets the rows themselves lets the user put them in another order:
+```cpp
+if (widgets::list("Songs", &songs, [](t_song& song) { widgets::text(song.name.c_str()); }))
+    save(songs); // it's another one now
+```
+Alt and the arrows move the row the keyboard is in, and a screen reader hears where it went. What's open or typed into in a row goes along with it. With `.shares = true` rows go from one list to another as well, and the list takes what `widgets::drags()` has of that type. `examples/board/` (`build/celos_board`) has columns with cards, made of that.
+
+Not everybody can drag something with a mouse, so what `takes()` does for a widget should be in a menu too.
+
+In a test `app.drag("Song 1", "Favorites")` is the user, or `app.drag("Song 1", "Song 4", { 0.5f, 0.9f })` for its lower end. The look is `drop` in the theme. An app that doesn't use any of it doesn't have it in its executable.
 
 ## Tables
 Rows of anything with a name on top of each column. A column is that name and what a row has there, a member of the app's own struct or a function:
