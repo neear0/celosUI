@@ -4556,6 +4556,23 @@ static void in_parts() {
     });
     report("", differs < 0 && share < 0.3 && changes > 80, "shapes and glass that move, change and go look the same as when all of it is drawn again" + result(differs));
 
+    static float along;
+    const auto scrolling = [] { // hundreds of them at once, in two columns that are far apart, over glass and under it
+        t_drawlist* const list = core::drawlist();
+        effects::blur(list, t_vec2(580.f, 40.f), t_vec2(760.f, 200.f), t_color(1.f, 1.f, 1.f, 0.1f), 8.f, 12.f);
+        for (int row = 0; row < 40; row++) {
+            const float y = (float)row * 20.f - fmodf(along, 200.f);
+            for (int letter = 0; letter < 6; letter++) {
+                list->fill_rect(t_vec2(30.f + (float)letter * 16.f, y), t_vec2(42.f + (float)letter * 16.f, y + 3.f + (float)((row * 7 + letter * 3) % 11)), rgba(200, 40 + row * 5, 90, 255));
+                list->fill_rect(t_vec2(600.f + (float)letter * 16.f, y + 5.f), t_vec2(603.f + (float)(letter * 16 + row % 9), y + 12.f), rgba(60, 200, 40 + row * 5, 200));
+            }
+        }
+        effects::blur(list, t_vec2(20.f, 300.f), t_vec2(110.f, 420.f), t_color(1.f, 1.f, 1.f, 0.2f), 8.f, 6.f);
+        list->text(t_vec2(300.f, 300.f), rgba(255, 255, 255, 255), "this one stays");
+    };
+    differs = same_in_parts(scrolling, 60, [](int i) { along = (float)(i / 4 * 4 * 3 + i % 4); });
+    report("", differs < 0 && share < 0.5 && changes > 50, "and hundreds of things that move at once" + result(differs));
+
     static bool on;
     static float amount;
     static std::string text;

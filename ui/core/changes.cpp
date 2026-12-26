@@ -1,5 +1,6 @@
 #include "../ui.h"
 #include <algorithm>
+#include <bit>
 
 // finds out which parts of the window look different than in the frame before. the shapes in the draw lists are put next to the
 // ones from last time, in the order they're drawn: where both have the same there's nothing to do, and one that only the last
@@ -10,7 +11,8 @@ using celosia::core::changes::t_region;
 namespace effects = celosia::effects;
 
 // a rectangle costs something beside its pixels, whatever shows in it is drawn once more
-static float cost(const t_rect& rect) { return (rect.width() + 32.f) * (rect.height() + 32.f); }
+static float cost(float width, float height) { return (width + 32.f) * (height + 32.f); }
+static float cost(const t_rect& rect) { return cost(rect.width(), rect.height()); }
 static t_rect both(t_rect a, const t_rect& b) { a.add(b); return a; }
 
 static t_buffer<t_rect> parts; // the ones add() and contains() work with
@@ -95,6 +97,11 @@ void t_region::add(t_rect rect, bool overlap) {
 }
 
 void t_region::add(const t_region& other, bool overlap) {
+    if (count == 0) {
+        whole |= other.whole;
+        std::copy_n(other.rects, count = other.count, rects);
+        return;
+    }
     whole |= other.whole;
     for (int i = 0; i < other.count; i++)
         add(other.rects[i], overlap);
@@ -172,8 +179,147 @@ static float enough = 0.f;       // pixels, see nearly_all
 static bool own_drawing = false; // see t_frame
 static int wide = 0;             // how often it may still look far ahead, see find_same()
 
+// putting a part together with the ones before takes longer than finding it, and in a frame where something scrolls there are
+// hundreds. after the first few they only leave a mark in a grid over the window, and what's marked becomes a few rectangles
+namespace {
+    struct t_marks {
+        static constexpr int side = 64;  // it has as many columns as rows
+        uint64_t lines[2][side];         // the columns and the rows, with a bit for each cell
+        float from[2][side], to[2][side]; // where what's marked begins and ends in each
+        float cell[2];
+        int count = 0, all = 0; // cells
+
+        struct t_span { int first = 0, last = side - 1; }; // columns or rows
+        static uint64_t bits(t_span s) { return (~0ull << s.first) & (~0ull >> (side - 1 - s.last)); }
+        static t_span span(uint64_t bits) { return { std::countr_zero(bits), side - 1 - std::countl_zero(bits) }; }
+
+        struct t_part { // of the grid, and where it's best cut in two
+            t_span spans[2];
+            float saves = 0.f;     // of what drawing it costs
+            int axis = 0, cut = 0; // the first line after it
+        };
+
+        void clear(const t_vec2& size) {
+            all = 1;
+            count = 0;
+            for (int axis = 0; axis < 2; axis++) {
+                cell[axis] = larger(ceilf(size[axis] / side), 1.f);
+                all *= (int)ceilf(size[axis] / cell[axis]);
+                for (int i = 0; i < side; i++) {
+                    lines[axis][i] = 0;
+                    from[axis][i] = FLT_MAX;
+                    to[axis][i] = 0.f;
+                }
+            }
+        }
+
+        void add(const t_rect& area) { // that's in the window
+            t_span spans[2];
+            for (int axis = 0; axis < 2; axis++)
+                spans[axis] = { (int)(area.min[axis] / cell[axis]), (int)((ceilf(area.max[axis]) - 1.f) / cell[axis]) };
+            for (int axis = 0; axis < 2; axis++) {
+                const uint64_t across = bits(spans[1 - axis]);
+                for (int i = spans[axis].first; i <= spans[axis].last; i++) {
+                    count += axis ? std::popcount(across & ~lines[axis][i]) : 0;
+                    lines[axis][i] |= across;
+                    from[axis][i] = smaller(from[axis][i], larger(area.min[axis], (float)i * cell[axis]));
+                    to[axis][i] = larger(to[axis][i], smaller(area.max[axis], (float)(i + 1) * cell[axis]));
+                }
+            }
+        }
+
+        float length(int axis, t_span s) const { return to[axis][s.last] - from[axis][s.first]; }
+        t_rect rect(const t_part& part) const {
+            const t_span x = part.spans[0], y = part.spans[1];
+            return t_rect(from[0][x.first], from[1][y.first], to[0][x.last], to[1][y.last]);
+        }
+
+        t_part part(t_span x, t_span y) const { // what's marked in there
+            t_part out;
+            uint64_t used[2] = {};
+            for (int i = y.first; i <= y.last; i++)
+                used[0] |= lines[1][i] & bits(x);
+            for (int i = x.first; i <= x.last; i++)
+                used[1] |= lines[0][i] & bits(y);
+            out.spans[0] = span(used[0]);
+            out.spans[1] = span(used[1]);
+
+            const float whole = cost(rect(out));
+            for (int axis = 0; axis < 2; axis++) {
+                const t_span along = out.spans[axis];
+                const uint64_t across = used[1 - axis];
+                const auto cost_of = [&](t_span s, uint64_t cells) { return cost(length(axis, s), length(1 - axis, span(cells))); };
+                float before[side];
+                uint64_t seen = 0;
+                for (int i = along.first, end = i; i < along.last; i++) {
+                    const uint64_t here = lines[axis][i] & across;
+                    end = here ? i : end;
+                    before[i + 1] = cost_of({ along.first, end }, seen |= here);
+                }
+                seen = 0;
+                for (int i = along.last, begin = i; i > along.first; i--) {
+                    const uint64_t here = lines[axis][i] & across;
+                    begin = here ? i : begin;
+                    if (const float saves = whole - before[i] - cost_of({ begin, along.last }, seen |= here); saves > out.saves) {
+                        out.saves = saves;
+                        out.axis = axis;
+                        out.cut = i;
+                    }
+                }
+            }
+            return out;
+        }
+
+        void find(t_region* region) const { // the rectangles around all of it. they don't overlap
+            t_part parts[t_region::most] = { part({}, {}) };
+            int n = 1;
+            while (n < t_region::most) {
+                int best = 0;
+                for (int i = 1; i < n; i++)
+                    if (parts[i].saves > parts[best].saves)
+                        best = i;
+                const t_part p = parts[best];
+                if (p.saves <= 0.f)
+                    break;
+                t_span first = p.spans[p.axis], second = first;
+                first.last = p.cut - 1;
+                second.first = p.cut;
+                parts[best] = p.axis == 0 ? part(first, p.spans[1]) : part(p.spans[0], first);
+                parts[n++] = p.axis == 0 ? part(second, p.spans[1]) : part(p.spans[0], second);
+            }
+            for (int i = 0; i < n; i++)
+                region->rects[i] = rect(parts[i]);
+            region->count = n;
+        }
+    };
+}
+static t_marks marks;
+static t_rect all_of_it; // the window
+static int reported = 0; // parts of this frame
+
 static void report(const t_rect& area) { // in framebuffer pixels
-    found.add(area);
+    if (++reported <= t_region::most || std::isnan(area.min.x + area.min.y + area.max.x + area.max.y)) {
+        found.add(area);
+        if (found.pixels() > enough)
+            found.whole = true;
+        return;
+    }
+    t_rect part = area;
+    part.clip_inside(all_of_it);
+    if (part.min.x < part.max.x && part.min.y < part.max.y)
+        marks.add(part);
+    if (marks.count > marks.all * 9 / 10)
+        found.whole = true;
+}
+
+static void report_marks() { // whoever looks at what was found needs them in there
+    if (marks.count == 0 || found.whole)
+        return;
+    found.clip(all_of_it);
+    for (int i = 0; i < found.count; i++)
+        marks.add(found.rects[i]);
+    marks.find(&found);
+    marks.clear(all_of_it.max);
     if (found.pixels() > enough)
         found.whole = true;
 }
@@ -483,6 +629,7 @@ static void same_behind(const t_draw_data* data, const t_drawlist* list, int cal
         return;
     last_glass = effect;
     report_pending();
+    report_marks();
     const celosia::core::drawing::t_sight sight = celosia::core::drawing::sight(data, list, callback);
     t_region& lost = celosia::core::changes::lost[effect];
     lost = lost_before[last_effect];
@@ -707,7 +854,10 @@ celosia::core::changes::e_found celosia::core::changes::find() {
     last_glass = -1;
     any_pending = false;
     wide = 16;
-    enough = data->size.x * data->size.y * data->scale.x * data->scale.y * nearly_all;
+    all_of_it = t_rect(t_vec2(0.f, 0.f), floored(data->size * data->scale + t_vec2(0.5f, 0.5f)));
+    enough = all_of_it.area() * nearly_all;
+    reported = 0;
+    marks.clear(all_of_it.max);
     found.whole = !known || !only || own_drawing || before.own_drawing;
     if (!found.whole) {
         rename_batch();
@@ -725,7 +875,8 @@ celosia::core::changes::e_found celosia::core::changes::find() {
         for (; last < before.count && !found.whole; last++)
             compare(data, &before.lists[last], nullptr);
     }
-    found.clip(t_rect(t_vec2(0.f, 0.f), floored(data->size * data->scale + t_vec2(0.5f, 0.5f)))); // the rest doesn't show
+    report_marks();
+    found.clip(all_of_it); // the rest doesn't show
     undrawn.add(found);
     remember(data, partners, same);
     known = true;
