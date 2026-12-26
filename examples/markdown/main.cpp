@@ -2,8 +2,6 @@
 #include <ui/system/paths.h>
 
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -41,14 +39,8 @@ widgets::markdown("Answer", answer, { .growing = !done });
 - [ ] Wait for the next one
 )";
 
-static std::filesystem::path file;
+static std::string file, text;
 static std::filesystem::file_time_type saved;
-static std::string text;
-
-static void read() {
-	std::ifstream in(file, std::ios::binary);
-	text.assign(std::istreambuf_iterator<char>(in), {});
-}
 
 static void read_again() { // looks twice a second if it was saved
 	static double looked = -1.0;
@@ -57,16 +49,17 @@ static void read_again() { // looks twice a second if it was saved
 		return;
 	looked = ui::time;
 	std::error_code missing; // an editor may be replacing it right now
-	if (const auto now = std::filesystem::last_write_time(file, missing); !missing && now != saved) {
+	if (const auto now = std::filesystem::last_write_time(path_of(file), missing); !missing && now != saved) {
 		saved = now;
-		read();
+		if (!read_file(file, &text))
+			text = "This can't be read.";
 	}
 }
 
 static void draw_window() {
 	static double started = ui::time;
 	for (const std::string& path : platform::started_with())
-		file = path_of(path);
+		file = path, saved = {};
 	bool growing = false;
 	if (!file.empty())
 		read_again();
@@ -80,9 +73,9 @@ static void draw_window() {
 	render::background();
 	render::titlebar();
 	render::groupbox::area(t_rect(t_vec2(0.f, style::titlebar::height), ui::size));
-	render::groupbox::begin(("Markdown##" + file.string()).c_str(), file.empty() ? "Right-click for more" : "", render::groupbox::fullscreen); // each file is scrolled by itself
-	const std::string folder = utf8_of(file.parent_path()); // its pictures are in there
-	const std::string_view link = widgets::markdown("##text", text, { .growing = growing, .pictures = resources::pictures::in(folder) });
+	render::groupbox::begin(("Markdown##" + file).c_str(), file.empty() ? "Right-click for more" : "", render::groupbox::fullscreen); // each file is scrolled by itself
+	const std::filesystem::path in = path_of(file).parent_path(); // its pictures are in there
+	const std::string_view link = widgets::markdown("##text", text, { .growing = growing, .pictures = resources::pictures::in(utf8_of(in)) });
 	if (menu::context("text")) {
 		const std::string selected = widgets::selected_text();
 		if (menu::item("Copy", "Ctrl+C", false, !selected.empty()))
@@ -91,10 +84,8 @@ static void draw_window() {
 			started = ui::time;
 		menu::end();
 	}
-	if (!file.empty() && link.ends_with(".md") && link.find("://") == link.npos) { // another file. links into the web open by themselves
-		file = file.parent_path() / link;
-		saved = {};
-	}
+	if (!file.empty() && link.ends_with(".md") && link.find("://") == link.npos) // another file. links into the web open by themselves
+		file = tidy(in / path_of(decoded(link))), saved = {};
 	render::groupbox::end();
 	window::end();
 }
