@@ -539,6 +539,19 @@ bool celosia::platform::key_held(int key) {
     return GetAsyncKeyState(key) & 0x8000;
 }
 
+int celosia::platform::key_with(unsigned int sign, bool* shift) {
+    const SHORT found = sign < 0x10000 ? VkKeyScanW((wchar_t)sign) : -1;
+    if (found == -1 || HIBYTE(found) & ~1) // it takes more than shift
+        return 0;
+    *shift = HIBYTE(found) & 1;
+    return LOBYTE(found);
+}
+
+unsigned int celosia::platform::sign_on(int key) {
+    const UINT c = MapVirtualKeyW((UINT)key, MAPVK_VK_TO_CHAR) & 0x7FFFFFFF; // the highest bit is for an accent that waits for its letter
+    return c > ' ' ? c : 0;
+}
+
 t_vec2 celosia::platform::cursor_pos() {
     if (!hwnd)
         return t_vec2(-FLT_MAX, -FLT_MAX);

@@ -372,46 +372,6 @@ void celosia::platform::destroy() { // also cleans up after a create() that fail
     cursors = {}; // it freed them
 }
 
-static int glfw_key(int key) { // celosia::keys (windows virtual key codes) to glfw, -1 when there's no match
-    if ((key >= '0' && key <= '9') || (key >= 'A' && key <= 'Z'))
-        return key; // glfw uses ascii for these as well
-    if (key >= celosia::keys::f1 && key < celosia::keys::f1 + 12)
-        return GLFW_KEY_F1 + (key - celosia::keys::f1);
-
-    switch (key) {
-    case celosia::keys::backspace: return GLFW_KEY_BACKSPACE;
-    case celosia::keys::tab: return GLFW_KEY_TAB;
-    case celosia::keys::enter: return GLFW_KEY_ENTER;
-    case celosia::keys::escape: return GLFW_KEY_ESCAPE;
-    case celosia::keys::space: return GLFW_KEY_SPACE;
-    case celosia::keys::left: return GLFW_KEY_LEFT;
-    case celosia::keys::up: return GLFW_KEY_UP;
-    case celosia::keys::right: return GLFW_KEY_RIGHT;
-    case celosia::keys::down: return GLFW_KEY_DOWN;
-    case celosia::keys::insert: return GLFW_KEY_INSERT;
-    case celosia::keys::del: return GLFW_KEY_DELETE;
-    case celosia::keys::home: return GLFW_KEY_HOME;
-    case celosia::keys::end: return GLFW_KEY_END;
-    case celosia::keys::page_up: return GLFW_KEY_PAGE_UP;
-    case celosia::keys::page_down: return GLFW_KEY_PAGE_DOWN;
-    case celosia::keys::menu: return GLFW_KEY_MENU;
-    }
-    return -1;
-}
-
-static int celosia_key(int glfw) { // glfw to celosia::keys, -1 when there's no match
-    switch (glfw) {
-    case GLFW_KEY_LEFT_SHIFT: case GLFW_KEY_RIGHT_SHIFT: return celosia::keys::shift;
-    case GLFW_KEY_LEFT_CONTROL: case GLFW_KEY_RIGHT_CONTROL: return celosia::keys::control;
-    case GLFW_KEY_LEFT_ALT: case GLFW_KEY_RIGHT_ALT: return celosia::keys::alt;
-    case GLFW_KEY_KP_ENTER: return celosia::keys::enter;
-    }
-    for (int key = 0; key < 256 && glfw != GLFW_KEY_UNKNOWN; key++)
-        if (glfw_key(key) == glfw)
-            return key;
-    return -1;
-}
-
 struct t_event { // came in for this window, which is the one that's worked with then
     const celosia::ui::meanwhile in;
     explicit t_event(GLFWwindow* window) : in((celosia::ui::t_state*)glfwGetWindowUserPointer(window)) { celosia::windows::happened(); }
@@ -449,12 +409,8 @@ static void input_callbacks(GLFWwindow* window) {
     });
     glfwSetKeyCallback(window, [](GLFWwindow* w, int key, int scancode, int action, int) {
         const t_event event(w);
-        int ours = celosia_key(key);
-        if (key >= GLFW_KEY_A && key <= GLFW_KEY_Z || key == GLFW_KEY_SEMICOLON || key == GLFW_KEY_COMMA) // glfw names keys by where they are on an us keyboard, ctrl+a is the key that types an a
-            if (const char* name = glfwGetKeyName(key, scancode); name && name[0] >= 'a' && name[0] <= 'z' && !name[1])
-                ours = name[0] - 'a' + 'A';
-        if (ours != -1)
-            celosia::input::add_key(ours, action != GLFW_RELEASE);
+        if (const int code = celosia_glfw::code_of(key, scancode); code != -1)
+            celosia::input::add_key(code, action != GLFW_RELEASE);
     });
     glfwSetCharCallback(window, [](GLFWwindow* w, unsigned int character) {
         const t_event event(w);
@@ -537,7 +493,7 @@ bool celosia::platform::key_held(int key) { // glfw only sees input aimed at its
     case keys::control: return one_held(GLFW_KEY_LEFT_CONTROL, GLFW_KEY_RIGHT_CONTROL);
     case keys::alt: return one_held(GLFW_KEY_LEFT_ALT, GLFW_KEY_RIGHT_ALT);
     }
-    const int glfw = glfw_key(key);
+    const int glfw = opened.empty() ? -1 : celosia_glfw::key_of(key);
     return glfw != -1 && one_held(glfw, glfw);
 }
 

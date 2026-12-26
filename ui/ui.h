@@ -333,8 +333,12 @@ namespace celosia {
 			backspace = 0x08, tab = 0x09, enter = 0x0D, shift = 0x10, control = 0x11, alt = 0x12, escape = 0x1B, space = 0x20,
 			left = 0x25, up = 0x26, right = 0x27, down = 0x28, insert = 0x2D, del = 0x2E, home = 0x24, end = 0x23, page_up = 0x21, page_down = 0x22,
 			menu = 0x5D, // the one that opens what a right click does
+			print = 0x2C, pause = 0x13,
+			super = 0x5B, // the windows key, the right one is the next number
+			pad_0 = 0x60, // the number pad, + n for its other digits. behind them are * + - . and /
 			// '0'-'9' and 'A'-'Z' are their ascii values
-			f1 = 0x70, // f1 + n for f(n + 1), up to f12
+			f1 = 0x70, // f1 + n for f(n + 1), up to f24
+			// the others are windows' too: those for signs aren't the same in each layout, see shortcuts::key_with()
 		};
 	}
 
@@ -361,6 +365,8 @@ namespace celosia {
 		inline std::string gpu_name; // the graphics card frames are drawn by, once there's a device
 
 		bool key_held(int key);  // celosia::keys code, works while the window isn't focused where the platform allows it
+		int key_with(unsigned int sign, bool* shift); // see shortcuts, for the user's keyboard
+		unsigned int sign_on(int key);
 		t_vec2 cursor_pos();     // screen coordinates
 		t_rect window_rect();    // screen coordinates
 		t_vec2 screen_size();
