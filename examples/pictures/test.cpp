@@ -37,6 +37,9 @@ int main() {
 	app.drop("Open a folder...", { { utf8_of(folder / "picture 3.png") } });
 	app.settle();
 	check(large("picture 3.png") == "120 x 30, 3 of 3", "one that's dropped shows with the others in its folder");
+	app.start_again({ utf8_of(folder / "picture 2.png") });
+	app.settle();
+	check(large("picture 2.png") == "80 x 30, 2 of 3", "and one that the user opens with it while it runs");
 	std::filesystem::remove_all(folder);
 	return testing::finish();
 }

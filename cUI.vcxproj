@@ -420,6 +420,7 @@
     <ClCompile Include="ui\system\folders.cpp" />
     <ClCompile Include="ui\system\hotkeys.cpp" />
     <ClCompile Include="ui\system\notices.cpp" />
+    <ClCompile Include="ui\system\starts.cpp" />
     <ClCompile Include="ui\system\take_files.cpp" />
     <ClCompile Include="ui\system\tray.cpp" />
     <ClCompile Include="ui\tools\code_places.cpp" />
@@ -444,6 +445,7 @@
     <ClCompile Include="ui\win32\window_functions.cpp" />
     <ClCompile Include="ui\win32\platform_win32.cpp" />
     <ClCompile Include="ui\win32\preview.cpp" />
+    <ClCompile Include="ui\win32\starts_win32.cpp" />
     <ClCompile Include="ui\win32\tray_win32.cpp" />
     <ClCompile Include="ui\window_drag.cpp" />
     <ClCompile Include="ui\windows.cpp" />
@@ -504,6 +506,7 @@
     <ClInclude Include="ui\system\folders.h" />
     <ClInclude Include="ui\system\given.h" />
     <ClInclude Include="ui\system\paths.h" />
+    <ClInclude Include="ui\system\starts.h" />
     <ClInclude Include="ui\tools\inspect.h" />
     <ClInclude Include="ui\tools\pages.h" />
     <ClInclude Include="ui\tools\theme_values.h" />

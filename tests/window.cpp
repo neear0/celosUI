@@ -1387,43 +1387,57 @@ static void press_keys(std::initializer_list<BYTE> keys) {
 }
 #endif
 
+struct t_elsewhere { // another program's window, in the corner of the screen
+#ifdef _WIN32
+    const HWND window = red_window(20, 20, 300, 200);
+    ~t_elsewhere() { DestroyWindow(window); }
+    bool go() const {
+        SetForegroundWindow(window);
+        return run([] { return !input::focused(); });
+    }
+#else
+    t_own_display program;
+    Window window;
+    t_elsewhere() {
+        window = XCreateSimpleWindow(program.display, DefaultRootWindow(program.display), 20, 20, 300, 200, 0, 0, 0xFF0000);
+        XSelectInput(program.display, window, KeyPressMask);
+        XMapRaised(program.display, window);
+        XSync(program.display, False);
+    }
+    bool go() const {
+        click(t_vec2(100.f, 100.f));
+        return run([this] {
+            XSetInputFocus(program.display, window, RevertToPointerRoot, CurrentTime); // when there's no window manager
+            XSync(program.display, False);
+            return !input::focused();
+        });
+    }
+#endif
+    static void come_back(const t_rect& rect) { // like the user does, a window manager can refuse when nobody clicked. a click isn't enough without one
+        click(rect.center());
+        platform::focus();
+        run([] { return input::focused(); });
+    }
+};
+
 static void keys_from_elsewhere(const t_rect& rect) { // while another program is in front
     platform::set_window_rect(rect);
     shown = draw_keys;
     wants = "Ctrl+Alt+K";
     times = 0;
     settle();
-    const auto come_back = [&rect] { // like the user does, a window manager can refuse when nobody clicked. a click isn't enough without one
-        click(rect.center());
-        platform::focus();
-    };
+    const t_elsewhere elsewhere;
+    const auto go_away = [&] { return elsewhere.go(); };
 #ifdef _WIN32
-    const HWND theirs = red_window(20, 20, 300, 200);
-    const auto go_away = [&] {
-        SetForegroundWindow(theirs);
-        return run([] { return !input::focused(); });
-    };
     const auto press = [] { press_keys({ VK_CONTROL, VK_MENU, 'K' }); };
     const auto others = [](bool have) { return have ? RegisterHotKey(nullptr, 1, MOD_CONTROL | MOD_ALT, 'M') : UnregisterHotKey(nullptr, 1); };
 #else
-    t_own_display program;
-    const Window theirs = XCreateSimpleWindow(program.display, DefaultRootWindow(program.display), 20, 20, 300, 200, 0, 0, 0xFF0000);
-    XSelectInput(program.display, theirs, KeyPressMask);
-    XMapRaised(program.display, theirs);
-    XSync(program.display, False);
-    const auto go_away = [&] {
-        click(t_vec2(100.f, 100.f));
-        return run([&] {
-            XSetInputFocus(program.display, theirs, RevertToPointerRoot, CurrentTime); // when there's no window manager
-            XSync(program.display, False);
-            return !input::focused();
-        });
-    };
+    Display* const their_display = elsewhere.program.display;
     const auto press = [] { key("ctrl+alt+k"); settle(); };
     const auto others = [&](bool have) {
-        const int code = XKeysymToKeycode(program.display, 'm');
-        have ? XGrabKey(program.display, code, ControlMask | Mod1Mask, DefaultRootWindow(program.display), False, GrabModeAsync, GrabModeAsync) : XUngrabKey(program.display, code, ControlMask | Mod1Mask, DefaultRootWindow(program.display));
-        return XSync(program.display, False) != 0;
+        const int code = XKeysymToKeycode(their_display, 'm');
+        have ? XGrabKey(their_display, code, ControlMask | Mod1Mask, DefaultRootWindow(their_display), False, GrabModeAsync, GrabModeAsync) : XUngrabKey(their_display, code, ControlMask | Mod1Mask, DefaultRootWindow(their_display));
+        return XSync(their_display, False) != 0;
     };
 #endif
     report(go_away() && work, "another program is in front");
@@ -1451,7 +1465,7 @@ static void keys_from_elsewhere(const t_rect& rect) { // while another program i
     report(run([] { return !work; }), "it's known when another program has them");
     others(false);
     go_away();
-    come_back();
+    elsewhere.come_back(rect);
     report(run([] { return input::focused() && work; }), "they work once that one is gone and the user is back");
     go_away();
     const int before = times;
@@ -1460,13 +1474,13 @@ static void keys_from_elsewhere(const t_rect& rect) { // while another program i
 
 #ifndef _WIN32
     int least, most, each; // the keyboard has another layout, where z and k are the other way round
-    XDisplayKeycodes(program.display, &least, &most);
-    const KeyCode k = XKeysymToKeycode(program.display, 'k'), z = XKeysymToKeycode(program.display, 'z');
-    KeySym* const on_k = XGetKeyboardMapping(program.display, k, 1, &each), * const on_z = XGetKeyboardMapping(program.display, z, 1, &each);
+    XDisplayKeycodes(their_display, &least, &most);
+    const KeyCode k = XKeysymToKeycode(their_display, 'k'), z = XKeysymToKeycode(their_display, 'z');
+    KeySym* const on_k = XGetKeyboardMapping(their_display, k, 1, &each), * const on_z = XGetKeyboardMapping(their_display, z, 1, &each);
     const auto swap = [&](bool now) {
-        XChangeKeyboardMapping(program.display, k, each, now ? on_z : on_k, 1);
-        XChangeKeyboardMapping(program.display, z, each, now ? on_k : on_z, 1);
-        XSync(program.display, False);
+        XChangeKeyboardMapping(their_display, k, each, now ? on_z : on_k, 1);
+        XChangeKeyboardMapping(their_display, z, each, now ? on_k : on_z, 1);
+        XSync(their_display, False);
         settle();
     };
     wants = "Ctrl+Alt+K";
@@ -1498,11 +1512,105 @@ static void keys_from_elsewhere(const t_rect& rect) { // while another program i
     windows::close("A note");
     shown = draw;
     settle();
+    elsewhere.come_back(rect);
+}
+
+static std::vector<std::string> given_to_it; // what it was started with
+static int started_times = 0;
+
+static void draw_started() {
+    draw();
+    for (const std::string& argument : platform::started_with())
+        given_to_it.push_back(argument);
+    started_times += platform::started_again();
+}
+
 #ifdef _WIN32
-    DestroyWindow(theirs);
+static std::wstring this_program(const std::wstring& arguments) {
+    wchar_t path[MAX_PATH];
+    GetModuleFileNameW(nullptr, path, MAX_PATH);
+    return L"\"" + std::wstring(path) + L"\" " + arguments;
+}
+
+static HANDLE start(std::wstring command) { // null when it couldn't be
+    STARTUPINFOW how = { sizeof(how) };
+    PROCESS_INFORMATION what = {};
+    if (!CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &how, &what))
+        return nullptr;
+    CloseHandle(what.hThread);
+    return what.hProcess;
+}
+
+static bool clicked = false;
+static int desktop_with_icon() { // --desktop, another program that starts this one with a click on its window. windows wants to see that before one of the app's comes to the front
+    WNDCLASSW red = {};
+    red.lpfnWndProc = [](HWND window, UINT message, WPARAM w, LPARAM l) {
+        clicked |= message == WM_LBUTTONDOWN;
+        return DefWindowProcW(window, message, w, l);
+    };
+    red.hInstance = GetModuleHandleW(nullptr);
+    red.hbrBackground = CreateSolidBrush(RGB(255, 0, 0));
+    red.lpszClassName = L"desktop with an icon";
+    RegisterClassW(&red);
+    const HWND window = CreateWindowExW(WS_EX_TOPMOST, red.lpszClassName, red.lpszClassName, WS_POPUP | WS_VISIBLE, 20, 20, 300, 200, nullptr, nullptr, red.hInstance, nullptr);
+    SetForegroundWindow(window);
+    const ULONGLONG begun = GetTickCount64();
+    while (!clicked && GetTickCount64() - begun < 20000) {
+        MsgWaitForMultipleObjects(0, nullptr, FALSE, 10, QS_ALLINPUT);
+        for (MSG message; PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE);)
+            DispatchMessageW(&message);
+    }
+    DWORD code = 4;
+    if (const HANDLE second = clicked ? start(this_program(L"--again \"a pict\xFCre.png\" word")) : nullptr) {
+        WaitForSingleObject(second, 10000);
+        GetExitCodeProcess(second, &code);
+        CloseHandle(second);
+    }
+    return (int)code;
+}
 #endif
-    come_back();
-    run([] { return input::focused(); });
+
+static void started_again(const t_rect& rect) { // while another program is in front
+    namespace fs = std::filesystem;
+    platform::set_window_rect(rect);
+    shown = draw_started;
+    settle();
+    given_to_it.clear();
+    const fs::path folder = fs::temp_directory_path() / ("celosui starts " + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())), before = fs::current_path();
+    const std::string file = tidy(folder / path_of("a pict\xC3\xBCre.png"));
+    fs::create_directories(folder);
+    std::ofstream(path_of(file)) << "a picture";
+    fs::current_path(folder);
+    report(!platform::runs_already(), "the first one is alone");
+#ifdef _WIN32
+    const auto start_again = [] {
+        const HANDLE desktop = start(this_program(L"--desktop"));
+        run([] { return !input::focused(); }, 5.f);
+        run([] { return false; }, 0.3f);
+        const bool away = !input::focused();
+        click(t_vec2(100.f, 100.f));
+        DWORD code = 5;
+        run([desktop] { return WaitForSingleObject(desktop, 0) == WAIT_OBJECT_0; }, 10.f);
+        GetExitCodeProcess(desktop, &code);
+        CloseHandle(desktop);
+        return away && code == 0;
+    };
+    const std::vector<std::string> all = { "--again", file, "word" };
+#else
+    const t_elsewhere elsewhere;
+    const std::string command = "'" + fs::read_symlink("/proc/self/exe").string() + "' --again 'a pict\xC3\xBCre.png' word '" + platform::address_of(file) + "'";
+    const auto start_again = [&] { return elsewhere.go() && std::system(command.c_str()) == 0; };
+    const std::vector<std::string> all = { "--again", file, "word", file };
+#endif
+    report(start_again() && run([] { return input::focused(); }), "started again it comes to the front, and the second one ends");
+    report(run([&] { return given_to_it == all; }) && started_times == 1, "with what that one was started with, files by their whole path");
+    platform::hide();
+    run([] { return !shows(); });
+    report(start_again() && run([] { return shows() && input::focused(); }) && started_times == 2, "a hidden one is there again");
+    fs::current_path(before);
+    fs::remove_all(folder);
+    shown = draw;
+    settle();
 }
 
 #ifndef _WIN32
@@ -1797,9 +1905,15 @@ static void icon_in_small_panel(const t_rect& rect) { // one that only has room 
 }
 #endif
 
-int main() {
+int main(int argc, char** argv) {
+    const std::string_view what = argc > 1 ? argv[1] : "";
+    platform::app_id = "celosui.checks";
+    if (what == "--again") // see started_again()
+        return platform::runs_already() ? 0 : 3;
 #ifdef _WIN32
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    if (what == "--desktop")
+        return desktop_with_icon();
 #else
     t_input_method types;
     method = &types;
@@ -1810,7 +1924,6 @@ int main() {
     platform::resizable = true;
     int messages = 0;
     platform::on_message = [&](unsigned int, uintptr_t, intptr_t, intptr_t&) { messages++; return false; };
-    platform::app_id = "celosui.checks";
     platform::set_icon({ std::vector<unsigned char>(64 * 64 * 4), 64, 64 }); // one that nobody sees
     if (!platform::create("CelosUI window checks", t_vec2(100.f, 100.f), t_vec2(500.f, 400.f))) {
         printf("there's no window to check, skipped\n");
@@ -2137,6 +2250,7 @@ int main() {
     pictures_from_files(rect);
     going_away(rect);
     keys_from_elsewhere(rect);
+    started_again(rect);
 #ifndef _WIN32
     keys_in_wayland(rect);
 #endif

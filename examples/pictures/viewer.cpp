@@ -16,7 +16,7 @@ static std::vector<widgets::t_file> all; // the pictures in it, or what was drop
 static int shown = -1;                   // the one that's shown large
 static float width = 180.f;
 
-void open(const std::string& path) {
+static void open(const std::string& path) { // a folder, or a picture and the others in its folder
 	std::error_code error; // it may not be readable, then there are none
 	const std::filesystem::path at = path_of(path), in = std::filesystem::is_directory(at, error) ? at : at.parent_path();
 	folder = utf8_of(in.filename());
@@ -74,6 +74,9 @@ static void one_of_them() {
 }
 
 void viewer() {
+	for (const std::string& path : platform::started_with()) // also when it's opened with a picture while it runs
+		open(path);
+
 	window::begin("pictures", t_vec2(0.f, 0.f), ui::size);
 	render::background();
 	render::titlebar();

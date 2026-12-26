@@ -532,6 +532,20 @@ A click there, and the next keys that are pressed are the ones. Backspace is for
 
 In a Wayland session the desktop gives such keys away: KDE Plasma 6, GNOME since version 48 and Hyprland do, and may ask the user first. An app is known there by its `app_id`, which is what its `.desktop` file is called. Elsewhere they only work while a window that uses X11 is in front, like the app's own, and `.works` is false. In a test, `app.hotkey("Ctrl+Alt+N")` is the user.
 
+### One at a time
+When the user starts the app while it runs already, or opens a file with it, the window that's there comes to the front and gets the file:
+```cpp
+platform::app_id = "com.example.celos"; // first of all in main(), which app it is
+if (platform::runs_already())
+    return 0;
+```
+```cpp
+for (const std::string& path : platform::started_with()) open(path); // in every frame
+```
+`started_with()` has what the first one was started with too, so this is the only place for it. Files come by their whole path, whatever folder it was started in, and everything else the way it was given, UTF-8 on Windows too. That's also how a link gets to an app: when `celos://invite/42` is the app's, a click on it in a browser or a mail starts the app with it. The installer tells the system so, with `MimeType=x-scheme-handler/celos;` in the `.desktop` file on Linux and under `HKEY_CURRENT_USER\Software\Classes\celos` on Windows.
+
+A window that's hidden is shown, and one that's minimized comes back. `platform::started_again()` is for an app that wants to open another window then. Each user has their own, and one that hangs doesn't keep them from starting another. In a test, `app.start_again({ path })` is the user.
+
 ## More than one UI
 The globals belong to one UI. For another that shares nothing with it but the window, fonts, images and shaders, a test that shouldn't affect the next one for example, keep a `ui::t_state`:
 ```cpp

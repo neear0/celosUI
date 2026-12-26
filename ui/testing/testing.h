@@ -80,6 +80,7 @@ namespace celosia::testing {
 		bool paste(const t_things& things, at where = at::current()); // copied elsewhere, and pasted where the keyboard is
 		const platform::t_notice* notice(std::string_view name); // what platform::notify() has the system show. null when there's none, or it was answered
 		bool click_notice(std::string_view name, int button = platform::the_notice, at where = at::current()); // the user clicks one of its buttons, or somewhere else on it
+		void start_again(const std::vector<std::string>& arguments = {}); // the user starts the app while it runs, see platform::started_with()
 		const platform::t_tray_look* tray(); // the icon next to the clock, null without one. good until the next frame
 		bool click_tray(at where = at::current());
 		bool pick_in_tray(std::string_view label, at where = at::current()); // in its menu, or a sub menu

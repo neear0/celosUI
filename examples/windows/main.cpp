@@ -5,7 +5,8 @@
 #endif
 
 // an app with more than one window: notes that open in a window each, and the settings for all of them. closing the first window only hides it,
-// its icon next to the clock is still there then, and a new note can be started while another program is in front
+// its icon next to the clock is still there then, and a new note can be started while another program is in front. starting it again shows the
+// window of the one that runs
 
 using namespace celosia;
 
@@ -114,9 +115,12 @@ int main() {
 	SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32); // see examples/demo/main.cpp
 	SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 #endif
+	platform::app_name = "Notes";
+	platform::app_id = "celosui.notes";
+	if (platform::runs_already()) // next to the clock maybe, its window shows now
+		return 0;
 	initialize::context();
 	variables::title = { "celos", "Notes" };
-	platform::app_name = "Notes";
 	platform::resizable = true;
 	platform::topmost = false;
 	style::titlebar::buttons = true;
