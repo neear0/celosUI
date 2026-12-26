@@ -1,9 +1,5 @@
 #include <ui/ui.h>
 
-#ifdef _WIN32
-#include <windows.h>
-#endif
-
 // an app with more than one window: notes that open in a window each, and the settings for all of them. closing the first window only hides it,
 // its icon next to the clock is still there then, and a new note can be started while another program is in front. starting it again shows the
 // window of the one that runs. what's set and where the windows are is there again the next time, the notes aren't: they'd be files of their own
@@ -111,33 +107,20 @@ static void draw_notes() {
 }
 
 int main() {
-#ifdef _WIN32
-	SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32); // see examples/demo/main.cpp
-	SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-#endif
 	platform::app_name = "Notes";
 	platform::app_id = "celosui.notes";
 	if (platform::runs_already()) // next to the clock maybe, its window shows now
 		return 0;
-	initialize::context();
 	variables::title = { "celos", "Notes" };
 	platform::resizable = true;
 	platform::topmost = false;
 	style::titlebar::buttons = true;
 	variables::keep("light", &light);
 	if (light)
-		style::themes::set(style::themes::light);
+		style::themes::set(style::themes::light, true);
 	variables::keep("accent", &style::general::main_color); // the theme has one too
 	variables::keep("new note", &new_note_keys);
 	windows::keep_places();
-	if (!platform::create("CelosUI notes", t_vec2(80.f, 80.f), t_vec2(600.f, 420.f)))
-		return 1;
-	initialize::fonts();
-
-	while (platform::poll()) // shows the other windows, until the first one is closed
-		ui::render(draw_notes);
-
-	platform::destroy();
-	initialize::destroy();
-	return 0;
+	ui::size = t_vec2(600.f, 420.f);
+	return ui::run("CelosUI notes", draw_notes); // shows the other windows too, until the first one is closed
 }

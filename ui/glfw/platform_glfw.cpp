@@ -82,7 +82,11 @@ static bool create_window(const char* title, t_vec2 pos, t_vec2 size, float zoom
 
     // set_scale() takes ui::size along with the other sizes, the window follows it. x11 has one scale for every monitor (Xft.dpi)
     content_scale = 1.f;
-    if (GLFWmonitor* monitor = monitor_at(pos)) {
+    const bool in_the_middle = pos.x == FLT_MAX;
+    if (in_the_middle && !celosia_glfw::x11::find_pointer(&pos))
+        pos = {};
+    GLFWmonitor* const monitor = monitor_at(pos);
+    if (monitor) {
         float scale_y;
         glfwGetMonitorContentScale(monitor, &content_scale, &scale_y);
         if (const GLFWvidmode* mode = glfwGetVideoMode(monitor); mode && mode->refreshRate > 0)
@@ -90,6 +94,11 @@ static bool create_window(const char* title, t_vec2 pos, t_vec2 size, float zoom
     }
     ui::size = size * style::scale;
     style::set_scale(content_scale * zoom);
+    if (in_the_middle && monitor) {
+        int x, y, width, height;
+        glfwGetMonitorWorkarea(monitor, &x, &y, &width, &height);
+        pos = t_vec2((float)x, (float)y) + larger(t_vec2(), (t_vec2((float)width, (float)height) - ui::size) * 0.5f);
+    }
     glfw_window = glfwCreateWindow((int)ui::size.x, (int)ui::size.y, title, nullptr, nullptr);
     if (!glfw_window)
         return false;
@@ -487,7 +496,7 @@ template<class F> static bool in_any(const F& f) { // of the app's windows
 static bool button_held(int button) { return in_any([button](GLFWwindow* window) { return glfwGetMouseButton(window, button) == GLFW_PRESS; }); }
 static bool one_held(int left, int right) { return in_any([=](GLFWwindow* window) { return glfwGetKey(window, left) == GLFW_PRESS || glfwGetKey(window, right) == GLFW_PRESS; }); }
 
-bool celosia::platform::key_held(int key) { // glfw only sees input aimed at its own windows. there's none yet when initialize::context() watches the mouse
+bool celosia::platform::key_held(int key) { // glfw only sees input aimed at its own windows, and there may be none yet
     switch (key) {
     case keys::mouse_left: return button_held(GLFW_MOUSE_BUTTON_LEFT);
     case keys::mouse_right: return button_held(GLFW_MOUSE_BUTTON_RIGHT);

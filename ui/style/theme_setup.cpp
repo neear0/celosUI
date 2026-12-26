@@ -111,6 +111,13 @@ void celosia::style::themes::initialize() {
 	graphite.scrollbar.grab = { t_tone(tones::text).alpha(0.16f), t_tone(tones::text).alpha(0.3f), t_tone(tones::text).alpha(0.4f) };
 }
 
+static const bool there = [] { // the themes, before main() begins
+	using namespace celosia::style::themes;
+	initialize();
+	set(dark, true);
+	return true;
+}();
+
 // puts the sizes that are different from before where the widgets read them
 static void use_sizes(const celosia::style::themes::t_sizes& now, const celosia::style::themes::t_sizes& before) {
 	using namespace celosia::style;

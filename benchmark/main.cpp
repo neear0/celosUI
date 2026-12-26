@@ -425,7 +425,7 @@ struct t_start { // in ms
 
 static std::filesystem::path start_file() { return std::filesystem::temp_directory_path() / "celosui_start.txt"; }
 
-static int first_frame(t_clock::time_point started) { // what examples/demo/main.cpp does, in a program of its own that start_costs() starts
+static int first_frame(t_clock::time_point started) { // what the demo and ui::run() do, in a program of its own that start_costs() starts
 	t_start times;
 	t_clock::time_point last = started;
 	const auto step = [&last] {
@@ -433,12 +433,11 @@ static int first_frame(t_clock::time_point started) { // what examples/demo/main
 		return ms(before, last);
 	};
 	times.program = step();
-	initialize::context();
 	demo::images();
-	if (!platform::create("CelosUI benchmark", t_vec2(0, 0), ui::size))
+	initialize::fonts();
+	if (!platform::create("CelosUI benchmark", platform::in_the_middle, ui::size))
 		return 1;
 	times.window = step();
-	initialize::fonts();
 	platform::poll();
 	ui::build(demo::window);
 	times.build = step();
@@ -511,7 +510,6 @@ int main(int argc, char** argv) {
 #endif
 	if (started != t_clock::time_point())
 		return first_frame(started);
-	initialize::context();
 	if (!(windowed ? platform::create("CelosUI benchmark", t_vec2(0, 0), ui::size) : platform::create_offscreen(ui::size)))
 		return 1;
 	initialize::fonts();

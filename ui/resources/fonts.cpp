@@ -492,7 +492,12 @@ t_typeface* celosia::resources::fonts::add(const std::string& name, const t_font
         }
     shaping::clear();
     version++;
-    return replaced ? replaced : add_new(name, font, face);
+    if (replaced)
+        return replaced;
+    t_typeface* const made = add_new(name, font, face);
+    if (name == "default") // what everything without a font uses, also when an app adds others before it
+        std::rotate(list.begin(), list.end() - 1, list.end());
+    return made;
 }
 
 t_typeface* celosia::resources::fonts::get(std::string_view name) {
