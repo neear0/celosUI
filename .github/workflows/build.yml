@@ -19,6 +19,7 @@ jobs:
     env: # the debug one runs with vulkan's validation layers, which also look for missing synchronization
       VK_INSTANCE_LAYERS: ${{ matrix.config == 'Debug' && 'VK_LAYER_KHRONOS_validation' || '' }}
       VK_LAYER_ENABLES: VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT
+      CXXFLAGS: ${{ matrix.config == 'Debug' && '-D_GLIBCXX_ASSERTIONS' || '' }} # an index past the end stops it, like in a debug build of visual c++
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -26,7 +27,7 @@ jobs:
           sudo apt-get install -y ninja-build libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev glslang-tools mesa-vulkan-drivers vulkan-validationlayers xvfb openbox mutter xdotool
       - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.config }} -DCELOSUI_WINDOW_TESTS=ON ${{ matrix.config == 'Debug' && '"-DCELOSUI_SCRIPTS=Arabic;Hebrew;Devanagari;Thai;Lao;Khmer;Myanmar"' || '' }}
       - run: cmake --build build
-      - run: ctest --test-dir build -C ${{ matrix.config }} --output-on-failure -E window # draws off-screen with mesa's software vulkan driver
+      - run: ctest --test-dir build -C ${{ matrix.config }} --output-on-failure --timeout 600 -E window # draws off-screen with mesa's software vulkan driver
       - run: | # in openbox celosui moves and resizes the window, gnome's mutter does it itself
           Xvfb :9 -screen 0 1280x800x24 -noreset &
           Xvfb :10 -screen 0 1280x800x24 -noreset &
@@ -49,8 +50,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: cmake -S . -B build -DCELOSUI_WINDOW_TESTS=ON ${{ matrix.config == 'Debug' && '"-DCELOSUI_SCRIPTS=Arabic;Hebrew;Devanagari;Thai;Lao;Khmer;Myanmar"' || '' }}
       - run: cmake --build build --config ${{ matrix.config }} --parallel
-      - run: ctest --test-dir build -C ${{ matrix.config }} --output-on-failure -E window
-      - run: ctest --test-dir build -C ${{ matrix.config }} -V -R window
+      - run: ctest --test-dir build -C ${{ matrix.config }} --output-on-failure --timeout 600 -E window
+      - run: ctest --test-dir build -C ${{ matrix.config }} --timeout 600 -V -R window
       - if: matrix.config == 'Release'
         shell: bash
         run: build/Release/celosui_benchmark --cpu && build/Release/celosui_benchmark --start
