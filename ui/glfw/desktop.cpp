@@ -113,11 +113,12 @@ static void take_settings(t_reader& in) {
                 in.skip(type);
             now.reduced_motion |= (name == "reduced-motion" && value == 1.0) || ((name == "enable-animations" || name == "AnimationDurationFactor") && value == 0.0);
             now.high_contrast |= (name == "contrast" || name == "high-contrast") && value == 1.0;
+            now.middle_pastes &= name != "gtk-enable-primary-paste" || value != 0.0;
         }
     }
     {
         const std::lock_guard lock(guard);
-        if (now.reduced_motion == chosen.reduced_motion && now.high_contrast == chosen.high_contrast)
+        if (now.reduced_motion == chosen.reduced_motion && now.high_contrast == chosen.high_contrast && now.middle_pastes == chosen.middle_pastes)
             return;
         chosen = now;
     }

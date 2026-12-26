@@ -178,6 +178,7 @@ namespace {
         int unit_from = 0, unit_to = 0; // the word or line that was clicked
         bool editing = false, entered = false; // now, and ever. it still is while a menu or a dialog is open that was opened from it
         bool read_only = false, password = false;
+        bool picks = false;          // the user selected something with the mouse or the keys, which platform::selected() isn't told of yet
         int drawn = -1;              // the last frame it was in
         double moved = 0.0;          // when the cursor last did, it blinks from then
         std::string composition;     // what an input method is putting together at the cursor
@@ -568,6 +569,7 @@ namespace {
             if (what == selects_all) {
                 move((int)text.size(), false);
                 state.anchor = 0;
+                state.picks = true;
             }
             if (options.read_only)
                 return;
@@ -852,8 +854,10 @@ namespace {
         }
 
         void take_typed(int page) { // this frame's, and what an input method is putting together
+            const int from_before = from(), to_before = to();
             for (const input::t_typed& typed : input::typed())
                 take(typed, page);
+            state.picks |= from() != from_before || to() != to_before;
             const std::string& composing = options.read_only ? std::string() : input::composition();
             if (composing != state.composition) {
                 if (state.composition.empty() && from() != to()) // it takes the place of what's selected
@@ -986,7 +990,12 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
     bool hovered, held;
     core::button(frame, id, &hovered, &held, core::item_text);
     const bool clicked = core::activated(id) && input::mouse_clicked(input::left), menu_clicked = hovered && input::mouse_clicked(input::right);
-    const bool editing = core::editing(id);
+    std::string selected; // in any program, on linux the middle button types it
+    if (hovered && input::mouse_clicked(input::middle) && !options.read_only && !core::trial)
+        selected = platform::selected();
+    if (!selected.empty())
+        core::edit(id);
+    const bool pastes_there = !selected.empty(), editing = core::editing(id);
     const bool waits = !editing && found != states.end() && found->second.editing && core::popup_opener() == id; // for a menu or a dialog to close, it's typed into again then
     const bool in_menu = waits && core::modal_level() <= core::popup_level();
     if (style::fills::frame) {
@@ -1041,7 +1050,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
     const bool given = (holds == holds_text || editing) && !grows && &state != &nothing && editor.take_given();
     if (editing && !state.editing) {
         state.moved = ui::time;
-        if (!clicked && !menu_clicked && !area && !given) // the keyboard came here, typing replaces what's there
+        if (!clicked && !menu_clicked && !pastes_there && !area && !given) // the keyboard came here, typing replaces what's there
             editor.move((int)text->size(), false), state.anchor = 0;
     }
     if (int first, last; editing && accessibility::given_selection(id, &first, &last)) {
@@ -1058,13 +1067,13 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         editor.move(place(first), false);
         editor.move(place(last), true);
     }
-    if ((clicked || menu_clicked) && !state.composition.empty()) { // it stays where it was put together
+    if ((clicked || menu_clicked || pastes_there) && !state.composition.empty()) { // it stays where it was put together
         editor.insert(state.composition);
         state.composition.clear();
         input::end_composition();
     }
 
-    if (editing && (clicked || held || menu_clicked)) {
+    if (editing && (clicked || held || menu_clicked || pastes_there)) {
         const core::from_left as_it_reads(text_min.x, text_min.x + text_width);
         editor.lines_of(*text);
         bool line_end;
@@ -1086,7 +1095,12 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
                 *last = after == std::string::npos ? (int)text->size() : (int)after + 1;
             }
         };
-        if (menu_clicked) { // on what's selected it's about that
+        state.picks |= held;
+        if (pastes_there) {
+            editor.move(at, false, line_end);
+            put_in(id, types, selected);
+        }
+        else if (menu_clicked) { // on what's selected it's about that
             if (under < editor.from() || under >= editor.to())
                 editor.move(at, false, line_end);
         }
@@ -1121,6 +1135,11 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
     if (editing) {
         core::typed_into = area ? nullptr : text->data();
         typed_last = id;
+    }
+    if (editing && state.picks && !held && !core::trial) {
+        state.picks = false;
+        if (editor.from() != editor.to() && !options.password)
+            platform::set_selected(text->substr(editor.from(), editor.to() - editor.from()));
     }
     const bool left_now = state.editing && !editing && !waits;
     state.editing = editing || waits;

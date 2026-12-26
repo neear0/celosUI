@@ -1,4 +1,5 @@
 #include "ui_glfw.h"
+#include "desktop.h"
 #include "listener_x11.h"
 #include "selection_x11.h"
 
@@ -8,6 +9,8 @@
 #ifdef _WIN32
 bool celosia_glfw::x11::copied_text(std::string&) { return false; }
 void celosia_glfw::x11::copies() {}
+std::string celosia_glfw::x11::selected_text() { return {}; }
+void celosia_glfw::x11::selects(const std::string&) {}
 #else
 #define GLFW_EXPOSE_NATIVE_X11
 #include <GLFW/glfw3native.h>
@@ -123,23 +126,21 @@ std::vector<std::string> t_selection::types(float patience) {
     return out;
 }
 
-static Window owner = None; // the window that has the clipboard while it's this app's, glfw's own
+static constexpr const char* clipboard_name = "CLIPBOARD", * selected_name = "PRIMARY";
+static Window owner = None; // the window that has one of the two while it's this app's, glfw's own
 
-void celosia_glfw::x11::copies() {
-    if (Display* const display = glfwGetPlatform() == GLFW_PLATFORM_X11 ? glfwGetX11Display() : nullptr)
-        owner = XGetSelectionOwner(display, XInternAtom(display, "CLIPBOARD", False));
-}
-
-bool celosia_glfw::x11::copied_it() {
+static Window owner_of(const char* name) {
     Display* const display = glfwGetX11Display();
-    return owner != None && XGetSelectionOwner(display, XInternAtom(display, "CLIPBOARD", False)) == owner;
+    return XGetSelectionOwner(display, XInternAtom(display, name, False));
 }
 
-bool celosia_glfw::x11::copied_text(std::string& to) {
-    if (glfwGetPlatform() != GLFW_PLATFORM_X11 || copied_it())
+static bool is_own(const char* name) { return owner != None && owner_of(name) == owner; }
+
+static bool text_in(const char* name, std::string& to) {
+    if (glfwGetPlatform() != GLFW_PLATFORM_X11 || is_own(name))
         return false;
     constexpr float patience = 1.f;
-    t_selection clipboard("CLIPBOARD");
+    t_selection clipboard(name);
     if (clipboard.read("UTF8_STRING", to, patience))
         return true;
     std::string old;
@@ -147,5 +148,28 @@ bool celosia_glfw::x11::copied_text(std::string& to) {
         for (const char c : old) // latin-1
             to += (unsigned char)c < 0x80 ? std::string(1, c) : std::string { (char)(0xC0 | (unsigned char)c >> 6), (char)(0x80 | ((unsigned char)c & 0x3F)) };
     return true;
+}
+
+bool celosia_glfw::x11::copied_it() { return is_own(clipboard_name); }
+bool celosia_glfw::x11::copied_text(std::string& to) { return text_in(clipboard_name, to); }
+
+void celosia_glfw::x11::copies() {
+    if (glfwGetPlatform() == GLFW_PLATFORM_X11)
+        owner = owner_of(clipboard_name);
+}
+
+std::string celosia_glfw::x11::selected_text() {
+    std::string out;
+    if (glfwGetPlatform() == GLFW_PLATFORM_X11 && desktop::preferences().middle_pastes && !text_in(selected_name, out))
+        if (const char* const own = glfwGetX11SelectionString())
+            out = own;
+    return out;
+}
+
+void celosia_glfw::x11::selects(const std::string& text) {
+    if (glfwGetPlatform() != GLFW_PLATFORM_X11)
+        return;
+    glfwSetX11SelectionString(text.c_str());
+    owner = owner_of(selected_name);
 }
 #endif

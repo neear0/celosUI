@@ -347,7 +347,7 @@ void celosia::platform::wake() {
         PostMessageW(window, WM_NULL, 0, 0);
 }
 
-static std::string offscreen_clipboard; // tests don't touch the user's
+static std::string offscreen_clipboard, offscreen_selected; // tests don't touch the user's
 
 std::string celosia::platform::clipboard() {
     if (!hwnd)
@@ -391,6 +391,13 @@ void celosia::platform::set_clipboard(const std::string& text) {
     if (!SetClipboardData(CF_UNICODETEXT, memory)) // otherwise it's the clipboard's now
         GlobalFree(memory);
     CloseClipboard();
+}
+
+std::string celosia::platform::selected() { return hwnd ? std::string() : offscreen_selected; }
+
+void celosia::platform::set_selected(const std::string& text) {
+    if (!hwnd)
+        offscreen_selected = text;
 }
 
 void celosia::platform::set_cursor(ui::e_cursor cursor) {

@@ -18,6 +18,7 @@ namespace {
         int unit = 1;                   // dragging selects letters, words (2) or paragraphs (3)
         int unit_from = 0, unit_to = 0; // the one that was clicked
         size_t says = 0;                // its hash, another text that comes in its place isn't selected
+        bool new_one = false;           // platform::selected() isn't told of it yet
         int from() const { return smaller(cursor, anchor); }
         int to() const { return larger(cursor, anchor); }
         size_t hash(const t_document& in) const { return std::hash<std::string_view>()(std::string_view(in.text).substr(from(), to() - from())); }
@@ -114,7 +115,7 @@ namespace {
     void select_all(const t_document& document, t_id view) {
         if (document.blocks.empty())
             return;
-        selection = { .view = view, .cursor = document.blocks.back().end };
+        selection = { .view = view, .cursor = document.blocks.back().end, .new_one = true };
         selection.says = selection.hash(document);
     }
 
@@ -349,6 +350,7 @@ namespace {
                     selection.anchor = back ? selection.unit_to : selection.unit_from;
                 }
                 selection.says = selection.hash(document);
+                selection.new_one = true;
                 core::t_surface* const s = core::surface();
                 const float mouse = input::mouse_pos().y, over = mouse < clip.min.y ? mouse - clip.min.y : mouse > clip.max.y ? mouse - clip.max.y : 0.f;
                 if (over != 0.f && s->scroll_max > 0.0) { // it goes on there, the faster the further away
@@ -358,6 +360,8 @@ namespace {
             }
             else if (selection.view == id && input::mouse_clicked(input::left) && core::popup_count() == core::popup_level())
                 selection.anchor = selection.cursor;
+            if (!dragged && !core::trial && selection.view == id && std::exchange(selection.new_one, false) && selection.from() != selection.to())
+                platform::set_selected(copy(document, selection.from(), selection.to()));
             if ((over_text || hovered >= 0) && input::mouse_clicked(input::right)) { // on what's selected the menu is about that
                 int under;
                 place_at(input::mouse_pos() - pos, &under);
