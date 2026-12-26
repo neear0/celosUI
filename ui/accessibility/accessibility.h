@@ -30,6 +30,7 @@ namespace celosia::accessibility {
 		tabs, tab,
 		menu, menu_item, dialog, message,
 		heading, link, // in a text. a heading's position is its level, from 1
+		table, column, table_row, cell, // column: its name on top, pressing it sorts. a row can be picked and has its cells in it
 	};
 	enum e_state : unsigned int {
 		state_disabled = 1 << 0, state_focusable = 1 << 1, state_focused = 1 << 2,
@@ -40,12 +41,13 @@ namespace celosia::accessibility {
 		state_read_only = 1 << 8, state_password = 1 << 9, state_lines = 1 << 10, // of text
 		state_checkable = 1 << 11, // a menu item
 		state_repeats = 1 << 12,   // what it says is in the name of what it's in, reading it again is of no use
+		state_many = 1 << 13,      // several of what's in it can be picked
 	};
 
 	struct t_about { // all of it optional
 		const char* value = nullptr;  // as text
 		const char* help = nullptr;   // more about it, tooltip() sets it too
-		unsigned int state = 0;       // on, picked, opens and open, read_only, password, lines, checkable. the rest is known
+		unsigned int state = 0;       // on, picked, opens and open, read_only, password, lines, checkable, many, hidden when that can't be seen from where it is. the rest is known
 		float amount = 0.f, min = 0.f, max = 0.f, step = 0.f; // when max is over min
 		int position = 0, count = 0;  // in a list that isn't all there, position from 1. the list itself only has the count
 	};
@@ -58,6 +60,7 @@ namespace celosia::accessibility {
 	// what's described up to end() is in it
 	enum e_place { place_here, place_in_last, place_on_top }; // in what's being filled, in the last item (a combo's list), or in the window whatever it's drawn in
 	void begin(t_id id, e_role role, const char* label, const t_about& about = {}, e_place place = place_here);
+	void begin_last(); // or in the last item itself: what's in a row
 	void end();
 	void extent(const t_rect& rect); // of what was begun last, otherwise it's around what's in it
 	// what's drawn from here on is of the one with that id, which isn't the last one. or of what all that's in, with 0. only for tools::open()
@@ -65,6 +68,7 @@ namespace celosia::accessibility {
 	t_id last_described(); // the id of the last one that item() or begin() told about, for drawing(). 0 when that's not needed
 
 	void announce(const char* text, bool now = false); // read out loud once, now: over what's being read
+	void announce_item(t_id id); // or what one is called that's described in this frame, when the keyboard isn't what goes there
 	inline std::string announced; // the last one
 
 	// the words for things that don't show any, for apps in another language
@@ -77,6 +81,7 @@ namespace celosia::accessibility {
 		const char* more = "%d more lines", * more_one = "1 more line"; // of code that's cut off
 		const char* mistake = "Mistake"; // in a line of code
 		const char* remove = "Remove %s"; // an attachment
+		const char* ascending = "Ascending", * descending = "Descending"; // what a table is sorted by
 	} words;
 
 	// the reader's side
@@ -121,7 +126,18 @@ namespace celosia::accessibility {
 	bool has_text(const t_node& node);  // with a cursor in it
 	std::pair<int, int> word_at(const std::string& text, int at, bool letter = false); // from the start of the word or letter there up to the next one, in bytes. the ones a text box's cursor steps over
 
-	enum class e_action { none, press, open, close, focus, show, set_number, set_text, select };
+	// where something is in a table. a table has how many rows there are as its count, but in it are only the ones that show
+	struct t_in_table {
+		const t_node* table = nullptr, * row = nullptr, * cell = nullptr, * column = nullptr; // that it's in, or that it is itself. null when there's none, the table is when it isn't in one
+		int at_row = -1, at_column = -1; // from 0, of all rows and of the columns that aren't hidden
+	};
+	t_in_table in_table(const t_tree& tree, const t_node& node);
+	int columns_of(const t_tree& tree, const t_node& table);
+	const t_node* column_of(const t_tree& tree, const t_node& table, int column); // its name
+	const t_node* row_of(const t_tree& tree, const t_node& table, int row);
+	const t_node* cell_of(const t_tree& tree, const t_node& table, int row, int column);
+
+	enum class e_action { none, press, open, close, focus, show, set_number, set_text, select, pick_more }; // pick_more: or less, along with what's picked already
 	struct t_action {
 		e_action what = e_action::none;
 		t_id id = 0;
@@ -142,10 +158,14 @@ namespace celosia::accessibility {
 	inline std::mutex tree_mutex;
 	std::shared_ptr<t_description> description(); // of the ui that's worked with
 
-	// the widgets' side of the last three, asked every frame. true when it's for them
+	// the widgets' side of the last four, asked every frame. true when it's for them
 	bool given_number(t_id id, double* number);
 	bool given_text(t_id id, std::string* text);
 	bool given_selection(t_id id, int* from, int* to);
+	bool given_more(t_id id); // it's pressed as well then
+	// what's scrolled by other means than the one it's in brings it into view when one of what it described since then is asked for
+	int described();
+	bool wanted_in_view(int since);
 
 	void new_frame(); // for ui::begin()
 	void end_frame(bool stayed); // for core::end_frame(), whether the keyboard is where it was after the frame before

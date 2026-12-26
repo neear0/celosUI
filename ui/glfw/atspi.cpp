@@ -14,6 +14,7 @@ void celosia_glfw::atspi::close() {}
 #include <cerrno>
 #include <charconv>
 #include <chrono>
+#include <climits>
 #include <clocale>
 #include <condition_variable>
 #include <cstdlib>
@@ -82,21 +83,21 @@ static const t_id window_id = 1; // the first node, see accessibility.cpp
 // what something is to them
 
 namespace {
-    enum e_interface : unsigned int { of_all = 1, of_app = 2, of_place = 4, of_action = 8, of_value = 16, of_text = 32, of_editable = 64, of_selection = 128 };
+    enum e_interface : unsigned int { of_all = 1, of_app = 2, of_place = 4, of_action = 8, of_value = 16, of_text = 32, of_editable = 64, of_selection = 128, of_table = 256, of_cell = 512 };
     enum e_at_role {
-        role_check_box = 7, role_check_menu_item = 8, role_combo_box = 11, role_dialog = 16, role_frame = 23, role_image = 27, role_label = 29, role_list = 31, role_list_item = 32,
+        role_check_box = 7, role_check_menu_item = 8, role_column_header = 10, role_combo_box = 11, role_dialog = 16, role_frame = 23, role_image = 27, role_label = 29, role_list = 31, role_list_item = 32,
         role_menu = 33, role_menu_item = 35, role_page_tab = 37, role_page_tab_list = 38, role_panel = 39, role_password_text = 40, role_progress_bar = 42, role_push_button = 43,
-        role_radio_button = 44, role_slider = 51, role_spin_button = 52, role_text = 61, role_toggle_button = 62, role_application = 75, role_entry = 79, role_heading = 83, role_link = 88, role_list_box = 98,
-        role_notification = 101,
+        role_radio_button = 44, role_slider = 51, role_spin_button = 52, role_table = 55, role_table_cell = 56, role_text = 61, role_toggle_button = 62, role_application = 75, role_entry = 79, role_heading = 83, role_link = 88,
+        role_table_row = 90, role_list_box = 98, role_notification = 101,
     };
     enum e_at_state {
         state_active = 1, state_checked = 4, state_collapsed = 5, state_editable = 7, state_enabled = 8, state_expandable = 9, state_expanded = 10, state_focusable = 11, state_focused = 12,
-        state_modal = 16, state_multi_line = 17, state_pressed = 20, state_selectable = 22, state_selected = 23, state_sensitive = 24, state_showing = 25,
+        state_modal = 16, state_multi_line = 17, state_multiselectable = 18, state_pressed = 20, state_selectable = 22, state_selected = 23, state_sensitive = 24, state_showing = 25,
         state_single_line = 26, state_visible = 30, state_indeterminate = 32, state_selectable_text = 38, state_checkable = 41, state_has_popup = 42, state_read_only = 43,
     };
     struct t_name { int number; const char* name; };
 }
-static const t_name interface_names[] = { { of_all, "Accessible" }, { of_app, "Application" }, { of_place, "Component" }, { of_action, "Action" }, { of_value, "Value" }, { of_text, "Text" }, { of_editable, "EditableText" }, { of_selection, "Selection" } };
+static const t_name interface_names[] = { { of_all, "Accessible" }, { of_app, "Application" }, { of_place, "Component" }, { of_action, "Action" }, { of_value, "Value" }, { of_text, "Text" }, { of_editable, "EditableText" }, { of_selection, "Selection" }, { of_table, "Table" }, { of_cell, "TableCell" } };
 static const t_name state_names[] = {
     { state_active, "active" }, { state_checked, "checked" }, { state_collapsed, "collapsed" }, { state_editable, "editable" }, { state_enabled, "enabled" }, { state_expandable, "expandable" },
     { state_expanded, "expanded" }, { state_focusable, "focusable" }, { state_modal, "modal" }, { state_multi_line, "multi-line" }, { state_pressed, "pressed" }, { state_selectable, "selectable" },
@@ -126,6 +127,10 @@ static t_name role_of(const t_node* of) { // null is the app
     case e_role::combo: return { role_combo_box, "combo box" };
     case e_role::list: return node.count > 0 ? t_name{ role_list, "list" } : t_name{ role_list_box, "list box" }; // how many rows there are, or options to pick from
     case e_role::option: case e_role::row: return { role_list_item, "list item" };
+    case e_role::table: return { role_table, "table" };
+    case e_role::column: return { role_column_header, "column header" };
+    case e_role::table_row: return { role_table_row, "table row" };
+    case e_role::cell: return { role_table_cell, "table cell" };
     case e_role::choice: return { role_radio_button, "radio button" };
     case e_role::tabs: return { role_page_tab_list, "page tab list" };
     case e_role::tab: return { role_page_tab, "page tab" };
@@ -151,7 +156,7 @@ static uint64_t states_of(const t_node& node, bool active) { // active: the wind
         | when(accessibility::can_toggle(node) || choice, state_checkable) | when(choice && picked, state_checked)
         | has(accessibility::state_on, node.role == e_role::toggle ? state_pressed : state_checked)
         | when(node.role == e_role::progress && !accessibility::has_range(node), state_indeterminate)
-        | when(accessibility::can_be_picked(node.role) && !choice, state_selectable) | when(picked && !choice, state_selected)
+        | when(accessibility::can_be_picked(node.role) && !choice, state_selectable) | when(picked && !choice, state_selected) | has(accessibility::state_many, state_multiselectable)
         | when(opens, state_expandable) | when(opens && !accessibility::can_press(node), state_has_popup) | has(accessibility::state_open, state_expanded) | when(opens && !is(node, accessibility::state_open), state_collapsed)
         | when(text && !fixed, state_editable) | when(text && fixed, state_read_only) | when(text, state_selectable_text)
         | when(text, is(node, accessibility::state_lines) ? state_multi_line : state_single_line);
@@ -179,8 +184,12 @@ static unsigned int interfaces_of(const t_node* node) { // null is the app
         all |= of_text;
     if (accessibility::has_text(*node) && !is(*node, accessibility::state_read_only))
         all |= of_editable;
-    if (accessibility::is_picked_from(node->role) && node->role != e_role::choices && node->count == 0)
+    if (accessibility::is_picked_from(node->role) && node->role != e_role::choices && node->role != e_role::table && node->count == 0)
         all |= of_selection;
+    if (node->role == e_role::table)
+        all |= of_table;
+    if (node->role == e_role::cell)
+        all |= of_cell;
     return all;
 }
 
@@ -230,7 +239,8 @@ namespace {
         void answer(double value) { out.number(value); }
         void answer(std::string_view value) { out.text(value); }
         void answer(const char* value) { out.text(value); }
-        void answer_node(int index) { write_object(out, index >= 0 ? path_of(window->number, tree->nodes[index].id) : nobody); }
+        void answer_node(const t_node* of) { write_object(out, of ? path_of(window->number, of->id) : nobody); } // null: nobody
+        void answer_node(int index) { answer_node(index >= 0 ? &tree->nodes[index] : nullptr); }
 
         bool perform(accessibility::t_action action) const { // in one of the next frames
             if (is(*node, accessibility::state_disabled))
@@ -323,12 +333,40 @@ static std::vector<int> picked_in(const t_question& q) { // the indices of the n
     return out;
 }
 
-static std::string_view help_of(const t_node* node) { // or its value, when that has no other place: a color
-    if (!node)
+static std::string_view help_of(const t_node* node) { // or its value, when that has no other place: a color, or how a column is sorted
+    if (!node || node->role == e_role::cell) // that's its column, which they find by themselves
         return "";
     if (!node->value.empty() && !(interfaces_of(node) & (of_value | of_text)))
         return node->value;
     return node->help != node->name ? std::string_view(node->help) : "";
+}
+
+// tables. their cells have numbers, as if all of the rows were there. the names of the columns come first, they're in no row
+static int cell_number(const t_question& q, int row, int column) {
+    const int columns = accessibility::columns_of(*q.tree, *q.node);
+    const int64_t number = ((int64_t)row + 1) * columns + column;
+    return row >= 0 && row < q.node->count && column >= 0 && column < columns && number <= INT_MAX ? (int)number : -1;
+}
+static std::pair<int, int> place_of_cell(const t_question& q, int number) { // -1 when there's none
+    const int columns = accessibility::columns_of(*q.tree, *q.node);
+    return number >= 0 && columns > 0 && number / columns <= q.node->count ? std::pair(number / columns - 1, number % columns) : std::pair(-1, -1);
+}
+static bool is_row_picked(const t_question& q, int row) {
+    const t_node* const node = accessibility::row_of(*q.tree, *q.node, row);
+    return node && is(*node, accessibility::state_picked);
+}
+static bool pick_row(t_question& q, int row, bool on) { // along with the others when several can be
+    const t_node* const node = accessibility::row_of(*q.tree, *q.node, row);
+    if (!node || is(*node, accessibility::state_picked) == on)
+        return node != nullptr;
+    const bool many = is(*q.node, accessibility::state_many);
+    q.node = node;
+    return (on || many) && q.perform({ .what = many ? accessibility::e_action::pick_more : accessibility::e_action::press });
+}
+static void answer_place(t_question& q) { // of a cell: itself, and how many it takes
+    const accessibility::t_in_table place = accessibility::in_table(*q.tree, *q.node);
+    for (const int value : { place.at_row, place.at_column, 1, 1 })
+        q.answer(value);
 }
 
 static int index_in_parent(const t_question& q) { return !q.node ? -1 : q.node->parent >= 0 ? index_of(*q.tree, *q.node) : (int)(q.window - open_windows.data()); }
@@ -567,6 +605,77 @@ static const t_known_question questions[] = { // the app has no node
     { "Selection", "ClearSelection", "", "b", [](t_question& q) { q.answer(false); } },
     { "Selection", "DeselectChild", "i", "b", [](t_question& q) { q.answer(false); } },
     { "Selection", "DeselectSelectedChild", "i", "b", [](t_question& q) { q.answer(false); } },
+
+    { "Table", "NRows", nullptr, "i", [](t_question& q) { q.answer(q.node->count); } },
+    { "Table", "NColumns", nullptr, "i", [](t_question& q) { q.answer(accessibility::columns_of(*q.tree, *q.node)); } },
+    { "Table", "Caption", nullptr, "(so)", [](t_question& q) { q.answer_node(-1); } },
+    { "Table", "Summary", nullptr, "(so)", [](t_question& q) { q.answer_node(-1); } },
+    { "Table", "NSelectedRows", nullptr, "i", [](t_question& q) { q.answer((int)picked_in(q).size()); } }, // of the ones that show
+    { "Table", "NSelectedColumns", nullptr, "i", [](t_question& q) { q.answer(0); } },
+    { "Table", "GetAccessibleAt", "ii", "(so)", [](t_question& q) {
+        const int row = q.number(), column = q.number();
+        q.answer_node(accessibility::cell_of(*q.tree, *q.node, row, column));
+    } },
+    { "Table", "GetIndexAt", "ii", "i", [](t_question& q) {
+        const int row = q.number(), column = q.number();
+        q.answer(cell_number(q, row, column));
+    } },
+    { "Table", "GetRowAtIndex", "i", "i", [](t_question& q) { q.answer(place_of_cell(q, q.number()).first); } },
+    { "Table", "GetColumnAtIndex", "i", "i", [](t_question& q) { q.answer(place_of_cell(q, q.number()).second); } },
+    { "Table", "GetRowDescription", "i", "s", [](t_question& q) {
+        const t_node* const row = accessibility::row_of(*q.tree, *q.node, q.number());
+        q.answer(row ? row->name : "");
+    } },
+    { "Table", "GetColumnDescription", "i", "s", [](t_question& q) {
+        const t_node* const column = accessibility::column_of(*q.tree, *q.node, q.number());
+        q.answer(column ? column->name : "");
+    } },
+    { "Table", "GetRowExtentAt", "ii", "i", [](t_question& q) { q.answer(1); } },
+    { "Table", "GetColumnExtentAt", "ii", "i", [](t_question& q) { q.answer(1); } },
+    { "Table", "GetRowHeader", "i", "(so)", [](t_question& q) { q.answer_node(-1); } },
+    { "Table", "GetColumnHeader", "i", "(so)", [](t_question& q) { q.answer_node(accessibility::column_of(*q.tree, *q.node, q.number())); } },
+    { "Table", "GetSelectedRows", "", "ai", [](t_question& q) {
+        const t_writer::t_array all = q.out.begin_array(4);
+        for (const int i : picked_in(q))
+            q.answer(q.tree->nodes[i].position - 1);
+        q.out.end_array(all);
+    } },
+    { "Table", "GetSelectedColumns", "", "ai", [](t_question& q) { q.out.end_array(q.out.begin_array(4)); } },
+    { "Table", "IsRowSelected", "i", "b", [](t_question& q) { q.answer(is_row_picked(q, q.number())); } },
+    { "Table", "IsColumnSelected", "i", "b", [](t_question& q) { q.answer(false); } },
+    { "Table", "IsSelected", "ii", "b", [](t_question& q) { q.answer(is_row_picked(q, q.number())); } },
+    { "Table", "AddRowSelection", "i", "b", [](t_question& q) { q.answer(pick_row(q, q.number(), true)); } },
+    { "Table", "RemoveRowSelection", "i", "b", [](t_question& q) { q.answer(pick_row(q, q.number(), false)); } },
+    { "Table", "AddColumnSelection", "i", "b", [](t_question& q) { q.answer(false); } },
+    { "Table", "RemoveColumnSelection", "i", "b", [](t_question& q) { q.answer(false); } },
+    { "Table", "GetRowColumnExtentsAtIndex", "i", "biiiib", [](t_question& q) {
+        const auto [row, column] = place_of_cell(q, q.number());
+        q.answer(row >= 0);
+        for (const int value : { row, column, 1, 1 })
+            q.answer(value);
+        q.answer(is_row_picked(q, row));
+    } },
+
+    { "TableCell", "ColumnSpan", nullptr, "i", [](t_question& q) { q.answer(1); } },
+    { "TableCell", "RowSpan", nullptr, "i", [](t_question& q) { q.answer(1); } },
+    { "TableCell", "Position", nullptr, "(ii)", [](t_question& q) {
+        const accessibility::t_in_table place = accessibility::in_table(*q.tree, *q.node);
+        q.out.align(8);
+        q.answer(place.at_row);
+        q.answer(place.at_column);
+    } },
+    { "TableCell", "Table", nullptr, "(so)", [](t_question& q) { q.answer_node(accessibility::in_table(*q.tree, *q.node).table); } },
+    { "TableCell", "GetRowColumnSpan", "", "biiii", [](t_question& q) {
+        q.answer(true);
+        answer_place(q);
+    } },
+    { "TableCell", "GetColumnHeaderCells", "", "a(so)", [](t_question& q) {
+        const t_writer::t_array all = q.out.begin_array(8);
+        if (const t_node* const column = accessibility::in_table(*q.tree, *q.node).column)
+            q.answer_node(column);
+        q.out.end_array(all);
+    } },
+    { "TableCell", "GetRowHeaderCells", "", "a(so)", [](t_question& q) { q.out.end_array(q.out.begin_array(8)); } },
 };
 
 // a call, and what it gets

@@ -1,6 +1,7 @@
 #include "../ui.h"
 #include <algorithm>
 #include <climits>
+#include <utility>
 
 // the settings, and the description of a frame: a tree of what's on it, made anew every frame while something reads it.
 // there are two, the one readers see and the one being made, they change places at the end of the frame
@@ -12,6 +13,8 @@ static std::shared_ptr<t_description> own; // of the ui that's worked with, null
 static std::vector<int> parents;    // what's being filled, the last one is where the next goes
 static int last_node = -1;
 static t_action action;             // this frame's
+static t_id to_show = 0;            // what's to come into view in it
+static t_id to_announce = 0;        // see announce_item()
 static int waited = 0;              // frames, for what's pressed to scroll into view
 static int passed_over = 0;         // frames in which the keyboard went elsewhere
 static const t_id root_id = 1;
@@ -45,7 +48,7 @@ const t_node* t_tree::at(t_vec2 pos) const {
 std::pair<int, int> t_tree::position(const t_node& node) const {
     if (node.role == e_role::heading) // that's its level
         return { 0, 0 };
-    if (!can_be_picked(node.role) && node.role != e_role::menu_item)
+    if (node.count > 0 || (!can_be_picked(node.role) && node.role != e_role::menu_item))
         return { node.position, node.count };
     std::pair<int, int> out = { 0, 0 };
     for (int i = nodes[node.parent].first; i >= 0; i = nodes[i].next) {
@@ -56,12 +59,66 @@ std::pair<int, int> t_tree::position(const t_node& node) const {
     return out;
 }
 
-bool celosia::accessibility::is_picked_from(e_role role) { return role == e_role::list || role == e_role::choices || role == e_role::tabs; }
-bool celosia::accessibility::can_be_picked(e_role role) { return role == e_role::option || role == e_role::choice || role == e_role::tab; }
-bool celosia::accessibility::can_press(const t_node& node) { return node.role == e_role::button || node.role == e_role::link || node.role == e_role::message || (node.role == e_role::menu_item && !(node.state & state_opens)); }
+bool celosia::accessibility::is_picked_from(e_role role) { return role == e_role::list || role == e_role::choices || role == e_role::tabs || role == e_role::table; }
+bool celosia::accessibility::can_be_picked(e_role role) { return role == e_role::option || role == e_role::choice || role == e_role::tab || role == e_role::table_row; }
+bool celosia::accessibility::can_press(const t_node& node) { return node.role == e_role::button || node.role == e_role::link || node.role == e_role::column || node.role == e_role::message || (node.role == e_role::menu_item && !(node.state & state_opens)); }
 bool celosia::accessibility::can_toggle(const t_node& node) { return node.role == e_role::checkbox || node.role == e_role::toggle || (node.role == e_role::menu_item && node.state & state_checkable); }
 bool celosia::accessibility::has_range(const t_node& node) { return (node.role == e_role::slider || node.role == e_role::number || node.role == e_role::progress) && node.max > node.min; }
 bool celosia::accessibility::has_text(const t_node& node) { return node.role == e_role::text_box || node.role == e_role::number; }
+
+static const t_node* one_of(const t_tree& tree, const t_node& in, e_role role, int which) { // the nth of them in there, from 0
+    for (int i = which < 0 ? -1 : in.first; i >= 0; i = tree.nodes[i].next)
+        if (tree.nodes[i].role == role && which-- == 0)
+            return &tree.nodes[i];
+    return nullptr;
+}
+
+int celosia::accessibility::columns_of(const t_tree& tree, const t_node& table) {
+    int count = 0;
+    for (int i = table.first; i >= 0; i = tree.nodes[i].next)
+        count += tree.nodes[i].role == e_role::column;
+    return count;
+}
+
+const t_node* celosia::accessibility::column_of(const t_tree& tree, const t_node& table, int column) { return one_of(tree, table, e_role::column, column); }
+
+const t_node* celosia::accessibility::row_of(const t_tree& tree, const t_node& table, int row) {
+    for (int i = table.first; i >= 0; i = tree.nodes[i].next)
+        if (tree.nodes[i].role == e_role::table_row && tree.nodes[i].position - 1 == row)
+            return &tree.nodes[i];
+    return nullptr;
+}
+
+const t_node* celosia::accessibility::cell_of(const t_tree& tree, const t_node& table, int row, int column) {
+    const t_node* const in = row_of(tree, table, row);
+    return in ? one_of(tree, *in, e_role::cell, column) : nullptr;
+}
+
+t_in_table celosia::accessibility::in_table(const t_tree& tree, const t_node& node) {
+    t_in_table out;
+    for (const t_node* n = &node; !out.table; n = &tree.nodes[n->parent]) {
+        if (n->role == e_role::cell)
+            out.cell = n;
+        else if (n->role == e_role::column)
+            out.column = n;
+        else if (n->role == e_role::table_row)
+            out.row = n;
+        else if (n->role == e_role::table)
+            out.table = n;
+        if (n->parent < 0 && !out.table)
+            return {};
+    }
+    if (out.row)
+        out.at_row = out.row->position - 1;
+    if (const t_node* const one = out.cell ? out.cell : out.column) {
+        out.at_column = 0;
+        for (int i = one->previous; i >= 0; i = tree.nodes[i].previous)
+            out.at_column += tree.nodes[i].role == one->role;
+    }
+    if (out.cell)
+        out.column = column_of(tree, *out.table, out.at_column);
+    return out;
+}
 
 const t_node* celosia::accessibility::suggested(const t_tree& tree) {
     if (const t_node* const box = tree.focused(); box && has_text(*box))
@@ -99,7 +156,7 @@ void celosia::accessibility::perform(t_action what) { description()->perform(std
 static void act() { // what a reader asked for, one a frame
     using namespace celosia;
     action.what = e_action::none;
-    core::reached = 0;
+    core::reached = to_show = 0;
     if (!own)
         return;
     const t_node* node;
@@ -113,9 +170,11 @@ static void act() { // what a reader asked for, one a frame
         const t_action& next = actions.front();
         node = tree().find(next.id);
         // what's pressed may open something, which has to be in view for that. it's scrolled there first, in half a second or so
-        if (node && node->state & state_hidden && (next.what == e_action::press || next.what == e_action::open) && waited < 60) {
-            if (waited++ == 0)
+        if (node && node->state & state_hidden && (next.what == e_action::press || next.what == e_action::open || next.what == e_action::pick_more) && waited < 60) {
+            if (waited++ == 0) {
                 core::show(node->surface, node->rect);
+                to_show = node->id;
+            }
             return;
         }
         waited = 0;
@@ -128,6 +187,7 @@ static void act() { // what a reader asked for, one a frame
     }
     if (action.what == e_action::show) {
         core::show(node->surface, node->rect);
+        to_show = node->id;
         return;
     }
     if (action.what == e_action::close && !can_press(*node)) { // what it opened is a popup
@@ -141,9 +201,11 @@ static void act() { // what a reader asked for, one a frame
     }
     if (!node->floating) // like a click on it would
         core::close_popups(node->level);
-    const bool pressed = action.what == e_action::press || action.what == e_action::open || action.what == e_action::close;
-    if (!pressed)
+    const bool pressed = action.what == e_action::press || action.what == e_action::open || action.what == e_action::close || action.what == e_action::pick_more;
+    if (!pressed) {
         core::show(node->surface, node->rect);
+        to_show = node->id;
+    }
     if (action.what == e_action::focus) {
         core::focus(action.id);
         return;
@@ -177,7 +239,18 @@ bool celosia::accessibility::given_selection(t_id id, int* from, int* to) {
     return true;
 }
 
+bool celosia::accessibility::given_more(t_id id) { return action.what == e_action::pick_more && action.id == id && !core::disabled && !core::measuring(); }
+
 static t_tree& building() { return own->trees[1 - own->current]; }
+
+int celosia::accessibility::described() { return active && own ? building().count : 0; }
+
+bool celosia::accessibility::wanted_in_view(int since) {
+    for (int i = since; to_show && active && i < building().count; i++)
+        if (building().nodes[i].id == to_show)
+            return true;
+    return false;
+}
 
 static int add(t_id id, e_role role, const char* label, const t_about& about, int parent) {
     using namespace celosia;
@@ -216,8 +289,11 @@ static int add(t_id id, e_role role, const char* label, const t_about& about, in
             if (node.name.empty() && before.role == e_role::text) // "Name" and then the text box
                 node.name = before.name;
         }
-        else
+        else {
             in->first = index;
+            if (node.name.empty() && in->role == e_role::cell) // a switch in the column "Shared"
+                node.name = in->help;
+        }
         in->last = index;
     }
     return index;
@@ -225,7 +301,7 @@ static int add(t_id id, e_role role, const char* label, const t_about& about, in
 
 static void place(t_node* node, const t_rect& rect, const celosia::core::t_surface* surface, const t_rect& clip) {
     node->rect = celosia::core::in_window(rect);
-    if (!surface->shown || !node->rect.overlaps(clip))
+    if (node->state & state_hidden || !surface->shown || !node->rect.overlaps(clip))
         node->state |= state_hidden;
     else {
         node->shown = node->rect;
@@ -299,6 +375,12 @@ void celosia::accessibility::begin(t_id id, e_role role, const char* label, cons
         watcher(parents.back(), building().nodes[parents.back()]);
 }
 
+void celosia::accessibility::begin_last() {
+    if (!active || core::measuring() || parents.empty())
+        return;
+    parents.push_back(last_node >= 0 ? last_node : parents.back());
+}
+
 void celosia::accessibility::end() {
     if (!active || core::measuring() || parents.size() < 2)
         return;
@@ -335,13 +417,18 @@ void celosia::accessibility::announce(const char* text, bool now) {
     platform::announce(text, now);
 }
 
+void celosia::accessibility::announce_item(t_id id) {
+    if (active && !core::trial)
+        to_announce = id;
+}
+
 void celosia::accessibility::new_frame() {
     const platform::t_preferences& system = platform::preferences();
     less_motion = reduced_motion == on || (reduced_motion == follow_system && system.reduced_motion);
     more_contrast = high_contrast == on || (high_contrast == follow_system && system.high_contrast);
 
     if (core::trial) // what a reader asked for is done
-        action.what = e_action::none, core::reached = 0;
+        action.what = e_action::none, core::reached = to_show = 0;
     else
         act();
     active = wanted != 0 || core::costs::describing > 0 || watched;
@@ -400,8 +487,11 @@ void celosia::accessibility::end_frame(bool stayed) {
                 if (!node.is_item)
                     node.rect = all;
             }
-            if (node.role == e_role::row && node.name.empty()) // it says what's in it
+            const bool cell = node.role == e_role::cell;
+            if ((cell || node.role == e_role::row || node.role == e_role::table_row) && node.name.empty()) // it says what's in it, a cell only the texts
                 for (int k = node.first; k >= 0; k = tree.nodes[k].next) {
+                    if (cell && tree.nodes[k].role != e_role::text)
+                        continue;
                     if (!node.name.empty() && !tree.nodes[k].name.empty())
                         node.name += ", ";
                     node.name += tree.nodes[k].name;
@@ -409,7 +499,7 @@ void celosia::accessibility::end_frame(bool stayed) {
                         tree.nodes[k].state |= state_repeats;
                 }
         }
-        if (node.name.empty())
+        if (node.name.empty() && node.role != e_role::cell) // an empty one is just that
             node.name = node.help;
     }
 
@@ -439,6 +529,8 @@ void celosia::accessibility::end_frame(bool stayed) {
         own->current = 1 - own->current;
     }
     platform::describe(building(), own->tree());
+    if (const t_node* const node = tree.find(std::exchange(to_announce, 0)))
+        announce(node->name.c_str(), true);
 }
 
-static const celosia::ui::t_kept kept(own, parents, last_node, action, waited, passed_over, announced, watched, watcher);
+static const celosia::ui::t_kept kept(own, parents, last_node, action, to_show, to_announce, waited, passed_over, announced, watched, watcher);
