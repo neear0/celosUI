@@ -420,6 +420,7 @@
     <ClCompile Include="ui\system\folders.cpp" />
     <ClCompile Include="ui\system\hotkeys.cpp" />
     <ClCompile Include="ui\system\notices.cpp" />
+    <ClCompile Include="ui\system\paths.cpp" />
     <ClCompile Include="ui\system\starts.cpp" />
     <ClCompile Include="ui\system\take_files.cpp" />
     <ClCompile Include="ui\system\tray.cpp" />

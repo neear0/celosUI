@@ -174,6 +174,7 @@ set(celosui_sources
     ui/system/file_window.cpp
     ui/system/hotkeys.cpp
     ui/system/notices.cpp
+    ui/system/paths.cpp
     ui/system/starts.cpp
     ui/system/take_files.cpp
     ui/system/tray.cpp

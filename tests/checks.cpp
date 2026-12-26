@@ -1136,7 +1136,7 @@ static void theme_files() {
     report("", set && followed && kept, "a watched file is set again when it's saved, a mistake in it keeps the last one");
     themes::watch("");
     std::filesystem::remove(path);
-    report("", !themes::load(path, read, &error) && error == "it can't be opened", "a file that isn't there says so");
+    report("", !themes::load(path, read, &error) && error == "it can't be opened" && !themes::load(std::filesystem::temp_directory_path().string(), read, &error), "a file that isn't there says so, and so does a folder");
     themes::set(before, true);
     style::general::main_color = accent;
     frame([] {});

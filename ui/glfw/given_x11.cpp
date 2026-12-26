@@ -1,6 +1,7 @@
 #include "ui_glfw.h"
 #include "selection_x11.h"
 #include "../system/given.h"
+#include "../system/paths.h"
 #include <algorithm>
 #include <utility>
 
@@ -33,7 +34,6 @@ std::shared_ptr<given::t_contents> celosia::given::copied(const t_offer&) { retu
 #include <X11/Xatom.h>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
 #include <poll.h>
 #include <sys/inotify.h>
 #include <system_error>
@@ -220,10 +220,8 @@ static std::string save(t_selection& dragged, Window from, const std::string& na
         dragged.read("application/octet-stream", out, patience);
     finish();
     if (answer.starts_with('S') && (watch != -1 ? written(watch) : settled(folder))) // some only begin now
-        for (const auto& entry : std::filesystem::directory_iterator(folder, error)) {
-            std::ifstream file(entry.path(), std::ios::binary);
-            out.assign(std::istreambuf_iterator<char>(file), {});
-        }
+        for (const auto& entry : std::filesystem::directory_iterator(folder, error))
+            read_file(entry.path().string(), &out);
     if (watch != -1)
         close(watch);
     std::filesystem::remove_all(folder, error);

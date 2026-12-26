@@ -6,6 +6,7 @@
 // paths are utf-8 like all text, on windows std::filesystem would take them for something else
 //   std::ifstream file(path_of(dialog::picked("text").front()));
 namespace celosia {
+	bool read_file(std::string_view path, std::string* contents); // all of it. false when it can't be read
 	inline std::filesystem::path path_of(std::string_view utf8) { return std::filesystem::path(std::u8string(utf8.begin(), utf8.end())); }
 	inline std::string utf8_of(const std::filesystem::path& path) {
 		const std::u8string text = path.u8string();

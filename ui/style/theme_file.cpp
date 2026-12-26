@@ -518,9 +518,8 @@ bool celosia::style::tones::read(t_tone& tone, std::string_view text) { return r
 std::string celosia::style::tones::write(const t_tone& tone) { return write_tone(tone); }
 
 bool celosia::style::themes::load(const std::string& path, t_theme& theme, std::string* error) {
-    std::ifstream file(path_of(path), std::ios::binary);
-    const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-    if (!file) {
+    std::string text;
+    if (!celosia::read_file(path, &text)) {
         if (error)
             *error = "it can't be opened";
         return false;
