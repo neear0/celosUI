@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../ui.h"
+#include "utf16.h"
 #include <windows.h>
 #include <windowsx.h>
 #include <imm.h>
@@ -21,9 +22,6 @@ namespace celosia_win32 {
 			object->Release();
 		object = nullptr;
 	}
-
-	std::wstring wide(std::string_view text); // windows' own text is utf-16
-	std::string narrow(const wchar_t* text, int length = -1); // -1: up to the zero
 
 	// windows' own kind of icon, whoever gets one destroys it. see icons.cpp
 	HICON as_icon(const celosia::platform::t_icon& picture, int size); // null when it's empty

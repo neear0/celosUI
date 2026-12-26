@@ -482,6 +482,7 @@
     <ClInclude Include="ui\testing\testing.h" />
     <ClInclude Include="ui\state.h" />
     <ClInclude Include="ui\win32\ui_win32.h" />
+    <ClInclude Include="ui\win32\utf16.h" />
   </ItemGroup>
   <ItemGroup Label="FreeType">
     <!-- only the modules CelosUI uses, the same list as CMakeLists.txt. external\freetype_config\ holds the ftmodule.h that registers them -->

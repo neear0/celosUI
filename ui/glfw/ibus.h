@@ -1,6 +1,6 @@
 #pragma once
-#ifndef _WIN32
 #include "../glfw/ui_glfw.h"
+#ifndef _WIN32
 #define GLFW_EXPOSE_NATIVE_X11
 #include <GLFW/glfw3native.h>
 

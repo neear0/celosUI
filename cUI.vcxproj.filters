@@ -535,6 +535,9 @@
     <ClInclude Include="ui\win32\ui_win32.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="ui\win32\utf16.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="ui\debug\debug.h">
       <Filter>Header Files</Filter>
     </ClInclude>
