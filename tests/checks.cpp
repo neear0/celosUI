@@ -4262,6 +4262,16 @@ static void in_parts() {
     x += 5.f;
     report("", first == all && next == all && without == all && draw() == moved, "what an app draws with a callback of its own can be anywhere, so all of the frame is drawn then, and of the next one without it");
     platform::destroy_texture(image);
+
+    ui::render([] {
+        const style::scoped none(style::themes::active.background, t_color(0.f, 0.f, 0.f, 0.f));
+        window::begin("glass", t_vec2(0.f, 0.f), ui::size);
+        popup::begin_floating(core::id("only"), t_vec2(100.f, 100.f), t_vec2(200.f, 100.f), t_vec2(8.f, 8.f), false);
+        core::drawlist()->fill_rect(t_vec2(120.f, 120.f), t_vec2(180.f, 180.f), rgba(255, 0, 0, 255));
+        core::end_surface();
+        window::end();
+    });
+    report("", is(platform::capture(), 150, 150, t_vec4(1.f, 0.f, 0.f, 1.f)), "a popup can be the only thing in a frame, with nothing under its glass");
 }
 
 static void tested() { // the helpers for an app's own tests. what they can do is in examples/testing, this is what goes wrong
