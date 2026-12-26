@@ -9,9 +9,9 @@
 
 class t_screen_reader : public t_test_bus {
 public:
-    enum e_role { push_button = 43, slider = 51, toggle_button = 62, entry = 79, frame = 23 };
+    enum e_role { push_button = 43, slider = 51, toggle_button = 62, entry = 79, frame = 23, table = 55, column_header = 10, table_row = 90, table_cell = 56 };
     enum e_state { focused = 12, pressed = 20 };
-    static constexpr const char* root = "/org/a11y/atspi/accessible/root";
+    static constexpr const char* root = "/org/a11y/atspi/accessible/root", * nobody = "/org/a11y/atspi/null";
 
     t_screen_reader() {
         setenv("DBUS_SESSION_BUS_ADDRESS", address().c_str(), 1);
@@ -152,6 +152,56 @@ public:
         return std::string(in.text());
     }
 
+    // a table
+    int number(const std::string& path, const char* interface, const char* property) {
+        const std::string out = get(path, interface, property);
+        t_reader in = { .bytes = out };
+        in.signature();
+        return in.number<int32_t>();
+    }
+    std::string cell(const std::string& table, int row, int column) { return object(ask(table, family + "Table", "GetAccessibleAt", "ii", numbers(row, column))); }
+    int number_of(const std::string& table, int row, int column) {
+        const std::string out = ask(table, family + "Table", "GetIndexAt", "ii", numbers(row, column));
+        return t_reader{ .bytes = out }.number<int32_t>();
+    }
+    int row_at(const std::string& table, int number_of_cell, std::string* error = nullptr) {
+        const std::string out = ask(table, family + "Table", "GetRowAtIndex", "i", number((int32_t)number_of_cell), error);
+        return t_reader{ .bytes = out }.number<int32_t>();
+    }
+    std::string place_in_table(const std::string& cell) { // "table row column"
+        const std::string in_table = get(cell, "TableCell", "Table"), out = get(cell, "TableCell", "Position");
+        t_reader first = { .bytes = in_table }, in = { .bytes = out };
+        first.signature();
+        first.align(8);
+        first.text();
+        std::string all(first.text());
+        in.signature();
+        in.align(8);
+        for (int i = 0; i < 2; i++)
+            all += " " + std::to_string(in.number<int32_t>());
+        return all;
+    }
+    std::vector<std::string> columns_over(const std::string& cell) {
+        const std::string out = ask(cell, family + "TableCell", "GetColumnHeaderCells");
+        std::vector<std::string> all;
+        t_reader in = { .bytes = out };
+        for (const size_t end = in.array(8); in.at < end && !in.broken; ) {
+            in.align(8);
+            in.text();
+            all.emplace_back(in.text());
+        }
+        return all;
+    }
+    std::vector<int> picked_rows(const std::string& table) {
+        const std::string out = ask(table, family + "Table", "GetSelectedRows");
+        std::vector<int> all;
+        t_reader in = { .bytes = out };
+        for (const size_t end = in.array(4); in.at < end && !in.broken; )
+            all.push_back(in.number<int32_t>());
+        return all;
+    }
+    bool pick_row(const std::string& table, int row, bool on) { return does(table, "Table", on ? "AddRowSelection" : "RemoveRowSelection", "i", number((int32_t)row)); }
+
     bool heard(const std::string& what) { // an event, like "/path Object StateChanged focused 1 0 ", since it was asked last
         const std::lock_guard lock(mutex);
         const auto found = std::find(events.begin(), events.end(), what);
@@ -187,6 +237,17 @@ protected:
         t_writer out;
         out.number(value);
         return out;
+    }
+    static t_writer numbers(int first, int second) {
+        t_writer out = number((int32_t)first);
+        out.number((int32_t)second);
+        return out;
+    }
+    static std::string object(const std::string& answer) { // the path of the one in there
+        t_reader in = { .bytes = answer };
+        in.align(8);
+        in.text();
+        return std::string(in.text());
     }
     std::string get(const std::string& path, const char* interface, const char* property) {
         t_writer values;
