@@ -217,6 +217,11 @@ static void own_window() {
     window.type("PHOTOS");
     window.press(keys::enter);
     check(rows(window) == "deep \xC3\xBC.png" && window.value("Find").empty(), "a folder too");
+    window.type("PNG u");
+    check(rows(window) == "deep \xC3\xBC.png*", "several words in any order, and letters without their marks");
+    window.fill("Find", "nothing");
+    check(rows(window).empty(), "or nothing");
+    window.fill("Find", "");
     window.press(keys::backspace);
     check(rows(window) == "notes, Photos*, photo 1.jpg, Photo 2.png, photo 10.PNG", "backspace leaves it");
     window.press('H', { keys::control });

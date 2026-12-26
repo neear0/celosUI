@@ -14,35 +14,25 @@
 using namespace celosia;
 namespace fs = std::filesystem;
 
-static char low(char c) { return c >= 'A' && c <= 'Z' ? (char)(c | 0x20) : c; }
-static bool comes_before(std::string_view a, std::string_view b) { // "File 2" before "file 10"
-    size_t i = 0, j = 0;
-    const auto digit = [](std::string_view text, size_t at) { return at < text.size() && text[at] >= '0' && text[at] <= '9'; };
-    const auto take_number = [&digit](std::string_view text, size_t& at) {
-        while (text[at] == '0' && digit(text, at + 1))
-            at++;
-        const size_t begin = at;
-        while (digit(text, at))
-            at++;
-        return text.substr(begin, at - begin);
-    };
-    while (i < a.size() && j < b.size())
-        if (digit(a, i) && digit(b, j)) {
-            const std::string_view one = take_number(a, i), other = take_number(b, j);
-            if (one != other)
-                return one.size() != other.size() ? one.size() < other.size() : one < other;
-        }
-        else if (const char x = low(a[i++]), y = low(b[j++]); x != y)
-            return (unsigned char)x < (unsigned char)y;
-    const size_t left_a = a.size() - i, left_b = b.size() - j;
-    return left_a != left_b ? left_a < left_b : a < b;
-}
-
 static void read_entries(const std::string& path, t_folder& out);
 t_folder celosia::read_folder(const std::string& path) {
-    t_folder out;
-    read_entries(path, out);
-    std::sort(out.entries.begin(), out.entries.end(), [](const t_file_entry& a, const t_file_entry& b) { return a.folder != b.folder ? a.folder : comes_before(a.name, b.name); });
+    t_folder found, out;
+    read_entries(path, found);
+    out.readable = found.readable;
+    t_many_texts keys;
+    std::vector<int> all;
+    for (const t_file_entry& entry : found.entries) {
+        keys.all += entry.folder ? '\1' : '\2';
+        add_sort_key(keys.all, entry.name);
+        keys.all.append(1, '\0') += entry.name; // "File" and "file" have the same one
+        keys.end_one();
+        all.push_back((int)all.size());
+    }
+    for (const int i : in_order(all, keys).rows) {
+        add_plain(out.plain.all, found.entries[i].name);
+        out.plain.end_one();
+        out.entries.push_back(std::move(found.entries[i]));
+    }
     return out;
 }
 

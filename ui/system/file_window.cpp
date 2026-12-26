@@ -71,11 +71,6 @@ namespace {
 
 // texts and paths
 
-static char low(char c) { return c >= 'A' && c <= 'Z' ? (char)(c | 0x20) : c; }
-static bool contains(std::string_view text, std::string_view part) {
-    return std::search(text.begin(), text.end(), part.begin(), part.end(), [](char a, char b) { return low(a) == low(b); }) != text.end() || part.empty();
-}
-
 static std::string size_text(uint64_t bytes) {
     static constexpr const char* units[] = { "B", "kB", "MB", "GB", "TB", "PB", "EB" };
     double size = (double)bytes;
@@ -155,7 +150,7 @@ void t_browser::go_back() {
 }
 
 bool t_browser::fits(const t_file_entry& entry) const {
-    if ((!hidden_too && entry.hidden) || (!is_path(find) && !contains(entry.name, find)))
+    if (!hidden_too && entry.hidden)
         return false;
     if (entry.folder || pick->what == t_pick::folder)
         return entry.folder;
@@ -165,9 +160,10 @@ bool t_browser::fits(const t_file_entry& entry) const {
 
 void t_browser::fit() {
     const int entry_at = at >= 0 && at < (int)rows.size() ? rows[at] : -1;
+    const std::vector<std::string> wanted = plain_words(is_path(find) ? "" : find);
     rows.clear();
     for (int i = 0; i < (int)all.entries.size(); i++)
-        if (fits(all.entries[i]))
+        if (fits(all.entries[i]) && has_words(all.plain[i], wanted))
             rows.push_back(i);
         else
             picked[i] = false;
