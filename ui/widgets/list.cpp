@@ -130,7 +130,7 @@ void celosia::widgets::list(const char* label, int all, void (*fill)(void* data,
         l.above = above;
     const double start = content_top + l.above;
     const float left = s->cursor.x - s->pos.x;
-    const bool at_end = s->scroll_target >= s->scroll_max - 1.0 || s->scroll_target == l.end; // or nobody scrolled since it was sent there
+    const bool at_end = s->scroll_target >= s->scroll_max - 0.01 || s->scroll_target == l.end; // or nobody scrolled since it was sent there. fingers that go up slowly take it less than a pixel away
     int first = heights.at(larger(s->clip.min.y - start, 0.0)); // the first row that shows, it stays where it is
     const float content_max = s->cursor_max.y;
     const double first_y = start + heights.top(first);

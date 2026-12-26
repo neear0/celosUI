@@ -15,6 +15,7 @@ namespace celosia::style {
 		inline int rounding_popup = 0;
 		inline float scroll_speed = 15.f;
 		inline float scroll_multiplier = 2.f;
+		inline float scroll_friction = 4.f; // what's pushed on a touchpad goes on once the fingers are lifted, and loses that share of its speed a second. with a large one it stops right away
 		inline t_vec2 padding = {10, 10};
 		inline t_vec2 spacing = {0, 4}; // between items
 		inline t_vec2 inner_spacing = {4, 4}; // inside an item, e.g. between a frame and its label

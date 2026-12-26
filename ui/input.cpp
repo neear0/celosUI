@@ -9,11 +9,11 @@
 // doesn't leave the password where the name is
 
 struct t_event {
-    enum e_kind { mouse_pos, mouse_button, wheel, key, character, focus } kind;
-    t_vec2 pos;   // mouse_pos. wheel: x is how far to the side
+    enum e_kind { mouse_pos, mouse_button, wheel, fingers, fingers_up, key, character, focus } kind;
+    t_vec2 pos;   // mouse_pos. wheel and fingers: x is how far to the side
     int code;     // mouse_button: the button, key: the key, character: its code point
     bool down;    // mouse_button, key, focus: focused
-    float amount; // wheel
+    float amount; // wheel, fingers
 };
 static std::vector<t_event> events;
 
@@ -21,6 +21,16 @@ static t_vec2 mouse(-FLT_MAX, -FLT_MAX);
 static std::array<bool, celosia::input::button_count> buttons_down{}, buttons_clicked{}, buttons_released{};
 static float wheel_notches = 0.f;
 static t_vec2 notches_to_side; // x of a wheel for that, y of the other one while shift is held
+
+struct t_fingers { // on a touchpad. x is to the side
+    bool used = false;       // this frame's notches are from there
+    t_vec2 went;             // how far they went lately, whichever way, and when that was
+    double went_at = 0.0;
+    t_vec2 push;             // how fast what they pushed still goes, in notches a second. they were lifted
+    bool pushed = false;     // this frame's notches are from that
+    double guessed_at = -1.0; // when add_wheel_or_fingers() last had something that no wheel does
+};
+static t_fingers fingers;
 static bool was_used = false;
 static std::array<bool, 256> keys_down{}, keys_pressed{}, keys_pressed_first{}; // first: not a repeat
 static bool has_focus = false;
@@ -64,6 +74,22 @@ void celosia::input::add_mouse_button(int button, bool down) {
 }
 
 void celosia::input::add_wheel(float notches, float to_side) { events.push_back({ t_event::wheel, t_vec2(to_side, 0.f), 0, false, notches }); }
+void celosia::input::add_fingers(float notches, float to_side) { events.push_back({ t_event::fingers, t_vec2(to_side, 0.f), 0, false, notches }); }
+void celosia::input::add_fingers_up(float notches, float to_side) { events.push_back({ t_event::fingers_up, t_vec2(to_side, 0.f), 0, false, notches }); }
+void celosia::input::add_wheel_or_fingers(float notches, float to_side, float of_fingers) {
+    const auto of_wheel = [](float amount) {
+        for (const float parts : { 8.f, 10.f, 12.f })
+            if (fabsf(amount * parts - rounded(amount * parts)) < 0.001f)
+                return true;
+        return false;
+    };
+    if (!of_wheel(fabsf(notches)) || !of_wheel(fabsf(to_side)))
+        fingers.guessed_at = ui::time;
+    if (fingers.guessed_at >= 0.0 && ui::time - fingers.guessed_at < 0.5) // some of a touchpad's are like a wheel's by chance
+        add_fingers(notches * of_fingers, to_side * of_fingers);
+    else
+        add_wheel(notches, to_side);
+}
 void celosia::input::add_key(int key, bool down) { events.push_back({ t_event::key, t_vec2(), key & 0xFF, down, 0.f }); }
 void celosia::input::add_char(unsigned int character) {
     if (character >= 32 && character != 127 && character <= 0x10FFFF && (character < 0xD800 || character > 0xDFFF)) // enter, backspace and the like are keys
@@ -95,6 +121,27 @@ void celosia::input::settle(bool stayed) {
         way = stayed || way == longest_way ? 0 : way + 1;
 }
 
+static void go_on() { // what the fingers pushed, on its own
+    using namespace celosia;
+    const float friction = larger(style::general::scroll_friction, 0.1f), slower = expf(-friction * smaller(ui::delta_time, 0.1f));
+    const t_vec2 by = fingers.push * ((1.f - slower) / friction);
+    wheel_notches = by.y;
+    notches_to_side = t_vec2(by.x, keys_down[keys::shift] ? by.y : 0.f);
+    fingers.used = fingers.pushed = true;
+    fingers.push = fingers.push * slower;
+    if (larger(fabsf(fingers.push.x), fabsf(fingers.push.y)) < 0.1f)
+        fingers.push = {};
+}
+
+static void straighten() { // fingers never go quite straight, a little to the side isn't meant
+    fingers.went = fingers.went * expf((float)(fingers.went_at - celosia::ui::time) / 0.15f) + t_vec2(fabsf(notches_to_side.x), fabsf(wheel_notches));
+    fingers.went_at = celosia::ui::time;
+    if (fingers.went.x < fingers.went.y * 0.6f)
+        notches_to_side.x = 0.f;
+    else if (fingers.went.y < fingers.went.x * 0.6f)
+        wheel_notches = notches_to_side.y = 0.f;
+}
+
 void celosia::input::new_frame() {
     buttons_clicked.fill(false);
     buttons_released.fill(false);
@@ -104,6 +151,7 @@ void celosia::input::new_frame() {
     typed_now.clear();
     wheel_notches = 0.f;
     notches_to_side = {};
+    fingers.used = fingers.pushed = false;
     if (core::trial) // what came in is for the next real frame
         return;
     was_used = composed != composed_next;
@@ -133,12 +181,19 @@ void celosia::input::new_frame() {
                 way_key = 0;
             }
         }
-        else if (e.kind == t_event::wheel) {
+        else if (e.kind == t_event::wheel || e.kind == t_event::fingers) {
             if (button_changed)
                 break;
             wheel_notches += e.amount;
             notches_to_side += t_vec2(e.pos.x, keys_down[keys::shift] ? e.amount : 0.f);
+            fingers.used |= e.kind == t_event::fingers;
+            fingers.push = {};
             wheeled = was_used = true;
+        }
+        else if (e.kind == t_event::fingers_up) {
+            fingers.push = t_vec2(e.pos.x, e.amount);
+            if (accessibility::less_motion || larger(fabsf(fingers.push.x), fabsf(fingers.push.y)) < 1.f) // who moves them that slowly wants it to stay where it is
+                fingers.push = {};
         }
         else if (e.kind == t_event::key) {
             const bool again = e.down && keys_down[e.code], held_with_others = e.code == keys::control || e.code == keys::shift || e.code == keys::alt;
@@ -175,6 +230,15 @@ void celosia::input::new_frame() {
         }
     }
     events.erase(events.begin(), events.begin() + applied);
+    if (was_used && !wheeled) // a click or a key stops it
+        fingers.push = {};
+    if (fingers.push != t_vec2()) {
+        if (!wheeled)
+            go_on();
+        ui::animate();
+    }
+    if (fingers.used)
+        straighten();
     if (pointing.on)
         pointing = { true, mouse, buttons_released[left], buttons_released[right] || take(keys::escape) };
 }
@@ -191,6 +255,9 @@ bool celosia::input::pending() { return !events.empty() || way > 0; }
 bool celosia::input::used() { return was_used; }
 float celosia::input::wheel() { return wheel_notches; }
 float celosia::input::wheel_to_side() { return notches_to_side.y + (core::mirrored() ? -notches_to_side.x : notches_to_side.x); }
+bool celosia::input::wheel_is_exact() { return fingers.used; }
+bool celosia::input::wheel_goes_on() { return fingers.pushed; }
+void celosia::input::stop_wheel() { fingers.push = {}; }
 bool celosia::input::key_down(int key) { return keys_down[key & 0xFF]; }
 bool celosia::input::key_pressed(int key, bool repeat) { return (repeat ? keys_pressed : keys_pressed_first)[key & 0xFF]; }
 bool celosia::input::focused() { return has_focus; }
@@ -251,4 +318,4 @@ void celosia::input::end_composition() {
     platform::end_composition();
 }
 
-static const celosia::ui::t_kept kept(events, mouse, buttons_down, buttons_clicked, buttons_released, wheel_notches, notches_to_side, was_used, keys_down, keys_pressed, keys_pressed_first, has_focus, typed_now, way, way_key, composed, composed_next, last_click, clicks, celosia::input::pointing);
+static const celosia::ui::t_kept kept(events, mouse, buttons_down, buttons_clicked, buttons_released, wheel_notches, notches_to_side, fingers, was_used, keys_down, keys_pressed, keys_pressed_first, has_focus, typed_now, way, way_key, composed, composed_next, last_click, clicks, celosia::input::pointing);

@@ -65,6 +65,7 @@ namespace celosia::testing {
 		bool hover(const t_what& what, at where = at::current());
 		bool drag(const t_what& what, t_vec2 by, at where = at::current());
 		bool wheel(const t_what& what, float notches, at where = at::current()); // over it, positive is up
+		bool fingers(const t_what& what, float notches, float speed = 0.f, at where = at::current()); // the same on a touchpad, lifted while they go that many notches a second
 		bool fill(const t_what& what, std::string_view text, at where = at::current()); // clicks a text box or number and types it in place of what's there
 		bool set(const t_what& what, double number, at where = at::current()); // a slider or number
 		bool show(const t_what& what, at where = at::current()); // scrolls it into view, the ones above do that too

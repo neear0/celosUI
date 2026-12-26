@@ -81,6 +81,7 @@ namespace {
         int next_to(int column, int way) const;
         float widest_of(const t_one& one, int samples);
         void place_columns();
+        void take_wheel(const t_rect& rect);
         void show(const t_one& one);
         void sort_by(const t_one& one);
         void columns_menu(const t_rect& rect);
@@ -599,6 +600,20 @@ void t_table::place_columns() {
     sideways = clamp(sideways_to - animations::functions::calc_smooth(sideways_to - sideways, 0.f, style::general::scroll_speed), 0.f, larger(columns.width() - view, 0.f));
 }
 
+void t_table::take_wheel(const t_rect& rect) { // before the names are drawn, they go along with the rows
+    const float notches = columns.width() > view ? core::wheel_to_side(rect, body_id) : 0.f;
+    if (notches == 0.f)
+        return;
+    const float to = clamp(sideways_to - core::wheel_step(view) * notches, 0.f, columns.width() - view);
+    if (input::wheel_is_exact()) {
+        sideways = to;
+        if (to == sideways_to && input::wheel() == 0.f)
+            input::stop_wheel();
+    }
+    sideways_to = to;
+    ui::animate();
+}
+
 void t_table::show(const t_one& one) {
     sideways_to = clamp(sideways_to, one.right - view, larger(one.left, one.right - view));
     ui::animate();
@@ -990,10 +1005,6 @@ void t_table::body(const t_rect& rect) {
     }
     core::t_surface* const surface = core::begin_surface(body_id, core::t_surface::scroll_area, rect.min, rect.size(), t_vec2(), (double)count * row_height);
     surface->to_side = columns.width() > view;
-    if (const float notches = input::wheel_to_side(); notches != 0.f && surface->to_side && core::hoverable(surface->rect(), 0)) {
-        sideways_to -= whole(smaller(line * 5.f, view * 0.67f)) * notches * style::general::scroll_multiplier;
-        ui::animate();
-    }
     const double top = (double)surface->pos.y - surface->scroll;
     const auto row_at = [&](float y) { return clamp((y - top) / row_height, 0.0, (double)count); };
     first_shown = (int)row_at(surface->clip.min.y);
@@ -1145,6 +1156,7 @@ t_table_result t_table::build(const char* label, const t_table_source& from, con
     const t_vec2 pos = whole(core::cursor());
     const t_rect all(pos, pos + t_vec2(view + style::scrollbar::width, height_of(from, with, row_height, bar)));
     core::layout(all);
+    take_wheel(all);
     accessibility::begin(id, e_role::table, label, { .state = options->picked.many ? accessibility::state_many : 0u, .count = rows.count() });
     accessibility::extent(all);
     names(t_rect(pos, pos + t_vec2(view, row_height)));

@@ -283,6 +283,9 @@ namespace celosia {
 		void add_mouse_pos(t_vec2 pos);   // in the window, -FLT_MAX once the mouse left it
 		void add_mouse_button(int button, bool down);
 		void add_wheel(float notches, float to_side = 0.f); // positive is away from the user, scrolling up, and to the left
+		void add_fingers(float notches, float to_side = 0.f); // the same on a touchpad, small parts of a notch: what's scrolled goes along with the fingers, a wheel's steps are eased
+		void add_fingers_up(float notches, float to_side = 0.f); // they were lifted while they moved that many notches a second. it goes on by itself then and gets slower
+		void add_wheel_or_fingers(float notches, float to_side = 0.f, float of_fingers = 0.65f); // where nobody says which it was. a wheel turns by whole notches, a fine one by an 8th, a 10th or a 12th. of_fingers: how many of ours one of a touchpad's is, windows means about 100 pixels with it
 		void add_key(int key, bool down); // celosia::keys code, a key held down comes again as it repeats
 		void add_char(unsigned int character); // typed, a unicode code point. with the keyboard's layout and dead keys worked out already
 		void add_composition(const std::string& text, int cursor, int marked_from = 0, int marked_to = 0); // what an input method is putting together (utf-8, the cursor in bytes), it isn't typed until it arrives by add_char(). empty when there's nothing. marked is the part of a sentence that something is picked for
@@ -301,8 +304,11 @@ namespace celosia {
 		bool mouse_clicked(int button);  // went down this frame
 		bool mouse_released(int button); // went up this frame
 		int mouse_clicks(int button);    // on the frame it went down: 1 for a click, 2 for a double click, 3 for a triple one and so on. 0 otherwise
-		float wheel();                   // notches this frame
+		float wheel();                   // notches this frame, a touchpad's are small parts of one
 		float wheel_to_side();           // the same sideways, positive is to where a line begins: a touchpad's, a mouse's that tilts, or any while shift is held
+		bool wheel_is_exact();           // both are a touchpad's, what they move goes there right away instead of easing
+		bool wheel_goes_on();            // by itself, the fingers pushed it and were lifted
+		void stop_wheel();               // there's nowhere further for it to go
 		bool pending();                  // events are left for the next frame, or it still has to show where one led
 		bool used();                     // a button, a key or the wheel, or the mouse moved while a button is held. what an app shows elsewhere may have changed by it
 		bool key_down(int key);
