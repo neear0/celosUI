@@ -1258,6 +1258,12 @@ static void theme_shaders() { // "fill.button = plain" in a theme
     frame([] {});
 }
 
+static void between_pixels() { // where a shader's shape ends
+    const std::vector<unsigned char> pixels = picture([] { effects::draw(core::drawlist(), t_vec2(100.f, 100.6f), t_vec2(200.f, 139.4f), shaders::plain{ .tint = t_color(255, 255, 255) }); });
+    const auto covered = [&](int y, float part) { return is(pixels, 150, y, lerp(background_color, t_vec4(1.f, 1.f, 1.f, 1.f), part)); };
+    report("", covered(99, 0.f) && covered(100, 0.4f) && covered(101, 1.f) && covered(138, 1.f) && covered(139, 0.4f) && covered(140, 0.f), "a shader's shape has smooth edges between two pixels");
+}
+
 static void lost_device() {
     std::vector<unsigned char> dots(32 * 32 * 4);
     for (size_t i = 0; i < dots.size(); i++)
@@ -5124,6 +5130,7 @@ int main(int argc, char** argv) {
     shader_parameters();
     parameters_by_name();
     theme_shaders();
+    between_pixels();
     shader_outside();
     if (!from_the_right) { // what's in a picture or a shader isn't mirrored
         shader_pictures();
