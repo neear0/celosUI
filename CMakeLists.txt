@@ -294,6 +294,7 @@ elseif(CELOSUI_PLATFORM STREQUAL "glfw")
         ui/glfw/given_x11.cpp
         ui/glfw/ibus.cpp
         ui/glfw/input_method_x11.cpp
+        ui/glfw/keys_glfw.cpp
         ui/glfw/listener_x11.cpp
         ui/glfw/offscreen_vulkan.cpp
         ui/glfw/platform_glfw.cpp

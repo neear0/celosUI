@@ -106,6 +106,9 @@ namespace celosia_glfw {
 		void destroy(); // what create_texture() keeps around, the device has to be idle
 	}
 
+	int code_of(int key, int scancode = 0); // glfw's key in celosia::keys and the other way around, -1 when there's no match. see keys_glfw.cpp
+	int key_of(int code);
+
 	namespace x11 { // the compositor blurring the desktop behind the window (kwin), see blur_x11.cpp
 		bool blur_supported(GLFWwindow* window);
 		void* handle(GLFWwindow* window); // the HWND, or x11's Window. null on another platform
