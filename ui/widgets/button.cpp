@@ -14,8 +14,9 @@ static void draw(t_id id, const t_rect bb, const char* label, t_vec2 label_size,
 
     const bool pushed = held && hovered;
     const float press = celosia::style::fills::button ? celosia::animations::set(celosia::animations::key("button_held", id), held ? 1.f : 0.f, celosia::style::themes::active.color_speed) : 0.f;
-    if (!celosia::effects::draw(celosia::core::drawlist(), bb.min, bb.max, celosia::style::fills::button, { rounding, glow, press }))
-        celosia::widgets::render_frame_animated(id, bb.min, bb.max, look.fill.get(hovered, pushed), rounding);
+    const t_color fill = celosia::animations::set(celosia::animations::key("button_fill", id), look.fill.get(hovered, pushed).get(), celosia::style::themes::active.color_speed);
+    if (!celosia::effects::draw(celosia::core::drawlist(), bb.min, bb.max, celosia::style::fills::button, { rounding, glow, press, 1.f, fill }))
+        celosia::core::drawlist()->fill_rect(bb.min, bb.max, fill, rounding);
     if (edge)
         celosia::widgets::render_frame_border_animated(id, bb.min, bb.max, look.border.get(hovered, pushed), rounding);
     celosia::render::text::draw_aligned(celosia::core::drawlist(), bb.min + padding, bb.max - padding, t_vec2(0.5f, 0.5f), look.text, label, celosia::render::text::label_end(label), &label_size, &bb);

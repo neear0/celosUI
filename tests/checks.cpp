@@ -13,6 +13,7 @@
 #include <shaders/halves.h>
 #include <shaders/moving.h>
 #include <shaders/multiplied.h>
+#include <shaders/own.h>
 #include <shaders/plain.h>
 #include <shaders/probe.h>
 #include <shaders/shared.h>
@@ -1264,6 +1265,53 @@ static void between_pixels() { // where a shader's shape ends
     report("", covered(99, 0.f) && covered(100, 0.4f) && covered(101, 1.f) && covered(138, 1.f) && covered(139, 0.4f) && covered(140, 0.f), "a shader's shape has smooth edges between two pixels");
 }
 
+static void own_colors() { // effects::theme::own, tests/shaders/own.hlsl has nothing else
+    static bool shaded = false;
+    void (*all)() = [] {
+        const effects::t_fill own = shaded ? shaders::own{} : effects::t_fill();
+        const style::scoped buttons(style::fills::button, own), frames(style::fills::frame, own), accent(style::fills::accent, own);
+        static bool on = true, off = false;
+        static int picked = 1;
+        static float value = 0.6f;
+        static std::string text = "text";
+        const char* const names[] = { "One", "Two" };
+        core::set_cursor(t_vec2(40, 40));
+        widgets::button("Button");
+        {
+            const style::scoped red(style::themes::active.button.fill.idle, t_color(200, 30, 30)), other(style::themes::active.slider.fill, t_color(30, 200, 30));
+            widgets::button("Red one");
+            widgets::slider_float("Slider", &value, 0.f, 1.f, "%.1f");
+        }
+        widgets::toggle("On", &on);
+        widgets::toggle("Off", &off);
+        widgets::segmented("Choice", &picked, names, 2);
+        widgets::combo("Combo", &picked, names, 2);
+        widgets::text_box("Text", &text);
+        widgets::progress("Progress", 0.4f);
+    };
+    shaded = false;
+    const std::vector<unsigned char> usual = picture(all);
+    shaded = true;
+    const std::vector<unsigned char> filled = picture(all);
+    const size_t shaders = std::count_if(effects::commands.begin(), effects::commands.end(), [](const effects::t_command& command) { return command.shader == effects::find("own"); });
+    report("", shaders == 9 && different(usual, filled, 3) < 200, "a shader can have the color each widget has without it"); // only the ends of what's as round as can be aren't quite the same
+
+    const auto fills_with = [](effects::t_fill& kind, void (*items)(), t_vec4 color) {
+        const style::scoped look(kind, shaders::own{});
+        const style::scoped no_grain(style::window::noise, 0.f);
+        const std::vector<unsigned char> pixels = picture(items);
+        return is(pixels, 150, 120, lerp(background_color, color, color.w));
+    };
+    const auto& active = style::themes::active;
+    bool good = fills_with(style::fills::panel, [] { render::panel(core::drawlist(), t_vec2(100, 100), t_vec2(200, 140), t_color(200, 100, 50, 128), 4.f); }, t_color(200, 100, 50, 128));
+    good &= fills_with(style::fills::window, [] { render::background(); }, active.background.value);
+    good &= fills_with(style::fills::button, [] { effects::draw(core::drawlist(), t_vec2(100, 100), t_vec2(200, 140), style::fills::button); }, style::general::accent.value);
+    good &= fills_with(style::fills::button, [] { effects::draw(core::drawlist(), t_vec2(100, 100), t_vec2(200, 140), style::fills::button, { .color = t_color(0, 90, 180) }); }, t_color(0, 90, 180));
+    report("", good, "panels and the window too, and what an app draws says which one that is");
+    const effects::t_fill fill = shaders::own{};
+    report("", effects::value(fill, "base") == "own" && effects::as_code(shaders::plain{ .tint = effects::theme::own }) == "shaders::plain{ .tint = effects::theme::own }", "it has a name like the theme's colors");
+}
+
 static void lost_device() {
     std::vector<unsigned char> dots(32 * 32 * 4);
     for (size_t i = 0; i < dots.size(); i++)
@@ -1484,7 +1532,7 @@ static void shader_sources() { // debug builds read a shader's files again while
         same("code", now.main == text_in(std::filesystem::path(EDITED_SHADER).parent_path() / "shaders" / (name + "_main.hlsl")));
         count++;
     }
-    report("", count == 10 && wrong.empty(), "a shader that's read while the app runs is what the build made of it: " + (wrong.empty() ? std::to_string(count) + " are" : wrong));
+    report("", count == 11 && wrong.empty(), "a shader that's read while the app runs is what the build made of it: " + (wrong.empty() ? std::to_string(count) + " are" : wrong));
 
     // the same mistakes, and what it says about them
     const std::filesystem::path folder = std::filesystem::path(EDITED_SHADER).parent_path() / "mistakes_while_running";
@@ -5131,6 +5179,7 @@ int main(int argc, char** argv) {
     parameters_by_name();
     theme_shaders();
     between_pixels();
+    own_colors();
     shader_outside();
     if (!from_the_right) { // what's in a picture or a shader isn't mirrored
         shader_pictures();

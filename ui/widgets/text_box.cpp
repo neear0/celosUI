@@ -948,7 +948,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
 
     const style::t_look::t_text_box& look = style::themes::active.text_box;
     if (visible) { // under the scrollbar, so before what's hovered is known
-        const effects::t_shape shape = style::fills::frame ? effects::t_shape{ rounding, animations::get(animations::key("text_box_hover", id)), animations::get(animations::key("text_box_held", id)) } : effects::t_shape{};
+        const effects::t_shape shape = style::fills::frame ? effects::t_shape{ rounding, animations::get(animations::key("text_box_hover", id)), animations::get(animations::key("text_box_held", id)), 1.f, look.fill.get() } : effects::t_shape{};
         if (!effects::draw(core::drawlist(), frame.min, frame.max, style::fills::frame, shape))
             core::drawlist()->fill_rect(frame.min, frame.max, look.fill, rounding);
     }

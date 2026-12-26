@@ -51,7 +51,7 @@ endfunction()
 
 set(taken size mouse time rounding hovered held scale right_to_left from_edge image behind reach shader uses main files write floats images put_images parameters
     source_texture source_sampler behind_texture)
-set(theme_colors accent accent_end background panel text)
+set(theme_colors accent accent_end background own panel text)
 set(names "")    # of the parameters so far
 set(floats 16)   # those of effects::t_inputs come first
 set(padding 0)
@@ -172,7 +172,7 @@ while(next LESS file_count)
             elseif(cpp_value MATCHES "^float4[ \t]*[(]")
                 string(REPLACE "float4" "t_vec4" cpp_value "${cpp_value}")
             else()
-                mistake("${file}" ${at} "${parameter} can't be \"${value}\", a color is float4(red, green, blue, alpha) or one of the theme's: accent, accent_end, background, panel or text")
+                mistake("${file}" ${at} "${parameter} can't be \"${value}\", a color is float4(red, green, blue, alpha) or one of the theme's: accent, accent_end, background, panel or text, or own")
             endif()
         else()
             mistake("${file}" ${at} "${parameter} can't be a ${type}, the types are float, float2, float4, int, bool, color, pixels and image")

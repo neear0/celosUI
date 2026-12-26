@@ -26,6 +26,7 @@ namespace {
     struct t_group { // a shader that has its parameters from one line of the app's code
         const t_shader* shader;
         t_fill given;
+        t_vec4 own;                // what one has without it
         std::string place;         // which line that is, or what the theme calls it
         std::vector<t_rect> where; // in the window, none while it isn't there
         std::vector<t_row> rows;
@@ -36,6 +37,7 @@ namespace {
         const t_shader* shader;
         const t_fill* from;         // which of style::fills it's from, or something else
         t_fill given;               // the first one's. empty for one with its own main()
+        t_vec4 own;                 // effects::theme::own() of that one
         std::vector<t_rect> places; // in the window
     };
 
@@ -88,7 +90,7 @@ static void watch(const t_shader& shader, const t_fill* fill, const t_rect& plac
     if (shown_in != core::frame())
         shown.clear(), shown_in = core::frame();
     const auto same = std::find_if(shown.begin(), shown.end(), [&](const t_shown& other) { return other.shader == &shader && (!fill || same_line(other.given, *fill)); });
-    t_shown& all = same != shown.end() ? *same : shown.emplace_back(t_shown{ &shader, fill, fill ? *fill : t_fill() });
+    t_shown& all = same != shown.end() ? *same : shown.emplace_back(t_shown{ &shader, fill, fill ? *fill : t_fill(), effects::theme::own() });
     all.places.push_back(place);
 }
 
@@ -211,6 +213,7 @@ void t_shaders::look() { // at what the app's window has
             at->place = one.given.line > 0 ? std::string(file.substr(file.find_last_of("/\\") + 1)) + ", line " + std::to_string(one.given.line) : "";
         }
         at->given = one.given;
+        at->own = one.own;
         if (of_theme(*at))
             at->place = "the theme's " + std::string(one.given.file);
         at->where = one.places;
@@ -230,8 +233,8 @@ void t_shaders::look() { // at what the app's window has
             }
             else
                 row.now = other != tried.end() && std::find(other->which.begin(), other->which.end(), name) != other->which.end() ? effects::value(other->values, name) : row.start;
-            if (t_tone tone; row.parameter->type == effects::parameter_color && style::tones::read(tone, row.now))
-                row.color = tone.get();
+            if (t_tone tone; row.parameter->type == effects::parameter_color && (row.now == "own" || style::tones::read(tone, row.now)))
+                row.color = row.now == "own" ? group.own : t_vec4(tone.get());
             else if (const size_t second = row.now.find(' '); second != row.now.npos)
                 read_number(std::string_view(row.now).substr(0, second), &row.numbers[0]), read_number(std::string_view(row.now).substr(second + 1), &row.numbers[1]);
             else
@@ -313,7 +316,7 @@ void t_shaders::color(t_group& group, t_row& row) {
     int picked = -1;
     for (int i = 0; i < count(colors); i++) {
         const tools::t_there there;
-        colors[i] = { effects::theme::all[i].name, effects::theme::all[i].color() };
+        colors[i] = { effects::theme::all[i].name, effects::theme::all[i].color == effects::theme::own ? t_color(group.own) : effects::theme::all[i].color() };
         picked = row.now == colors[i].name ? i : picked;
     }
     if (const int clicked = tools::theme_colors(colors, picked); clicked >= 0)
@@ -333,7 +336,7 @@ void t_shaders::text(t_group& group, t_row& row) {
     const bool typed = widgets::text_box("##text", &row.typed);
     accessibility::name(row.parameter->name);
     if (row.parameter->type == effects::parameter_color)
-        widgets::tooltip("#RRGGBB, #RRGGBBAA or one of the theme's: accent, accent_end, background, panel or text");
+        widgets::tooltip("#RRGGBB, #RRGGBBAA or one of the theme's: accent, accent_end, background, panel or text. own is what it has without the shader");
     if (typed)
         change(group, row, row.typed);
 }

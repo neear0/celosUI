@@ -15,7 +15,7 @@ static void tab_style(t_id id, const t_rect bb, const char* label, t_vec2 label_
 
     if (celosia::style::fills::tab) {
         const float hover = celosia::animations::set(celosia::animations::key("tab_hover", id), hovered ? 1.f : 0.f, celosia::style::themes::active.color_speed);
-        celosia::effects::draw(celosia::core::drawlist(), bb.min, bb.max, celosia::style::fills::tab, { rounding, hover, glow });
+        celosia::effects::draw(celosia::core::drawlist(), bb.min, bb.max, celosia::style::fills::tab, { rounding, hover, glow, 1.f, t_color(0, 0, 0, 0) }); // it's see-through by itself
     }
     if (edge)
         celosia::widgets::render_frame_border_animated(id, bb.min, bb.max, active ? look.border_active : look.border.get(hovered, held && hovered), rounding);

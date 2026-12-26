@@ -45,7 +45,7 @@ bool celosia::widgets::toggle(const char* label, bool* v) {
     if (celosia::style::fills::accent) { // fades in over the faint track
         drawlist->fill_rect(track.min, track.max, t_color(off_track), radius);
         if (on > 0.01f)
-            celosia::effects::draw(drawlist, track.min, track.max, celosia::style::fills::accent, { radius, hover, held ? 1.f : 0.f, on });
+            celosia::effects::draw(drawlist, track.min, track.max, celosia::style::fills::accent, { radius, hover, held ? 1.f : 0.f, on, look.track_on.get() });
     }
     else
         drawlist->fill_rect(track.min, track.max, t_color(lerp(off_track, look.track_on.get(), on)), radius);

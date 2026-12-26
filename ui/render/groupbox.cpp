@@ -57,7 +57,7 @@ void celosia::render::groupbox::body(t_drawlist* drawlist, const t_vec2 offset, 
 		effects::gradient(drawlist, t_vec2(offset.x, offset.y + height - 2.f * style::scale), t_vec2(offset_max.x, offset.y + height), a, b); // underline
 		break;
 	case style::groupbox::full:
-		if (!effects::draw(drawlist, offset, t_vec2(offset_max.x, offset.y + height), style::fills::title, { (float)style::general::rounding }))
+		if (!effects::draw(drawlist, offset, t_vec2(offset_max.x, offset.y + height), style::fills::title, { .rounding = (float)style::general::rounding, .color = a }))
 			effects::gradient(drawlist, offset, t_vec2(offset_max.x, offset.y + height), a, b, (float)style::general::rounding, 0.f, look.slide); // slowly slides back and forth
 
 		const float text_color_goal = style::themes::text_on(lerp(a.value, b.value, 0.5f * style::themes::active.effects.gradient)).value.x; // against the middle of the bar's gradient

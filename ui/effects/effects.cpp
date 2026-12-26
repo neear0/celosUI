@@ -38,6 +38,12 @@ float celosia::effects::to_pixels(float size) {
 t_color celosia::effects::theme::accent() { return style::general::accent; }
 t_color celosia::effects::theme::accent_end() { return style::themes::rgb_accent(style::general::accent); }
 t_color celosia::effects::theme::background() { return style::themes::active.background; }
+static std::optional<t_color> own_color;
+struct t_own { // theme::own() while there's one of these
+    t_own(const celosia::effects::t_shape& shape) { own_color = shape.color.get(); }
+    ~t_own() { own_color.reset(); }
+};
+t_color celosia::effects::theme::own() { return own_color.value_or(accent()); }
 t_color celosia::effects::theme::panel() { return style::themes::active.background_darker; }
 t_color celosia::effects::theme::text() { return style::themes::active.text; }
 
@@ -256,6 +262,7 @@ static bool add_command(const celosia::effects::t_fill& fill, t_vec2 min, t_vec2
 }
 
 bool celosia::effects::draw(t_drawlist* drawlist, t_vec2 min, t_vec2 max, const t_fill& given, const t_shape& shape) {
+    const t_own own(shape);
     const t_fill& fill = looked_at(drawlist, min, max, given);
     if (!add_command(fill, min, max, shape, false))
         return false;
@@ -278,6 +285,7 @@ bool celosia::effects::draw(t_drawlist* drawlist, t_vec2 min, t_vec2 max, const 
 }
 
 bool celosia::effects::begin(t_drawlist* drawlist, t_vec2 min, t_vec2 max, const t_fill& fill, const t_shape& shape) {
+    const t_own own(shape);
     const bool can = add_command(looked_at(drawlist, min, max, fill), min, max, shape, true);
     open.push_back({ drawlist, can ? (int)commands.size() - 1 : -1 });
     if (can)
