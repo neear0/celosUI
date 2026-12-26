@@ -568,7 +568,7 @@ static void several_windows(const t_rect& rect) { // the first one is there
     windows::open("Third", t_vec2(320.f, 200.f), [] {});
     run([] { return windows::state("Second") && windows::state("Third"); });
     const float down = whole(style::titlebar::height);
-    report(close_to(rect_of("Second"), before) && close_to(rect_of("Third").min, before.min + t_vec2(down, down)), "one that would open right over another goes a little further down");
+    report(run([&] { return close_to(rect_of("Second"), before) && close_to(rect_of("Third").min, before.min + t_vec2(down, down)); }), "one that would open right over another goes a little further down");
     windows::close("Second");
     windows::close("Third");
     settle();
