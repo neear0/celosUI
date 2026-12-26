@@ -37,7 +37,7 @@ static bool start(const std::wstring& what) {
     return true;
 }
 
-static bool show(const std::filesystem::path& path) {
+static bool manager_shows(const std::filesystem::path& path) {
     in_the_background([path] {
         PIDLIST_ABSOLUTE const item = ILCreateFromPathW(path.c_str());
         const bool shown = item && SUCCEEDED(SHOpenFolderAndSelectItems(item, 0, nullptr, 0));
@@ -85,7 +85,7 @@ static void take(t_message& message) {
         start(folder);
 }
 
-static bool show(const std::filesystem::path& path) {
+static bool manager_shows(const std::filesystem::path& path) {
     t_connection* const desktop = celosia_glfw::desktop::connection();
     if (!desktop)
         return start(utf8_of(path.parent_path()));
@@ -157,5 +157,5 @@ bool celosia::platform::show_in_folder(std::string_view path) {
     if (!file.has_filename() && file != file.root_path()) // "/a/folder/" is it in /a
         file = file.parent_path();
     shown_path = utf8_of(file);
-    return !native_window() || show(file);
+    return !native_window() || manager_shows(file);
 }

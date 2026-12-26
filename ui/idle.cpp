@@ -1,4 +1,5 @@
 #include "ui.h"
+#include <algorithm>
 
 // drawing only when there's something new to show. every frame is still built, but one that comes out the same as the last
 // isn't given to the gpu (see changes.cpp), and once a few in a row did with nothing easing the window waits for an event
@@ -39,7 +40,16 @@ void celosia::ui::follow_title() {
         platform::set_title(titled.c_str());
 }
 
+static std::vector<void (*)()> parts;
+
+void celosia::ui::after_frames(void (*f)()) {
+    if (std::find(parts.begin(), parts.end(), f) == parts.end())
+        parts.push_back(f);
+}
+
 void celosia::ui::show(bool draw) {
+    for (void (*const f)() : parts)
+        f();
     if (cursor != cursor_shown)
         platform::set_cursor(cursor_shown = cursor);
     follow_title();
@@ -53,7 +63,7 @@ void celosia::ui::show(bool draw) {
     change_in_next = FLT_MAX;
     built = std::chrono::steady_clock::now();
     waits = wait_time() > 0.f;
-    presented = draw && !core::changes::undrawn.empty();
+    presented = draw && !core::changes::undrawn.empty() && !platform::hidden(); // hide() may be called in the frame
     if (core::costs::counting)
         core::costs::compared(changed, presented);
     if (presented) {

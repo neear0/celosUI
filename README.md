@@ -367,6 +367,18 @@ celosia::platform::on_message = [](unsigned int message, uintptr_t w_param, intp
 
 `-DCELOSUI_WINDOW_TESTS=ON` builds a test that opens a real window and takes the mouse for a few seconds.
 
+### Closing and hiding it
+An app that would lose something says so in every frame. Its window stays open then, and it hears that the user wants to close it:
+```cpp
+if (platform::stay_open(note.changed()))
+    dialog::open("Close without saving?");
+if (dialog::confirm("Close without saving?", "What you wrote is lost then.", "Close"))
+    platform::close();
+```
+However they do that: with the titlebar's button, in the taskbar, with alt+F4 or by shutting down Windows. Each window of an app has its own answer.
+
+`platform::hide()` takes the window off the screen and out of the taskbar, `show()` brings it back in front of the others, where it was. The app goes on meanwhile. Its UI is still built ten times a second for whatever it does, but nothing is drawn. `platform::attention()` has its button in the taskbar stand out until the user looks at it, for something less than a notification.
+
 ### More windows
 Another one is a call, `platform::poll()` shows it from then on. What draws it is like the function `ui::render()` gets:
 ```cpp

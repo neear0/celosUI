@@ -315,6 +315,16 @@ bool testing::t_app::pick(std::string_view name, const std::vector<std::string>&
     return true;
 }
 
+bool testing::t_app::close() {
+    bool closes = false;
+    use([&closes] {
+        platform::ask_to_close();
+        closes = platform::closed();
+    });
+    first().settle();
+    return closes;
+}
+
 static given::t_offer offer_of(const testing::t_things& things) {
     given::t_offer out = { .paths = things.paths, .text = !things.paths.empty() };
     if (!things.contents.empty())

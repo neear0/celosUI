@@ -237,6 +237,7 @@ namespace celosia {
 		// for begin(), end(), poll() and the platform
 		void show(bool draw = true);     // draw false only looks whether it changed
 		void follow_title();             // tells the system when variables::title changed, show() does it every frame
+		void after_frames(void (*f)());  // f is called after every frame that was built, by parts of celosui that an app may not have
 		inline thread_local bool its_thread = false; // this is the one that frames are built on
 		float wait_time();               // how long it may wait for an event, 0 for not at all
 		float due_in(float frame_time, bool came); // seconds until the next frame should be built, came: something came in for the window. one that wasn't drawn takes as long as the display's
@@ -390,7 +391,15 @@ namespace celosia {
 		void restore();    // from full screen to what it was before, from maximized to its own size
 		void minimize();   // while it is display_size() is 0
 		void focus();      // in front of the others and with the keyboard, when the system lets it
-		void close();      // poll() returns false, like when the user closes it
+		void hide();       // it isn't on the screen anymore nor in the taskbar, and neither are the windows that stay above it. the app goes on, see tray()
+		void show();       // it is again, and in front. focus() does that too
+		bool hidden();
+		void close();      // poll() returns false
+		void ask_to_close(); // close(), unless stay_open() has something to say or it's only hidden, see tray(). the titlebar's button does this, and the user in the taskbar
+		// call it in every frame with whether something would be lost. true when the user wants to close the window, which stays open then:
+		//   if (platform::stay_open(unsaved)) dialog::open("Close without saving?");
+		//   if (dialog::confirm("Close without saving?", "What you wrote is lost then.", "Close")) platform::close();
+		bool stay_open(bool stays);
 
 		// a rectangle on the screen, under the window and over all others, that the mouse goes through: where the window goes when it's
 		// let go, see window::drag() and t_look::t_snap. the next call replaces it, opacity 0 takes it away. on linux it's only the border without a compositor
@@ -416,6 +425,7 @@ namespace celosia {
 		inline bool low_latency = true;
 		inline bool topmost = true; // the window stays above others, set it before create()
 		void bring_to_top();        // above other topmost windows that opened since. on windows that happens by itself when another window comes to the front
+		void attention();           // the window's button in the taskbar stands out until the user looks at it
 
 		std::string clipboard(); // the text in it, utf-8
 		void set_clipboard(const std::string& text);
@@ -465,12 +475,17 @@ namespace celosia {
 		// for poll(), and windows::open()
 		bool on_screen();           // false when it's drawn off-screen
 		float zoom();               // how much larger than the monitor's scale the ui is, style::set_scale() can make it so
-		bool closed();              // by the user, or close()
+		bool closed();              // by close()
+		bool stays();               // stay_open() says so
+		inline bool (*close_hides)() = nullptr; // tray()'s, the user closing the first window only hides it
 		float frame_time();         // how long the monitor shows a frame, in seconds
 		bool ready(float seconds);  // the last frame is on screen and the next can be drawn, waits for that as long. one that takes longer than a tenth of a second isn't waited for: a window that's covered may never show it. see low_latency
 		void handle_events(float seconds); // of all windows, waits for one as long
 		bool open_window(const char* title, t_vec2 pos, t_vec2 size, float zoom, bool apart, ui::t_state* state); // another one, for that state, which is the one being worked with. see windows::t_options. off-screen it's another image
 		void close_window();        // what open_window() made
+		void set_shown(bool shown); // for hide() and show(), of the one that's worked with. it comes back along with its next frame, in front
+		void at_end(void (*f)());   // destroy() calls it, for parts of celosui that an app may not have
+		void end_parts();
 		void set_title(const char* title); // the system's name for it, see variables::title
 
 		// renderer side of that
@@ -522,6 +537,7 @@ namespace celosia {
 		// for tests and the platform
 		ui::t_state* state(std::string_view title); // its ui, for ui::within and ui::meanwhile. null when it isn't open
 		bool step(bool draw = true); // a frame of each of them, see ui::show(). true when nothing moves in any of them
+		void start();       // for platform::create(), nothing is left of what was done to the one before
 		void destroy();     // all of them, platform::destroy() calls it
 		void each(const std::function<void()>& f); // calls f for every window that's there, with its ui being the one that's worked with
 		void happened();    // something came in for the one that's worked with, its next frame doesn't wait

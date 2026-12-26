@@ -233,10 +233,22 @@ static LRESULT WINAPI wnd_proc(HWND hwnd, UINT msg, WPARAM w_param, LPARAM l_par
         if (dropped)
             dropped(hwnd, (HDROP)w_param);
         return 0;
-    case WM_CLOSE: case WM_DESTROY: // the first is only a request, platform::poll() goes on from there
-        if (msg == WM_DESTROY && goes)
+    case WM_CLOSE:
+        celosia::platform::ask_to_close();
+        return 0;
+    case WM_QUERYENDSESSION: // windows wants to shut down. it asks the user what to do about an app that says no
+        if (!celosia::platform::stays())
+            return TRUE;
+        celosia::platform::ask_to_close();
+        return FALSE;
+    case WM_ENDSESSION:
+        if (w_param) // otherwise it doesn't after all
+            celosia::platform::close();
+        return 0;
+    case WM_DESTROY:
+        if (goes)
             goes(hwnd);
-        closed();
+        celosia::platform::close();
         return 0;
     }
     return ::DefWindowProcW(hwnd, msg, w_param, l_param);

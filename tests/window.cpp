@@ -1267,6 +1267,56 @@ static void screen_readers(const t_rect& rect) { // like orca, see screen_reader
 }
 #endif
 
+static int told = 0; // how often the user wanted to close it
+static void draw_outside() {
+    draw();
+    if (platform::stay_open(true))
+        told++;
+}
+
+static void going_away(const t_rect& rect) {
+    platform::set_window_rect(rect);
+    settle();
+    platform::hide();
+    report(run([] { return !shows(); }) && platform::hidden() && !run(shows, 0.5f), "a hidden window isn't on the screen, and the app goes on");
+    platform::minimize();
+    platform::set_title("It's hidden");
+    report(!run(shows, 0.3f), "whatever is done to it");
+    platform::set_title("CelosUI window checks");
+    platform::show();
+    report(run([] { return shows() && input::focused(); }) && !platform::hidden() && run([&] { return is(platform::window_normal) && close_to(platform::window_rect(), rect); }), "it comes back where it was, with the keyboard");
+    platform::hide();
+    run([] { return !shows(); });
+    platform::focus();
+    report(run([] { return shows() && input::focused(); }), "bringing it to the front does it too");
+    settle();
+
+    const float size = whole(style::titlebar::button_size), gap = whole((style::titlebar::height - size) * 0.5f);
+    const t_vec2 close_button(rect.max.x - gap - size * 0.5f, rect.min.y + gap + size * 0.5f);
+    shown = draw_outside;
+    told = 0;
+    settle();
+    click(close_button);
+    report(run([] { return told == 1; }) && platform::poll() && shows(), "a window that has something to lose stays open, and hears that the user wants to close it");
+#ifdef _WIN32
+    PostMessageW((HWND)platform::native_window(), WM_CLOSE, 0, 0);
+    report(run([] { return told == 2; }) && SendMessageW((HWND)platform::native_window(), WM_QUERYENDSESSION, 0, 0) == FALSE && run([] { return told == 3; }), "also from the taskbar, or when windows shuts down");
+#else
+    XEvent closes = {};
+    closes.xclient.type = ClientMessage;
+    closes.xclient.window = (Window)platform::native_window();
+    closes.xclient.message_type = XInternAtom(display, "WM_PROTOCOLS", False);
+    closes.xclient.format = 32;
+    closes.xclient.data.l[0] = (long)XInternAtom(display, "WM_DELETE_WINDOW", False);
+    XSendEvent(display, closes.xclient.window, False, NoEventMask, &closes);
+    XFlush(display);
+    report(run([] { return told == 2; }), "also from the taskbar");
+#endif
+
+    shown = draw;
+    settle();
+}
+
 int main() {
 #ifdef _WIN32
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -1603,6 +1653,7 @@ int main() {
 
     links(rect);
     pictures_from_files(rect);
+    going_away(rect);
 #ifdef _WIN32
     typing(rect);
     files_to_pick(rect);
