@@ -548,7 +548,7 @@ void t_browser::list() {
     else
         core::layout(t_vec2(1.f, height * rows.size()));
     if (show_at && at >= 0)
-        surface->scroll_target = clamp(surface->scroll_target, larger(height * (at + 1) - view, 0.f), height * at);
+        surface->scroll_target = clamp(surface->scroll_target, (double)larger(height * (at + 1) - view, 0.f), (double)(height * at));
     show_at = false;
     scroll_area::end();
 }

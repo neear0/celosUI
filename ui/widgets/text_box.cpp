@@ -1115,8 +1115,8 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         }
         else if (state.moved == ui::time) {
             const float top = line * line_height, height = surface->size.y - padding.y * 2.f;
-            surface->scroll_max = larger(0.f, state.lines.size() * line_height - height); // a line that was just added is part of it
-            surface->scroll_target = clamp(clamp(surface->scroll_target, top + line_height - height, top), 0.f, surface->scroll_max);
+            surface->scroll_max = larger(0.0, (double)(state.lines.size() * line_height - height)); // a line that was just added is part of it
+            surface->scroll_target = clamp(clamp(surface->scroll_target, (double)(top + line_height - height), (double)top), 0.0, surface->scroll_max);
         }
         const t_vec2 pos(whole(text_min.x + x - state.scroll), text_min.y + line * line_height);
         cursor_rect = t_rect(pos, pos + t_vec2(cursor_width, line_height));

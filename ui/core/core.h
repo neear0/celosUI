@@ -61,6 +61,7 @@ namespace celosia::core {
 	t_drawlist* drawlist();
 	t_vec2 cursor();
 	void set_cursor(t_vec2 local); // from the surface's top left, scrolled along with its content
+	void set_cursor(float x, double y); // the same, for what's so far down that a float would miss it
 	void same_line(float spacing = -1.f); // spacing -1 is style::general::spacing.x
 	t_vec2 available();  // from the cursor to the right and bottom of the surface's content
 	t_vec2 room();       // the same without the margin a groupbox keeps on its right, for what's as wide as it can be
@@ -161,10 +162,12 @@ namespace celosia::core {
 		t_rect work;         // where its content goes
 		float item_width = 0.f;
 
-		// scrolling, vertical only. content is what last frame's items took up
-		t_vec2 content;
-		float scroll = 0.f, scroll_max = 0.f;
-		float scroll_target = 0.f, scroll_eased = 0.f; // where it's heading and where it is on the way
+		// scrolling, vertical only. content is what last frame's items took up. in doubles, because 16 million pixels down a float only has every other one
+		float content_width = 0.f;
+		double content_height = 0.0;
+		bool content_known = false; // it came with begin_surface()
+		double scroll = 0.0, scroll_max = 0.0;
+		double scroll_target = 0.0, scroll_eased = 0.0; // where it's heading and where it is on the way
 		bool sent = false;   // by show(), this frame
 		float scale = 0.f;   // style::scale when it was begun last
 		bool scrollbar = false;
@@ -184,7 +187,8 @@ namespace celosia::core {
 	t_surface* surface();          // the one being filled
 	t_rect clip_in_window(const t_surface* surface); // its clip, where that is in the window
 	t_surface* find(t_id id);   // a surface by id, null when there's none
-	t_surface* begin_surface(t_id id, t_surface::e_kind kind, t_vec2 pos, t_vec2 size, t_vec2 padding, float content = -1.f); // content: how tall what's in it is going to be, when that's known before it's there. otherwise it's as tall as last frame
+	double content_top(const t_surface* surface); // where in the window what's in it begins, exactly however far it's scrolled
+	t_surface* begin_surface(t_id id, t_surface::e_kind kind, t_vec2 pos, t_vec2 size, t_vec2 padding, double content = -1.0); // content: how tall what's in it is going to be, when that's known before it's there. otherwise it's as tall as last frame
 	void end_surface();
 	// what's added up to end_measure() only takes up room, on a surface like the one being filled: nothing is drawn, nothing
 	// can be used and nothing is remembered of it. see layout::measure()

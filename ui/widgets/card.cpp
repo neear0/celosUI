@@ -66,7 +66,7 @@ int celosia::widgets::ask(const char* label, const char* const answers[], int co
         }
         if (content) {
             (*content)();
-            core::set_cursor(core::cursor() - core::surface()->pos + t_vec2(0.f, core::surface()->scroll + whole(style::general::spacing.y)));
+            core::set_cursor(core::cursor() - core::surface()->pos + t_vec2(0.f, (float)core::surface()->scroll + whole(style::general::spacing.y)));
         }
 
         const widgets::disabled off(left > 0.f);

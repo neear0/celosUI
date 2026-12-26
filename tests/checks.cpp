@@ -406,6 +406,42 @@ static void paging() { // page up, page down, home and end. long_lists() has the
     report("", went == "60 70 60 100 0 60 70 60 100 0 60 70 60 60 60 ", "they move a slider, a knob of an app's own and a number, whose text has home and end: " + went);
 }
 
+static void very_long_lists() { // so far down that a float only has every fourth pixel
+    constexpr int count = 2000000;
+    const float height = 29.f, gap = style::general::spacing.y;
+    std::vector<std::pair<int, t_rect>> drawn;
+    t_id area = 0;
+    const t_ui items = [&] {
+        drawn.clear();
+        scroll_area::begin("area", t_vec2(200.f, 300.f));
+        area = core::surface()->id;
+        core::layout(t_vec2(10.f, 13.f)); // the list isn't the first thing in there
+        widgets::list("rows", count, [&](int i) {
+            const t_rect rect(core::cursor(), core::cursor() + t_vec2(150.f, height - gap));
+            core::layout(rect);
+            if (core::add(rect, core::id("row")))
+                drawn.push_back({ i, rect });
+        });
+        scroll_area::end();
+    };
+    frame(items);
+    frame(items);
+    core::t_surface* const s = core::find(area);
+    int wrong = 0;
+    for (int i = 0; i < 60; i++) {
+        s->scroll_target = s->scroll_eased = 48000000.0 + i;
+        frame(items);
+        for (const auto& [row, rect] : drawn)
+            wrong += rect.min.y != (float)(s->pos.y + 13.0 + gap + (double)row * height - 48000000.0 - i);
+    }
+    report("", drawn.size() > 9 && wrong == 0, "a list of 2,000,000 rows is exact however far down it is");
+    s->scroll_target = 1e12;
+    for (int i = 0; i < 90; i++)
+        frame(items);
+    const double end = 13.0 + gap + (double)count * height - gap;
+    report("", drawn.back().first == count - 1 && drawn.back().second.max.y == s->clip.max.y && s->content_height == end && s->scroll == s->scroll_max, "and ends where the area does");
+}
+
 static void long_lists() {
     std::vector<float> heights(100000);
     for (size_t i = 0; i < heights.size(); i++)
@@ -2423,7 +2459,7 @@ static void growing() { // a text area that gets taller with its text
         core::set_cursor(t_vec2(410, 10));
         core::push_id(--made);
         widgets::text_area("##unchanged", &unchanged, rows, { .width = both_width });
-        needed = (int)(lines_of(core::last.id)->content.y / core::font_size() + 0.5f);
+        needed = (int)(lines_of(core::last.id)->content_height / core::font_size() + 0.5f);
         core::pop_id();
     };
     const auto all_fit = [&] { // no line goes on past its end, under a scrollbar for example
@@ -5172,6 +5208,7 @@ int main(int argc, char** argv) {
     keyboard();
     paging();
     long_lists();
+    very_long_lists();
     names();
     text();
     find_shader();
