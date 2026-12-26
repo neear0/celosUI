@@ -167,6 +167,7 @@ set(celosui_sources
     ui/style/theme_file.cpp
     ui/style/theme_setup.cpp
     ui/style/tokens.cpp
+    ui/system/app.cpp
     ui/system/files.cpp
     ui/system/folders.cpp
     ui/system/file_window.cpp
@@ -235,6 +236,7 @@ if(CELOSUI_PLATFORM STREQUAL "win32")
         ui/win32/effects_d3d11.cpp
         ui/win32/file_dialog.cpp
         ui/win32/given_win32.cpp
+        ui/win32/icons.cpp
         ui/win32/platform_win32.cpp
         ui/win32/preview.cpp
         ui/win32/renderer_d3d11.cpp

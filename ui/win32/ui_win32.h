@@ -25,6 +25,11 @@ namespace celosia_win32 {
 	std::wstring wide(std::string_view text); // windows' own text is utf-16
 	std::string narrow(const wchar_t* text, int length = -1); // -1: up to the zero
 
+	// windows' own kind of icon, whoever gets one destroys it. see icons.cpp
+	HICON as_icon(const celosia::platform::t_icon& picture, int size); // null when it's empty
+	HICON own_icon(int size); // the .exe's, null when it has none
+	celosia::platform::t_icon picture_of(HICON icon); // empty when there's none
+
 	namespace d3d {
 		inline ID3D11Device* device;
 		inline ID3D11DeviceContext* device_context;

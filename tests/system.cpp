@@ -516,6 +516,17 @@ static void calls() { // from other threads
     check(called == 11 && app.has("Called 11"), "what that calls for comes before the next one");
 }
 
+static void icons() {
+    using t_bytes = std::vector<unsigned char>;
+    const platform::t_icon icon({ 255, 0, 0, 255, 0, 0, 255, 255, 0, 255, 0, 0, 255, 255, 255, 255 }, 2, 2);
+    const platform::t_icon tiny = icon.sized(1), same = icon.sized(2), large = icon.sized(64);
+    check(tiny.width == 1 && tiny.height == 1 && tiny.rgba == t_bytes { 170, 85, 170, 191 }, "a smaller icon is the average of the larger one, without what can't be seen of it");
+    check(same.rgba == t_bytes { 255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 0, 0, 255, 255, 255, 255 } && large.width == 2, "it's never larger than its picture");
+    const platform::t_icon wide = platform::t_icon(t_bytes(4 * 2 * 4, 255), 4, 2).sized(4);
+    check(wide.width == 4 && wide.height == 4 && wide.rgba[3] == 0 && wide.rgba[4 * 4 + 3] == 255 && wide.rgba[3 * 4 * 4 + 3] == 0, "one that's wider than high is in the middle of a square");
+    check(platform::t_icon().sized(16).rgba.empty() && platform::t_icon((const unsigned char*)"no picture", 10).sized(16).rgba.empty(), "and none stays none");
+}
+
 static bool unsaved;
 
 static void closing() {
@@ -578,6 +589,7 @@ int main(int argc, char** argv) {
     given_files();
     addresses();
     calls();
+    icons();
     closing();
     return testing::finish();
 }

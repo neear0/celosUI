@@ -242,7 +242,7 @@ Where things are:
 * `ui/win32/` and `ui/glfw/`: the two platform layers (window, device, textures, effects)
 * `ui/shaders/`: the effect shaders
 * `ui/resources/`: fonts compiled into the binary, drawing their characters, loading images and pictures
-* `ui/system/`: picking files, and those that are dropped and pasted
+* `ui/system/`: picking files, those that are dropped and pasted, the app's name and icon
 * `cmake/`: `celosui_add_shader()`
 * `examples/demo/`: the demo, `examples/chat/`: a chat that's made up, `examples/shaders/`: the shader gallery, `examples/custom/`: a look of its own, `examples/widgets/`: menus, dialogs, toasts and the like, `examples/own_widgets/`: widgets made by an app, `examples/windows/`: more than one window, `examples/markdown/`: a Markdown file, `examples/pictures/`: a folder full of photos, `examples/testing/`: a form and its test
 * `tests/` and `benchmark/`
@@ -350,12 +350,17 @@ It works in rows, lists, popups and disabled scopes like the built-in ones.
 Sizes you draw with are times `style::scale`. `examples/own_widgets/` (`build/celos_own`) has this lamp, a line of values, a rating with stars and a knob, with their test. What `custom()` is made of is in `core/core.h`, for widgets with more than one part like the color picker.
 
 ## The window
-`platform::create()` opens it. Set these before, they're off by default:
+`platform::create()` opens it. Set what you want of these before:
 ```cpp
-celosia::platform::resizable = true;                  // by its edges, and a double click on the titlebar maximizes it
-celosia::style::titlebar::buttons = true;             // minimize, maximize and close
-celosia::platform::min_size = { 600.f, 420.f };   // the user can't make it smaller
+celosia::platform::resizable = true;                         // by its edges, and a double click on the titlebar maximizes it
+celosia::style::titlebar::buttons = true;                    // minimize, maximize and close
+celosia::platform::min_size = { 600.f, 420.f };              // the user can't make it smaller
+celosia::platform::app_name = "Celos";                       // what the system calls the app, the window's title without it
+celosia::platform::app_id = "com.example.celos";             // and what tells it from others. on linux its .desktop file is called that
+celosia::platform::set_icon({ logo_png, sizeof(logo_png) }); // a png that's compiled in, see Fonts and images
 ```
+The icon is the one in the taskbar and when switching between windows. One with 256 x 256 pixels is enough for all of them, and it can be another one at any time. On Windows it's the one in the `.exe` without it, which is also what Explorer shows.
+
 `ui::size` is the window's size, use it to lay out the window and it follows when the user resizes it. Setting it resizes the window. `platform::maximize()`, `fullscreen()`, `minimize()` and `restore()` do what they say, `window_state()` tells which it is, and `close()` ends the loop. Pulling a maximized window down brings its own size back under the mouse. Dropped at the edge of the screen a resizable window fills that half, in a corner a quarter and at the top all of it. A preview shows where before it's let go, `snap` in the theme is how that looks. `platform::snapping = false` turns both off. On Linux most desktops move the window themselves once the user pulls it, GNOME, KDE and Xfce for example, so it snaps there like every other window. Win+arrow works on Windows too, and on Windows 11 the maximize button has the system's layouts (for a button of your own, say where it is in `platform::maximize_button` every frame). Moved to a monitor with another DPI, the window and everything in it is scaled for that one (on Linux X11 has one scale for all of them).
 
 On Windows `platform::on_message` gets every message of the app's windows before CelosUI does, for hotkeys, a tray icon and the like, and `platform::native_window()` is the `HWND` of the one it's for:

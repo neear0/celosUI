@@ -136,7 +136,28 @@ static void follow_blur() { // 4 is acrylic blur behind the window, 0 turns it o
     blurred = now;
 }
 
+static void wear(WPARAM which, HICON icon) {
+    if (const HICON before = (HICON)SendMessageW(hwnd, WM_SETICON, which, (LPARAM)icon))
+        DestroyIcon(before);
+}
+
+static void wear_icon() { // in the taskbar, and when the user goes through the windows
+    const auto as_large_as = [](int metric) {
+        const int size = GetSystemMetricsForDpi(metric, window_dpi);
+        return celosia::platform::icon.rgba.empty() ? celosia_win32::own_icon(size) : celosia_win32::as_icon(celosia::platform::icon, size);
+    };
+    wear(ICON_BIG, as_large_as(SM_CXICON));
+    wear(ICON_SMALL, as_large_as(SM_CXSMICON));
+}
+
+void celosia::platform::set_icon(const t_icon& to) {
+    icon = to;
+    if (on_screen())
+        windows::each([] { wear_icon(); });
+}
+
 static void finish_window() {
+    wear_icon();
     if (!composed)
         celosia_win32::window::enable_transparency(hwnd);
     follow_blur();
@@ -183,6 +204,7 @@ static void CALLBACK other_in_front(HWINEVENTHOOK, DWORD, HWND window, LONG, LON
 
 bool celosia::platform::create(const char* title, t_vec2 pos, t_vec2 size) {
     windows::start();
+    opened_as = title;
     if (!celosia_win32::d3d::create_device(true) || !create_window(title, pos, size, 1.f, nullptr, nullptr) || !create_renderer()) {
         destroy(); // undoes whatever got made so far
         return false;
@@ -241,6 +263,8 @@ void celosia::platform::close_window() {
         return;
     show_preview({}); // it may be held somewhere
     celosia_win32::ui_automation::destroy(hwnd);
+    wear(ICON_BIG, nullptr);
+    wear(ICON_SMALL, nullptr);
     std::erase(opened, hwnd);
     celosia_win32::window::destroy(hwnd);
     hwnd = nullptr;
