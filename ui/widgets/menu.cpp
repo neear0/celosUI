@@ -78,6 +78,20 @@ static t_row row(const char* label, const char* right, bool checked, bool arrow,
     return out;
 }
 
+static bool write_down(const char* label, const char* shortcut, bool checked, bool enabled, bool opens) { // for a menu of the system's. no label is a separator
+    using namespace celosia;
+    menu::t_outside& to = *menu::outside;
+    const t_id in = to.inside[to.level], id = label ? hash(label, in) : hash_number((uint32_t)++to.lines, in);
+    enabled &= !core::disabled;
+    const uint32_t state = (uint32_t)to.level << 4 | (uint32_t)opens << 3 | (uint32_t)!label << 2 | (uint32_t)enabled << 1 | (uint32_t)checked;
+    to.all = hash_number(state, hash(shortcut ? shortcut : "", hash_number(id, to.all)));
+    if (to.entries)
+        to.entries->push_back({ label ? std::string(label, render::text::label_end(label)) : "", shortcut ? shortcut : "", id, to.level, checked, enabled, !label, opens });
+    if (opens && to.level + 1 < count(to.inside))
+        to.inside[++to.level] = id;
+    return id == to.picked && enabled;
+}
+
 void celosia::menu::open(const char* label) { core::open_popup(core::id(label)); }
 
 bool celosia::menu::begin(const char* label) {
@@ -100,6 +114,8 @@ bool celosia::menu::context(const char* label) {
 }
 
 bool celosia::menu::item(const char* label, const char* shortcut, bool checked, bool enabled) {
+    if (outside)
+        return write_down(label, shortcut, checked, enabled, false);
     const widgets::disabled off(!enabled);
     const t_row r = row(label, shortcut, checked, false, false);
     if (r.hovered && core::popup_count() > core::popup_level() && rested(r.id)) // away from an open sub menu
@@ -110,6 +126,11 @@ bool celosia::menu::item(const char* label, const char* shortcut, bool checked, 
 }
 
 bool celosia::menu::sub(const char* label) {
+    if (outside) {
+        const bool room = outside->level + 1 < count(outside->inside);
+        write_down(label, nullptr, false, true, room);
+        return room;
+    }
     const t_id id = hash("##sub", core::id(label));
     const t_row r = row(label, nullptr, false, true, core::popup_open(id));
     const bool key = core::focus_key(r.id, keys::right);
@@ -132,6 +153,10 @@ bool celosia::menu::sub(const char* label) {
 }
 
 void celosia::menu::separator() {
+    if (outside) {
+        write_down(nullptr, nullptr, false, true, false);
+        return;
+    }
     const t_vec2 pos = core::cursor();
     const float thickness = larger(1.f, rounded(style::scale));
     core::layout(t_vec2(0.f, thickness));
@@ -139,6 +164,10 @@ void celosia::menu::separator() {
 }
 
 void celosia::menu::end() {
+    if (outside) {
+        outside->level--;
+        return;
+    }
     depth--;
     accessibility::end();
     popup::end();

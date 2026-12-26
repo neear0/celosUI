@@ -209,6 +209,9 @@
     <ClCompile Include="ui\win32\preview.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\win32\tray_win32.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\window_drag.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -444,6 +447,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ui\system\take_files.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\system\tray.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ui\tools\code_places.cpp">

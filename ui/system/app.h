@@ -1,11 +1,16 @@
 #pragma once
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
 
-// the app the way the system knows it: what it's called, its icon and the notifications it sends
+#include "../layout/layout.h"
+
+namespace celosia::menu { struct t_entry; }
+
+// the app the way the system knows it: what it's called, its icon, the notifications it sends and what it has next to the clock
 namespace celosia::platform {
 	// "Celos", and which app that is: "com.example.celos", on linux its .desktop file is called that. set them before create(). without a
 	// name it's the title of the window, and that's also what tells it from other apps then
@@ -42,6 +47,28 @@ namespace celosia::platform {
 	inline constexpr int the_notice = 100;
 	int answered(std::string_view name);   // once: the button that was clicked, or the_notice for the rest of it. -1 until then
 
+	struct t_tray {
+		const t_icon* icon = nullptr; // the app's without one. it has to stay where it is, another one shows when it's another t_icon
+		const char* tip = nullptr;    // what the mouse resting on it says, the app's name without it
+		bool keeps_running = false;   // the user closing the window only hides it while the icon shows, see hide()
+	};
+	// an icon next to the clock, for as long as it's called in every frame. true when it's clicked. with a menu for the right mouse button, which
+	// the system shows. some desktops open it for the left one as well, so what a click does should be in there too:
+	//   const bool clicked = platform::tray({ .tip = "42 messages", .keeps_running = true }, [&] {
+	//       if (menu::item("Show")) platform::show();
+	//       if (menu::item("Pause", nullptr, paused)) paused = !paused;
+	//       menu::separator();
+	//       if (menu::item("Quit")) platform::close();
+	//   });
+	//   if (clicked) platform::show();
+	bool tray(const t_tray& options = {}, const layout::t_cell* menu = nullptr);
+	template<class T> requires std::is_invocable_v<T&>
+	bool tray(const t_tray& options, T&& menu) {
+		const layout::t_cell in = layout::cell(menu);
+		return tray(options, &in);
+	}
+	bool has_tray(); // the icon shows. some desktops have no place for any, a hidden window couldn't be brought back there
+
 	// for the platform and tests
 	inline std::string opened_as; // the title that create() got
 	std::string name_of_app();
@@ -59,4 +86,15 @@ namespace celosia::platform {
 	void answer(t_shown& shown, int button);     // from any thread, these two as well
 	void miss(const std::shared_ptr<t_shown>& shown); // there's nobody to show it. the app's window does then
 	std::shared_ptr<t_shown> notice_of(std::string_view name); // null when there's none
+	struct t_tray_look { // it stays as it is, another one takes its place
+		t_icon icon;
+		std::string tip;
+		bool from_the_right = false; // the menu, see ui::right_to_left
+		std::vector<menu::t_entry> entries;
+	};
+	void show_tray(const std::shared_ptr<const t_tray_look>& look); // null takes the icon away
+	std::shared_ptr<const t_tray_look> tray_look();
+	void tray_clicked(); // from any thread, these three
+	void tray_picked(t_id entry);
+	void tray_there(bool now); // whether there's something that takes it
 }

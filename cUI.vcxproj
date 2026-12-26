@@ -418,6 +418,7 @@
     <ClCompile Include="ui\system\folders.cpp" />
     <ClCompile Include="ui\system\notices.cpp" />
     <ClCompile Include="ui\system\take_files.cpp" />
+    <ClCompile Include="ui\system\tray.cpp" />
     <ClCompile Include="ui\tools\code_places.cpp" />
     <ClCompile Include="ui\tools\costs_page.cpp" />
     <ClCompile Include="ui\tools\inspect.cpp" />
@@ -439,6 +440,7 @@
     <ClCompile Include="ui\win32\window_functions.cpp" />
     <ClCompile Include="ui\win32\platform_win32.cpp" />
     <ClCompile Include="ui\win32\preview.cpp" />
+    <ClCompile Include="ui\win32\tray_win32.cpp" />
     <ClCompile Include="ui\window_drag.cpp" />
     <ClCompile Include="ui\windows.cpp" />
   </ItemGroup>
