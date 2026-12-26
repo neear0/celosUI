@@ -32,7 +32,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * Smooth scrolling
 * The system's own window to pick files, folders and where to save, without the app standing still, and one of its own where the system has none
 * Notifications with buttons, and an icon next to the clock with a menu that's written like any other
-* Shortcuts in one line, `input::shortcut("Ctrl+S")`, on every keyboard layout, also ones that work while another program is in front
+* Shortcuts in one line, `input::shortcut("Ctrl+S")`, on every keyboard layout, also ones that work while another program is in front, and a widget to pick them with
 * Idles when nothing moves: a frame that would look the same isn't drawn, and the window then waits for an event
 * Tools in the app itself, like a browser's: what its frames cost, what keeps it awake, and its look and its shaders to change while it runs
 * Keyboard navigation: tab and shift+tab go through the items, the arrows to the nearest one that way, page up, page down, home and end scroll and take it along, enter and space press it, the menu key opens what a right click does, escape closes a popup. A ring in the accent slides to the item the keyboard is on, what it moves to scrolls into view, and a slider takes left and right, the color picker all four (shift for bigger steps). `core::keyboard_nav` turns it off
@@ -524,7 +524,12 @@ Also while another program is in front, or the window is hidden:
 ```cpp
 if (platform::hotkey("Ctrl+Alt+N", "New note")) new_note();
 ```
-They're the app's for as long as they're asked for in every frame, and no other program hears of them. What a window does about them may bring it to the front, with `platform::show()` or by opening another one. `platform::hotkey(keys).works` is false when another program has them already.
+They're the app's for as long as they're asked for in every frame, and no other program hears of them. What a window does about them may bring it to the front, with `platform::show()` or by opening another one. `platform::hotkey(keys).works` is false when another program has them already, so let the user pick others:
+```cpp
+if (widgets::shortcut("New note, from anywhere", &keys)) save_settings(); // a std::string, "Ctrl+Alt+N"
+```
+A click there, and the next keys that are pressed are the ones. Backspace is for none, escape leaves them as they were. With `{ .plain = true }` it also takes a letter on its own, for the app's own `input::shortcut(keys)`.
+
 In a Wayland session the desktop gives such keys away: KDE Plasma 6, GNOME since version 48 and Hyprland do, and may ask the user first. An app is known there by its `app_id`, which is what its `.desktop` file is called. Elsewhere they only work while a window that uses X11 is in front, like the app's own, and `.works` is false. In a test, `app.hotkey("Ctrl+Alt+N")` is the user.
 
 ## More than one UI

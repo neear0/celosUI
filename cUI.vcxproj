@@ -409,6 +409,7 @@
     <ClCompile Include="ui\ui.cpp" />
     <ClCompile Include="ui\widgets\button.cpp" />
     <ClCompile Include="ui\widgets\picture.cpp" />
+    <ClCompile Include="ui\widgets\shortcut.cpp" />
     <ClCompile Include="ui\effects\effects.cpp" />
     <ClCompile Include="ui\effects\parameters.cpp" />
     <ClCompile Include="ui\effects\reload.cpp" />

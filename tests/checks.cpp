@@ -4098,7 +4098,7 @@ static void states() { // one ui doesn't notice another being built between its 
     struct t_values { // what the widgets change
         bool on = false;
         float amount = 0.3f;
-        std::string name = "a name", notes = "some\nlines\nof\ntext\nto\nscroll";
+        std::string name = "a name", notes = "some\nlines\nof\ntext\nto\nscroll", keys = "Ctrl+S";
         int picked = 0, side = 0;
         std::vector<widgets::t_file> files = { a_picture(), { .name = "notes.txt" } };
     };
@@ -4112,6 +4112,7 @@ static void states() { // one ui doesn't notice another being built between its 
         const std::vector<const char*> names = { "a name", "another", "and one more" };
         widgets::suggestions("Names", names.data(), (int)names.size());
         widgets::text_area("Notes", &app.notes, 3);
+        widgets::shortcut("Keys", &app.keys, { .plain = true });
         for (const widgets::t_file& file : widgets::takes_files())
             app.name = file.name;
         widgets::combo("Pick", &app.picked, picks, 3);

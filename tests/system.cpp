@@ -872,6 +872,7 @@ static void short_ways() { // input::shortcut()
 }
 
 static bool shows_it, asks;
+static std::string chosen;
 
 static void hotkeys() { // while another program is in front
     asks = true;
@@ -932,6 +933,66 @@ static void hotkeys() { // while another program is in front
     check(!works && still, "the app knows when another program has them");
 }
 
+static void picked_keys() { // widgets::shortcut()
+    chosen = "Ctrl+Alt+K";
+    asks = false; // letters too
+    t_page app([] {
+        in_window([] {
+            if (input::shortcut("Ctrl+S"))
+                heard += "saved";
+            if (widgets::shortcut("Show the window", &chosen, { .plain = asks }))
+                heard += "picked";
+            widgets::button("Something else");
+        });
+        if (platform::hotkey(chosen))
+            heard += "shown";
+    });
+    check(app.value("Show the window") == "Ctrl+Alt+K", "the keys show");
+    app.click("Show the window");
+    app.press("K");
+    app.press(keys::control);
+    const bool waits = chosen == "Ctrl+Alt+K" && took().empty();
+    app.press("Ctrl+S");
+    check(waits && chosen == "Ctrl+S" && took() == "picked" && app.value("Show the window") == "Ctrl+S", "the next ones that are pressed are picked, and do nothing else");
+    app.press("Ctrl+S");
+    check(took() == "saved", "then they do what they always do");
+    app.press("Ctrl+D");
+    check(chosen == "Ctrl+S", "only one is picked");
+
+    app.click("Show the window");
+    app.use([] { input::add_key(keys::control, true); input::add_key(keys::shift, true); });
+    app.settle();
+    check(app.value("Show the window") == "Ctrl+Shift+", "the ones that are held show already");
+    app.use([] { platform::hotkey_pressed(platform::id_of_keys(shortcuts::read("Ctrl+S"))); });
+    app.settle();
+    const bool quiet = took().empty();
+    app.use([] { input::add_key(0xBC, true); });
+    app.settle();
+    const bool sign = chosen == "Ctrl+Shift+,";
+    app.use([] { platform::hotkey_pressed(platform::id_of_keys(shortcuts::read("Ctrl+Shift+,"))); });
+    app.settle();
+    const bool held = took() == "picked";
+    app.use([] { for (const int key : { 0xBC, (int)keys::shift, (int)keys::control }) input::add_key(key, false); });
+    app.settle();
+    app.hotkey("Ctrl+Shift+,");
+    check(quiet && sign && held && took() == "shown", "hotkeys are quiet until all of them are up again");
+
+    app.click("Show the window");
+    app.press(keys::escape);
+    const bool kept = chosen == "Ctrl+Shift+,";
+    app.click("Show the window");
+    app.click("Something else");
+    app.press("Ctrl+E");
+    check(kept && chosen == "Ctrl+Shift+,", "escape or a click elsewhere leaves them as they are");
+    app.click("Show the window");
+    app.press(keys::backspace);
+    check(chosen.empty() && took() == "picked", "backspace is for none");
+    asks = true;
+    app.click("Show the window");
+    app.press("K");
+    check(chosen == "K", "letters are picked when they may be");
+}
+
 int main(int argc, char** argv) {
     from_the_right = argc > 1 && !strcmp(argv[1], "--from-the-right");
     if (!testing::start({ 800.f, 600.f }))
@@ -951,5 +1012,6 @@ int main(int argc, char** argv) {
     written_keys();
     short_ways();
     hotkeys();
+    picked_keys();
     return testing::finish();
 }
