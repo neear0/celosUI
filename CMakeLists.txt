@@ -144,7 +144,9 @@ set(celosui_sources
     ui/render/background.cpp
     ui/render/groupbox.cpp
     ui/render/panel.cpp
+    ui/render/copied.cpp
     ui/render/draw_list.cpp
+    ui/render/drop_place.cpp
     ui/render/shapes.cpp
     ui/render/tabs.cpp
     ui/render/text.cpp
@@ -212,6 +214,7 @@ set(celosui_sources
     ui/widgets/color_edit.cpp
     ui/widgets/combo.cpp
     ui/widgets/disabled.cpp
+    ui/widgets/drag.cpp
     ui/widgets/image.cpp
     ui/widgets/picture.cpp
     ui/widgets/segmented.cpp
@@ -234,6 +237,7 @@ set(celosui_sources
     ui/widgets/underline_tabs.cpp
     ui/widgets/tab_button.cpp
     ui/widgets/list.cpp
+    ui/widgets/ordered.cpp
     ui/widgets/markdown.cpp
     ui/widgets/text_box.cpp
     ui/widgets/text_item.cpp

@@ -4272,13 +4272,20 @@ static void states() { // one ui doesn't notice another being built between its 
         std::vector<std::string> rows = { "one", "two", "three", "four", "five", "six" };
         widgets::t_picked_rows picked_rows;
         std::string columns;
+        std::vector<std::string> order = { "first", "second", "third", "fourth" };
+        int dropped = 0;
     };
     static t_values app;
+    static int dragging = 0; // in so many frames something was
     static const char* const picks[] = { "one", "two", "three" };
     const t_ui items = [] {
         widgets::checkbox("State", &app.on);
         widgets::tooltip("What it's for");
         widgets::slider_float("Amount", &app.amount, 0.f, 1.f);
+        widgets::list("In any order", &app.order, [](std::string& row) { widgets::text(row.c_str()); });
+        widgets::button(("Dropped " + std::to_string(app.dropped) + "###dropped").c_str());
+        app.dropped += widgets::takes<std::string>().has_value();
+        dragging += widgets::dragged<std::string>() != nullptr;
         widgets::table("Table", app.rows, {
             { "Text", [](const std::string& row) { return row; }, { .key = true } },
             { "Letters", [](const std::string& row) { return (int)row.size(); } },
@@ -4358,7 +4365,9 @@ static void states() { // one ui doesn't notice another being built between its 
     const t_vec2 mouse = input::mouse_pos();
     const std::string theme = style::themes::active.name;
     run([](int) {}); // the glyphs and what else is shared are there after this
+    dragging = 0;
     const auto alone = run([](int) {});
+    report("", dragging > 5, "something is dragged in " + std::to_string(dragging) + " frames of the next ones");
     ui::t_state other;
     const auto among = run([&](int i) {
         const t_values before = app;
@@ -4425,13 +4434,19 @@ static void states() { // one ui doesn't notice another being built between its 
     const t_vec2 at = place();
     both();
     report("", place().x == at.x && place().y == at.y, "two uis at different scales don't make the characters again every frame");
-    const auto before = std::chrono::steady_clock::now();
-    for (int i = 0; i < 1000; i++)
-        ui::within in(large);
-    const double each = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - before).count() / 1000.0;
-    char took[32];
-    snprintf(took, sizeof(took), "%.1f", each);
-    report("", each < 200.0, "going to another ui and back takes " + std::string(took) + " microseconds");
+    const auto quickest = [](const auto& f) { // of many, some wait for other programs. in microseconds
+        double best = DBL_MAX;
+        for (int i = 0; i < 200; i++) {
+            const auto before = std::chrono::steady_clock::now();
+            f();
+            best = smaller(best, std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - before).count());
+        }
+        return best;
+    };
+    const double change = quickest([&] { ui::within in(large); }), whole = quickest([&] { frame(items); });
+    char took[96];
+    snprintf(took, sizeof(took), "going to another ui and back takes %.1f microseconds, a frame %.1f", change, whole);
+    report("", change < whole, took); // how long they take depends on the computer, which of them is longer doesn't
 }
 
 static std::string went_wrong; // testing::on_broken

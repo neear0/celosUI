@@ -315,7 +315,7 @@ namespace {
             const t_id text = core::id("##text");
             bool over_text = false, dragged = false;
             if (core::add(rect, text, core::item_no_focus))
-                core::button(rect, text, &over_text, &dragged, core::item_no_focus);
+                core::button(rect, text, &over_text, &dragged, core::item_no_focus | core::item_moves);
             if (hovered >= 0 && !dragged)
                 ui::cursor = ui::cursor_hand;
             else if (over_text || dragged)

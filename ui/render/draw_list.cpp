@@ -315,11 +315,6 @@ void t_drawlist::fill_circle(const t_vec2& center, float radius, t_rgba color, i
 	fill_path(color);
 }
 
-// texture coordinates that no picture has, for what the renderer's shader draws without one. see drawing.hlsl
-static constexpr float plain_uv = -2048.f; // on x, only the color
-static constexpr float round_uv = -1024.f; // on x, see round()
-static constexpr float round_step = 8.f;   // on y, times twice the thickness in eighths of a pixel, one more for a corner that isn't round
-
 void t_drawlist::fill_rect(const t_vec2& min, const t_vec2& max, t_rgba color, float rounding, int corners) {
 	if (invisible(color))
 		return;

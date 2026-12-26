@@ -132,6 +132,7 @@ static void clear_texture() { // empties it, but for what the draw lists need to
     shelves.clear();
     shelves_end = gap;
     full = false;
+    atlas.version++;
     for (const auto& font : list) {
         font->characters.clear();
         font->sizes.clear();

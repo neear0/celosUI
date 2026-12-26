@@ -394,6 +394,76 @@ static void in_a_table() {
     check(left().x == start.x && frames < 12, ("at its side it stops, and rests after " + std::to_string(frames) + " frames").c_str());
 }
 
+// the scrollbar
+
+static struct t_bar {
+    t_rect area;
+    double at = 0.0, most = 0.0;
+    int clicks = 0;
+    bool wide = false; // what's in it goes up to the bar
+} bar;
+
+static void one_area() {
+    window::begin("page", t_vec2(0.f, 0.f), ui::size);
+    scroll_area::begin("area", t_vec2(200.f, 160.f));
+    bar.area = core::in_window(core::surface()->rect());
+    bar.at = core::surface()->scroll, bar.most = core::surface()->scroll_max;
+    if (bar.wide) {
+        for (int i = 0; i < 30; i++)
+            bar.clicks += widgets::button(("Button " + std::to_string(i)).c_str(), t_vec2(-FLT_MIN, 0.f));
+    }
+    else
+        rows(60);
+    scroll_area::end();
+    window::end();
+}
+
+static void by_the_bar() {
+    bar = {};
+    t_page app(one_area);
+    const auto from_edge = [](float in, float y) { return t_vec2(from_the_right ? bar.area.min.x + in : bar.area.max.x - in, bar.area.min.y + y); };
+    const auto button = [&](bool down) {
+        app.use([&] { input::add_mouse_button(input::left, down); });
+        app.frames(1);
+    };
+    const auto drag = [&](float in, float from, float to) {
+        app.mouse(from_edge(in, from));
+        button(true);
+        app.mouse(from_edge(in, (from + to) * 0.5f));
+        app.mouse(from_edge(in, to));
+        button(false);
+        app.settle();
+        return bar.at;
+    };
+    const auto top = [&] {
+        app.mouse(from_edge(100.f, 80.f));
+        app.wheel(1000.f);
+        app.settle();
+    };
+    const double on_it = drag(2.f, 5.f, 45.f);
+    check(on_it > bar.most * 0.2 && on_it < bar.most * 0.4, "the scrollbar takes it along");
+    top();
+    check(bar.at == 0.0, "and the wheel goes back up");
+    for (const float in : { 0.5f, 3.5f, 6.f, 11.f }) {
+        const double there = drag(in, 5.f, 45.f);
+        check(there == on_it, ("also " + std::to_string(in) + " pixels from the edge, that's " + std::to_string(there) + " and " + std::to_string(on_it)).c_str());
+        top();
+    }
+    check(drag(30.f, 5.f, 45.f) == 0.0, "not where the text is");
+    for (const float in : { 2.f, 8.f }) { // a click next to its grab
+        app.mouse(from_edge(in, 80.f));
+        app.use([] { input::add_mouse_button(input::left, true), input::add_mouse_button(input::left, false); });
+        app.settle();
+        check(fabs(bar.at - bar.most * 0.5) < bar.most * 0.02, "a short click goes there");
+        top();
+    }
+    bar.wide = true;
+    app.settle();
+    drag(8.f, 5.f, 6.f);
+    check(bar.clicks == 1 && bar.at == 0.0, "a button next to it is one up to its end");
+    check(drag(3.f, 5.f, 45.f) > bar.most * 0.2, "and the scrollbar is one still");
+}
+
 int main(int argc, char** argv) {
     from_the_right = argc > 1 && !strcmp(argv[1], "--from-the-right");
     if (!testing::start({ 800.f, 600.f }))
@@ -406,5 +476,6 @@ int main(int argc, char** argv) {
     wheels_and_fingers();
     in_a_list();
     in_a_table();
+    by_the_bar();
     return testing::finish();
 }

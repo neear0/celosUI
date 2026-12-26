@@ -16,3 +16,4 @@
 6 4 480 480 0 chat
 40 4 480 480 0 photos
 8 4 480 480 0 table
+9 6 516 480 0 dragging

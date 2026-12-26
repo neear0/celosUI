@@ -173,30 +173,6 @@ static std::vector<widgets::t_file> take(t_id id) {
     return out;
 }
 
-static void draw(const t_place& place, const t_rect& rect, const char* text) { // over what's there, while something is dragged that fits
-    const bool fits = dragged.on && takes(place, dragged.offer, dragged.folders);
-    const t_id key = animations::key("takes_files", place.id);
-    if (!fits && animations::get(key) == 0.f)
-        return;
-    const style::t_look::t_drop& look = style::themes::active.drop;
-    const float shown = animations::set(key, fits ? 1.f : 0.f, look.speed);
-    const float over = animations::set(animations::key("dropped_here", place.id), fits && under_drag(core::frame() - 1) == &place ? 1.f : 0.f, look.speed);
-    core::t_surface* const surface = core::begin_surface(place.id, core::t_surface::popup, rect.min, rect.size(), t_vec2());
-    surface->shown = true;
-    const style::scoped fades(style::opacity, style::opacity * shown);
-    const auto between = [over](const style::t_tone& a, const style::t_tone& b) { return t_color(lerp(a.get(), b.get(), over)); };
-    const float line = larger(1.f, rounded(look.border_size * style::scale)), rounding = (float)style::general::rounding;
-    t_drawlist* const list = core::drawlist();
-    list->fill_rect(rect.min, rect.max, between(look.fill, look.fill_over), rounding);
-    list->rect(rect.min, rect.max, between(look.border, look.border_over), rounding, line);
-    if (over > 0.f) {
-        const std::string_view fitting = render::text::fitting(text, rect.width() - line * 6.f);
-        const t_vec2 size = render::text::size(fitting.data(), fitting.data() + fitting.size());
-        render::text::draw(list, whole(rect.center() - size * 0.5f), style::t_tone(look.text).alpha(over), fitting.data(), fitting.data() + fitting.size());
-    }
-    core::end_surface();
-}
-
 std::vector<widgets::t_file> celosia::widgets::takes_files(const t_takes_options& options) {
     if (core::measuring() || core::disabled || core::popup_level() != core::popup_count()) // it's under a popup
         return {};
@@ -228,10 +204,9 @@ std::vector<widgets::t_file> celosia::widgets::takes_files(const t_takes_options
             paste(*place);
         }
     }
-    t_rect in_ui(core::from_window(rect.min), core::from_window(rect.max));
-    if (in_ui.min.x > in_ui.max.x)
-        std::swap(in_ui.min.x, in_ui.max.x);
-    draw(*place, in_ui, options.text ? options.text : dialog::words.drop);
+    // over what's there, while something is dragged that fits
+    const bool fits = ::dragged.on && ::takes(*place, ::dragged.offer, ::dragged.folders);
+    render::drop_place(id, core::from_window(rect), options.text ? options.text : dialog::words.drop, fits, fits && under_drag(core::frame() - 1) == &*place);
     return core::trial ? std::vector<t_file>() : take(id);
 }
 

@@ -182,6 +182,27 @@ static void add_batched(t_drawlist* drawlist, int kind, const celosia::effects::
     drawlist->quad(min, max, uv, uv, white);
 }
 
+void celosia::effects::begin_again(t_drawlist* drawlist, const t_command& command, const float* from, t_vec2 by) {
+    float* const out = add_command(*command.shader, command.floats, command.reach);
+    memcpy(out, from, command.floats * sizeof(float));
+    for (int i = 0; i < 4; i++) // the rect
+        out[i] += i % 2 ? by.y : by.x;
+    memcpy(commands.back().textures, command.textures, sizeof(command.textures));
+    start(drawlist);
+}
+
+void celosia::effects::end_again(t_drawlist* drawlist) { stop(drawlist); }
+
+int celosia::effects::batch_again(const t_drawlist* drawlist, int vertex, const t_batched& one, t_vec2 by) {
+    if (batch.size() >= max_batched)
+        return -1;
+    batch.push_back(one);
+    t_vec4& rect = batch.back().rect;
+    rect = t_vec4(rect.x + by.x, rect.y + by.y, rect.z + by.x, rect.w + by.y);
+    batch_quads.push_back({ drawlist, vertex });
+    return (int)batch.size() - 1;
+}
+
 void celosia::effects::new_frame() {
     commands.clear();
     constants.clear();

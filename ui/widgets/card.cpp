@@ -11,6 +11,7 @@ static void draw_card(const celosia::layout::t_cell& content, const celosia::sty
     const float width = whole(larger(room.x, core::font_size() * 2.f + padding * 2.f)), inside = width - padding * 2.f;
     const float height = core::measuring() ? 0.f : layout::measure_cell(content, inside).y + padding * 2.f;
     const t_rect rect(pos, pos + t_vec2(width, height));
+    const core::t_last whole_card{ .rect = rect, .surface = core::surface(), .vertices = core::drawlist()->vertices.size(), .indices = core::drawlist()->indices.size(), .areas = (int)core::surface()->children.size() };
     if (described)
         accessibility::extent(rect);
     if (!core::measuring() && rect.overlaps(core::drawlist()->clip())) {
@@ -22,6 +23,8 @@ static void draw_card(const celosia::layout::t_cell& content, const celosia::sty
     content();
     const t_vec2 size = core::end_cell(before) + around * 2.f;
     core::layout(core::measuring() ? size : t_vec2(width, height), padding);
+    if (!core::measuring()) // a tooltip or a menu after it is about all of it
+        core::last = whole_card;
 }
 
 void celosia::widgets::card(const layout::t_cell& content) {

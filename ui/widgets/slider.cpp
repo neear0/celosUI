@@ -35,7 +35,7 @@ bool celosia::widgets::slider_float(const char* label, float* v, float min, floa
     const float track_max = larger(track_min, frame.max.x - value_width - inner.x * 2.f - knob_radius);
 
     bool hovered, held;
-    core::button(frame, id, &hovered, &held);
+    core::button(frame, id, &hovered, &held, core::item_moves);
     bool changed = false;
     changed |= core::step_value(id, v, min, max, (max - min) * 0.01f);
     if (double given; accessibility::given_number(id, &given)) {

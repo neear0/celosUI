@@ -245,10 +245,16 @@
     <ClCompile Include="ui\render\background.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\render\copied.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\render\panel.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ui\render\draw_list.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\render\drop_place.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ui\render\shapes.cpp">
@@ -404,6 +410,9 @@
     <ClCompile Include="ui\widgets\diff.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\widgets\drag.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\widgets\fold.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -411,6 +420,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ui\widgets\menu.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\widgets\ordered.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ui\widgets\picture.cpp">
@@ -622,6 +634,9 @@
     <ClInclude Include="ui\style\tokens.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="ui\render\copied.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="ui\render\draw_list.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -686,6 +701,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\tools\tools.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\widgets\drag.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\widgets\list.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\widgets\table.h">

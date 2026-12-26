@@ -699,7 +699,7 @@ float t_table::edges(const t_rect& rect) { // where a column ends the mouse pull
         const t_rect around(at - reach, rect.min.y, at + reach, rect.max.y);
         core::add(around, edge, core::item_no_focus);
         bool hovered = false, held_now = false;
-        core::button(around, edge, &hovered, &held_now, core::item_no_focus);
+        core::button(around, edge, &hovered, &held_now, core::item_no_focus | core::item_moves);
         if (core::activated(edge)) {
             grabbed = mouse - (one.right - one.left);
             pressed_at = mouse;
@@ -786,7 +786,7 @@ void t_table::names(const t_rect& rect) {
         if (!visible)
             continue;
         bool hovered = false, held_now = false;
-        const bool pressed = core::button(shown, at, &hovered, &held_now);
+        const bool pressed = core::button(shown, at, &hovered, &held_now, core::item_moves);
         if (core::activated(at)) {
             grabbed = mouse - all.min.x;
             pressed_at = mouse;
@@ -1088,7 +1088,7 @@ void t_table::bar_below(const t_rect& rect) { // like core::scrollbar(), for wha
     const float width = clamp(track.width() * view / all, style::scrollbar::grab_min, track.width()), free = track.width() - width;
     core::add(rect, bar_id, core::item_no_focus);
     bool hovered = false, held_now = false;
-    core::button(rect, bar_id, &hovered, &held_now, core::item_no_focus);
+    core::button(rect, bar_id, &hovered, &held_now, core::item_no_focus | core::item_moves);
     float left = free * saturate(sideways / (all - view));
     if (core::activated(bar_id)) {
         const float at = input::mouse_pos().x - track.min.x - left;

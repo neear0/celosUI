@@ -56,6 +56,7 @@ namespace celosia {
 	namespace resources::fonts {
 		struct t_atlas { // the texture that all fonts have their characters in
 			t_texture texture = nullptr; // another one when it had to grow
+			int version = 0;             // another number when what's in it has another place now
 			t_vec2 white;                // a white pixel, for shapes
 			t_vec4 lines[widest_line + 1]; // and lines of every width
 		};

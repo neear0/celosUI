@@ -42,7 +42,7 @@ static bool drag_area(const char* id, const char* name, const t_rect& rect, t_ve
         return true;
     }
     bool hovered, held;
-    core::button(rect, item, &hovered, &held);
+    core::button(rect, item, &hovered, &held, core::item_moves);
     if (!held) {
         const auto pressed = [item](int key) { return core::focus_key(item, key) ? 1.f : 0.f; };
         const float step = input::key_down(keys::shift) ? 0.1f : 0.01f;

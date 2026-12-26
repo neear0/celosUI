@@ -82,6 +82,7 @@ namespace celosia::accessibility {
 		const char* mistake = "Mistake"; // in a line of code
 		const char* remove = "Remove %s"; // an attachment
 		const char* ascending = "Ascending", * descending = "Descending"; // what a table is sorted by
+		const char* place = "%d of %d"; // where a row is now that was moved
 	} words;
 
 	// the reader's side

@@ -57,6 +57,7 @@ bool t_custom::slide(float* v, e_slide how) {
     if (double given; accessibility::given_number(id, &given))
         value = clamp((float)given, min, max);
     if (core::active() == id) {
+        core::keeps_mouse();
         if (how == slide_turn) {
             if (core::activated(id) || turning != id)
                 turning = id, turn_value = clamp(value, min, max), turn_mouse = input::mouse_pos().y;

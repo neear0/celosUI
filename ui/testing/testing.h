@@ -64,6 +64,7 @@ namespace celosia::testing {
 		bool right_click(const t_what& what, at where = at::current());
 		bool hover(const t_what& what, at where = at::current());
 		bool drag(const t_what& what, t_vec2 by, at where = at::current());
+		bool drag(const t_what& what, const t_what& onto, t_vec2 there = { 0.5f, 0.5f }, at where = at::current()); // there: how far from its left and its top, { 0.5f, 0.9f } is under a row
 		bool wheel(const t_what& what, float notches, at where = at::current()); // over it, positive is up
 		bool fingers(const t_what& what, float notches, float speed = 0.f, at where = at::current()); // the same on a touchpad, lifted while they go that many notches a second
 		bool fill(const t_what& what, std::string_view text, at where = at::current()); // clicks a text box or number and types it in place of what's there
@@ -129,6 +130,9 @@ namespace celosia::testing {
 		const accessibility::t_node* get(const t_what& what, const char* action, const at& where);
 		bool mouse(const t_what& what, int button, int times, const char* action, const at& where);
 		bool step(bool show = false);
+		void hold(); // the left button where the mouse is, let_go() lets go of it
+		void take_to(t_vec2 pos);
+		void let_go();
 		t_picture take();
 
 		void (*draw)() = nullptr;

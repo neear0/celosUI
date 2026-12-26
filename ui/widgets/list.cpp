@@ -1,4 +1,5 @@
 #include "../ui.h"
+#include "list.h"
 #include <algorithm>
 
 // list(): only the rows that show are built, what the others take up is remembered from when they last showed, or
@@ -6,111 +7,106 @@
 // takes up can turn out different once it's built, then the surface scrolls by the difference and what's on screen stays put.
 // with a width there are several next to each other in each row
 
-struct t_heights { // of the rows, a binary indexed tree: changing one, summing up to one and finding the one at a height take log n steps
-    struct t_node { // of the rows a power of two before it, up to it
-        double sum = 0.0;
-        int known = 0;
-    };
-    std::vector<float> rows; // below 0: not known yet
-    std::vector<t_node> tree;
-    float estimate = 0.f;    // for a row that isn't known
+using celosia::lists::t_heights;
+using celosia::lists::t_built;
+using celosia::lists::t_list;
 
-    int count() const { return (int)rows.size(); }
+t_heights::t_node t_heights::up_to(int row) const {
+    t_node total;
+    for (int i = row; i > 0; i -= i & -i) {
+        total.sum += tree[i - 1].sum;
+        total.known += tree[i - 1].known;
+    }
+    return total;
+}
 
-    t_node up_to(int row) const { // all before it
-        t_node total;
-        for (int i = row; i > 0; i -= i & -i) {
-            total.sum += tree[i - 1].sum;
-            total.known += tree[i - 1].known;
+double t_heights::top(int row) const {
+    const t_node before = up_to(row);
+    return before.sum + (double)(row - before.known) * estimate;
+}
+
+void t_heights::resize(int count) {
+    const int before = this->count();
+    rows.resize(count, -1.f);
+    tree.resize(count);
+    for (int i = before + 1; i <= count; i++) {
+        const t_node all = up_to(i - 1), rest = up_to(i - (i & -i));
+        tree[i - 1] = { all.sum - rest.sum, all.known - rest.known };
+    }
+}
+
+void t_heights::enlarge(float factor) {
+    estimate *= factor;
+    for (float& row : rows)
+        row *= factor;
+    for (t_node& node : tree)
+        node.sum *= factor;
+}
+
+void t_heights::forget() {
+    std::fill(rows.begin(), rows.end(), -1.f);
+    std::fill(tree.begin(), tree.end(), t_node());
+}
+
+void t_heights::set(int row, float height) {
+    if (rows[row] == height)
+        return;
+    const float change = height - larger(rows[row], 0.f);
+    const int known = rows[row] < 0.f ? 1 : 0;
+    rows[row] = height;
+    for (int i = row + 1; i <= count(); i += i & -i) {
+        tree[i - 1].sum += change;
+        tree[i - 1].known += known;
+    }
+}
+
+int t_heights::at(double y) const {
+    int row = 0;
+    int step = 1;
+    while (step <= count() / 2)
+        step *= 2;
+    for (; step > 0; step /= 2) {
+        if (row + step > count())
+            continue;
+        const t_node& node = tree[row + step - 1];
+        const double height = node.sum + (double)(step - node.known) * estimate;
+        if (height <= y) { // the row is after these
+            y -= height;
+            row += step;
         }
-        return total;
     }
+    return row;
+}
 
-    double top(int row) const {
-        const t_node before = up_to(row);
-        return before.sum + (double)(row - before.known) * estimate;
-    }
+void t_list::count(int rows) {
+    const size_t before = numbers.size();
+    if (before == 0)
+        return;
+    numbers.resize(rows);
+    for (size_t i = before; i < numbers.size(); i++)
+        numbers[i] = next_number++;
+}
 
-    void resize(int count) { // cutting some off leaves the others' nodes as they are, new ones at the end start out unknown
-        const int before = this->count();
-        rows.resize(count, -1.f);
-        tree.resize(count);
-        for (int i = before + 1; i <= count; i++) {
-            const t_node all = up_to(i - 1), rest = up_to(i - (i & -i));
-            tree[i - 1] = { all.sum - rest.sum, all.known - rest.known };
-        }
-    }
+static std::unordered_map<t_id, t_list> all_lists;
 
-    void enlarge(float factor) {
-        estimate *= factor;
-        for (float& row : rows)
-            row *= factor;
-        for (t_node& node : tree)
-            node.sum *= factor;
-    }
-
-    void forget() {
-        std::fill(rows.begin(), rows.end(), -1.f);
-        std::fill(tree.begin(), tree.end(), t_node());
-    }
-
-    void set(int row, float height) {
-        if (rows[row] == height)
-            return;
-        const float change = height - larger(rows[row], 0.f);
-        const int known = rows[row] < 0.f ? 1 : 0;
-        rows[row] = height;
-        for (int i = row + 1; i <= count(); i += i & -i) {
-            tree[i - 1].sum += change;
-            tree[i - 1].known += known;
-        }
-    }
-
-    int at(double y) const { // the row there, count() past the last one
-        int row = 0;
-        int step = 1;
-        while (step <= count() / 2)
-            step *= 2;
-        for (; step > 0; step /= 2) {
-            if (row + step > count())
-                continue;
-            const t_node& node = tree[row + step - 1];
-            const double height = node.sum + (double)(step - node.known) * estimate;
-            if (height <= y) { // the row is after these
-                y -= height;
-                row += step;
-            }
-        }
-        return row;
-    }
-};
-
-struct t_built { int index, from, to; }; // its items are the ones from this core::item_count() up to that
-struct t_list {
-    t_heights heights;
-    float width = 0.f, scale = 0.f, font_size = 0.f; // what the heights are for
-    double total = 0.0;     // of all rows
-    double end = -1.0;      // where the surface was sent to stay at its end, -1 when it wasn't
-    double above = 0.0;     // what's in the surface before it
-    int averaged = 0;       // how many rows the estimate is the average of
-    int columns = 0;        // how many there are in a row
-    std::vector<t_built> built; // in its last frame
-};
-static std::unordered_map<t_id, t_list> lists;
-
-void celosia::widgets::list(const char* label, int all, void (*fill)(void* data, int index), void* data, const t_list_options& options) {
+bool celosia::lists::build(const char* label, int all, void (*fill)(void* data, int index), void* data, const widgets::t_list_options& options, t_order* order) {
     const bool cells = options.min_width > 0.f; // there are several in each row
     const layout::t_columns columns = cells ? layout::columns(options.min_width) : layout::t_columns{ 1, 0.f, style::general::spacing.y };
     all = larger(all, 0);
-    const int count = (all + columns.count - 1) / columns.count;
     if (core::measuring()) { // as far as it's known
-        const auto known = lists.find(core::id(label));
+        const int count = (all + columns.count - 1) / columns.count;
+        const auto known = all_lists.find(core::id(label));
         const float row_height = rounded(core::font_size() + style::frame::size_padding.y + columns.gap);
-        const float height = known != lists.end() && known->second.heights.count() == count ? (float)known->second.heights.top(count) : row_height * count;
+        const float height = known != all_lists.end() && known->second.heights.count() == count ? (float)known->second.heights.top(count) : row_height * count;
         core::layout(t_vec2(core::available().x, larger(height - columns.gap, 0.f)));
-        return;
+        return false;
     }
-    t_list& l = lists[core::id(label)];
+    const t_id list_id = core::id(label);
+    t_list& l = all_lists[list_id];
+    if (order)
+        all = order->begin(l, list_id);
+    l.count(all);
+    const int count = (all + columns.count - 1) / columns.count;
     t_heights& heights = l.heights;
     core::t_surface* s = core::surface();
     if (heights.estimate == 0.f)
@@ -152,7 +148,6 @@ void celosia::widgets::list(const char* label, int all, void (*fill)(void* data,
         l.averaged = 0;
     }
 
-    const t_id list_id = core::id(label);
     core::push_id(label);
     accessibility::begin(list_id, accessibility::e_role::list, label, { .count = all });
     int keyboard = -1; // the row it's in. it may have come there after that was built, the ones next to it have to be there when the next key comes
@@ -162,10 +157,16 @@ void celosia::widgets::list(const char* label, int all, void (*fill)(void* data,
     l.built.clear();
     const auto add = [&](int i) {
         const int items = core::item_count();
-        core::push_id(i);
+        core::t_last row{ .rect = t_rect(core::cursor(), core::cursor() + t_vec2(core::room().x, 0.f)), .surface = s, .vertices = s->drawlist.vertices.size(), .indices = s->drawlist.indices.size(), .areas = (int)s->children.size() };
+        core::push_id(l.number(i));
         accessibility::begin(core::id("##row"), accessibility::e_role::row, nullptr, { .position = i + 1, .count = all });
         fill(data, i);
         accessibility::end();
+        if (order) {
+            row.id = core::id("##row");
+            row.rect.max.y = larger(row.rect.min.y, cells ? s->cursor_max.y : s->cursor.y - style::general::spacing.y);
+            order->add(i, row, items, columns);
+        }
         core::pop_id();
         l.built.push_back({ i, items, core::item_count() });
     };
@@ -227,6 +228,8 @@ void celosia::widgets::list(const char* label, int all, void (*fill)(void* data,
     s->scroll += moved; // from the next frame on, this one's items have their place already
     s->scroll_eased += moved;
     s->scroll_target += heights.top(goal) - goal_top;
+    const t_vec2 under = s->cursor;
+    const bool changed = order && order->end(t_rect(under, t_vec2(under.x + core::room().x, larger(under.y, s->in_cell ? s->cell.max.y : s->clip.max.y))));
 
     // at the end it stays there while the rows' heights turn out, and when some are added if it's to follow
     if (at_end && !s->sent && (options.follow || (rows_before == count && s->scroll_max > 0.0))) {
@@ -238,6 +241,11 @@ void celosia::widgets::list(const char* label, int all, void (*fill)(void* data,
     else
         l.end = -1.0;
     l.total = total;
+    return changed;
 }
 
-static const celosia::ui::t_kept kept(lists);
+void celosia::widgets::list(const char* label, int count, void (*row)(void* data, int index), void* data, const t_list_options& options) {
+    lists::build(label, count, row, data, options, nullptr);
+}
+
+static const celosia::ui::t_kept kept(all_lists);

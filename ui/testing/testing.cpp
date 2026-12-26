@@ -255,22 +255,56 @@ bool testing::t_app::double_click(const t_what& what, at where) { return mouse(w
 bool testing::t_app::right_click(const t_what& what, at where) { return mouse(what, input::right, 1, "right_click", where); }
 bool testing::t_app::hover(const t_what& what, at where) { return mouse(what, input::left, 0, "hover", where); }
 
+void testing::t_app::hold() {
+    use([] { input::add_mouse_button(input::left, true); });
+    step();
+}
+
+void testing::t_app::take_to(t_vec2 pos) {
+    t_vec2 from;
+    use([&from] { from = input::mouse_in_window(); });
+    for (int i = 1; i <= 10; i++) {
+        use([&] { input::add_mouse_pos(from + (pos - from) * (i / 10.f)); });
+        step();
+    }
+}
+
+void testing::t_app::let_go() {
+    use([] { input::add_mouse_button(input::left, false); });
+    settle();
+}
+
 bool testing::t_app::drag(const t_what& what, t_vec2 by, at where) {
     if (!mouse(what, input::left, 0, "drag", where))
         return false;
     t_vec2 from;
-    use([&from] {
-        from = input::mouse_in_window();
-        input::add_mouse_button(input::left, true);
-    });
-    step();
-    for (int i = 1; i <= 10; i++) {
-        use([&] { input::add_mouse_pos(from + by * (i / 10.f)); });
-        step();
-    }
-    use([] { input::add_mouse_button(input::left, false); });
-    settle();
+    use([&from] { from = input::mouse_in_window(); });
+    hold();
+    take_to(from + by);
+    let_go();
     return true;
+}
+
+bool testing::t_app::drag(const t_what& what, const t_what& onto, t_vec2 there, at where) {
+    if (!look(onto, "drag", where) || !mouse(what, input::left, 0, "drag", where))
+        return false;
+    hold();
+    const auto goal = [&]() -> std::optional<t_vec2> {
+        const t_node* const node = find(onto);
+        if (!node || node->state & accessibility::state_hidden)
+            return std::nullopt;
+        t_rect rect = node->rect;
+        rect.clip(node->shown);
+        return rect.min + rect.size() * there;
+    };
+    std::optional<t_vec2> pos = goal();
+    if (pos) {
+        take_to(*pos);
+        if (const std::optional<t_vec2> now = goal(); now && length_squared(*now - *pos) > 1.f) // something made room for it
+            take_to(*now);
+    }
+    let_go();
+    return pos || fail("drag: " + quoted(onto) + " doesn't show where " + quoted(what) + " is", where);
 }
 
 bool testing::t_app::fingers(const t_what& what, float notches, float speed, at where) {

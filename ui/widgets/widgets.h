@@ -99,6 +99,7 @@ namespace celosia::widgets {
 	struct t_list_options {
 		bool follow = false;   // scrolled to the end it stays there when rows are added, like a log or a chat
 		float min_width = 0.f; // of one, then there are as many next to each other as fit, like in a layout::grid(). 0 is one in each row
+		bool shares = false;   // rows that can be dragged go to other lists too and come from there, see list() in drag.h
 	};
 	void list(const char* label, int count, void (*row)(void* data, int index), void* data, const t_list_options& options = {});
 	template<class T> requires std::is_invocable_v<T&, int>
@@ -282,7 +283,7 @@ namespace celosia::widgets {
 		accessibility::t_about about; // its value and state. slide() goes from its min to its max
 		bool label = true;       // to the right of it. false: it shows it itself, or not at all
 		bool shows_only = false; // can't be used, the mouse and the keyboard pass over it
-		int flags = core::item_none; // core::e_item_flags
+		int flags = core::item_none; // core::e_item_flags. item_moves when it looks at mouse() by itself while it's held, slide() says so already
 	};
 	enum e_slide { slide_right, slide_up, slide_turn }; // where the mouse is, or for a knob how far it's pulled up or down
 	struct t_custom : t_item {
