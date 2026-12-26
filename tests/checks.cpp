@@ -3234,6 +3234,20 @@ static void menus() {
     press_key(keys::escape, items);
     frame(items);
 
+    click(file.center(), items);
+    mouse_to(save.center());
+    for (int i = 0; i < 30; i++) frame(items);
+    press_key(keys::down, items);
+    press_key(keys::down, items);
+    press_key(core::arrow(keys::right), items);
+    for (int i = 0; i < 30; i++) frame(items);
+    const bool stays = sub_open;
+    mouse_to(save.center() + t_vec2(1.f, 0.f));
+    for (int i = 0; i < 30; i++) frame(items);
+    report("", stays && menu_open && !sub_open, "a mouse that only lies there doesn't close what the keyboard opens");
+    press_key(keys::escape, items);
+    frame(items);
+
     press_key(keys::tab, items); // from the keyboard: the button has it
     press_key(keys::enter, items);
     for (int i = 0; i < 3; i++) frame(items);
