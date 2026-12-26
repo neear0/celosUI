@@ -198,6 +198,18 @@ static void slider_out_of_range() {
 static void late_font() {
     using namespace resources::font_data;
     report("A7", resources::fonts::add("late", { poppins_light, poppins_light_size, 30.f }) != nullptr, "a font added after the first frame works");
+    {
+        const auto mask = resources::fonts::mask("I I", resources::fonts::get("bold", 40.f));
+        bool full = false, gap = false;
+        for (int x = 0; x < mask.width; x++) {
+            int covered = 0;
+            for (int y = 0; y < mask.height; y++)
+                covered = larger(covered, (int)mask.covered[(size_t)y * mask.width + x]);
+            full |= covered == 255;
+            gap |= full && covered == 0 && x < mask.width - 1;
+        }
+        report("", mask.width > 0 && mask.covered.size() == (size_t)mask.width * mask.height && full && gap && resources::fonts::mask("", resources::fonts::get("bold", 40.f)).covered.empty(), "text as pixels, for something that takes its shape");
+    }
 }
 
 static void titles() {

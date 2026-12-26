@@ -633,6 +633,32 @@ void celosia::resources::fonts::upload() {
             shelf.sent = shelf.used;
 }
 
+celosia::resources::fonts::t_mask celosia::resources::fonts::mask(std::string_view text, const t_typeface* font) {
+    t_mask mask;
+    const char* const end = text.data() + text.size();
+    mask.width = (int)font->measure(text.data(), end).x;
+    mask.height = (int)ceilf(font->size);
+    mask.covered.assign((size_t)mask.width * mask.height, 0);
+    float pen = 0.f;
+    unsigned int c;
+    for (const char* at = text.data(); at < end;) {
+        at += next(at, end, &c);
+        const t_character character = font->character(c); // a copy, the next one may move it
+        if (character.visible) {
+            const int from_x = (int)(character.uv_min.x * ::width + 0.5f), from_y = (int)(character.uv_min.y * ::height + 0.5f);
+            const int left = (int)floorf(pen + character.min.x), top = (int)floorf(character.min.y);
+            const int w = (int)(character.max.x - character.min.x), h = (int)(character.max.y - character.min.y);
+            for (int y = larger(0, -top); y < h && top + y < mask.height; y++)
+                for (int x = larger(0, -left); x < w && left + x < mask.width; x++) {
+                    unsigned char& to = mask.covered[(size_t)(top + y) * mask.width + left + x];
+                    to = larger(to, pixels[((size_t)(from_y + y) * ::width + from_x + x) * bytes + bytes - 1]);
+                }
+        }
+        pen += character.advance;
+    }
+    return mask;
+}
+
 void celosia::resources::fonts::restore() { send_all = true; }
 
 void celosia::resources::fonts::release() {

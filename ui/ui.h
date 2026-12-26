@@ -104,6 +104,9 @@ namespace celosia {
 			// emoji are in the text's color. this has them in color from a font that has some (layers of them, COLR version 0),
 			// or without one from windows. families, flags and skin tones are put together then. false when there's no such font
 			bool use_emoji(const unsigned char* data = nullptr, int data_size = 0, float scale = 1.f);
+			// one line of text as pixels, for something of the app's own that takes its shape: how much of each it covers, 0 to 255, row after row
+			struct t_mask { std::vector<unsigned char> covered; int width = 0, height = 0; };
+			t_mask mask(std::string_view text, const t_typeface* font);
 			int next(const char* text, const char* end, unsigned int* c); // the character text starts with, for t_typeface::character(), and how many bytes it is. an emoji put together from several is one, with a number after unicode's last
 
 			// for ui::begin() and the platform:
