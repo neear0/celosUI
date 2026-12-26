@@ -416,7 +416,7 @@ windows::open("Note##" + std::to_string(note->number), { 420.f, 340.f }, [note] 
     draw(*note);
 });
 ```
-A click or key in one of them shows in all, and a window is only drawn when it looks different than before. One that moves takes nothing from the others: next to five windows at rest it draws as many frames as alone. `examples/windows/` (`build/celos_windows`) has notes that open in a window each.
+A click or key in one of them shows in all, and a window is only drawn when it looks different than before. One that moves takes nothing from the others: next to five windows at rest it draws as many frames as alone. `examples/windows/` (`build/celos_windows`) has notes that open in a window each, an icon next to the clock and keys for a new one from anywhere.
 
 ## What else the system has
 ### Picking files
