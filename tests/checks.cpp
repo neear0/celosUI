@@ -4434,13 +4434,19 @@ static void states() { // one ui doesn't notice another being built between its 
     const t_vec2 at = place();
     both();
     report("", place().x == at.x && place().y == at.y, "two uis at different scales don't make the characters again every frame");
-    const auto before = std::chrono::steady_clock::now();
-    for (int i = 0; i < 1000; i++)
-        ui::within in(large);
-    const double each = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - before).count() / 1000.0;
-    char took[32];
-    snprintf(took, sizeof(took), "%.1f", each);
-    report("", each < 200.0, "going to another ui and back takes " + std::string(took) + " microseconds");
+    const auto quickest = [](const auto& f) { // of many, some wait for other programs. in microseconds
+        double best = DBL_MAX;
+        for (int i = 0; i < 200; i++) {
+            const auto before = std::chrono::steady_clock::now();
+            f();
+            best = smaller(best, std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - before).count());
+        }
+        return best;
+    };
+    const double change = quickest([&] { ui::within in(large); }), whole = quickest([&] { frame(items); });
+    char took[96];
+    snprintf(took, sizeof(took), "going to another ui and back takes %.1f microseconds, a frame %.1f", change, whole);
+    report("", change < whole, took); // how long they take depends on the computer, which of them is longer doesn't
 }
 
 static std::string went_wrong; // testing::on_broken
