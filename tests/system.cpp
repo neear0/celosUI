@@ -1023,7 +1023,11 @@ static void started() { // again, while the app runs
     for (int i = 0; i < 20000; i++) // a megabyte, somebody opens a folder full of files with it
         all += "/home/somebody/a folder with a long name/a picture " + std::to_string(i) + ".png" + '\0';
     check(starts::tell(name, says(all)) && starts::tell(name, says(std::string("\0one more\0", 10))), "the next ones find it");
-    app.frames(2);
+    for (int i = 0; i < 1000 && files.size() < 20003; i++) { // another thread hears it, and has answered before it's there
+        app.frames(1);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    app.frames(1);
     check(files.size() == 20003 && files[2].ends_with("picture 0.png") && files[20001].ends_with("picture 19999.png") && files.back() == "one more" && times > 2, "and what they were started with arrives");
     check(!starts::tell(name + "2", says("nor this")) && files.size() == 20003, "one with another name is another app");
     platform::end_parts();
