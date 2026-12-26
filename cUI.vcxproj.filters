@@ -425,6 +425,15 @@
     <ClCompile Include="ui\widgets\suggestions.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\widgets\table.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\widgets\table_columns.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="ui\widgets\table_rows.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\widgets\toast.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -677,6 +686,15 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\tools\tools.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\widgets\table.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\widgets\table_columns.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\widgets\table_rows.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\widgets\widgets.h">

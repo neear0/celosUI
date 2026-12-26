@@ -1087,6 +1087,8 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
 
     if (editing && !grows)
         editor.take_typed(larger(rows - 1, 1));
+    if (editing)
+        core::typed_into = area ? nullptr : text->data();
     const bool left_now = state.editing && !editing;
     state.editing = editing;
     state.entered |= editing;

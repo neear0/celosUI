@@ -102,7 +102,7 @@ bool celosia::menu::begin(const char* label) {
 
 bool celosia::menu::context(const char* label) {
     const t_id id = core::id(label), at = hash("at", id);
-    const bool keyboard = core::last.id != 0 && core::focused(core::last.id) && (input::key_pressed(keys::menu, false) || (input::key_down(keys::shift) && input::key_pressed(keys::f1 + 9, false))); // or shift+f10
+    const bool keyboard = core::has_keyboard(core::last.id) && (input::key_pressed(keys::menu, false) || (input::key_down(keys::shift) && input::key_pressed(keys::f1 + 9, false))); // or shift+f10
     if (keyboard || (core::over_last() && input::mouse_clicked(input::right))) {
         core::keep(at, keyboard ? core::last.rect.bottom_left() : input::mouse_pos());
         core::open_popup(id, keyboard);

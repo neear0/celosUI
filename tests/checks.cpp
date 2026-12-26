@@ -4269,6 +4269,9 @@ static void states() { // one ui doesn't notice another being built between its 
         std::string name = "a name", notes = "some\nlines\nof\ntext\nto\nscroll", keys = "Ctrl+S";
         int picked = 0, side = 0;
         std::vector<widgets::t_file> files = { a_picture(), { .name = "notes.txt" } };
+        std::vector<std::string> rows = { "one", "two", "three", "four", "five", "six" };
+        widgets::t_picked_rows picked_rows;
+        std::string columns;
     };
     static t_values app;
     static const char* const picks[] = { "one", "two", "three" };
@@ -4276,6 +4279,11 @@ static void states() { // one ui doesn't notice another being built between its 
         widgets::checkbox("State", &app.on);
         widgets::tooltip("What it's for");
         widgets::slider_float("Amount", &app.amount, 0.f, 1.f);
+        widgets::table("Table", app.rows, {
+            { "Text", [](const std::string& row) { return row; }, { .key = true } },
+            { "Letters", [](const std::string& row) { return (int)row.size(); } },
+            { "Longer", [](std::string& row) { if (widgets::button("Longer")) row += "!"; } },
+        }, { .picked = &app.picked_rows, .columns = &app.columns, .max_rows = 4 });
         widgets::text_box("Name", &app.name);
         const std::vector<const char*> names = { "a name", "another", "and one more" };
         widgets::suggestions("Names", names.data(), (int)names.size());

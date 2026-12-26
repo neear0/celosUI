@@ -19,6 +19,8 @@ void celosia::widgets::tooltip(const char* text) {
     if (!keyboard && !core::over_last())
         return;
     const t_id key = hash(text, item.id);
+    if (tip.frame == core::frame() && tip.key != key) // one in it has its own
+        return;
     const float delay = style::themes::active.tooltip.delay;
     if (tip.key != key || tip.frame < core::frame() - 1) {
         tip.key = key;

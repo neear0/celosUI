@@ -38,6 +38,7 @@
 #include "layout/layout.h"
 #include "shortcuts.h"
 #include "widgets/widgets.h"
+#include "widgets/table.h"
 #include "system/app.h"
 #include "system/files.h"
 #include "system/settings.h"

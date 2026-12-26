@@ -26,6 +26,7 @@ namespace celosia::layout {
 	};
 	template<class T> t_cell cell(T& fill) { return { (void*)std::addressof(fill), [](void* data) { (*(std::remove_reference_t<T>*)data)(); } }; }
 
+	void share(const t_size* sizes, int count, float room, float* out); // how much of the room each gets, in pixels. out: those that don't grow have theirs in there already
 	void row(const t_size* sizes, const t_cell* cells, int count);                  // side by side, over the width there is. 32 cells at most, like column()
 	void column(const t_size* sizes, const t_cell* cells, int count, float height); // one under the other, 0 is the height that's left. for a header, what's between and a footer
 

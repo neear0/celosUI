@@ -226,6 +226,9 @@ set(celosui_sources
     ui/widgets/menu.cpp
     ui/widgets/progress.cpp
     ui/widgets/suggestions.cpp
+    ui/widgets/table.cpp
+    ui/widgets/table_columns.cpp
+    ui/widgets/table_rows.cpp
     ui/widgets/toast.cpp
     ui/widgets/tooltip.cpp
     ui/widgets/underline_tabs.cpp

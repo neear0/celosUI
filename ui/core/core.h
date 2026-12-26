@@ -89,6 +89,7 @@ namespace celosia::core {
 	bool button(const t_rect& bb, t_id id, bool* hovered = nullptr, bool* held = nullptr, int flags = item_none);
 	t_id active();       // the item being held, 0 when there's none
 	inline bool disabled = false; // items being added can't be used, see widgets::disabled
+	inline bool passed_over = false; // tab and the arrows don't stop at items being added, the keyboard only gets there by a click or focus(). all rows of a table but one
 	bool activated(t_id id); // it was clicked this frame
 	void hover(t_id id); // hovered whatever button() said, for one dragged outside of itself (the scrollbar)
 
@@ -112,9 +113,12 @@ namespace celosia::core {
 	// it moves to into view, a ring in the accent shows where it is. a click puts it on the item clicked and hides the ring
 	inline bool keyboard_nav = true; // off, the keys do nothing but close popups, the demo's Appearance tab switches it
 	bool focused(t_id id);            // the keyboard is on it, with the ring showing
-	bool focus_key(t_id id, int key); // focused(id) and key was pressed, which then doesn't move the keyboard: a slider takes left and right
+	bool has_keyboard(t_id id);       // it's on it, whether the ring shows or not
+	bool focus_key(t_id id, int key, bool ring = true); // focused(id) and key was pressed, which then doesn't move the keyboard or press it: a slider takes left and right. ring false: has_keyboard() is enough, after a click
 	bool step_value(t_id id, float* v, float from, float to, float step, bool upright = false); // the keys that change a value: left and right, or up and down, with shift ten steps, page up and page down too, home and end go to from and to. true when they did
+	bool key_taken(int key);          // focus_key() did, in this frame
 	int item_count();                    // how many items the keyboard can go to were added so far this frame
+	t_id item_at(int index);             // of those
 	bool keyboard_in(int from);          // it's on one of those added since item_count() was from, whether the ring shows or not
 	int keyboard_from();                 // the item_count() the one it's on had in front of it in the last frame, -1 when there was none
 	bool keyboard_goes(t_id surface, float* y); // page down or the like sent that one on, the keyboard goes to what's at y then. it isn't there yet, so that's as things are now
@@ -137,6 +141,7 @@ namespace celosia::core {
 	void take_keys();
 	const std::vector<int>& taken_keys(); // this frame
 	bool typing();            // something is being typed into, an app's own shortcuts are best left alone then
+	inline const char* typed_into = nullptr; // while typing(): where the text of a text box with a single line is in memory, null for others. a table that finds it takes the keys that the box has no use for
 	void text_cursor(const t_rect& rect); // where in the window it types, every frame, the input method's window goes there
 
 	// surfaces, what widgets.h's window, scroll_area and popup are made of
@@ -169,6 +174,7 @@ namespace celosia::core {
 		double scroll = 0.0, scroll_max = 0.0;
 		double scroll_target = 0.0, scroll_eased = 0.0; // where it's heading and where it is on the way
 		bool sent = false;   // by show(), this frame
+		bool to_side = false; // what's in it goes to the side while shift is held, by itself: the wheel leaves it to that
 		float scale = 0.f;   // style::scale when it was begun last
 		bool scrollbar = false;
 

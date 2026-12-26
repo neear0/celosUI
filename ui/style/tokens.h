@@ -297,6 +297,19 @@ namespace celosia::style {
 			t_tone folder = tones::accent;              // the icons
 			t_tone file = t(tones::text).alpha(0.55f);
 		} files;
+		struct t_table {
+			t_states row = { t(tones::text).alpha(0.f), t(tones::text).alpha(0.06f), t(tones::text).alpha(0.1f) };
+			t_tone row_picked = t(tones::accent).alpha(0.35f);
+			t_tone stripe = t(tones::text).alpha(0.f);  // over every other row, see-through there are none
+			t_tone text = tones::text;
+			t_tone faint = t(tones::text).alpha(0.55f); // in a column that isn't as important, and what it says when it's empty
+			t_tone check = tones::accent;               // where a bool is true
+			t_states column = { t(tones::text).alpha(0.f), t(tones::text).alpha(0.06f), t(tones::text).alpha(0.1f) }; // on top, a click sorts by it
+			t_tone column_moved = t(tones::panel).mix(tones::text, 0.12f); // while it's dragged somewhere else
+			t_tone name = t(tones::text).alpha(0.55f);  // of a column
+			t_tone line = t(tones::text).alpha(0.12f);  // under the names and between them
+			t_tone edge = tones::accent;                // between two columns while it's pulled at
+		} table;
 		struct t_drop { // on what takes files, while some are dragged over the window
 			t_tone fill = t(tones::accent).alpha(0.08f);
 			t_tone border = t(tones::accent).alpha(0.5f);

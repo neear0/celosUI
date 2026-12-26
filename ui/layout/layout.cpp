@@ -27,38 +27,37 @@ static t_vec2 measure_in(const t_cell& cell, int index, t_vec2 size, bool fills)
     return larger(out, t_vec2(0.f, 0.f));
 }
 
-// what each gets of room. the ones that grow share what's left, one that hits its limit leaves the rest to the others
-static void share(const t_size* sizes, int count, float room, float* out) {
+// the ones that grow share what's left, one that hits its limit leaves the rest to the others
+void celosia::layout::share(const t_size* sizes, int count, float room, float* out) {
     const float scale = celosia::style::scale;
     const auto at_scale = [&](float size) { return size == FLT_MAX ? FLT_MAX : rounded(size * scale); };
+    const auto settled = [&](int i) { return out[i] >= 0.f; };
     float left = room;
-    bool settled[max_cells] = {};
-    for (int i = 0; i < count; i++)
-        if (sizes[i].grows <= 0.f) {
-            left -= out[i];
-            settled[i] = true;
-        }
+    for (int i = 0; i < count; i++) {
+        out[i] = sizes[i].grows > 0.f ? -1.f : larger(out[i], 0.f);
+        left -= larger(out[i], 0.f);
+    }
     for (bool again = true; again; ) {
         again = false;
         float shares = 0.f, over = 0.f; // over: how much more the limits add up to than what they'd get
         for (int i = 0; i < count; i++)
-            shares += settled[i] ? 0.f : sizes[i].grows;
+            shares += settled(i) ? 0.f : sizes[i].grows;
         if (shares <= 0.f)
             break;
         const auto get = [&](int i) { return left * sizes[i].grows / shares; };
         for (int i = 0; i < count; i++)
-            if (!settled[i])
+            if (!settled(i))
                 over += clamp(get(i), at_scale(sizes[i].min), larger(at_scale(sizes[i].min), at_scale(sizes[i].max))) - get(i);
         float taken = 0.f;
         for (int i = 0; i < count; i++) { // too much: the ones at their least are settled, too little: the ones at their most
-            if (settled[i])
+            if (settled(i))
                 continue;
             const float least = at_scale(sizes[i].min), most = larger(least, at_scale(sizes[i].max));
             const bool at_least = over > 0.f && get(i) < least, at_most = over < 0.f && get(i) > most;
             if (at_least || at_most) {
-                out[i] = at_least ? least : most;
+                out[i] = larger(at_least ? least : most, 0.f);
                 taken += out[i];
-                settled[i] = again = true;
+                again = true;
             }
         }
         if (again) {
@@ -67,7 +66,7 @@ static void share(const t_size* sizes, int count, float room, float* out) {
         }
         float at = 0.f; // on whole pixels, the last one ends where the room does
         for (int i = 0; i < count; i++)
-            if (!settled[i]) {
+            if (!settled(i)) {
                 const float least = at_scale(sizes[i].min), most = larger(least, at_scale(sizes[i].max));
                 const float to = at + clamp(get(i), least, most);
                 out[i] = larger(rounded(to) - rounded(at), 0.f);
