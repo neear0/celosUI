@@ -871,6 +871,67 @@ static void short_ways() { // input::shortcut()
     check(only && took() == "Ctrl+S", "nothing under a dialog hears of them");
 }
 
+static bool shows_it, asks;
+
+static void hotkeys() { // while another program is in front
+    asks = true;
+    shows_it = false;
+    t_page app([] {
+        in_window([] {
+            widgets::text("The window");
+            if (widgets::button("Another"))
+                windows::open("Another", { 400.f, 300.f }, [] {
+                    in_window([] { widgets::button("Something"); });
+                    if (platform::hotkey("Ctrl+Alt+J"))
+                        heard += "another";
+                });
+        });
+        if (asks && platform::hotkey("Ctrl+Alt+K", "Show the window"))
+            platform::show();
+        if (platform::hotkey("Ctrl+Alt+M"))
+            heard += "quiet";
+    });
+    const auto listens = [&app](const char* keys) {
+        bool out = false;
+        app.use([&] { out = platform::hotkey_pressed(platform::id_of_keys(shortcuts::read(keys))); });
+        app.settle();
+        return out;
+    };
+    const auto is_hidden = [&app] {
+        bool out = false;
+        app.use([&] { out = platform::hidden(); });
+        return out;
+    };
+    app.use([] { platform::hide(); });
+    app.settle();
+    const bool hidden = is_hidden();
+    app.hotkey("ctrl+alt+k");
+    check(hidden && !is_hidden(), "keys that are pressed elsewhere bring the window back");
+    app.hotkey("Ctrl+Alt+M");
+    app.frames(3);
+    check(took() == "quiet", "they're heard once");
+    app.press("Ctrl+Alt+M");
+    check(took().empty() && !listens("Ctrl+M"), "others aren't");
+    app.click("Another");
+    check(listens("Ctrl+Alt+J") && took() == "another" && listens("Ctrl+Alt+K"), "each window can have some");
+    app.window("Another").close();
+    app.frames(3);
+    check(!listens("Ctrl+Alt+J") && listens("Ctrl+Alt+K"), "until it's closed");
+    asks = false;
+    app.frames(3);
+    check(!listens("Ctrl+Alt+K") && listens("Ctrl+Alt+M") && took() == "quiet", "or doesn't ask for them anymore");
+
+    asks = true;
+    app.settle();
+    bool works = true, still = false;
+    app.use([&] {
+        platform::hotkey_works(platform::id_of_keys(shortcuts::read("Ctrl+Alt+K")), false);
+        works = platform::hotkey("Ctrl+Alt+K").works;
+        still = platform::hotkey("Ctrl+Alt+M").works;
+    });
+    check(!works && still, "the app knows when another program has them");
+}
+
 int main(int argc, char** argv) {
     from_the_right = argc > 1 && !strcmp(argv[1], "--from-the-right");
     if (!testing::start({ 800.f, 600.f }))
@@ -889,5 +950,6 @@ int main(int argc, char** argv) {
     tray();
     written_keys();
     short_ways();
+    hotkeys();
     return testing::finish();
 }

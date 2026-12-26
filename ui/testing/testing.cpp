@@ -483,6 +483,15 @@ bool testing::t_app::press(std::string_view text, at where) {
     return true;
 }
 
+bool testing::t_app::hotkey(std::string_view text, at where) {
+    if (!there("hotkey", where))
+        return false;
+    bool asked = false;
+    use([&] { asked = platform::hotkey_pressed(platform::id_of_keys(shortcuts::read(text))); });
+    settle();
+    return asked || fail("hotkey: the app doesn't ask for \"" + std::string(text) + "\"", where);
+}
+
 bool testing::t_app::on(const t_what& what, at where) {
     const t_node* node = look(what, "on", where);
     return node && node->state & (accessibility::state_on | accessibility::state_picked | accessibility::state_open);

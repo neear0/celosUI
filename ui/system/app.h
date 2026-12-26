@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "../layout/layout.h"
+#include "../shortcuts.h"
 
 namespace celosia::menu { struct t_entry; }
 
@@ -69,6 +70,16 @@ namespace celosia::platform {
 	}
 	bool has_tray(); // the icon shows. some desktops have no place for any, a hidden window couldn't be brought back there
 
+	struct t_hotkey {
+		bool pressed = false; // once
+		bool works = true;    // false when another program has these keys, or when the desktop gives none away
+		operator bool() const { return pressed; }
+	};
+	// "Ctrl+Alt+K" (see shortcuts.h) was pressed, whatever program is in front. they're the app's for as long as that's asked for in every frame,
+	// and nobody else hears of them. about: what they do. some desktops ask the user, or have a list of all programs' keys
+	//   if (platform::hotkey("Ctrl+Alt+K", "Show the window")) platform::show();
+	t_hotkey hotkey(std::string_view keys, const char* about = nullptr);
+
 	// for the platform and tests
 	inline std::string opened_as; // the title that create() got
 	std::string name_of_app();
@@ -97,4 +108,13 @@ namespace celosia::platform {
 	void tray_clicked(); // from any thread, these three
 	void tray_picked(t_id entry);
 	void tray_there(bool now); // whether there's something that takes it
+	struct t_asked_keys {
+		t_id id = 0;
+		t_shortcut keys;
+		std::string about;
+	};
+	void take_keys(const std::vector<t_asked_keys>& all, bool picking); // all that are asked for now, in place of the ones before. picking: the user picks some, so all of them go to the window for that long
+	bool hotkey_pressed(t_id id);           // on the ui's thread, between two frames. false when nobody asked for it
+	void hotkey_works(t_id id, bool works);
+	t_id id_of_keys(const t_shortcut& keys);
 }

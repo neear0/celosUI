@@ -1361,6 +1361,210 @@ static void going_away(const t_rect& rect) {
     settle();
 }
 
+static std::string wants; // keys
+static int times = 0;     // they were pressed
+static bool work = false; // nobody else has them
+
+static void draw_keys() {
+    draw();
+    const platform::t_hotkey keys = platform::hotkey(wants, "Come to the front");
+    work = keys.works;
+    if (keys) {
+        times++;
+        platform::focus();
+    }
+    if (const platform::t_hotkey note = platform::hotkey("F9", "Another window"))
+        windows::open("A note", t_vec2(300.f, 200.f), [] {}, { .pos = t_vec2(500.f, 300.f), .apart = true });
+}
+
+#ifdef _WIN32
+static void press_keys(std::initializer_list<BYTE> keys) {
+    for (auto it = keys.begin(); it != keys.end(); ++it)
+        keybd_event(*it, 0, 0, 0);
+    for (auto it = std::rbegin(keys); it != std::rend(keys); ++it)
+        keybd_event(*it, 0, KEYEVENTF_KEYUP, 0);
+    settle();
+}
+#endif
+
+static void keys_from_elsewhere(const t_rect& rect) { // while another program is in front
+    platform::set_window_rect(rect);
+    shown = draw_keys;
+    wants = "Ctrl+Alt+K";
+    times = 0;
+    settle();
+    const auto come_back = [&rect] { // like the user does, a window manager can refuse when nobody clicked. a click isn't enough without one
+        click(rect.center());
+        platform::focus();
+    };
+#ifdef _WIN32
+    const HWND theirs = red_window(20, 20, 300, 200);
+    const auto go_away = [&] {
+        SetForegroundWindow(theirs);
+        return run([] { return !input::focused(); });
+    };
+    const auto press = [] { press_keys({ VK_CONTROL, VK_MENU, 'K' }); };
+    const auto others = [](bool have) { return have ? RegisterHotKey(nullptr, 1, MOD_CONTROL | MOD_ALT, 'M') : UnregisterHotKey(nullptr, 1); };
+#else
+    t_own_display program;
+    const Window theirs = XCreateSimpleWindow(program.display, DefaultRootWindow(program.display), 20, 20, 300, 200, 0, 0, 0xFF0000);
+    XSelectInput(program.display, theirs, KeyPressMask);
+    XMapRaised(program.display, theirs);
+    XSync(program.display, False);
+    const auto go_away = [&] {
+        click(t_vec2(100.f, 100.f));
+        return run([&] {
+            XSetInputFocus(program.display, theirs, RevertToPointerRoot, CurrentTime); // when there's no window manager
+            XSync(program.display, False);
+            return !input::focused();
+        });
+    };
+    const auto press = [] { key("ctrl+alt+k"); settle(); };
+    const auto others = [&](bool have) {
+        const int code = XKeysymToKeycode(program.display, 'm');
+        have ? XGrabKey(program.display, code, ControlMask | Mod1Mask, DefaultRootWindow(program.display), False, GrabModeAsync, GrabModeAsync) : XUngrabKey(program.display, code, ControlMask | Mod1Mask, DefaultRootWindow(program.display));
+        return XSync(program.display, False) != 0;
+    };
+#endif
+    report(go_away() && work, "another program is in front");
+    press();
+    report(run([] { return times == 1 && input::focused(); }), "keys that are pressed there arrive, and the window comes to the front");
+    press();
+    report(run([] { return times == 2; }), "they do in the window too");
+#ifndef _WIN32
+    go_away();
+    key("Num_Lock");
+    key("Caps_Lock");
+    press();
+    key("Num_Lock");
+    key("Caps_Lock");
+    report(run([] { return times == 3 && input::focused(); }), "also with num lock and caps lock on");
+    go_away();
+    if (std::system("xdotool keydown ctrl keydown alt keydown k sleep 1.2 keyup k keyup alt keyup ctrl"))
+        printf("xdotool didn't work\n");
+    settle();
+    report(times == 4, "held they're pressed once");
+#endif
+
+    others(true);
+    wants = "Ctrl+Alt+M";
+    report(run([] { return !work; }), "it's known when another program has them");
+    others(false);
+    go_away();
+    come_back();
+    report(run([] { return input::focused() && work; }), "they work once that one is gone and the user is back");
+    go_away();
+    const int before = times;
+    press();
+    report(times == before && !input::focused(), "keys that aren't asked for anymore are the others' again");
+
+#ifndef _WIN32
+    int least, most, each; // the keyboard has another layout, where z and k are the other way round
+    XDisplayKeycodes(program.display, &least, &most);
+    const KeyCode k = XKeysymToKeycode(program.display, 'k'), z = XKeysymToKeycode(program.display, 'z');
+    KeySym* const on_k = XGetKeyboardMapping(program.display, k, 1, &each), * const on_z = XGetKeyboardMapping(program.display, z, 1, &each);
+    const auto swap = [&](bool now) {
+        XChangeKeyboardMapping(program.display, k, each, now ? on_z : on_k, 1);
+        XChangeKeyboardMapping(program.display, z, each, now ? on_k : on_z, 1);
+        XSync(program.display, False);
+        settle();
+    };
+    wants = "Ctrl+Alt+K";
+    settle();
+    swap(true);
+    if (std::system(("xdotool key ctrl+alt+" + std::to_string(z)).c_str()))
+        printf("xdotool didn't work\n");
+    const bool follows = run([&] { return times == before + 1 && input::focused(); });
+    go_away();
+    swap(false);
+    press();
+    report(follows && run([&] { return times == before + 2 && input::focused(); }), "a letter is on the key that types it, also after going to another layout");
+    XFree(on_k);
+    XFree(on_z);
+#endif
+
+    go_away();
+#ifdef _WIN32
+    press_keys({ VK_F9 });
+#else
+    key("F9");
+#endif
+    const auto in_it = [] {
+        bool out = false;
+        windows::each([&out] { out |= windows::name() == "A note" && input::focused(); });
+        return out;
+    };
+    report(run(in_it) && !input::focused(), "another window can open for them, in front");
+    windows::close("A note");
+    shown = draw;
+    settle();
+#ifdef _WIN32
+    DestroyWindow(theirs);
+#endif
+    come_back();
+    run([] { return input::focused(); });
+}
+
+#ifndef _WIN32
+static void keys_in_wayland(const t_rect& rect) { // x11 only hears of those in its own windows there, so the desktop is asked
+    platform::set_window_rect(rect);
+    setenv("WAYLAND_DISPLAY", "nobody-is-there", 1);
+    reader->has_keys = true;
+    wants = "Ctrl+Alt+K";
+    times = 0;
+    shown = draw_keys;
+    const auto given = [](const std::string& all) {
+        const bool ok = run([&] { return reader->keys() == all; }) && !reader->broken_session;
+        if (!ok)
+            printf("         it gave away: %s\n", reader->keys().c_str());
+        return ok;
+    };
+    report(given("CTRL+ALT+k (Come to the front), F9 (Another window)") && run([] { return work; }), "in a wayland session the desktop is asked for them");
+    report(reader->app() == platform::app_id, "it knows who asks, before it's asked for anything");
+    platform::minimize();
+    run([] { return ui::display_size.x == 0.f; });
+    key("ctrl+alt+k");
+    settle();
+    const bool quiet = times == 0;
+    reader->press_keys("CTRL+ALT+k");
+    report(quiet && run([] { return times == 1 && input::focused() && ui::display_size.x > 0.f; }), "it says when they're pressed");
+    wants = "Ctrl+Alt+?";
+    report(given("CTRL+ALT+SHIFT+slash (Come to the front), F9 (Another window)") && run([] { return work; }), "it hears when the app wants others");
+    reader->refuses = "SHIFT+Page_Up";
+    wants = "Shift+Page Up";
+    const bool other_name = run([] { return reader->keys() == "F9 (Another window), SHIFT+Prior (Come to the front)"; }); // x11 has two for it
+    reader->refuses = "LOGO+KP_5";
+    wants = "Super+Num 5";
+    report(other_name && given("F9 (Another window), LOGO+KP_5 (Come to the front)") && run([] { return !work; }), "the user may not want some");
+    reader->refuses.clear();
+    reader->change_keys({ "LOGO+KP_5" });
+    const bool now = run([] { return work; });
+    reader->change_keys({ "F9" });
+    report(now && run([] { return !work; }), "or change them later");
+    const int before = times;
+    reader->change("org.freedesktop.portal.Desktop", false);
+    settle();
+    reader->change("org.freedesktop.portal.Desktop", true);
+    report(run([] { return work; }) && !reader->broken_session && reader->app() == platform::app_id, "it's asked again after it was gone");
+    reader->press_keys("LOGO+KP_5");
+    report(run([&] { return times == before + 1; }), "and they work again");
+
+    shown = draw;
+    report(given(""), "they're given back when nobody asks for them anymore");
+    reader->has_keys = false;
+    shown = draw_keys;
+    wants = "Ctrl+Alt+K";
+    platform::focus();
+    run([] { return input::focused(); });
+    settle();
+    key("ctrl+alt+k");
+    report(run([&] { return times == before + 2; }) && !work, "where it has none to give away x11's have to do");
+    unsetenv("WAYLAND_DISPLAY");
+    shown = draw;
+    settle();
+}
+#endif
+
 static void notices(const t_rect& rect) {
     platform::set_window_rect(rect);
     settle();
@@ -1932,6 +2136,10 @@ int main() {
     links(rect);
     pictures_from_files(rect);
     going_away(rect);
+    keys_from_elsewhere(rect);
+#ifndef _WIN32
+    keys_in_wayland(rect);
+#endif
     notices(rect);
 #ifdef _WIN32
     typing(rect);

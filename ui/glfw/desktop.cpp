@@ -17,12 +17,15 @@ void celosia_glfw::desktop::hear(void (*)(dbus::t_message&)) {}
 using namespace celosia;
 using namespace celosia_glfw::dbus;
 
+static const char* const portal = "org.freedesktop.portal.Desktop", * const portal_path = "/org/freedesktop/portal/desktop";
 static const char* const switches = "org.a11y.Bus", * const switches_path = "/org/a11y/bus", * const status = "org.a11y.Status"; // whether there's a screen reader
 
 // for the connection's thread
-static uint32_t status_asked = 0, address_asked = 0, settings_asked = 0;
+static uint32_t status_asked = 0, address_asked = 0, settings_asked = 0, named = 0;
 static bool enabled = false, reads = false; // of the status
 static bool direct = false;                 // it isn't needed, the address is known
+static std::string app;                     // its id, when it has one
+static bool ended = false;                  // the portal did
 
 static std::mutex guard;                    // of the next two
 static std::string address;                 // of the bus that readers are on
@@ -71,13 +74,20 @@ static void take_status(t_reader& in) {
         move_to("");
 }
 
+static void say_name() { // the portal knows the app by it, its windows say who it is that asks. before anything else, later it isn't taken
+    t_writer values;
+    values.text(app);
+    values.end_array(values.begin_array(8));
+    named = session.send(call_to(portal, portal_path, "org.freedesktop.host.portal.Registry", "Register", "sa{sv}", values));
+}
+
 static void ask_settings() { // all desktops know the first, the others are what older ones have
     t_writer values;
     const t_writer::t_array all = values.begin_array(4);
     for (const char* const of : { "org.freedesktop.appearance", "org.gnome.desktop.interface", "org.gnome.desktop.a11y.interface", "org.kde.kdeglobals.KDE" })
         values.text(of);
     values.end_array(all);
-    settings_asked = session.send(call_to("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Settings", "ReadAll", "as", values));
+    settings_asked = session.send(call_to(portal, portal_path, "org.freedesktop.portal.Settings", "ReadAll", "as", values));
 }
 
 static void take_settings(t_reader& in) {
@@ -131,27 +141,42 @@ static void take(t_message& message) {
         move_to(in.text());
     else if (message.type == t_message::answer && message.answers == settings_asked)
         take_settings(in);
+    else if ((message.type == t_message::answer || message.type == t_message::error) && named && message.answers == named) // older ones know nothing of it
+        ask_settings();
     else if (message.type != t_message::signal)
         return;
     else if (message.member == "SettingChanged")
         ask_settings();
     else if (message.member == "PropertiesChanged" && in.text() == status)
         take_status(in);
-    else if (message.member == "NameOwnerChanged" && in.text() == switches) { // it came or went
-        in.text();
+    else if (message.member == "NameOwnerChanged") { // somebody came or went
+        const std::string_view name = in.text();
+        const bool was = !in.text().empty(), there = !in.text().empty();
+        if (name == portal) {
+            ended |= was;
+            if (there && std::exchange(ended, false)) // the first time it's started for what's asked of it
+                say_name();
+        }
+        if (name != switches)
+            return;
         enabled = reads = false;
-        if (in.text().empty())
-            move_to("");
-        else
+        if (there)
             ask_status();
+        else
+            move_to("");
     }
 }
 
 static int rest() {
-    if (settings_asked) // it isn't the first time
+    if (settings_asked || named) // it isn't the first time
         return -1;
-    session.watch("sender='org.freedesktop.portal.Desktop',member='SettingChanged'");
-    ask_settings();
+    session.watch(std::string("sender='") + portal + "',member='SettingChanged'");
+    if (app.empty())
+        ask_settings();
+    else {
+        session.watch_name(portal);
+        say_name();
+    }
     if (!direct) {
         session.watch_name(switches);
         session.watch("sender='org.a11y.Bus',member='PropertiesChanged'");
@@ -165,6 +190,7 @@ void celosia_glfw::desktop::ask() {
     direct = given && *given;
     if (direct)
         move_to(given);
+    app = platform::app_id;
     reached = true; // before the thread says otherwise
     if (!session.open(session_address(), take, rest))
         reached = false;
@@ -195,8 +221,8 @@ bool celosia_glfw::desktop::readers_moved(std::string* to) {
 void celosia_glfw::desktop::close() {
     session.close();
     reached = false;
-    status_asked = address_asked = settings_asked = 0;
-    enabled = reads = moved = false;
+    status_asked = address_asked = settings_asked = named = 0;
+    enabled = reads = moved = ended = false;
     address.clear();
     chosen = {};
 }
