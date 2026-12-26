@@ -240,6 +240,7 @@ namespace celosia::widgets {
 	void text_items();
 	inline struct t_text_words { // what's in it, for apps in another language
 		const char* undo = "Undo", * redo = "Redo", * cut = "Cut", * copy = "Copy", * paste = "Paste", * remove = "Delete", * select_all = "Select all";
+		const char* copy_link = "Copy the link"; // of one in a markdown() that was clicked, its menu has that, copy and select all
 	} text_words;
 
 	// widgets can't be used and are faded (t_look::disabled) up to the end of the scope:

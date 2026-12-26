@@ -295,6 +295,32 @@ static void in_a_table() {
     check(rows[1].name == "new", "and is about its text");
 }
 
+static void in_markdown() {
+    static std::string opened;
+    opened.clear();
+    t_page app([] {
+        window::begin("page", t_vec2(0.f, 0.f), ui::size);
+        opened += widgets::markdown("##text", "Some words and [a link](https://example.com/page) in them.\n\nMore of them.", { .opens_links = false });
+        window::end();
+    });
+    app.right_click(testing::t_what("a link", e_role::link));
+    check(app.menu() == "Copy the link, -Copy, Select all" && opened.empty(), ("a link in a text: " + app.menu()).c_str());
+    app.click("Copy the link");
+    check(app.clipboard() == "https://example.com/page" && opened.empty(), "its address is copied");
+    const accessibility::t_node* const text = app.find("More of them.");
+    app.click(text->shown.center(), input::right);
+    check(app.menu() == "-Copy, Select all", ("next to one it's about the text: " + app.menu()).c_str());
+    app.click("Select all");
+    const std::string all = "Some words and a link in them.\n\nMore of them.";
+    app.click(app.middle_of("More of them."), input::right);
+    app.click("Copy");
+    check(app.clipboard() == all, "and copied");
+    app.click(t_vec2(790.f, 590.f));
+    app.press("Tab");
+    app.press(keys::menu);
+    check(app.menu().starts_with("Copy the link"), "the menu key is about the link that the keyboard is on");
+}
+
 int main(int argc, char** argv) {
     from_the_right = argc > 1 && !strcmp(argv[1], "--from-the-right");
     if (!testing::start({ 800.f, 600.f }))
@@ -305,5 +331,6 @@ int main(int argc, char** argv) {
     of_the_app();
     with_dialogs();
     in_a_table();
+    in_markdown();
     return testing::finish();
 }

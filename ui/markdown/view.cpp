@@ -111,6 +111,18 @@ namespace {
         return { document.runs[from].begin, document.runs[to].end };
     }
 
+    void select_all(const t_document& document, t_id view) {
+        if (document.blocks.empty())
+            return;
+        selection = { .view = view, .cursor = document.blocks.back().end };
+        selection.says = selection.hash(document);
+    }
+
+    void copy_selected(const t_document& document, t_id view) {
+        if (selection.view == view && selection.from() != selection.to())
+            platform::set_clipboard(copy(document, selection.from(), selection.to()));
+    }
+
     struct t_in_use { // a view in this frame, and what the mouse and the keyboard do there
         t_view& view;
         const t_id id;
@@ -123,6 +135,7 @@ namespace {
         const bool visible = rect.overlaps(clip);
         const int first = visible ? all.block_at(clip.min.y - pos.y) : blocks, last = visible ? smaller(all.block_at(clip.max.y - pos.y) + 1, blocks) : blocks; // the blocks that show
         int hovered = -1, held = -1, pressed = -1, focused = -1, keyboard = -1; // stops, keyboard: where it is whether that shows or not
+        core::t_last keyboard_on = {};
 
         t_rect on_screen(t_rect at) const {
             at.move(pos);
@@ -148,8 +161,11 @@ namespace {
                         accessibility::name(said.empty() ? document.details.c_str() + document.links[stop.link].address : said.c_str());
                     }
                 }
-                if (core::keyboard_in(before))
+                if (core::keyboard_in(before)) {
                     keyboard = n;
+                    keyboard_on = core::last;
+                    keyboard_on.menu_at = at.bottom_left();
+                }
                 if (core::focused(item))
                     focused = n;
                 bool is_hovered = false, is_held = false;
@@ -342,17 +358,26 @@ namespace {
             }
             else if (selection.view == id && input::mouse_clicked(input::left) && core::popup_count() == core::popup_level())
                 selection.anchor = selection.cursor;
+            if ((over_text || hovered >= 0) && input::mouse_clicked(input::right)) { // on what's selected the menu is about that
+                int under;
+                place_at(input::mouse_pos() - pos, &under);
+                if (selection.view != id || under < selection.from() || under >= selection.to())
+                    selection = {};
+                view.asked = hovered;
+            }
+            if (!input::mouse_clicked(input::right) && keyboard >= 0 && core::popup_count() == core::popup_level()) {
+                view.asked = keyboard;
+                core::last = keyboard_on; // the menu key is about that one
+            }
         }
 
         void keys() {
             if ((selection.view != id && focused < 0) || core::typing() || !input::focused() || !input::key_down(keys::control) || input::key_down(keys::alt) || core::popup_count() != core::popup_level())
                 return;
-            if (input::key_pressed('A', false) && blocks > 0) {
-                selection = { .view = id, .cursor = document.blocks[blocks - 1].end };
-                selection.says = selection.hash(document);
-            }
-            if (selection.view == id && selection.from() != selection.to() && (input::key_pressed('C', false) || input::key_pressed(keys::insert, false)))
-                platform::set_clipboard(copy(document, selection.from(), selection.to()));
+            if (input::key_pressed('A', false))
+                select_all(document, id);
+            if (input::key_pressed('C', false) || input::key_pressed(keys::insert, false))
+                copy_selected(document, id);
         }
 
         int code_under_mouse() const {
@@ -428,6 +453,21 @@ int celosia::markdown::show(t_view& view, t_id id, t_vec2 pos) {
             use.copy_buttons(code);
     }
     return copies ? -1 : use.pressed;
+}
+
+void celosia::markdown::menu(t_view& view, t_id id) {
+    if (core::disabled || !menu::built_in(hash("##menu", id), ""))
+        return;
+    const std::vector<t_stop>& stops = view.shown.stops;
+    const std::string_view address = view.asked >= 0 && view.asked < (int)stops.size() && stops[view.asked].link >= 0 ? view.document.address(stops[view.asked].link) : std::string_view();
+    const widgets::t_text_words& words = widgets::text_words;
+    if (!address.empty() && menu::item(words.copy_link))
+        platform::set_clipboard(std::string(address));
+    if (menu::item(words.copy, shortcuts::written(shortcuts::read("Ctrl+C")).c_str(), false, selection.view == id && selection.from() != selection.to()))
+        copy_selected(view.document, id);
+    if (menu::item(words.select_all, shortcuts::written(shortcuts::read("Ctrl+A")).c_str(), false, !view.document.text.empty()))
+        select_all(view.document, id);
+    menu::end();
 }
 
 std::string celosia::markdown::selected_text() {
