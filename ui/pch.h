@@ -34,5 +34,5 @@ using celosia::smaller, celosia::larger, celosia::clamp, celosia::lerp, celosia:
 using celosia::whole, celosia::rounded, celosia::floored, celosia::length_squared, celosia::dot, celosia::pi;
 using celosia::rgba, celosia::white, celosia::packed, celosia::to_hsv, celosia::from_hsv;
 using celosia::hash, celosia::hash_bytes, celosia::hash_of;
-using celosia::last_character, celosia::no_character, celosia::read_character;
+using celosia::last_character, celosia::no_character, celosia::read_character, celosia::write_character;
 using celosia::count;

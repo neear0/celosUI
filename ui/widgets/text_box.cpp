@@ -33,26 +33,6 @@ namespace {
         return length;
     }
 
-    void encode(std::string& out, unsigned int c) {
-        if (c < 0x80)
-            out += (char)c;
-        else if (c < 0x800) {
-            out += (char)(0xC0 | c >> 6);
-            out += (char)(0x80 | (c & 0x3F));
-        }
-        else if (c < 0x10000) {
-            out += (char)(0xE0 | c >> 12);
-            out += (char)(0x80 | (c >> 6 & 0x3F));
-            out += (char)(0x80 | (c & 0x3F));
-        }
-        else {
-            out += (char)(0xF0 | c >> 18);
-            out += (char)(0x80 | (c >> 12 & 0x3F));
-            out += (char)(0x80 | (c >> 6 & 0x3F));
-            out += (char)(0x80 | (c & 0x3F));
-        }
-    }
-
     unsigned int character_at(const std::string& text, int i) {
         unsigned int c = 0;
         if (i < (int)text.size())
@@ -429,7 +409,7 @@ namespace {
                 c = ' ';
             if ((c < 32 && c != '\n' && c != '\t') || c == 127 || (options.allow && !options.allow(c)))
                 continue;
-            encode(out, c);
+            write_character(out, c);
         }
     }
 
@@ -721,7 +701,7 @@ namespace {
                 if (options.read_only || command)
                     return;
                 std::string character;
-                encode(character, typed.character);
+                write_character(character, typed.character);
                 insert(character, true);
                 return;
             }

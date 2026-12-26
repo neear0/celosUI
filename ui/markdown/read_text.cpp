@@ -36,18 +36,6 @@ namespace {
         do i--; while (i > 0 && ((unsigned char)text[i] & 0xC0) == 0x80);
         return character(text, i);
     }
-    void encode(std::string& out, unsigned int c) {
-        if (c == 0 || c > 0x10FFFF || (c >= 0xD800 && c < 0xE000))
-            c = 0xFFFD;
-        if (c < 0x80)
-            out += (char)c;
-        else if (c < 0x800)
-            out += { (char)(0xC0 | c >> 6), (char)(0x80 | (c & 0x3F)) };
-        else if (c < 0x10000)
-            out += { (char)(0xE0 | c >> 12), (char)(0x80 | (c >> 6 & 0x3F)), (char)(0x80 | (c & 0x3F)) };
-        else
-            out += { (char)(0xF0 | c >> 18), (char)(0x80 | (c >> 12 & 0x3F)), (char)(0x80 | (c >> 6 & 0x3F)), (char)(0x80 | (c & 0x3F)) };
-    }
 
     bool within(unsigned int c, unsigned int first, unsigned int last) { return c >= first && c <= last; }
     bool is_space(unsigned int c) { return c == ' ' || within(c, 9, 13) || c == 0xA0 || c == 0x1680 || within(c, 0x2000, 0x200A) || c == 0x202F || c == 0x205F || c == 0x3000; }
@@ -104,7 +92,7 @@ namespace {
             if (raw[i] == '\\' && i + 1 < raw.size() && is_sign(raw[i + 1]))
                 *to += raw[++i];
             else if (const int length = raw[i] == '&' ? read_name(raw.substr(i), &c) : 0) {
-                encode(*to, c);
+                write_character(*to, c);
                 i += length - 1;
             }
             else
@@ -185,7 +173,7 @@ namespace {
             if (c < 0x80)
                 same += c >= 'A' && c <= 'Z' ? (char)(c | 32) : (char)c;
             else {
-                encode(same, (within(c, 0xC0, 0xDE) && c != 0xD7) || within(c, 0x391, 0x3A9) || within(c, 0x410, 0x42F) ? c + 32 : within(c, 0x400, 0x40F) ? c + 80 : c);
+                write_character(same, celosia::small_letter(c));
                 while (i + 1 < label.size() && ((unsigned char)label[i + 1] & 0xC0) == 0x80)
                     i++;
             }
@@ -707,7 +695,7 @@ namespace {
                     if (const int length = read_name(raw.substr(i), &character)) {
                         add_raw(i);
                         const int begin = (int)pieces.decoded.size();
-                        encode(pieces.decoded, character);
+                        write_character(pieces.decoded, character);
                         add({ t_piece::decoded, begin, (int)pieces.decoded.size() });
                         i = from = i + length;
                     }

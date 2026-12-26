@@ -89,3 +89,41 @@ int celosia::read_character(unsigned int* c, const char* text, const char* end) 
 		*c = value;
 	return length;
 }
+
+void celosia::write_character(std::string& to, unsigned int c) {
+	if (c == 0 || c > last_character || (c >= 0xD800 && c < 0xE000))
+		c = no_character;
+	if (c < 0x80)
+		to += (char)c;
+	else if (c < 0x800)
+		to += { (char)(0xC0 | c >> 6), (char)(0x80 | (c & 0x3F)) };
+	else if (c < 0x10000)
+		to += { (char)(0xE0 | c >> 12), (char)(0x80 | (c >> 6 & 0x3F)), (char)(0x80 | (c & 0x3F)) };
+	else
+		to += { (char)(0xF0 | c >> 18), (char)(0x80 | (c >> 12 & 0x3F)), (char)(0x80 | (c >> 6 & 0x3F)), (char)(0x80 | (c & 0x3F)) };
+}
+
+static constexpr struct { unsigned int first, last, by; } large_letters[] = { { 'A', 'Z', 32 }, { 0xC0, 0xD6, 32 }, { 0xD8, 0xDE, 32 }, { 0x391, 0x3A1, 32 }, { 0x3A3, 0x3A9, 32 }, { 0x400, 0x40F, 80 }, { 0x410, 0x42F, 32 } };
+
+static bool in_pairs(unsigned int c, bool* large) { // each large letter has its small one behind it
+	if (c == 0x130 || c == 0x131 || !((c >= 0x100 && c < 0x138) || (c >= 0x139 && c < 0x149) || (c >= 0x14A && c < 0x178) || (c >= 0x179 && c < 0x17F)))
+		return false;
+	*large = (c % 2 == 0) == (c < 0x138 || (c >= 0x14A && c < 0x178));
+	return true;
+}
+
+unsigned int celosia::small_letter(unsigned int c) {
+	for (const auto& row : large_letters)
+		if (c >= row.first && c <= row.last)
+			return c + row.by;
+	bool large = false;
+	return in_pairs(c, &large) && large ? c + 1 : c;
+}
+
+unsigned int celosia::large_letter(unsigned int c) {
+	for (const auto& row : large_letters)
+		if (c >= row.first + row.by && c <= row.last + row.by)
+			return c - row.by;
+	bool large = true;
+	return in_pairs(c, &large) && !large ? c - 1 : c;
+}
