@@ -412,6 +412,9 @@
     <ClCompile Include="ui\widgets\button.cpp" />
     <ClCompile Include="ui\widgets\picture.cpp" />
     <ClCompile Include="ui\widgets\shortcut.cpp" />
+    <ClCompile Include="ui\widgets\table.cpp" />
+    <ClCompile Include="ui\widgets\table_columns.cpp" />
+    <ClCompile Include="ui\widgets\table_rows.cpp" />
     <ClCompile Include="ui\effects\effects.cpp" />
     <ClCompile Include="ui\effects\parameters.cpp" />
     <ClCompile Include="ui\effects\reload.cpp" />
@@ -472,6 +475,9 @@
     <ClInclude Include="ui\markdown\document_layout.h" />
     <ClInclude Include="ui\markdown\markdown.h" />
     <ClInclude Include="ui\markdown\view.h" />
+    <ClInclude Include="ui\widgets\table.h" />
+    <ClInclude Include="ui\widgets\table_columns.h" />
+    <ClInclude Include="ui\widgets\table_rows.h" />
     <ClInclude Include="ui\widgets\widgets.h" />
     <ClInclude Include="ui\render\draw_list.h" />
     <ClInclude Include="ui\render\render.h" />

@@ -39,7 +39,8 @@ static void raise_contrast(celosia::style::themes::t_theme& theme) {
 	for (t_tone* const word : { &theme.code.keyword, &theme.code.type, &theme.code.function, &theme.code.text, &theme.code.value, &theme.code.special, &theme.diff.plus, &theme.diff.minus })
 		*word = word->mix(tones::text, 0.4f);
 	theme.code.comment = t_tone(tones::text).alpha(0.8f);
-	theme.diff.number = theme.diff.fold_text = theme.files.about = theme.files.folder = theme.files.file = text;
+	theme.diff.number = theme.diff.fold_text = theme.files.about = theme.files.folder = theme.files.file = theme.table.faint = theme.table.name = text;
+	theme.table.line = faint;
 	theme.popup.tint = tones::panel;
 	theme.dialog.behind = t_color(0, 0, 0, 200);
 	theme.snap.border = accent;

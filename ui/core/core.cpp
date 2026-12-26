@@ -53,6 +53,7 @@ struct t_focusable {
 	t_surface* surface;
 	int level; // the popup level it's in, 0 outside of popups
 	bool text; // item_text
+	bool passed_over;
 };
 static std::vector<t_focusable> focusables; // this frame's items the keyboard can go to, in the order they were drawn
 static t_id focus_id = 0;       // the item the keyboard is on
@@ -71,7 +72,7 @@ static bool edit_cursor_set = false;
 static std::array<size_t, 3> last_place{}; // of the keyboard at the last frame's end: focus_id, edit_id and how many popups there were
 static bool take_next = false;      // take_keys()
 static std::vector<int> taken;
-static std::array<bool, 8> keys_taken{}; // focus_key() took them this frame, they don't move the keyboard. from page_up to down, their codes are in a row
+static std::array<bool, 256> keys_taken{}; // focus_key() took them this frame, they don't move the keyboard and don't press what it's on
 static t_id paging = 0;          // the surface that page down and the like sent on, the keyboard goes to what's going to be at paged_to
 static t_vec2 paged_to;             // in the window, once it's there
 
@@ -204,7 +205,7 @@ void celosia::core::new_frame() {
 	hovered = window::over_edge(popups.empty()) ? nullptr : surface_under(mouse_in_ui());
 	wheel_target = 0;
 	if (input::wheel() != 0.f) // the innermost one under the mouse that can scroll, the window doesn't
-		for (t_surface* s = input::pointing.on ? surface_under(window_to_ui(input::pointing.pos)) : hovered; s && !wheel_target; s = s->parent)
+		for (t_surface* s = input::pointing.on ? surface_under(window_to_ui(input::pointing.pos)) : hovered; s && !wheel_target && !(s->to_side && input::key_down(keys::shift)); s = s->parent)
 			if (s->kind != t_surface::window && s->scroll_max > 0.0)
 				wheel_target = s->id;
 
@@ -237,7 +238,7 @@ static int step(int from, int level, int direction) { // the next (1) or previou
 	const int count = (int)focusables.size();
 	for (int k = 1; k <= count; k++) {
 		const int i = from < 0 ? (direction > 0 ? k - 1 : count - k) : ((from + direction * k) % count + count) % count;
-		if (focusables[i].level == level)
+		if (focusables[i].level == level && !focusables[i].passed_over)
 			return i;
 	}
 	return -1;
@@ -254,7 +255,7 @@ static int nearest(int from, int arrow) { // the closest item that way, by the g
 	float best_gap = FLT_MAX, best_centers = FLT_MAX;
 	for (int i = 0; i < (int)focusables.size(); i++) {
 		const t_focusable& f = focusables[i];
-		if (i == from || f.level != current.level)
+		if (i == from || f.level != current.level || f.passed_over)
 			continue;
 		if (f.surface != current.surface && !f.rect.overlaps(clip_in_ui(f.surface))) // in another surface only what shows, in its own it scrolls into view
 			continue;
@@ -346,7 +347,7 @@ static int paged() { // the item that's at paged_to once the surface is there, -
 	for (int i = 0; i < (int)focusables.size(); i++) {
 		t_rect rect = focusables[i].rect;
 		rect.move(t_vec2(0.f, (float)(s->scroll - s->scroll_target)));
-		if (!is_in(focusables[i].surface, s) || rect.max.y <= s->clip.min.y || rect.min.y >= s->clip.max.y)
+		if (focusables[i].passed_over || !is_in(focusables[i].surface, s) || rect.max.y <= s->clip.min.y || rect.min.y >= s->clip.max.y)
 			continue;
 		const float gap = fabsf(box_gap(rect.min.x, rect.max.x, paged_to.x, paged_to.x)) + fabsf(box_gap(rect.min.y, rect.max.y, paged_to.y, paged_to.y));
 		if (gap < best_gap) {
@@ -419,12 +420,12 @@ static void navigate() {
 	if (next < 0 && input::key_pressed(keys::tab) && !modifier) // the first press only shows where it is
 		next = here && !focus_visible && !typing ? current : step(here ? current : -1, level, backwards ? -1 : 1);
 	for (int arrow = keys::left; next < 0 && !typing && arrow <= keys::down; arrow++)
-		if (input::key_pressed(arrow) && !keys_taken[arrow - keys::page_up]) {
+		if (input::key_pressed(arrow) && !keys_taken[arrow]) {
 			const int found = here && focus_visible ? nearest(current, core::arrow(arrow)) : -1;
 			next = !here ? step(-1, level, 1) : found >= 0 ? found : current;
 		}
 	for (int key = keys::page_up; next < 0 && !typing && !modifier && key <= keys::home; key++)
-		if (input::key_pressed(key) && !keys_taken[key - keys::page_up]) {
+		if (input::key_pressed(key) && !keys_taken[key]) {
 			const t_focusable* const at = here ? &focusables[current] : nullptr;
 			if (t_surface* s = to_page(at))
 				page(s, focus_visible ? at : nullptr, key);
@@ -436,7 +437,8 @@ static void navigate() {
 	if (next >= 0)
 		go_to(next);
 
-	if (focus_visible && !core::typing() && current >= 0 && focusables[current].level == level && (input::key_pressed(keys::enter, false) || input::key_pressed(keys::space, false))) {
+	const auto pressed = [](int key) { return input::key_pressed(key, false) && !keys_taken[key]; };
+	if (focus_visible && !core::typing() && current >= 0 && focusables[current].level == level && (pressed(keys::enter) || pressed(keys::space))) {
 		activate_id = focus_id;
 		scroll_into_view(focusables[current].surface, focusables[current].rect); // it may have been scrolled away
 	}
@@ -792,7 +794,7 @@ bool celosia::core::add(const t_rect& bb, t_id id, int flags) {
 	if (id != 0 && id == active_id)
 		active_alive = true;
 	if (takes_focus) // clipped ones too, the keyboard scrolls to them
-		focusables.push_back({ id, in_ui(bb), stack.back(), popup_depth, (flags & item_text) != 0 });
+		focusables.push_back({ id, in_ui(bb), stack.back(), popup_depth, (flags & item_text) != 0, passed_over });
 	if (trial) { // it may be out of view only because of what's being tried
 		accessibility::drawing();
 		return true;
@@ -869,12 +871,13 @@ bool celosia::core::button(const t_rect& bb, t_id id, bool* out_hovered, bool* o
 
 bool celosia::core::focused(t_id id) { return keyboard_nav && focus_visible && focus_id == id && !disabled && !measuring(); }
 
-bool celosia::core::focus_key(t_id id, int key) {
+bool celosia::core::has_keyboard(t_id id) { return keyboard_nav && id != 0 && focus_id == id && focus_level == (int)popups.size() && !disabled && !measuring(); }
+
+bool celosia::core::focus_key(t_id id, int key, bool ring) {
 	key = arrow(key);
-	if (!focused(id) || !input::focused() || !input::key_pressed(key))
+	if (!(ring ? focused(id) : has_keyboard(id)) || !input::focused() || !input::key_pressed(key))
 		return false;
-	if (key >= keys::page_up && key <= keys::down)
-		keys_taken[key - keys::page_up] = true;
+	keys_taken[key & 0xFF] = true;
 	return true;
 }
 
@@ -932,7 +935,10 @@ void celosia::core::show(t_id surface, const t_rect& rect) {
 t_id celosia::core::keyboard_item() { return focus_level == (int)popups.size() && find_focusable(focus_id) >= 0 ? focus_id : 0; }
 bool celosia::core::keyboard_shows() { return keyboard_nav && focus_visible && focus_id != 0 && focus_level == (int)popups.size(); }
 
+bool celosia::core::key_taken(int key) { return keys_taken[arrow(key) & 0xFF]; }
+
 int celosia::core::item_count() { return (int)focusables.size(); }
+t_id celosia::core::item_at(int index) { return focusables[index].id; }
 int celosia::core::keyboard_from() { return focus_from; }
 bool celosia::core::keyboard_goes(t_id surface, float* y) {
 	const t_surface* s = paging == surface ? find(paging) : nullptr;
