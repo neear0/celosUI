@@ -18,7 +18,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * Tabs that lay themselves out (`render::tabs`, vertical or horizontal)
 * Map variables: widgets that keep their value in `variables::config` by label (`widgets::checkbox_map`)
 * Themes: dark, light and graphite, a flat one without any effects, eased between when switched
-* Text boxes with selection, undo, the clipboard and input methods, that stay fast with a megabyte of text in them
+* Text boxes with selection, undo, the clipboard, a right-click menu and input methods, that stay fast with a megabyte of text in them
 * Tables with a million rows that are sorted, searched and picked from while it goes on at full speed, with columns the user arranges
 * Markdown with headings, lists, tables, code and links, also while it's still being written
 * Code in 69 languages with its words in colors, and what changed between two versions of it
@@ -181,6 +181,17 @@ widgets::number("Port", &port, 1, 65535);        // int or float, typed or stepp
 ```
 The cursor stays where it was in the text when the app changes it, and goes behind what's put in right there, so it can put the spaces into a card number while that's typed in. A megabyte in a `text_area()` costs a frame about as much as a short text, only the lines around what changed are worked out again.
 `widgets::t_text_options` has the rest: a limit, which characters are allowed, read only. `core::edit(core::id("Search"))` puts the keyboard in one, and `core::typing()` is true while it's in any. What an input method puts together (Chinese, Japanese, Korean) shows where it's typed, with its list next to it. On Linux that goes for IBus and Fcitx.
+
+A right click on a text box, or the menu key, opens a menu with undo, cut, copy, paste, delete and select all. A menu of your own takes its place, and can have the same in it:
+```cpp
+if (menu::context()) {        // after the text box
+    widgets::text_items();    // in any other menu it's about the text box that was typed into last
+    menu::separator();
+    if (menu::item("Insert the date")) widgets::type(core::id("Notes"), today());
+    menu::end();
+}
+```
+`widgets::text_words` has its words for another language. On Linux the middle button types what's selected, in this app or any other, unless the desktop has that turned off.
 
 The message box of a chat gets taller with its text, and commands or names can be picked while they're typed:
 ```cpp
@@ -713,7 +724,7 @@ It's read by the rules of [CommonMark](https://spec.commonmark.org), with GitHub
 
 * **Growing:** the text can be another one in every frame. When there's more of it only that is read and laid out, so an answer of 150 KB that gets six letters longer with every frame takes 13 microseconds of it, like a short one. With `.growing` what isn't finished yet looks the way it's going to, `some **bo` is bold already and a link's address doesn't show, so nothing jumps once the rest is there.
 * **Code** has its words in colors when it says what it's written in (```` ```cpp ````), see Code and what changed.
-* **Selecting:** with the mouse, words with a double click, paragraphs with a third one, and all of it with Ctrl+A. The copy has the bullets and numbers. `widgets::selected_text()` is for a menu of your own, `menu::context()` after `markdown()` opens it with a right click. Code has a button that copies it.
+* **Selecting:** with the mouse, words with a double click, paragraphs with a third one, and all of it with Ctrl+A. The copy has the bullets and numbers. A right click opens a menu with that and the link's address, `menu::context()` after `markdown()` one of your own instead, which has `widgets::selected_text()` to go by. Code has a button that copies it.
 * **Links** into the web and mail addresses open by themselves, `#from-right-to-left` scrolls to the heading. The one that was clicked is returned, for everything else a link can mean to an app, and `.opens_links = false` leaves all of them to it. `platform::open_link()` opens one from somewhere else. It takes nothing but web and mail addresses, a text can come from anybody.
 * **Pictures:** `![a chart](chart)` is what `resources::images::add("chart", ...)` has. With `.pictures = resources::pictures::in(folder)` the others are files in that folder. One that isn't there is a link with its description. Nothing is loaded from the web unless the app does it.
 * **Its look** is in the theme, `mine.markdown` has the colors and sizes and `mine.fonts` a `bold`, an `italic`, a `bold_italic` and a `code`. An app with a font of its own replaces `"bold"`, `"italic"` and `"bold_italic"` along with `"default"`. If they aren't there, they're made out of the text's font.
