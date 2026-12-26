@@ -4,9 +4,15 @@
 
 static int depth = 0; // menus being drawn, each in the one before
 static struct { t_id row = 0; int frame = -1; double since = 0.0; } resting; // the row the mouse is on
+static celosia::t_vec2 left_at(-FLT_MAX, -FLT_MAX); // where the mouse was at the last key for a menu. until it moves only the keyboard opens and closes
 
 static bool rested(t_id row) { // the mouse was on it for long enough to mean it
     using namespace celosia;
+    if (input::mouse_in_window() == left_at) {
+        resting.row = 0;
+        return false;
+    }
+    left_at = t_vec2(-FLT_MAX, -FLT_MAX);
     if (resting.row != row || resting.frame < core::frame() - 1)
         resting = { row, core::frame(), ui::time };
     resting.frame = core::frame();
@@ -22,6 +28,9 @@ static bool begin(t_id id, const char* label, const t_rect& anchor) {
     if (!popup::begin(id, anchor, t_vec2(padding.x, whole(padding.y * 0.8f)), whole(core::font_size() * 10.f)))
         return false;
     depth++;
+    for (const int key : { keys::left, keys::right, keys::up, keys::down, keys::home, keys::end, keys::enter, keys::space })
+        if (input::key_pressed(key))
+            left_at = input::mouse_in_window();
     accessibility::begin(id, accessibility::e_role::menu, label, {}, accessibility::place_on_top);
     accessibility::extent(core::surface()->rect());
     return true;
@@ -135,4 +144,4 @@ void celosia::menu::end() {
     popup::end();
 }
 
-static const celosia::ui::t_kept kept(depth, resting);
+static const celosia::ui::t_kept kept(depth, resting, left_at);
