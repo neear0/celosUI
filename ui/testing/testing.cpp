@@ -50,6 +50,7 @@ bool celosia::testing::start(t_vec2 size) {
     accessibility::reduced_motion = accessibility::on;  // whatever this computer is set to. a background that moves would look different every time
     accessibility::high_contrast = accessibility::off;
     accessibility::listen(true);
+    platform::takes_arguments = false;
     count_broken = 0;
     return true;
 }
@@ -332,6 +333,14 @@ bool testing::t_app::click_notice(std::string_view name, int button, at where) {
     platform::answer(*shown, button);
     settle();
     return true;
+}
+
+void testing::t_app::start_again(const std::vector<std::string>& arguments) {
+    first().use([&] {
+        platform::start_again(arguments);
+        platform::show();
+    });
+    settle();
 }
 
 const platform::t_tray_look* testing::t_app::tray() {

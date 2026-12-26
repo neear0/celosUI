@@ -1,6 +1,5 @@
 #include "viewer.h"
 #include <ui/ui.h>
-#include <ui/system/paths.h>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -10,13 +9,14 @@
 
 using namespace celosia;
 
-int main(int argc, char** argv) {
+int main() {
 #ifdef _WIN32
 	SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32); // see examples/demo/main.cpp
 	SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 #endif
-	if (argc > 1)
-		open(utf8_of(argv[1]));
+	platform::app_id = "celosui.pictures";
+	if (platform::runs_already()) // that one shows the picture
+		return 0;
 	initialize::context();
 	variables::title = { "celos", "Pictures" };
 	platform::resizable = true;

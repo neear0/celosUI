@@ -65,6 +65,8 @@ static void read_again() { // looks twice a second if it was saved
 
 static void draw_window() {
 	static double started = ui::time;
+	for (const std::string& path : platform::started_with())
+		file = path_of(path);
 	bool growing = false;
 	if (!file.empty())
 		read_again();
@@ -97,13 +99,11 @@ static void draw_window() {
 	window::end();
 }
 
-int main(int argc, char** argv) {
+int main() {
 #ifdef _WIN32
 	SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32); // see examples/demo/main.cpp
 	SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 #endif
-	if (argc > 1)
-		file = argv[1];
 	initialize::context();
 	variables::title = { "celos", "Markdown" };
 	platform::resizable = true;

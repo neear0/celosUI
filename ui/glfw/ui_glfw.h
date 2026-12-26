@@ -114,6 +114,7 @@ namespace celosia_glfw {
 		void* handle(GLFWwindow* window); // the HWND, or x11's Window. null on another platform
 		bool place(GLFWwindow* window, t_rect rect); // moves and resizes it at once, false on another platform
 		bool map(GLFWwindow* window); // brings back a minimized one without waiting for it, false on another platform
+		void show(GLFWwindow* window);             // glfwShowWindow(), and the desktop knows that the app is there
 		void user_asked(const std::string& token); // a click somewhere else, on a notification for example, is for the app. token is what came with it, or nothing
 		void activate(GLFWwindow* window);         // it comes to the front for that, window managers don't let an app do that by itself. see front_x11.cpp
 		void keep_above(GLFWwindow* window, GLFWwindow* other); // the window stays above the other one and goes along with it, before it's shown

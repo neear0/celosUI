@@ -141,7 +141,7 @@ static void show_window() {
     if (!glfw_window || std::exchange(visible, true))
         return;
     vkQueueWaitIdle(celosia_glfw::vulkan::queue); // or it's empty for as long as the first frame takes
-    glfwShowWindow(glfw_window);
+    celosia_glfw::x11::show(glfw_window);
     if (std::exchange(to_front, false))
         celosia_glfw::x11::activate(glfw_window);
 }

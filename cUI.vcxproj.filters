@@ -212,6 +212,9 @@
     <ClCompile Include="ui\win32\preview.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\win32\starts_win32.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\win32\tray_win32.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -458,6 +461,9 @@
     <ClCompile Include="ui\system\notices.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\system\starts.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\system\take_files.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -620,6 +626,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\system\paths.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\system\starts.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\tools\inspect.h">

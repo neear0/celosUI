@@ -17,6 +17,17 @@ namespace celosia::platform {
 	// name it's the title of the window, and that's also what tells it from other apps then
 	inline std::string app_name, app_id;
 
+	// one at a time: when the app runs already, its window comes to the front and it gets what this one was started with. this one can end then.
+	// call it first of all, once app_id says which app it is
+	//   platform::app_id = "com.example.celos";
+	//   if (platform::runs_already()) return 0;
+	bool runs_already();
+	// what the user started the app with: the files it should open, as whole paths, or an address that's meant for it. those of the first start,
+	// and of later ones while it runs. once, so ask in every frame
+	//   for (const std::string& path : platform::started_with()) open(path);
+	std::vector<std::string> started_with();
+	bool started_again(); // once, the user started it while it runs. for one that opens a new window then
+
 	struct t_icon { // a picture of any size, the system gets it as large as it wants it. 256 x 256 is enough for all of them
 		std::vector<unsigned char> rgba; // 4 bytes per pixel, row after row
 		int width = 0, height = 0;
@@ -81,6 +92,8 @@ namespace celosia::platform {
 	t_hotkey hotkey(std::string_view keys, const char* about = nullptr);
 
 	// for the platform and tests
+	inline bool takes_arguments = true; // of the program. testing::start() switches it off, the ones it was started with are for the test
+	void start_again(const std::vector<std::string>& arguments); // while it runs, between two frames
 	inline std::string opened_as; // the title that create() got
 	std::string name_of_app();
 	std::string id_of_app();      // letters, digits, dots and lines, "celosia-ui" when the app has none

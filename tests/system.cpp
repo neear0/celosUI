@@ -1,4 +1,5 @@
 #include <ui/system/given.h>
+#include <ui/system/starts.h>
 #include <ui/testing/testing.h>
 #include <cstring>
 #include <filesystem>
@@ -993,10 +994,43 @@ static void picked_keys() { // widgets::shortcut()
     check(chosen == "K", "letters are picked when they may be");
 }
 
+static void started() { // again, while the app runs
+    static std::vector<std::string> files;
+    static int times;
+    files.clear(), times = 0;
+    t_page app([] {
+        for (const std::string& path : platform::started_with())
+            files.push_back(path);
+        times += platform::started_again();
+        in_window([] { widgets::text((std::to_string(files.size()) + " files").c_str()); });
+    });
+    check(files.empty() && times == 0, "a test isn't started with anything");
+    app.start_again({ "a.png", "b.png" });
+    check(files == std::vector<std::string> { "a.png", "b.png" } && times == 1 && app.has("2 files"), "what the app is started with while it runs goes there, once");
+    app.start_again();
+    check(files.size() == 2 && times == 2, "it knows about that also when it's nothing");
+
+    // through the system, this program is both of them
+    const std::string name = "celosui-checks-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    const auto says = [](std::string what) { return [what = std::move(what)] { return what; }; };
+    check(!starts::tell(name, says("nobody hears this")), "the first one is alone");
+    std::string all(1, '\0');
+    for (int i = 0; i < 20000; i++) // a megabyte, somebody opens a folder full of files with it
+        all += "/home/somebody/a folder with a long name/a picture " + std::to_string(i) + ".png" + '\0';
+    check(starts::tell(name, says(all)) && starts::tell(name, says(std::string("\0one more\0", 10))), "the next ones find it");
+    app.frames(2);
+    check(files.size() == 20003 && files[2].ends_with("picture 0.png") && files[20001].ends_with("picture 19999.png") && files.back() == "one more" && times > 2, "and what they were started with arrives");
+    check(!starts::tell(name + "2", says("nor this")) && files.size() == 20003, "one with another name is another app");
+    platform::end_parts();
+    check(!starts::tell(name, says("nor this")), "once it ends the name is free again");
+    platform::end_parts();
+}
+
 int main(int argc, char** argv) {
     from_the_right = argc > 1 && !strcmp(argv[1], "--from-the-right");
     if (!testing::start({ 800.f, 600.f }))
         return 1;
+    check((int)starts::arguments().size() == argc - 1 && (argc == 1 || starts::arguments()[0] == argv[1]), "it knows what it was started with");
     picking();
     own_window();
 #ifndef _WIN32
@@ -1013,5 +1047,6 @@ int main(int argc, char** argv) {
     short_ways();
     hotkeys();
     picked_keys();
+    started();
     return testing::finish();
 }
