@@ -187,6 +187,24 @@ static bool written(int watch) { // a file in the folder is complete, whoever wr
     }
 }
 
+static bool settled(const std::string& folder) { // like written(), but it only looks. the system has just so many of what tells it, and other programs may have taken them all
+    uintmax_t size = 0;
+    for (int same = 0, left = (int)(patience * 20.f); left > 0; left--) {
+        std::error_code error;
+        uintmax_t now = 0;
+        for (const auto& entry : std::filesystem::directory_iterator(folder, error))
+            now += entry.file_size(error);
+        same = now == size ? same + 1 : 0;
+        if (now != size)
+            left = (int)(patience * 20.f);
+        else if (now > 0 && same == 6)
+            return true;
+        size = now;
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    return false;
+}
+
 static std::string save(t_selection& dragged, Window from, const std::string& name, const std::function<void()>& finish) {
     std::error_code error;
     std::string folder = (std::filesystem::temp_directory_path(error) / "celosui-XXXXXX").string(), answer, out;
@@ -201,12 +219,13 @@ static std::string save(t_selection& dragged, Window from, const std::string& na
     if (answer.starts_with('F')) // it can't, but it has what would be in it
         dragged.read("application/octet-stream", out, patience);
     finish();
-    if (answer.starts_with('S') && written(watch)) // some only begin now
+    if (answer.starts_with('S') && (watch != -1 ? written(watch) : settled(folder))) // some only begin now
         for (const auto& entry : std::filesystem::directory_iterator(folder, error)) {
             std::ifstream file(entry.path(), std::ios::binary);
             out.assign(std::istreambuf_iterator<char>(file), {});
         }
-    close(watch);
+    if (watch != -1)
+        close(watch);
     std::filesystem::remove_all(folder, error);
     return out;
 }
