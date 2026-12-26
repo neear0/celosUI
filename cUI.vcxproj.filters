@@ -470,6 +470,9 @@
     <ClCompile Include="ui\system\paths.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\system\places.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\system\saved.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

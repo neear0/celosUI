@@ -6,7 +6,7 @@
 
 // an app with more than one window: notes that open in a window each, and the settings for all of them. closing the first window only hides it,
 // its icon next to the clock is still there then, and a new note can be started while another program is in front. starting it again shows the
-// window of the one that runs. what's set is there again the next time, the notes aren't: they'd be files of their own
+// window of the one that runs. what's set and where the windows are is there again the next time, the notes aren't: they'd be files of their own
 
 using namespace celosia;
 
@@ -129,6 +129,7 @@ int main() {
 		style::themes::set(style::themes::light);
 	variables::keep("accent", &style::general::main_color); // the theme has one too
 	variables::keep("new note", &new_note_keys);
+	windows::keep_places();
 	if (!platform::create("CelosUI notes", t_vec2(80.f, 80.f), t_vec2(600.f, 420.f)))
 		return 1;
 	initialize::fonts();

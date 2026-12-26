@@ -177,6 +177,7 @@ set(celosui_sources
     ui/system/notices.cpp
     ui/system/own_folder.cpp
     ui/system/paths.cpp
+    ui/system/places.cpp
     ui/system/saved.cpp
     ui/system/settings.cpp
     ui/system/starts.cpp

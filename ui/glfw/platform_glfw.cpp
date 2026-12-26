@@ -172,6 +172,7 @@ bool celosia::platform::create(const char* title, t_vec2 pos, t_vec2 size) {
     waits_for_events = true;
     celosia_glfw::desktop::ask();
 
+    const bool was_maximized = windows::put_back("", resizable, &pos, &size);
     if (!create_window(title, pos, size, 1.f, nullptr) || !celosia_glfw::vulkan::create_device(glfw_window) ||
         !celosia_glfw::vulkan::create_frames(glfw_window, {}) || !create_renderer()) {
         destroy(); // undoes whatever got made so far
@@ -184,6 +185,8 @@ bool celosia::platform::create(const char* title, t_vec2 pos, t_vec2 size) {
         style::window::background = style::window::shader;
     set_blur(style::window::background == style::window::blur);
     finish_window();
+    if (was_maximized)
+        maximize();
     return true;
 }
 

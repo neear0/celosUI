@@ -32,8 +32,6 @@ namespace {
         explicit t_window(const windows::t_options& options);
         ~t_window();
     };
-    struct t_place { t_vec2 pos, size; };
-
     struct t_in { // its ui is the one that's worked with
         std::optional<ui::within> in;
         explicit t_in(const t_turn& turn) {
@@ -46,7 +44,7 @@ namespace {
 static std::vector<t_window*>& everywhere = *new std::vector<t_window*>; // of all apps, see ui::t_state. never destroyed, an app may keep a window until after the statics are gone
 static std::vector<std::unique_ptr<t_window>>& list = *new std::vector<std::unique_ptr<t_window>>; // the app's, but for its first one
 static t_turn first;                      // that one's
-static std::unordered_map<std::string, t_place> places; // where they were closed, the size at scale 1
+static t_by_name<windows::t_place> closed_at; // where they were then, or when the app ended the last time
 static t_window* current = nullptr;       // the one being worked with, null is the first
 static bool away = false;                 // hide()
 static struct {
@@ -110,17 +108,44 @@ bool celosia::windows::is_first() { return !current; }
 std::string_view celosia::windows::name() { return current ? std::string_view(current->name) : std::string_view(); }
 bool celosia::windows::stays_above() { return current && !current->options.apart; }
 
+t_by_name<windows::t_place>& celosia::windows::places() { return closed_at; }
+
+static bool on_a_screen(t_vec2 pos, t_vec2 size) { // so that it can be moved. the one it was on may be gone
+    const t_vec2 top = pos + t_vec2(size.x * 0.5f, style::titlebar::height * 0.5f);
+    return platform::screen_at(top).all.contains(top);
+}
+
+bool celosia::windows::put_back(std::string_view name, bool resizable, t_vec2* pos, t_vec2* size) {
+    const auto it = closed_at.find(name);
+    if (it == closed_at.end())
+        return false;
+    const t_place& place = it->second;
+    if (resizable && place.size.x > 0.f)
+        *size = place.size;
+    if (place.size.x > 0.f && on_a_screen(place.pos, *size * style::scale))
+        *pos = place.pos;
+    return resizable && place.maximized;
+}
+
+void celosia::windows::note_place() {
+    if (!platform::on_screen() || platform::hidden() || platform::display_size().x <= 0.f) // or minimized
+        return;
+    t_place& place = closed_at[name()];
+    const t_place before = place;
+    if (platform::window_state() == platform::window_normal)
+        place = { platform::window_rect().min, ui::size / style::scale };
+    else if (platform::window_state() == platform::window_maximized)
+        place.maximized = true;
+    if (keep_place && !(place == before))
+        keep_place(name(), place);
+}
+
 static bool make(t_window& window) {
     const float zoom = platform::zoom();
     t_vec2 pos = window.options.pos;
-    if (const auto last = places.find(window.name); last != places.end() && pos.x == FLT_MAX) {
-        pos = last->second.pos;
-        if (window.options.resizable)
-            window.size = last->second.size;
-    }
+    const bool maximized = pos.x == FLT_MAX && windows::put_back(window.name, window.options.resizable, &pos, &window.size);
     const t_vec2 size = window.size * style::scale;
-    const t_vec2 top = pos + t_vec2(size.x * 0.5f, style::titlebar::height * 0.5f); // what it's moved by
-    if (platform::on_screen() && (pos.x == FLT_MAX || !platform::screen_at(top).all.contains(top))) { // in the middle of the first one, but all of it on the screen. also when the screen it was on is gone
+    if (platform::on_screen() && (pos.x == FLT_MAX || !on_a_screen(pos, size))) { // in the middle of the first one, but all of it on the screen
         const t_vec2 center = platform::window_rect().center();
         const t_rect work = platform::screen_at(center).work;
         pos = larger(work.min, smaller(center - size * 0.5f, work.max - size));
@@ -147,7 +172,11 @@ static bool make(t_window& window) {
     platform::topmost = topmost;
     platform::resizable = window.options.resizable;
     platform::min_size = window.options.min_size;
-    return platform::open_window(window.title.c_str(), pos, window.size, zoom, window.options.apart, &window);
+    if (!platform::open_window(window.title.c_str(), pos, window.size, zoom, window.options.apart, &window))
+        return false;
+    if (maximized)
+        platform::maximize();
+    return true;
 }
 
 static void change_list() { // what was opened and closed, never while one is built
@@ -165,8 +194,7 @@ static void change_list() { // what was opened and closed, never while one is bu
         if (window.closes) {
             if (window.made && platform::on_screen()) {
                 ui::within in(window);
-                if (platform::window_state() == platform::window_normal && platform::display_size().x > 0.f)
-                    places[window.name] = { platform::window_rect().min, ui::size / style::scale };
+                windows::note_place();
             }
             list.erase(list.begin() + i--);
             continue;
@@ -444,6 +472,6 @@ bool celosia::platform::poll() {
     }
 }
 
-static const ui::t_kept shared(ui::of_app, list, first, places);
+static const ui::t_kept shared(ui::of_app, list, first, closed_at);
 static const ui::t_kept its(close_state, away);
 static const ui::t_kept kept(ui::of_window, current);

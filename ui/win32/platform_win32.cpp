@@ -205,6 +205,7 @@ static void CALLBACK other_in_front(HWINEVENTHOOK, DWORD, HWND window, LONG, LON
 bool celosia::platform::create(const char* title, t_vec2 pos, t_vec2 size) {
     windows::start();
     opened_as = title;
+    const bool was_maximized = windows::put_back("", resizable, &pos, &size);
     if (!celosia_win32::d3d::create_device(true) || !create_window(title, pos, size, 1.f, nullptr, nullptr) || !create_renderer()) {
         destroy(); // undoes whatever got made so far
         return false;
@@ -215,6 +216,8 @@ bool celosia::platform::create(const char* title, t_vec2 pos, t_vec2 size) {
     finish_window();
     if (topmost)
         foreground_hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, other_in_front, 0, 0, WINEVENT_OUTOFCONTEXT);
+    if (was_maximized)
+        maximize();
     return true;
 }
 

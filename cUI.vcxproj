@@ -423,6 +423,7 @@
     <ClCompile Include="ui\system\notices.cpp" />
     <ClCompile Include="ui\system\own_folder.cpp" />
     <ClCompile Include="ui\system\paths.cpp" />
+    <ClCompile Include="ui\system\places.cpp" />
     <ClCompile Include="ui\system\saved.cpp" />
     <ClCompile Include="ui\system\settings.cpp" />
     <ClCompile Include="ui\system\starts.cpp" />

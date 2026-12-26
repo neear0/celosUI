@@ -6,6 +6,7 @@
 
 class t_desktop : public t_screen_reader {
 public:
+    ~t_desktop() { stop(); } // the thread needs what's in here until then
     std::string asked_for; // the last thing, like OpenFile("x11:1a" "Open a file" [multiple=1])
     std::atomic<bool> has_portal = true, silent = false; // silent: it takes a while to answer
     std::atomic<bool> has_file_manager = true, has_notices = true, has_panel = true;
