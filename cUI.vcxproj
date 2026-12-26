@@ -416,6 +416,7 @@
     <ClCompile Include="ui\system\file_window.cpp" />
     <ClCompile Include="ui\system\files.cpp" />
     <ClCompile Include="ui\system\folders.cpp" />
+    <ClCompile Include="ui\system\notices.cpp" />
     <ClCompile Include="ui\system\take_files.cpp" />
     <ClCompile Include="ui\tools\code_places.cpp" />
     <ClCompile Include="ui\tools\costs_page.cpp" />
@@ -432,6 +433,7 @@
     <ClCompile Include="ui\win32\file_dialog.cpp" />
     <ClCompile Include="ui\win32\given_win32.cpp" />
     <ClCompile Include="ui\win32\icons.cpp" />
+    <ClCompile Include="ui\win32\notices_win32.cpp" />
     <ClCompile Include="ui\win32\renderer_d3d11.cpp" />
     <ClCompile Include="ui\win32\window_effects.cpp" />
     <ClCompile Include="ui\win32\window_functions.cpp" />

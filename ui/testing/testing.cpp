@@ -315,6 +315,25 @@ bool testing::t_app::pick(std::string_view name, const std::vector<std::string>&
     return true;
 }
 
+const platform::t_notice* testing::t_app::notice(std::string_view name) {
+    std::shared_ptr<platform::t_shown> shown;
+    first().use([&] { shown = platform::notice_of(name); });
+    return shown && !shown->over ? &shown->notice : nullptr;
+}
+
+bool testing::t_app::click_notice(std::string_view name, int button, at where) {
+    std::shared_ptr<platform::t_shown> shown;
+    first().use([&] { shown = platform::notice_of(name); });
+    if (!shown || shown->over)
+        return fail("click_notice: there's no notification \"" + std::string(name) + "\"", where);
+    if (button != platform::the_notice && (button < 0 || button >= (int)shown->notice.buttons.size()))
+        return fail("click_notice: \"" + std::string(name) + "\" has no button " + std::to_string(button), where);
+    shown->over = true; // that takes it away
+    platform::answer(*shown, button);
+    settle();
+    return true;
+}
+
 bool testing::t_app::close() {
     bool closes = false;
     use([&closes] {

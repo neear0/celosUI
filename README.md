@@ -31,6 +31,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * Pictures from files, photos too, read in the background and only as large as they show, so a folder full of them neither stops the app nor fills its memory
 * Smooth scrolling
 * The system's own window to pick files, folders and where to save, without the app standing still, and one of its own where the system has none
+* Notifications with buttons
 * Idles when nothing moves: a frame that would look the same isn't drawn, and the window then waits for an event
 * Tools in the app itself, like a browser's: what its frames cost, what keeps it awake, and its look and its shaders to change while it runs
 * Keyboard navigation: tab and shift+tab go through the items, the arrows to the nearest one that way, page up, page down, home and end scroll and take it along, enter and space press it, the menu key opens what a right click does, escape closes a popup. A ring in the accent slides to the item the keyboard is on, what it moves to scrolls into view, and a slider takes left and right, the color picker all four (shift for bigger steps). `core::keyboard_nav` turns it off
@@ -242,7 +243,7 @@ Where things are:
 * `ui/win32/` and `ui/glfw/`: the two platform layers (window, device, textures, effects)
 * `ui/shaders/`: the effect shaders
 * `ui/resources/`: fonts compiled into the binary, drawing their characters, loading images and pictures
-* `ui/system/`: picking files, those that are dropped and pasted, the app's name and icon
+* `ui/system/`: picking files, those that are dropped and pasted, the app's name and icon, notifications
 * `cmake/`: `celosui_add_shader()`
 * `examples/demo/`: the demo, `examples/chat/`: a chat that's made up, `examples/shaders/`: the shader gallery, `examples/custom/`: a look of its own, `examples/widgets/`: menus, dialogs, toasts and the like, `examples/own_widgets/`: widgets made by an app, `examples/windows/`: more than one window, `examples/markdown/`: a Markdown file, `examples/pictures/`: a folder full of photos, `examples/testing/`: a form and its test
 * `tests/` and `benchmark/`
@@ -359,7 +360,7 @@ celosia::platform::app_name = "Celos";                       // what the system 
 celosia::platform::app_id = "com.example.celos";             // and what tells it from others. on linux its .desktop file is called that
 celosia::platform::set_icon({ logo_png, sizeof(logo_png) }); // a png that's compiled in, see Fonts and images
 ```
-The icon is the one in the taskbar and when switching between windows. One with 256 x 256 pixels is enough for all of them, and it can be another one at any time. On Windows it's the one in the `.exe` without it, which is also what Explorer shows.
+The icon is the one in the taskbar and when switching between windows, and in notifications. One with 256 x 256 pixels is enough for all of them, and it can be another one at any time. On Windows it's the one in the `.exe` without it, which is also what Explorer shows.
 
 `ui::size` is the window's size, use it to lay out the window and it follows when the user resizes it. Setting it resizes the window. `platform::maximize()`, `fullscreen()`, `minimize()` and `restore()` do what they say, `window_state()` tells which it is, and `close()` ends the loop. Pulling a maximized window down brings its own size back under the mouse. Dropped at the edge of the screen a resizable window fills that half, in a corner a quarter and at the top all of it. A preview shows where before it's let go, `snap` in the theme is how that looks. `platform::snapping = false` turns both off. On Linux most desktops move the window themselves once the user pulls it, GNOME, KDE and Xfce for example, so it snaps there like every other window. Win+arrow works on Windows too, and on Windows 11 the maximize button has the system's layouts (for a button of your own, say where it is in `platform::maximize_button` every frame). Moved to a monitor with another DPI, the window and everything in it is scaled for that one (on Linux X11 has one scale for all of them).
 
@@ -477,6 +478,22 @@ It's read on other threads and fades in when it's there. Photos are the right wa
 * **In a test** they're there in the first frame.
 
 An app that shows none doesn't have any of this in its executable. `examples/pictures/` (`build/celos_pictures ~/Pictures`) shows a folder and one of its pictures large, in 90 lines.
+
+### Notifications
+For what the user should know while they look at something else. The system shows them, its way and only when the user wants that:
+```cpp
+platform::notify("build", { .title = "The build failed", .text = "3 tests are red", .buttons = { "Show them", "Try again" } });
+
+switch (platform::answered("build")) { // in every frame, it says so once
+    case 0: show_tests(); break;
+    case 1: build(); break;
+}
+```
+It goes by a name of yours. Another one by that name takes its place, and `platform::take_back("build")` takes it away when it isn't true anymore. A click on the rest of it is `platform::the_notice` and brings the app's window to the front. One on a button leaves the window where it is, `platform::focus()` is for those that need it. `.picture` is a file to show next to the text, one that's `.urgent` stays until the user did something about it, and a `.silent` one makes no sound. They can be sent from any thread, also right before the app ends.
+
+On Linux it goes over D-Bus to whatever shows them on that desktop. Where there's nothing, as with some small window managers, a toast in the window says it instead, without the buttons. On Windows it goes to the notification center. That knows apps by their `app_id`, so its name and icon are written down under `HKEY_CURRENT_USER\Software\Classes\AppUserModelId` and in `%LOCALAPPDATA%\<app_id>\icon.png`, for an uninstaller to take away.
+
+In a test, `app.notice("build")` is what was sent, and `app.click_notice("build", 1)` is the user.
 
 ## More than one UI
 The globals belong to one UI. For another that shares nothing with it but the window, fonts, images and shaders, a test that shouldn't affect the next one for example, keep a `ui::t_state`:

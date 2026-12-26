@@ -94,6 +94,7 @@ namespace celosia_win32 {
 		// hidden. its messages are about that state from then on, null is the app's first window. it stays above the owner, when there's one
 		HWND create(LPCWSTR title, t_vec2 pos, t_vec2 size, DWORD extended_style, HWND owner, celosia::ui::t_state* state);
 		void destroy(HWND hwnd);
+		HWND create_hidden(WNDPROC heard); // one that's never seen, for what the system only tells a window. destroyed along with the thread or by DestroyWindow()
 		void enable_transparency(HWND hwnd);
 		void enable_blur(HWND hwnd, int accent = 4); // 4 is the acrylic blur, 0 turns it off
 

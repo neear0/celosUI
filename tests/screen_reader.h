@@ -54,20 +54,7 @@ public:
     // the answer's values, empty when it's an error or there's none
     std::string ask(const std::string& path, const std::string& interface, const char* member, const char* signature = "", const t_writer& values = {}, std::string* error = nullptr) {
         std::unique_lock lock(mutex);
-        t_message call;
-        call.sender = ":1.99";
-        call.path = path;
-        call.interface = interface;
-        call.member = member;
-        call.signature = signature;
-        call.body = values.bytes;
-        came = false;
-        asked = tell(app, call);
-        if (!arrived.wait_for(lock, std::chrono::seconds(5), [this] { return came; }))
-            said = {};
-        if (error)
-            *error = came ? said.error_name : "nothing";
-        return said.type == t_message::answer ? said.body : "";
+        return ask(app, lock, path, interface, member, signature, values, error);
     }
 
     std::string name(const std::string& path) {
@@ -178,6 +165,24 @@ public:
 protected:
     static inline const std::string family = "org.a11y.atspi.", properties = "org.freedesktop.DBus.Properties", registry = "org.a11y.atspi.Registry";
 
+    std::string ask(int whom, std::unique_lock<std::mutex>& lock, const std::string& path, const std::string& interface, const char* member, const char* signature, const t_writer& values, std::string* error) {
+        t_message call;
+        call.sender = ":1.99";
+        call.path = path;
+        call.interface = interface;
+        call.member = member;
+        call.signature = signature;
+        call.body = values.bytes;
+        came = false;
+        asked = tell(whom, call);
+        if (!arrived.wait_for(lock, std::chrono::seconds(5), [this] { return came; }))
+            said = {};
+        if (error)
+            *error = came ? said.error_name : "nothing";
+        return said.type == t_message::answer ? said.body : "";
+    }
+    t_message said; // the last answer
+
     template<class T> static t_writer number(T value) {
         t_writer out;
         out.number(value);
@@ -282,7 +287,6 @@ protected:
     bool on = false;
     std::vector<t_setting> chosen;
     std::condition_variable arrived; // the answer
-    t_message said;
     uint32_t asked = 0;
     bool came = false;
 };

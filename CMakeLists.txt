@@ -171,6 +171,7 @@ set(celosui_sources
     ui/system/files.cpp
     ui/system/folders.cpp
     ui/system/file_window.cpp
+    ui/system/notices.cpp
     ui/system/take_files.cpp
     ui/layout/layout.cpp
     ui/tools/code_places.cpp
@@ -237,6 +238,7 @@ if(CELOSUI_PLATFORM STREQUAL "win32")
         ui/win32/file_dialog.cpp
         ui/win32/given_win32.cpp
         ui/win32/icons.cpp
+        ui/win32/notices_win32.cpp
         ui/win32/platform_win32.cpp
         ui/win32/preview.cpp
         ui/win32/renderer_d3d11.cpp
@@ -293,6 +295,7 @@ elseif(CELOSUI_PLATFORM STREQUAL "glfw")
         ui/glfw/offscreen_vulkan.cpp
         ui/glfw/platform_glfw.cpp
         ui/glfw/front_x11.cpp
+        ui/glfw/notices_dbus.cpp
         ui/glfw/portal.cpp
         ui/glfw/preview_x11.cpp
         ui/glfw/queue_vulkan.cpp
@@ -410,7 +413,7 @@ if(CELOSUI_PLATFORM STREQUAL "win32")
         target_sources(celosui PRIVATE ${header})
     endforeach()
     target_compile_definitions(celosui PRIVATE UNICODE _UNICODE) # same character set as the vcxproj
-    target_link_libraries(celosui PRIVATE d3d11 dcomp dwmapi imm32 uiautomationcore)
+    target_link_libraries(celosui PRIVATE d3d11 dcomp dwmapi imm32 runtimeobject uiautomationcore)
 else()
     target_include_directories(celosui PRIVATE ${vulkan_headers_SOURCE_DIR}/include ${volk_SOURCE_DIR})
     target_link_libraries(celosui PRIVATE glfw ${CMAKE_DL_LIBS})
