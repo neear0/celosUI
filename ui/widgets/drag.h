@@ -1,9 +1,11 @@
 #pragma once
+#include <concepts>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <vector>
 
 // anything can be taken somewhere else with the mouse. drags() is about the widget before it: once that's held and moved, what it stands
 // for goes along. takes() is about the widget before it as well, and has what was let go on it, once. what goes where is told by its type,
@@ -14,7 +16,8 @@
 //   widgets::button("Favorites");
 //   if (const auto dropped = widgets::takes<t_song_id>())
 //       favorites.push_back(dropped->id);
-// escape or a right click ends it, and an area scrolls while it's held near its edge
+// escape or a right click ends it, and an area scrolls while it's held near its edge. rows that only change places do all of it by
+// themselves, see widgets::list() further down
 namespace celosia::widgets::drag { // what the two are made of
 	using t_kind = const void*;
 	template<class T> inline char kind_of = 0; // its address is the type's. not a constant, linkers put those that are the same in one place
@@ -80,5 +83,63 @@ namespace celosia::widgets {
 		}
 		return out;
 	}
+	// a list whose rows the user puts in another order: each one can be dragged by whatever in it has no use for that, alt+up and
+	// alt+down move the one the keyboard is in. true when they changed
+	//   if (widgets::list("Songs", &songs, [](t_song& song) { widgets::text(song.name.c_str()); }))
+	//       save();
+	// with .shares they go from one list to another that has it too, and that takes what widgets::drags() has of the same type as well. each
+	// takes() of that type gets a copy, a row stays where it is then. when the app changes the rows while one is on its way it's looked for
+	// again if two can be compared with ==, otherwise it's let go of once there are more or less of them
+	struct t_rows { // what list() does with them
+		void* data;
+		void (*fill)(void* data, int index);
+		int (*size)(void* data);
+		void (*move)(void* data, int from, int to); // the one at from is at to then
+		void (*insert)(void* data, int at, const void* what);
+		void (*erase)(void* data, int at);
+		std::shared_ptr<const void> (*copy)(void* data, int index);
+		bool (*same)(void* data, int index, const void* what); // null when two can't be compared
+		drag::t_kind kind;
+	};
+	bool list(const char* label, const t_rows& rows, const t_list_options& options);
+	template<class T> struct t_never_copied {}; // the kind of those that can't be, nothing else takes it
+	template<class T, class F> requires std::is_invocable_v<F&, T&> || std::is_invocable_v<F&, T&, int>
+	bool list(const char* label, std::vector<T>* rows, F&& row, const t_list_options& options = {}) {
+		struct t_both { std::vector<T>* rows; std::remove_reference_t<F>* row; } both{ rows, std::addressof(row) };
+		constexpr bool copies = std::is_copy_constructible_v<T>;
+		t_rows all{ .data = &both, .kind = copies ? &drag::kind_of<T> : &drag::kind_of<t_never_copied<T>> };
+		all.fill = [](void* data, int i) {
+			const t_both& both = *(t_both*)data;
+			if (i >= (int)both.rows->size()) // one took itself out
+				return;
+			if constexpr (std::is_invocable_v<F&, T&, int>)
+				(*both.row)((*both.rows)[i], i);
+			else
+				(*both.row)((*both.rows)[i]);
+		};
+		all.size = [](void* data) { return (int)((t_both*)data)->rows->size(); };
+		all.move = [](void* data, int from, int to) {
+			std::vector<T>& rows = *((t_both*)data)->rows;
+			T one = std::move(rows[from]);
+			for (const int step = from < to ? 1 : -1; from != to; from += step)
+				rows[from] = std::move(rows[from + step]);
+			rows[to] = std::move(one);
+		};
+		all.insert = [](void* data, int at, const void* what) {
+			if constexpr (copies)
+				((t_both*)data)->rows->insert(((t_both*)data)->rows->begin() + at, *(const T*)what);
+		};
+		all.erase = [](void* data, int at) { ((t_both*)data)->rows->erase(((t_both*)data)->rows->begin() + at); };
+		all.copy = [](void* data, int i) -> std::shared_ptr<const void> {
+			if constexpr (copies)
+				return std::make_shared<T>((*((t_both*)data)->rows)[i]);
+			else
+				return std::make_shared<char>();
+		};
+		if constexpr (copies && std::equality_comparable<T>)
+			all.same = [](void* data, int i, const void* what) { return (*((t_both*)data)->rows)[i] == *(const T*)what; };
+		return list(label, all, options);
+	}
+
 	template<class T> const T* dragged() { return (const T*)drag::what(&drag::kind_of<T>); } // what's on its way, null when it's nothing of the kind. for who only takes some of them: a folder doesn't go into itself
 }

@@ -1,8 +1,11 @@
 #include <ui/testing/testing.h>
 #include <algorithm>
+#include <memory>
+#include <random>
 #include <shaders/across.h>
 
-// dragging things from one widget to another: drags() and takes(), and what's next to the mouse meanwhile
+// dragging things from one widget to another: drags() and takes(), what's next to the mouse meanwhile, and lists whose rows the user
+// puts in another order
 
 using namespace celosia;
 using testing::check;
@@ -580,6 +583,286 @@ static void what_it_would_hide() { // is in front of it
     check(!line("A text"), "and under a short text");
 }
 
+// lists
+
+struct t_row {
+    int id = 0;
+    float height = 0.f;
+    bool operator==(const t_row&) const = default;
+};
+struct t_plain_row { int id; }; // can't be compared
+static struct t_lists {
+    std::vector<t_row> rows, others;
+    std::vector<t_plain_row> plain;
+    std::vector<std::unique_ptr<int>> owned;
+    int changed = 0, others_changed = 0;
+    bool shares = false;
+    float min_width = 0.f;
+    int remove = -1; // this one takes itself out
+    std::vector<int> favorites;
+} lists_now;
+
+static void draw_row(int id, float height) {
+    widgets::text(("Row " + std::to_string(id)).c_str());
+    if (height > 0.f)
+        core::layout(t_vec2(10.f, height));
+}
+
+static void two_lists() {
+    window::begin("page", t_vec2(0.f, 0.f), ui::size);
+    core::set_cursor(t_vec2(10.f, 10.f));
+    scroll_area::begin("left", t_vec2(300.f, 400.f));
+    if (widgets::list("Rows", &lists_now.rows, [](t_row& row) {
+        draw_row(row.id, row.height);
+        if (lists_now.remove == row.id) {
+            lists_now.remove = -1;
+            lists_now.rows.erase(lists_now.rows.begin() + (&row - lists_now.rows.data()));
+        }
+    }, { .min_width = lists_now.min_width, .shares = lists_now.shares }))
+        lists_now.changed++;
+    scroll_area::end();
+    core::set_cursor(t_vec2(400.f, 10.f));
+    scroll_area::begin("right", t_vec2(300.f, 400.f));
+    if (widgets::list("Others", &lists_now.others, [](t_row& row) { draw_row(row.id, row.height); }, { .shares = lists_now.shares }))
+        lists_now.others_changed++;
+    widgets::list("Plain", &lists_now.plain, [](t_plain_row& row, int) { draw_row(row.id, 0.f); });
+    widgets::list("Owned", &lists_now.owned, [](std::unique_ptr<int>& row) { draw_row(*row, 0.f); });
+    scroll_area::end();
+    core::set_cursor(t_vec2(10.f, 450.f));
+    widgets::button("Favorites");
+    if (const auto row = widgets::takes<t_row>())
+        lists_now.favorites.push_back(row->id);
+    widgets::button("New row");
+    widgets::drags(t_row{ 99, 0.f });
+    window::end();
+}
+
+static std::vector<int> ids(const auto& rows) {
+    std::vector<int> out;
+    for (const auto& row : rows)
+        out.push_back(row.id);
+    return out;
+}
+static std::vector<int> ids(const std::vector<std::unique_ptr<int>>& rows) {
+    std::vector<int> out;
+    for (const auto& row : rows)
+        out.push_back(*row);
+    return out;
+}
+static void rows_from(std::vector<t_row>& rows, int first, int count, float height = 0.f) {
+    rows.clear();
+    for (int i = 0; i < count; i++)
+        rows.push_back({ first + i, height });
+}
+
+static void another_order() {
+    lists_now = {};
+    rows_from(lists_now.rows, 1, 5);
+    t_page app(two_lists);
+    app.drag("Row 1", "Row 4", { 0.1f, 0.9f });
+    is(ids(lists_now.rows), "2 3 4 1 5", "a row is put under another one");
+    app.drag("Row 1", "Row 2", { 0.1f, 0.1f });
+    is(ids(lists_now.rows), "1 2 3 4 5", "and over one");
+    check(lists_now.changed == 2, "it says so when they changed, once each");
+    app.drag("Row 3", "Row 5", { 0.1f, 6.f });
+    is(ids(lists_now.rows), "1 2 4 5 3", "anywhere under the last one is the end");
+    app.drag("Row 4", "Row 2", { 0.1f, 0.9f });
+    app.drag("Row 4", "Row 5", { 0.1f, 0.1f });
+    is(ids(lists_now.rows), "1 2 4 5 3", "next to where it was it stays there");
+    check(lists_now.changed == 3, "that's no change");
+    app.drag("Row 4", "Favorites");
+    is(ids(lists_now.rows), "1 2 4 5 3", "what takes one from the list gets a copy");
+    is(lists_now.favorites, "4", "which arrives there");
+    app.pick_up("Row 1");
+    app.press(keys::escape);
+    app.put_down(app.rect("Row 3").center());
+    is(ids(lists_now.rows), "1 2 4 5 3", "escape leaves all of them where they were");
+}
+
+static void by_keys() {
+    lists_now = {};
+    rows_from(lists_now.rows, 1, 40);
+    t_page app(two_lists);
+    app.click("Row 2");
+    app.press(keys::down, { keys::alt });
+    is({ lists_now.rows[0].id, lists_now.rows[1].id, lists_now.rows[2].id }, "1 3 2", "alt and down moves the row the keyboard is in");
+    app.use([] { check(accessibility::announced == "3 of 40", "a reader hears where it is now"); });
+    for (int i = 0; i < 30; i++)
+        app.press(keys::down, { keys::alt });
+    check(lists_now.rows[32].id == 2, "it stays the one that's moved");
+    const accessibility::t_node* const node = app.find("Row 2");
+    check(node && !(node->state & accessibility::state_hidden), "and is scrolled along with");
+    app.press(keys::up, { keys::alt });
+    check(lists_now.rows[31].id == 2, "alt and up moves it back");
+    for (int i = 0; i < 40; i++)
+        app.press(keys::up, { keys::alt });
+    check(lists_now.rows[0].id == 2, "up to the first place and no further");
+}
+
+static void from_list_to_list() {
+    lists_now = {};
+    rows_from(lists_now.rows, 1, 3);
+    rows_from(lists_now.others, 11, 3);
+    t_page app(two_lists);
+    app.drag("Row 1", "Row 12", { 0.1f, 0.9f });
+    check(lists_now.rows.size() == 3 && lists_now.others.size() == 3, "rows stay in their list");
+    lists_now.shares = true;
+    app.settle();
+    app.drag("Row 1", "Row 12", { 0.1f, 0.9f });
+    is(ids(lists_now.rows), "2 3", "unless they're shared, then it leaves the one");
+    is(ids(lists_now.others), "11 12 1 13", "and is in the other");
+    check(lists_now.changed == 1 && lists_now.others_changed == 1, "both say so");
+    app.drag("Row 11", "Row 2", { 0.1f, 0.1f }); // this one is drawn before the one it comes from
+    is(ids(lists_now.rows), "11 2 3", "and the other way around");
+    is(ids(lists_now.others), "12 1 13", "it leaves that one too");
+    app.drag("New row", "Row 3", { 0.1f, 0.1f });
+    is(ids(lists_now.rows), "11 2 99 3", "they take what comes from elsewhere");
+    for (const char* const row : { "Row 11", "Row 2", "Row 99", "Row 3" })
+        app.drag(row, "Row 13", { 0.1f, 0.9f });
+    is(ids(lists_now.rows), "", "one can be emptied");
+    is(ids(lists_now.others), "12 1 13 3 99 2 11", "into the other");
+    app.pick_up("Row 1");
+    app.put_down(at(100.f, 200.f));
+    is(ids(lists_now.rows), "1", "and an empty one takes them");
+}
+
+static void changed_meanwhile() {
+    lists_now = {};
+    rows_from(lists_now.rows, 1, 5);
+    for (int i = 21; i <= 24; i++)
+        lists_now.plain.push_back({ i });
+    for (int i = 31; i <= 33; i++)
+        lists_now.owned.push_back(std::make_unique<int>(i));
+    t_page app(two_lists);
+    app.pick_up("Row 2");
+    lists_now.rows.insert(lists_now.rows.begin(), { { 50 }, { 51 } });
+    app.frames(3);
+    app.put_down(app.rect("Row 5").center() + t_vec2(0.f, 4.f));
+    is(ids(lists_now.rows), "50 51 1 3 4 5 2", "it's still that row when the app adds some meanwhile");
+    app.pick_up("Row 3");
+    std::erase_if(lists_now.rows, [](const t_row& row) { return row.id == 3; });
+    app.frames(3);
+    app.put_down(app.rect("Row 50").center());
+    is(ids(lists_now.rows), "50 51 1 4 5 2", "and when it's gone none of the others moves");
+
+    app.drag("Row 21", "Row 23", { 0.1f, 0.9f });
+    is(ids(lists_now.plain), "22 23 21 24", "rows that can't be compared move as well");
+    app.pick_up("Row 22");
+    lists_now.plain.insert(lists_now.plain.begin(), { 60 });
+    app.frames(3);
+    app.put_down(app.rect("Row 24").center() + t_vec2(0.f, 4.f));
+    is(ids(lists_now.plain), "60 22 23 21 24", "but not when there are more by then, it could be any");
+    app.drag("Row 33", "Row 31", { 0.1f, 0.1f });
+    is(ids(lists_now.owned), "33 31 32", "and ones that can't be copied");
+    app.drag("Row 33", "Favorites");
+    check(lists_now.favorites.empty(), "nothing else takes those");
+
+    lists_now.remove = 1;
+    app.settle();
+    is(ids(lists_now.rows), "50 51 4 5 2", "a row can take itself out");
+    app.drag("Row 2", "Row 50", { 0.1f, 0.1f });
+    is(ids(lists_now.rows), "2 50 51 4 5", "they can be moved after that");
+}
+
+static void next_to_each_other() {
+    lists_now = {};
+    lists_now.min_width = 80.f;
+    rows_from(lists_now.rows, 1, 7);
+    t_page app(two_lists);
+    const float before = from_the_right ? 0.9f : 0.1f, after = from_the_right ? -1.5f : 2.5f; // the cell is wider than what's in it
+    app.drag("Row 1", "Row 5", { after, 0.5f });
+    is(ids(lists_now.rows), "2 3 4 5 1 6 7", "in a grid it goes next to another one");
+    app.drag("Row 7", "Row 2", { before, 0.5f });
+    is(ids(lists_now.rows), "7 2 3 4 5 1 6", "on either side");
+    app.click("Row 3");
+    app.press(from_the_right ? keys::left : keys::right, { keys::alt });
+    is(ids(lists_now.rows), "7 2 4 3 5 1 6", "the arrows move it to the side");
+}
+
+static void at_the_edge() {
+    lists_now = {};
+    rows_from(lists_now.rows, 1, 2000);
+    t_page app(two_lists);
+    app.pick_up("Row 2");
+    app.mouse(at(100.f, 405.f)); // the area ends at 410
+    app.frames(300);
+    int last = 0;
+    app.use([&] {
+        for (const accessibility::t_node& node : std::span(accessibility::tree().nodes.data(), accessibility::tree().count))
+            if (node.name.starts_with("Row ") && !(node.state & accessibility::state_hidden))
+                last = larger(last, atoi(node.name.c_str() + 4));
+    });
+    check(last > 100, ("held at the edge it scrolls there, row " + std::to_string(last) + " shows after 5 seconds").c_str());
+    app.button(false);
+    app.settle();
+    const auto at = std::find(lists_now.rows.begin(), lists_now.rows.end(), t_row{ 2 }) - lists_now.rows.begin();
+    check(at > 100 && lists_now.rows.size() == 2000 && lists_now.rows[0].id == 1 && lists_now.rows[1].id == 3, ("and it's put where it was let go, at " + std::to_string(at)).c_str());
+}
+
+static void any_number_of_times() { // against a list that only does the same
+    lists_now = {};
+    std::mt19937 dice(from_the_right ? 5 : 4);
+    const auto roll = [&](int sides) { return (int)(dice() % sides); };
+    for (int i = 1; i <= 12; i++)
+        lists_now.rows.push_back({ i, (float)(roll(3) * 5) }); // all of them show, so nothing scrolls
+    std::vector<int> wanted = ids(lists_now.rows);
+    t_page app(two_lists);
+    bool right = true, apart = true;
+    for (int n = 0; n < 60 && right; n++) {
+        const int from = roll(12), to = roll(12), id = wanted[from], onto = wanted[to];
+        const bool after = roll(2) != 0;
+        app.drag("Row " + std::to_string(id), "Row " + std::to_string(onto), { 0.1f, after ? 0.9f : 0.1f });
+        // the text is only the row's first line, under its middle is still over the row's when there's more of it
+        const float more = std::find_if(lists_now.rows.begin(), lists_now.rows.end(), [&](const t_row& row) { return row.id == onto; })->height;
+        const float line = app.rect("Row " + std::to_string(onto)).height();
+        const bool under = after && line * 0.9f > (line + (more > 0.f ? more + style::general::spacing.y : 0.f)) * 0.5f;
+        if (from != to) {
+            wanted.erase(wanted.begin() + from);
+            const int at = (int)(std::find(wanted.begin(), wanted.end(), onto) - wanted.begin());
+            wanted.insert(wanted.begin() + at + (under ? 1 : 0), id);
+        }
+        right = ids(lists_now.rows) == wanted;
+        if (!right)
+            check(false, ("row " + std::to_string(id) + (under ? " under " : " over ") + std::to_string(onto) + ": " + text(ids(lists_now.rows)) + " and not " + text(wanted)).c_str());
+        float y = -1.f;
+        for (const int one : wanted) {
+            const accessibility::t_node* const node = app.find("Row " + std::to_string(one));
+            apart &= node && node->rect.min.y > y;
+            y = node ? node->rect.max.y : y;
+        }
+    }
+    check(right, "60 times in a row each one is where it should be");
+    check(apart, "and shows there");
+}
+
+static void keeps_what_it_has() { // what's open in a row and what's typed go along with it
+    static std::vector<t_row> rows;
+    static std::string typed;
+    rows_from(rows, 1, 4);
+    typed.clear();
+    t_page app([] {
+        window::begin("page", t_vec2(0.f, 0.f), ui::size);
+        widgets::list("Folds", &rows, [](t_row& row) {
+            widgets::fold(("Fold " + std::to_string(row.id)).c_str(), [&] { widgets::text(("Inside " + std::to_string(row.id)).c_str()); });
+            if (row.id == 3)
+                widgets::text_box("Write", &typed);
+        });
+        window::end();
+    });
+    app.click("Fold 2");
+    check(app.has("Inside 2"), "a fold in a row opens");
+    app.click("Write");
+    app.type("ab");
+    app.press(keys::down, { keys::alt });
+    is(ids(rows), "1 2 4 3", "the keys work in a text box in it");
+    app.type("c");
+    check(typed == "abc", "which goes on being typed into");
+    for (int i = 0; i < 2; i++)
+        app.press(keys::up, { keys::alt });
+    is(ids(rows), "1 3 2 4", "it goes past the one that's open");
+    check(app.has("Inside 2") && !app.has("Inside 3") && !app.has("Inside 4") && !app.has("Inside 1"), "that one stays open, and none of the others opens");
+}
+
 int main(int argc, char** argv) {
     from_the_right = argc > 1 && std::string_view(argv[1]) == "--from-the-right";
     if (!testing::start())
@@ -592,5 +875,13 @@ int main(int argc, char** argv) {
     what_it_looks_like();
     what_moves_by_itself();
     what_it_would_hide();
+    another_order();
+    by_keys();
+    from_list_to_list();
+    changed_meanwhile();
+    next_to_each_other();
+    at_the_edge();
+    any_number_of_times();
+    keeps_what_it_has();
     return testing::finish();
 }

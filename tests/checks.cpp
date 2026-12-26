@@ -4272,13 +4272,20 @@ static void states() { // one ui doesn't notice another being built between its 
         std::vector<std::string> rows = { "one", "two", "three", "four", "five", "six" };
         widgets::t_picked_rows picked_rows;
         std::string columns;
+        std::vector<std::string> order = { "first", "second", "third", "fourth" };
+        int dropped = 0;
     };
     static t_values app;
+    static int dragging = 0; // in so many frames something was
     static const char* const picks[] = { "one", "two", "three" };
     const t_ui items = [] {
         widgets::checkbox("State", &app.on);
         widgets::tooltip("What it's for");
         widgets::slider_float("Amount", &app.amount, 0.f, 1.f);
+        widgets::list("In any order", &app.order, [](std::string& row) { widgets::text(row.c_str()); });
+        widgets::button(("Dropped " + std::to_string(app.dropped) + "###dropped").c_str());
+        app.dropped += widgets::takes<std::string>().has_value();
+        dragging += widgets::dragged<std::string>() != nullptr;
         widgets::table("Table", app.rows, {
             { "Text", [](const std::string& row) { return row; }, { .key = true } },
             { "Letters", [](const std::string& row) { return (int)row.size(); } },
@@ -4358,7 +4365,9 @@ static void states() { // one ui doesn't notice another being built between its 
     const t_vec2 mouse = input::mouse_pos();
     const std::string theme = style::themes::active.name;
     run([](int) {}); // the glyphs and what else is shared are there after this
+    dragging = 0;
     const auto alone = run([](int) {});
+    report("", dragging > 5, "something is dragged in " + std::to_string(dragging) + " frames of the next ones");
     ui::t_state other;
     const auto among = run([&](int i) {
         const t_values before = app;
