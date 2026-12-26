@@ -206,6 +206,7 @@ set(celosui_sources
     ui/widgets/image.cpp
     ui/widgets/picture.cpp
     ui/widgets/segmented.cpp
+    ui/widgets/shortcut.cpp
     ui/widgets/slider.cpp
     ui/widgets/swatches.cpp
     ui/widgets/custom.cpp

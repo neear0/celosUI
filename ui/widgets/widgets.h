@@ -213,6 +213,15 @@ namespace celosia::widgets {
 	bool number(const char* label, float* v, float min = -FLT_MAX, float max = FLT_MAX, float step = 1.f, const char* format = "%g"); // typed, or stepped with the up and down arrows, ten steps with shift. true when it changed: on enter or once the keyboard leaves, escape drops what was typed
 	bool number(const char* label, int* v, int min = INT_MIN, int max = INT_MAX, int step = 1);
 
+	// keys that the user picks by pressing them, for input::shortcut() or platform::hotkey(). backspace is for none. keys are empty then, and
+	// otherwise the way they're written there: "Ctrl+Alt+K". true when they changed
+	//   if (widgets::shortcut("Show the window", &keys)) save();
+	struct t_shortcut_options {
+		bool plain = false; // also a letter on its own, or with shift. for the ones that only work in the app's window
+		float width = 0.f;  // like a text box's
+	};
+	bool shortcut(const char* label, std::string* keys, const t_shortcut_options& options = {});
+
 	// types into a text box for the user, its next frame has it: an emoji, a quote, what was said. it goes where the cursor is, in place
 	// of what's selected, and ctrl+z takes it back
 	//   if (widgets::icon_button(smile)) { widgets::type(message, smile); core::edit(message); } // message = core::id("##message")
