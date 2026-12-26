@@ -133,10 +133,9 @@ static t_vec2 place(const t_rect& anchor, t_vec2 size) { // under the anchor, ab
     for (const t_vec2& pos : tries)
         if (room.contains(t_rect(pos, pos + size)))
             return pos;
-    t_vec2 pos = anchor.bottom_left(); // nowhere it fits, kept on screen as far as it goes
-    pos.x = larger(smaller(pos.x + size.x, room.max.x) - size.x, room.min.x);
-    pos.y = larger(smaller(pos.y + size.y, room.max.y) - size.y, room.min.y);
-    return pos;
+    // as far to the side as it has to be, and over the anchor only when there's no room above it and below
+    const float x = larger(smaller(anchor.min.x + size.x, room.max.x) - size.x, room.min.x), above = anchor.min.y - size.y;
+    return t_vec2(x, anchor.max.y + size.y <= room.max.y ? anchor.max.y : above >= room.min.y ? above : larger(room.max.y - size.y, room.min.y));
 }
 
 void celosia::popup::glass(t_surface* surface) { // frosted, over whatever is behind the popup, all the way to its edges

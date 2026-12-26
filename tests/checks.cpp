@@ -3286,6 +3286,25 @@ static void menus() {
     report("", first == 1 && last == 1 && core::popup_count() == 0, "the menu key does too, home and end go to its first and last");
 }
 
+static void places() { // of popups
+    bool fits = false, above = false, beside = false, over = false, large = false;
+    frame([&] {
+        const float margin = style::general::popup_margin;
+        const t_rect room(margin, margin, ui::size.x - margin, ui::size.y - margin);
+        const t_vec2 size(200.f, 120.f);
+        const auto goes = [&](t_rect anchor, float x, float y) { return popup::place(anchor, size) == t_vec2(x, y); };
+        fits = goes({ 100.f, 100.f, 160.f, 130.f }, 100.f, 130.f) && goes({ room.max.x - 60.f, 100.f, room.max.x, 130.f }, room.max.x - 200.f, 130.f);
+        above = goes({ 100.f, room.max.y - 30.f, 160.f, room.max.y }, 100.f, room.max.y - 150.f);
+        beside = goes({ ui::size.x - 20.f, 100.f, ui::size.x, 130.f }, room.max.x - 200.f, 130.f) && goes({ ui::size.x - 20.f, ui::size.y - 20.f, ui::size.x, ui::size.y }, room.max.x - 200.f, ui::size.y - 140.f)
+            && goes({ 0.f, 0.f, 20.f, 20.f }, room.min.x, 20.f);
+        over = goes({ 100.f, room.min.y + 50.f, 160.f, room.max.y - 50.f }, 100.f, room.max.y - 120.f);
+        large = popup::place({ 100.f, 100.f, 160.f, 130.f }, ui::size * 2.f) == room.min;
+    });
+    report("", fits && above, "a popup opens below what it belongs to, or above it where there's no room");
+    report("", beside, "and next to the window's edge, without covering what's right there");
+    report("", over && large, "only when there's no room at all");
+}
+
 static void dialogs() {
     static int confirmed = 0, clicked = 0;
     const t_ui items = [&] {
@@ -4846,6 +4865,7 @@ int main(int argc, char** argv) {
     typing();
     fonts();
     menus();
+    places();
     dialogs();
     tips_and_toasts();
     suggesting();
