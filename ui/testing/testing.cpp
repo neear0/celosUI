@@ -120,6 +120,7 @@ bool testing::t_app::step(bool show) { // a frame of all the app's windows. true
     t_app& app = first();
     const ui::within in(app.state);
     platform::resize_offscreen(app.size);
+    windows::make_calls();
     ui::build(app.draw);
     ui::show(show);
     const bool still = windows::step(show);
