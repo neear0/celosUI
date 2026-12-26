@@ -448,6 +448,10 @@ namespace celosia {
 
 		std::string clipboard(); // the text in it, utf-8
 		void set_clipboard(const std::string& text);
+		// linux has another one, for what was selected last in any program: the middle button types it. text boxes and markdown() take care
+		// of both by themselves. on windows it's always empty
+		std::string selected();
+		void set_selected(const std::string& text);
 		bool open_link(std::string_view address);   // in the user's browser or mail program. only http, https and mailto, others could start anything: false. off-screen it only says so in opened_link
 		// a file with the program the user has for it, or a folder. a program, a script or a shortcut is started by it, so only what the app wrote or
 		// the user picked, never a path out of a text from somebody else. false when there's nothing at that path
@@ -465,6 +469,7 @@ namespace celosia {
 		struct t_preferences { // what the user set up in the system, see accessibility::follow_system
 			bool reduced_motion = false;
 			bool high_contrast = false;
+			bool middle_pastes = true; // the middle button types what's selected, gnome can turn that off
 			t_color background, text, accent; // for high contrast, when text isn't see-through. windows has them
 		};
 		const t_preferences& preferences();

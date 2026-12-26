@@ -45,8 +45,8 @@ private:
     }
 };
 
-// another program for the window test: what it has can be dragged to a window or is in the clipboard. it answers by itself, on a
-// thread of its own. what's large it gives in parts, and a file that isn't there yet it saves where it's told to
+// another program for the window test: what it has can be dragged to a window, is in the clipboard or selected. it answers by itself, on
+// a thread of its own. what's large it gives in parts, and a file that isn't there yet it saves where it's told to
 class t_giver : t_own_display {
 public:
     struct t_thing { std::string type, bytes; };
@@ -78,6 +78,15 @@ public:
         answers = 0;
     }
     void copy() { own("CLIPBOARD"); }
+    void select() { own("PRIMARY"); }
+    void ask(const char* selection) { // for the text somebody else has there. it's in told once that heard
+        const std::lock_guard lock(mutex);
+        heard = false;
+        XConvertSelection(display, atom(selection), atom("UTF8_STRING"), atom("GIVER_ASKED"), window, CurrentTime);
+        XSync(display, False);
+    }
+    std::string told;
+    std::atomic<bool> heard = false;
     void drag(Window to, int x, int y) { // on the screen. the window answers whether it takes it there
         const std::lock_guard lock(mutex);
         if (target != to) {
@@ -180,6 +189,18 @@ private:
         XSendEvent(display, asks.requestor, False, NoEventMask, &answer);
         XSync(display, False);
     }
+    void hear(const XSelectionEvent& event) {
+        Atom is = None;
+        int format = 0;
+        unsigned long count = 0, left = 0;
+        unsigned char* data = nullptr;
+        if (event.property != None)
+            XGetWindowProperty(display, window, event.property, 0, 65536, True, AnyPropertyType, &is, &format, &count, &left, &data);
+        told = data ? std::string((const char*)data, count) : "";
+        if (data)
+            XFree(data);
+        heard = true;
+    }
     void go_on(const XPropertyEvent& event) { // the last part was read
         for (size_t i = 0; i < parts.size(); i++) {
             t_parts& one = parts[i];
@@ -204,6 +225,8 @@ private:
                 XNextEvent(display, &event);
                 if (event.type == SelectionRequest)
                     give(event.xselectionrequest);
+                else if (event.type == SelectionNotify)
+                    hear(event.xselection);
                 else if (event.type == PropertyNotify)
                     go_on(event.xproperty);
                 else if (event.type == ClientMessage && event.xclient.message_type == atom("XdndStatus")) {

@@ -26,4 +26,6 @@ namespace celosia_glfw::x11 {
 	bool copied_text(std::string& to); // false when that's to be left to glfw
 	bool copied_it();                  // the clipboard has what this app put there
 	void copies();                     // it just did
+	std::string selected_text();       // what was selected last in any program, "PRIMARY". for the middle button
+	void selects(const std::string& text);
 }

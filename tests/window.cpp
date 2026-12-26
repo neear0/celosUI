@@ -1351,6 +1351,58 @@ static void given_files(const t_rect& rect) { // by other programs, see giver.h
     shown = draw;
 }
 
+static void selected_text(const t_rect& rect) { // in this program or another, the middle button types it
+    platform::set_window_rect(rect);
+    shown = draw_takes;
+    accessibility::listen(true);
+    texts[0] = "some words", texts[1].clear();
+    settle();
+    const t_rect box = box_of("Message"), another = box_of("Another");
+    const auto middle_click = [](t_vec2 pos) {
+        mouse_to(pos);
+        if (std::system("xdotool click 2"))
+            printf("xdotool didn't work\n");
+        settle();
+    };
+    t_giver other;
+    const auto has = [&other](const char* where, const std::string& text) { // the other program finds it there
+        other.ask(where);
+        return run([&] { return other.heard.load(); }) && other.told == text;
+    };
+    platform::set_clipboard("copied");
+    other.has({ { "UTF8_STRING", "from there" } });
+    other.select();
+    middle_click(another.center());
+    report(run([] { return texts[1] == "from there"; }), "the middle button types what's selected in another program");
+    const t_vec2 word(box.min.x + 20.f, box.center().y);
+    click(word);
+    click(word);
+    settle();
+    report(has("PRIMARY", "some") && has("CLIPBOARD", "copied"), "which can type what's selected here, and what was copied stays in the clipboard");
+    middle_click(another.center());
+    report(run([] { return texts[1] == "from theresome"; }), "so can another text box");
+    const std::string words = std::string(500000, 'a') + "b";
+    other.has({ { "UTF8_STRING", words } });
+    other.select();
+    texts[1].clear();
+    middle_click(another.center());
+    report(run([&] { return texts[1] == words; }), "a long text comes in parts");
+    other.has({ { "image/png", "a picture" } });
+    texts[1] = "as it was";
+    middle_click(another.center());
+    report(texts[1] == "as it was", "what isn't a text isn't typed");
+    other.has({ { "UTF8_STRING", "from there" } });
+    reader->set({ { "org.gnome.desktop.interface", "gtk-enable-primary-paste", "b", 0 } });
+    const bool off = run([] { return !platform::preferences().middle_pastes; });
+    middle_click(another.center());
+    report(off && texts[1] == "as it was", "and nothing is when that's turned off in the desktop");
+    reader->set({});
+    report(run([] { return platform::preferences().middle_pastes; }), "until it's on again");
+    texts[1].clear();
+    accessibility::listen(false);
+    shown = draw;
+}
+
 static void screen_readers(const t_rect& rect) { // like orca, see screen_reader.h
     shown = draw_form;
     platform::set_window_rect(rect);
@@ -2586,6 +2638,7 @@ int main(int argc, char** argv) {
     files_to_pick(rect);
     files_elsewhere(rect);
     given_files(rect);
+    selected_text(rect);
     icon_in_panel(rect);
     icon_in_small_panel(rect);
     screen_readers(rect);

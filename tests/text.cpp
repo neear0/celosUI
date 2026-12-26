@@ -1,7 +1,8 @@
 #include <ui/testing/testing.h>
 #include <cstring>
 
-// what a text box has besides typing: the menu of a right click. typing itself is in checks.cpp
+// what a text box has besides typing: the menu of a right click, and the middle button that types what's selected on linux. typing itself
+// is in checks.cpp
 
 using namespace celosia;
 using testing::check;
@@ -14,12 +15,18 @@ struct t_page : testing::t_app {
         use([] {
             ui::right_to_left = from_the_right;
             platform::set_clipboard("");
+            platform::set_selected("");
         });
         settle();
     }
     std::string clipboard() {
         std::string out;
         use([&] { out = platform::clipboard(); });
+        return out;
+    }
+    std::string selected() {
+        std::string out;
+        use([&] { out = platform::selected(); });
         return out;
     }
     void copies(const std::string& text) { use([&] { platform::set_clipboard(text); }); }
@@ -295,6 +302,40 @@ static void in_a_table() {
     check(rows[1].name == "new", "and is about its text");
 }
 
+static void middle_button() {
+    start("one two three");
+    t_page app(boxes);
+    app.double_click("Name");
+    const std::string word = app.selected();
+    check(!word.empty() && name.find(word) != std::string::npos && app.clipboard().empty(), ("a word that's selected with the mouse is there for the middle button: " + word).c_str());
+    app.click(app.middle_of("Notes"), input::middle);
+    check(notes == word && app.typing(), "which types it where it's clicked");
+    app.type(".");
+    check(notes == word + ".", "typing goes on there");
+    app.press("Ctrl+Z");
+    app.press("Ctrl+Z");
+    check(notes.empty(), "it can be taken back");
+    app.click("Name");
+    app.press("Home");
+    app.press(keys::right, { keys::shift });
+    app.press(keys::right, { keys::shift });
+    check(app.selected() == "on", "so is what's selected with the keys");
+    app.click(t_vec2(790.f, 590.f));
+    app.press("Tab");
+    check(app.selected() == "on", "but not what tab selects");
+    secret = "word";
+    app.click("Secret");
+    app.press("Ctrl+A");
+    check(app.selected() == "on", "and never a password");
+    fixed = "as it is";
+    app.click(app.middle_of("Fixed"), input::middle);
+    check(fixed == "as it is", "what can't be changed stays as it is");
+    app.use([] { platform::set_selected(""); });
+    app.press(keys::escape);
+    app.click(app.middle_of("Name"), input::middle);
+    check(!app.typing() && name == "one two three", "without anything selected it does nothing");
+}
+
 static void in_markdown() {
     static std::string opened;
     opened.clear();
@@ -312,6 +353,7 @@ static void in_markdown() {
     check(app.menu() == "-Copy, Select all", ("next to one it's about the text: " + app.menu()).c_str());
     app.click("Select all");
     const std::string all = "Some words and a link in them.\n\nMore of them.";
+    check(app.selected() == all, "all of it is selected");
     app.click(app.middle_of("More of them."), input::right);
     app.click("Copy");
     check(app.clipboard() == all, "and copied");
@@ -331,6 +373,7 @@ int main(int argc, char** argv) {
     of_the_app();
     with_dialogs();
     in_a_table();
+    middle_button();
     in_markdown();
     return testing::finish();
 }

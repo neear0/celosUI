@@ -662,7 +662,7 @@ void celosia::platform::bring_to_top() {
 
 GLFWwindow* celosia_glfw::current_window() { return glfw_window; }
 
-static std::string offscreen_clipboard; // tests don't touch the user's
+static std::string offscreen_clipboard, offscreen_selected; // tests don't touch the user's
 
 std::string celosia::platform::clipboard() {
     if (!glfw_window)
@@ -682,6 +682,15 @@ void celosia::platform::set_clipboard(const std::string& text) {
         offscreen_clipboard = text;
         given::offscreen = { .text = true };
     }
+}
+
+std::string celosia::platform::selected() { return glfw_window ? celosia_glfw::x11::selected_text() : offscreen_selected; }
+
+void celosia::platform::set_selected(const std::string& text) {
+    if (glfw_window)
+        celosia_glfw::x11::selects(text);
+    else
+        offscreen_selected = text;
 }
 
 void celosia::platform::set_cursor(ui::e_cursor cursor) {
