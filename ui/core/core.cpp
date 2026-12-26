@@ -924,6 +924,7 @@ void celosia::core::show(t_id surface, const t_rect& rect) {
 	}
 }
 t_id celosia::core::keyboard_item() { return focus_level == (int)popups.size() && find_focusable(focus_id) >= 0 ? focus_id : 0; }
+bool celosia::core::keyboard_shows() { return keyboard_nav && focus_visible && focus_id != 0 && focus_level == (int)popups.size(); }
 
 int celosia::core::item_count() { return (int)focusables.size(); }
 int celosia::core::keyboard_from() { return focus_from; }

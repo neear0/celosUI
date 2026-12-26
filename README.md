@@ -32,6 +32,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * Smooth scrolling
 * The system's own window to pick files, folders and where to save, without the app standing still, and one of its own where the system has none
 * Notifications with buttons, and an icon next to the clock with a menu that's written like any other
+* Shortcuts in one line, `input::shortcut("Ctrl+S")`, on every keyboard layout
 * Idles when nothing moves: a frame that would look the same isn't drawn, and the window then waits for an event
 * Tools in the app itself, like a browser's: what its frames cost, what keeps it awake, and its look and its shaders to change while it runs
 * Keyboard navigation: tab and shift+tab go through the items, the arrows to the nearest one that way, page up, page down, home and end scroll and take it along, enter and space press it, the menu key opens what a right click does, escape closes a popup. A ring in the accent slides to the item the keyboard is on, what it moves to scrolls into view, and a slider takes left and right, the color picker all four (shift for bigger steps). `core::keyboard_nav` turns it off
@@ -87,7 +88,7 @@ testing::check(app.has("Welcome, Ada"), "a filled in form makes an account");
 app.same_as("tests/welcome.png");     // compares it with a picture from before, and saves a different one next to it
 return testing::finish();
 ```
-There's also `press()`, `type()`, `set()`, `hover()`, `drag()`, `wheel()`, `value()`, `resize()`, `everything()` and more, and `app.window("Settings").click("Wifi")` does it in another window the app opened. Each `t_app` starts from nothing, `variables::config` included. Time goes on frame by frame and animations are off, so a test takes milliseconds and comes out the same every time. `examples/testing/` is a small app with its test. With a test framework of your own, `testing::on_broken` gets what went wrong instead of it being printed.
+There's also `press("Ctrl+S")`, `type()`, `set()`, `hover()`, `drag()`, `wheel()`, `value()`, `resize()`, `everything()` and more, and `app.window("Settings").click("Wifi")` does it in another window the app opened. Each `t_app` starts from nothing, `variables::config` included. Time goes on frame by frame and animations are off, so a test takes milliseconds and comes out the same every time. `examples/testing/` is a small app with its test. With a test framework of your own, `testing::on_broken` gets what went wrong instead of it being printed.
 
 Underneath, `ui::fixed_step` makes every frame take the same time, `input::add_*()` feeds in input, `ui::build()` makes a frame without showing it and `platform::capture()` reads back the last one drawn.
 
@@ -181,7 +182,7 @@ widgets::text_area("Notes", &notes, 6);          // 6 lines, it wraps and scroll
 widgets::number("Port", &port, 1, 65535);        // int or float, typed or stepped with the up and down arrows
 ```
 The cursor stays where it was in the text when the app changes it, and goes behind what's put in right there, so it can put the spaces into a card number while that's typed in. A megabyte in a `text_area()` costs a frame about as much as a short text, only the lines around what changed are worked out again.
-`widgets::t_text_options` has the rest: a limit, which characters are allowed, read only. `core::edit(core::id("Search"))` puts the keyboard in one, and while `core::typing()` is true an app's own shortcuts are best left alone. What an input method puts together (Chinese, Japanese, Korean) shows where it's typed, with its list next to it. On Linux that goes for IBus and Fcitx.
+`widgets::t_text_options` has the rest: a limit, which characters are allowed, read only. `core::edit(core::id("Search"))` puts the keyboard in one, and `core::typing()` is true while it's in any. What an input method puts together (Chinese, Japanese, Korean) shows where it's typed, with its list next to it. On Linux that goes for IBus and Fcitx.
 
 The message box of a chat gets taller with its text, and commands or names can be picked while they're typed:
 ```cpp
@@ -192,6 +193,14 @@ if (const int i = widgets::suggestions("Commands", fitting.data(), (int)fitting.
 if (typed.submitted) send(message), message.clear();
 ```
 `suggestions()` can say more about each of them, and `widgets::type()` puts in anything else where the cursor is, like an emoji. See A chat for what's over it.
+
+A shortcut is one line anywhere in the window's code:
+```cpp
+if (widgets::button("Save") || input::shortcut("Ctrl+S")) save();
+if (input::shortcut("/")) core::edit(core::id("Search")); // the / isn't typed there
+if (input::shortcut("Ctrl++", true)) zoom_in();           // again and again while it's held
+```
+It's heard when exactly these keys are pressed, on the key that has the letter or the sign in the user's layout, or on the number pad. While something is typed the text box keeps what it needs, letters and Ctrl+Z for example, and Ctrl+S or F5 still work. Enter, space and the arrows are for the item the keyboard is on, once the ring shows it, and nothing under a dialog or a menu hears of any. They're written like for people, `menu::item("Save", "Ctrl+S")` shows the same text next to an entry. `shortcuts::words` has what's on the keys in another language, `shortcuts::read()` and `written()` turn them into a `t_shortcut` and back.
 
 Widgets go under each other, or in rows, columns and grids. A size is fixed, grows with the room there is or fits what's in the cell, and widgets are as wide as their cell:
 ```cpp

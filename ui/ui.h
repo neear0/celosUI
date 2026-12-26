@@ -35,6 +35,7 @@
 #include "debug/debug.h"
 #include "accessibility/accessibility.h"
 #include "layout/layout.h"
+#include "shortcuts.h"
 #include "widgets/widgets.h"
 #include "effects/effects.h"
 #include "system/app.h"
@@ -307,10 +308,15 @@ namespace celosia {
 		struct t_typed {
 			int key;                // celosia::keys code, 0 for a character
 			unsigned int character; // unicode code point, 0 for a key
-			bool control, shift, alt; // held while it was pressed
+			bool control, shift, alt, super = false; // held while it was pressed
 		};
 		const std::vector<t_typed>& typed();
 		bool take(int key);              // takes one press of it out of typed() and key_pressed(), unless shift, ctrl or alt was held. false when there's none
+		// "Ctrl+S" was pressed, see shortcuts.h, so it's taken out and nothing else hears of it. repeat: also while it's held. what a text box needs
+		// while something is typed there is left to it, like ctrl+z or a letter, and enter, space and the arrows to what the keyboard is on.
+		// nothing under a dialog or a menu hears of any
+		//   if (input::shortcut("Ctrl+S")) save();
+		bool shortcut(std::string_view keys, bool repeat = false);
 		const std::string& composition(); // see add_composition()
 		int composition_cursor();
 		void composition_marked(int* from, int* to); // the same when there's none
