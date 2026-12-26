@@ -11,6 +11,19 @@ static std::vector<const ui::t_part*>& parts() { // made when the first one is, 
 
 ui::t_part::t_part(e_whose whose) : whose(whose) { parts().push_back(this); }
 
+void ui::swap_bytes(void* a, void* b, size_t size) {
+    unsigned char kept[2048];
+    for (size_t at = 0; at < size; at += sizeof(kept)) {
+        const size_t part = smaller(sizeof(kept), size - at);
+        char* const one = (char*)a + at, * const other = (char*)b + at;
+        if (memcmp(one, other, part) == 0) // most of what a theme says about the widgets is the same in another one
+            continue;
+        memcpy(kept, one, part);
+        memcpy(one, other, part);
+        memcpy(other, kept, part);
+    }
+}
+
 void ui::t_state::change_places() {
     slots.resize(parts().size());
     for (size_t i = 0; i < slots.size(); i++) {

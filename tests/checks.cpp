@@ -4224,6 +4224,18 @@ static void states() { // one ui doesn't notice another being built between its 
     }
     report("", kept, "what's in one can be moved, and one can be used inside another");
 
+    style::themes::t_theme here = style::themes::dark, there = style::themes::graphite;
+    here.name = "a name that's too long to be in the string itself";
+    here.fonts.code = { "title", 20.f };
+    here.icons.check = here.icons.file = "x";
+    here.accent = t_color(1, 2, 3);
+    here.sizes.groupbox_title = here.glass_floor = 1.f;
+    here.toggle.knob = here.button.fill.idle = style::tones::accent;
+    const style::themes::t_theme first = here, second = there;
+    const auto same = [](const style::themes::t_theme& a, const style::themes::t_theme& b) { return a.name == b.name && style::themes::write(a, b) == style::themes::write(a, a); };
+    swap(here, there);
+    report("", same(here, second) && same(there, first) && !same(first, second), "two themes change places");
+
     ui::t_state large;
     const auto both = [&] {
         frame(items);
