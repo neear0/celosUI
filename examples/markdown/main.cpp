@@ -12,7 +12,7 @@
 //
 //   celos_markdown README.md
 //
-// without a file it's an answer that comes in bit by bit, like an assistant's
+// without a file it's an answer that comes in bit by bit, like one over the network
 
 using namespace celosia;
 

@@ -18,7 +18,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * Map variables: widgets that keep their value in `variables::config` by label (`widgets::checkbox_map`)
 * Themes: dark, light and graphite, a flat one without any effects, eased between when switched
 * Text boxes with selection, undo, the clipboard and input methods, that stay fast with a megabyte of text in them
-* Markdown with headings, lists, tables, code and links, also while it's still being written, like an assistant's answer
+* Markdown with headings, lists, tables, code and links, also while it's still being written
 * Every color, size and speed of the widgets can be changed, in a theme, for a part of the window or for one widget, and an app can draw a widget itself
 * Shader effects: gradients, glow, frosted glass blur, an animated background and film grain
 * Shaders of your own on any widget, from one function in one file, reloaded while the app runs in debug builds
@@ -422,7 +422,7 @@ It scrolls with the groupbox or `scroll_area` it's in. Rows can have different h
 Widgets go on surfaces (`ui/core/surfaces.cpp`): `window::begin()` is the window the UI fills, `scroll_area::begin()` a region in it that scrolls smoothly when its content doesn't fit, and `popup::begin()` a frosted popup under an anchor (above it when there's no room below), sized to what's in it. A click away from a popup or escape closes it. Items are clipped half a surface's padding in from its sides, the popup's frosted glass goes all the way to its edges. Underneath is `celosia::core` (`ui/core/core.h`): `core::id()` hashes a label with the ids pushed in the surface, `core::layout()` takes an item's room at the cursor and moves it to the next line (`core::same_line()` keeps it on this one), `core::add()` says whether the item can be seen and `core::button()` whether it's hovered, held or was clicked. The layout follows the rules ImGui's did, so items are on the same pixels they were when ImGui laid them out.
 
 ## Markdown
-For an assistant's answers, help texts and change logs. One call shows all of it, as wide as there's room and as tall as it gets:
+For messages, help texts and change logs. One call shows all of it, as wide as there's room and as tall as it gets:
 ```cpp
 widgets::markdown("Answer", answer, { .growing = !done });
 ```

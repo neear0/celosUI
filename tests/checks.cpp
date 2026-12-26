@@ -26,7 +26,7 @@
 #include <thread>
 
 // checks the ui off-screen, with input fed in and a fixed time step. each line says what should happen and what does, the
-// ones with a letter and a number are the findings of audit/AUDIT.md. run them with ctest, or celosui_checks <file.png> to
+// ones with a letter and a number are mistakes that were there once. run them with ctest, or celosui_checks <file.png> to
 // also save the last picture drawn. with --from-the-right it's all in a ui that's laid out from there, the same has to work
 
 using namespace celosia;
