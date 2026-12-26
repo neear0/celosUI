@@ -5,7 +5,7 @@ void celosia::render::panel(t_drawlist* drawlist, t_vec2 min, t_vec2 max, t_colo
 		drawlist->fill_rect(min, max, color, rounding);
 		drawlist->rect(min, max, style::t_tone(style::tones::text), rounding, larger(1.f, rounded(style::scale)));
 	}
-	else if (effects::draw(drawlist, min, max, style::fills::panel, { rounding }))
+	else if (effects::draw(drawlist, min, max, style::fills::panel, { .rounding = rounding, .color = color }))
 		; // the shader is all of it
 	else if (style::window::background == style::window::shader || style::fills::window) { // frosted glass over the animated background, tinted with the panel's color
 		color.value.w *= 0.7f; // a lighter tint than the flat fill, or the glass doesn't read as glass

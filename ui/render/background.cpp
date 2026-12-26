@@ -6,7 +6,7 @@ void celosia::render::background() {
 	t_drawlist* drawlist = core::drawlist();
 	const t_vec2 min = t_vec2(0.f, 0.f), max = ui::size;
 	const float rounding = style::window::rounding();
-	if (!effects::draw(drawlist, min, max, style::fills::window, { rounding }) && style::window::background == style::window::shader) {
+	if (!effects::draw(drawlist, min, max, style::fills::window, { .rounding = rounding, .color = effects::theme::background }) && style::window::background == style::window::shader) {
 		const t_vec4 main = style::general::accent.value;
 		const t_vec4 accent = style::themes::rgb_accent(style::general::accent).value;
 		t_vec4 base = style::themes::active.background.value;

@@ -43,7 +43,7 @@ void celosia::widgets::progress(const char* label, float amount) {
         const t_vec2 left(bar.min.x + bar.width() * from, bar.min.y), right(bar.min.x + bar.width() * to, bar.max.y);
         drawlist->push_clip(left, right, true);
         const t_vec2 round_left(smaller(left.x, right.x - height), left.y);
-        if (!effects::draw(drawlist, round_left, right, style::fills::accent, { rounding, 0.f, 0.f, alpha })) {
+        if (!effects::draw(drawlist, round_left, right, style::fills::accent, { rounding, 0.f, 0.f, alpha, look.fill.get() })) {
             t_vec4 color = look.fill.get();
             color.w *= alpha;
             drawlist->fill_rect(round_left, right, t_color(color), rounding);

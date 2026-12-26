@@ -42,7 +42,7 @@ void celosia::render::text::draw(t_drawlist* drawlist, t_vec2 pos, t_rgba color,
 }
 
 void celosia::render::text::draw(t_drawlist* drawlist, t_vec2 pos, const effects::t_fill& fill, const char* text, const char* text_end, t_typeface* font) {
-	const bool filled = effects::begin(drawlist, whole(pos), whole(pos) + size(text, text_end, font), fill);
+	const bool filled = effects::begin(drawlist, whole(pos), whole(pos) + size(text, text_end, font), fill, { .color = effects::theme::text });
 	draw(drawlist, pos, filled ? white : (t_rgba)style::t_tone(style::tones::text), text, text_end, font);
 	effects::end(drawlist);
 }

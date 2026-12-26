@@ -352,7 +352,7 @@ static void shaded_window() {
     in_window([] {
         if (widgets::button("Tools"))
             tools::open();
-        effects::draw(core::drawlist(), t_vec2(100.f, 200.f), t_vec2(200.f, 300.f), shaders::tried{ .amount = 1.f });
+        effects::draw(core::drawlist(), t_vec2(100.f, 200.f), t_vec2(200.f, 300.f), shaders::tried{ .amount = 1.f }, { .color = t_color(200, 100, 0) });
         for (const float x : { 300.f, 420.f })
             effects::draw(core::drawlist(), t_vec2(x, 200.f), t_vec2(x + 100.f, 300.f), shaders::tried{ .tint = t_color(0, 255, 0) });
         if (ticks)
@@ -409,9 +409,12 @@ static void shaded() {
     tools.fill("tint", "text");
     const bool white = shows(150.f, 250.f, rgba(128, 128, 128));
     tools.click("Pick tint");
+    tools.click({ "own", accessibility::e_role::choice });
+    app.show(3);
+    const bool its_own = tools.value("tint") == "own" && shows(150.f, 250.f, rgba(100, 50, 0));
     tools.click({ "accent", accessibility::e_role::choice });
     tools.press(keys::escape);
-    check(kept && white && tools.value("tint") == "accent" && shows(150.f, 250.f, rgba(128, 0, 0)), "a color can be one of the theme's, typed or picked");
+    check(kept && white && its_own && tools.value("tint") == "accent" && shows(150.f, 250.f, rgba(128, 0, 0)), "a color can be one of the theme's or what's there without the shader, typed or picked");
     tools.fill("two, x", "0.5");
     tools.press(keys::enter);
     tools.fill({ "steps", accessibility::e_role::number }, "8");

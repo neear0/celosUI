@@ -42,7 +42,7 @@ bool celosia::widgets::segmented(const char* label, int* current, const char* co
     const float rounding = (float)style::general::rounding;
 
     // the frame like a button's: the idle color with an outline a little towards the text color
-    if (!celosia::effects::draw(drawlist, frame.min, frame.max, celosia::style::fills::frame, { rounding }))
+    if (!celosia::effects::draw(drawlist, frame.min, frame.max, celosia::style::fills::frame, { .rounding = rounding, .color = look.fill.get() }))
         drawlist->fill_rect(frame.min, frame.max, look.fill, rounding);
     if (!celosia::style::fills::frame.has_edge())
         drawlist->rect(frame.min, frame.max, look.border, rounding, celosia::style::frame::border_size);
@@ -86,7 +86,7 @@ bool celosia::widgets::segmented(const char* label, int* current, const char* co
         if (!celosia::style::fills::accent.has_edge())
             celosia::effects::glow(drawlist, pill_min, pill_max, t_color(glow), rounding, look.glow_size * scale);
         const float pill_rounding = larger(rounding - inset * 0.5f, 0.f);
-        if (!celosia::effects::draw(drawlist, pill_min, pill_max, celosia::style::fills::accent, { pill_rounding, 0.f, 0.f, pill_alpha }))
+        if (!celosia::effects::draw(drawlist, pill_min, pill_max, celosia::style::fills::accent, { pill_rounding, 0.f, 0.f, pill_alpha, look.pill.get() }))
             drawlist->fill_rect(pill_min, pill_max, t_color(pill), pill_rounding);
     }
 

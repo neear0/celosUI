@@ -69,7 +69,7 @@ bool celosia::widgets::slider_float(const char* label, float* v, float min, floa
     const float track_half = look.track_height * 0.5f * scale;
     const t_color track = celosia::animations::set(celosia::animations::key("slider_track", id), look.track.get(hovered, held).get());
     drawlist->fill_rect(t_vec2(track_min, knob.y - track_half), t_vec2(track_max, knob.y + track_half), track, track_half);
-    if (!celosia::effects::draw(drawlist, t_vec2(track_min, knob.y - track_half), t_vec2(knob.x, knob.y + track_half), celosia::style::fills::accent, { track_half, grow, held ? 1.f : 0.f }))
+    if (!celosia::effects::draw(drawlist, t_vec2(track_min, knob.y - track_half), t_vec2(knob.x, knob.y + track_half), celosia::style::fills::accent, { track_half, grow, held ? 1.f : 0.f, 1.f, look.fill.get() }))
         drawlist->fill_rect(t_vec2(track_min, knob.y - track_half), t_vec2(knob.x, knob.y + track_half), look.fill, track_half);
 
     if (grow > 0.01f) { // glows in the accent like a hovered button

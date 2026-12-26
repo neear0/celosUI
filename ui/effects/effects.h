@@ -55,9 +55,10 @@ namespace celosia::effects {
 		t_color accent();
 		t_color accent_end(); // the other end of the accent's gradient, on the groupbox titles
 		t_color background();
+		t_color own(); // what the shape has without the shader, see t_shape. of a button that's the color it's filled with right now, eased when the mouse is on it
 		t_color panel();
 		t_color text();
-		inline constexpr struct { const char* name; t_color (*color)(); } all[] = { { "accent", accent }, { "accent_end", accent_end }, { "background", background }, { "panel", panel }, { "text", text } };
+		inline constexpr struct { const char* name; t_color (*color)(); } all[] = { { "accent", accent }, { "accent_end", accent_end }, { "background", background }, { "own", own }, { "panel", panel }, { "text", text } };
 	}
 
 	struct t_tint { // a color, or one of the theme's that's looked up when it's drawn
@@ -144,6 +145,7 @@ namespace celosia::effects {
 		float hovered = 0.f;  // for the shader, 0 to 1. widgets ease them
 		float held = 0.f;
 		float alpha = 1.f;
+		t_tint color = theme::accent; // theme::own() in the shader's parameters
 	};
 
 	// any shader over min-max, false when it can't: there's none, it has no image, or the renderer can't give it what's behind it.

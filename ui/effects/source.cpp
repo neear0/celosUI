@@ -263,7 +263,7 @@ void t_reader::read_parameter(const std::string& path, int number, std::string_v
         const auto of_theme = std::find_if(std::begin(theme::all), std::end(theme::all), [&](const auto& color) { return value == color.name; });
         std::string_view rest = value;
         if (of_theme == std::end(theme::all) && (!take(rest, "float4") || !take(rest, "(")))
-            return is_wrong("a color is float4(red, green, blue, alpha) or one of the theme's: accent, accent_end, background, panel or text");
+            return is_wrong("a color is float4(red, green, blue, alpha) or one of the theme's: accent, accent_end, background, panel or text, or own");
         const bool known = of_theme != std::end(theme::all) || t_numbers(value).read(v, 4);
         added = add(name, parameter_color, comment, of_theme != std::end(theme::all) ? t_tint(of_theme->color) : t_tint(t_vec4(v[0], v[1], v[2], v[3])), known);
         count = 4;

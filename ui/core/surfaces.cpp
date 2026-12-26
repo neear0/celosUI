@@ -143,7 +143,7 @@ void celosia::popup::glass(t_surface* surface) { // frosted, over whatever is be
     const t_vec2 min = surface->pos, max = surface->pos + surface->size;
     const float rounding = (float)style::general::rounding_popup;
     drawlist->push_clip(min, max);
-    if (accessibility::more_contrast || !effects::draw(drawlist, min, max, style::fills::popup, { rounding }))
+    if (accessibility::more_contrast || !effects::draw(drawlist, min, max, style::fills::popup, { .rounding = rounding, .color = style::themes::active.popup.tint.get() }))
         effects::blur(drawlist, min, max, style::themes::active.popup.tint, rounding, style::window::glass_blur);
     effects::noise(drawlist, min, max, style::window::noise, rounding);
     drawlist->pop_clip();
