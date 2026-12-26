@@ -273,6 +273,19 @@ bool testing::t_app::drag(const t_what& what, t_vec2 by, at where) {
     return true;
 }
 
+bool testing::t_app::fingers(const t_what& what, float notches, float speed, at where) {
+    if (!mouse(what, input::left, 0, "fingers", where))
+        return false;
+    constexpr int parts = 10;
+    for (int i = 0; i < parts; i++) {
+        use([&] { input::add_fingers(notches / parts); });
+        step();
+    }
+    use([&] { input::add_fingers_up(speed); });
+    settle();
+    return true;
+}
+
 bool testing::t_app::wheel(const t_what& what, float notches, at where) {
     if (!mouse(what, input::left, 0, "wheel", where))
         return false;

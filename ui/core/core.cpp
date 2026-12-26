@@ -35,6 +35,8 @@ static t_id hovered_id = 0;   // the first item to be hovered this frame, the on
 static t_id text_clicked = 0; // the text box of a right click in this frame
 static t_surface* hovered = nullptr;      // the surface under the mouse, from where they were last frame
 static t_id wheel_target = 0;          // the surface the mouse wheel scrolls
+static struct { t_id id = 0; double until = -1.0; t_vec2 mouse; } scrolled; // the last one it was. it stays that for as long as the wheel goes on turning, also when others come by under the mouse
+static t_id scrolled_to_side = 0;       // what's in that one went to the side last
 static const t_id void_id = ~0u;       // held: a click that landed on no item, nothing hovers until it's let go
 
 struct t_popup {
@@ -184,6 +186,23 @@ static t_surface* surface_under(t_vec2 mouse) { // the deepest surface under the
 	return nullptr;
 }
 
+static t_id under_wheel(float notches) { // the innermost surface under the mouse that can scroll that way, the window doesn't. when none can the innermost that could the other way
+	using namespace celosia;
+	constexpr double pause = 0.5; // seconds
+	const t_vec2 mouse = input::pointing.on ? window_to_ui(input::pointing.pos) : mouse_in_ui(), moved = mouse - scrolled.mouse;
+	const bool by_itself = input::wheel_goes_on(), goes_on = by_itself || (ui::time < scrolled.until && larger(fabsf(moved.x), fabsf(moved.y)) <= 8.f * style::scale);
+	const t_surface* const last_one = goes_on ? core::find(scrolled.id) : nullptr;
+	t_id target = last_one && last_one->frame == frame_count - 1 && last_one->scroll_max > 0.0 ? last_one->id : 0;
+	const t_surface* const first = by_itself ? nullptr : input::pointing.on ? surface_under(mouse) : hovered; // what was pushed takes no other one along once it's gone
+	for (const bool any : { false, true })
+		for (const t_surface* s = first; s && !target && !(s->to_side && input::key_down(keys::shift)); s = s->parent)
+			if (s->kind != t_surface::window && s->scroll_max > 0.0 && (any || (notches > 0.f ? s->scroll_target > 0.0 : s->scroll_target < s->scroll_max)))
+				target = s->id;
+	if (target)
+		scrolled = { target, ui::time + pause, mouse };
+	return target;
+}
+
 void celosia::core::new_frame() {
 	frame_count++;
 	if (!trials && !trial && !seen.empty())
@@ -206,10 +225,8 @@ void celosia::core::new_frame() {
 
 	hovered = window::over_edge(popups.empty()) ? nullptr : surface_under(mouse_in_ui());
 	wheel_target = 0;
-	if (input::wheel() != 0.f) // the innermost one under the mouse that can scroll, the window doesn't
-		for (t_surface* s = input::pointing.on ? surface_under(window_to_ui(input::pointing.pos)) : hovered; s && !wheel_target && !(s->to_side && input::key_down(keys::shift)); s = s->parent)
-			if (s->kind != t_surface::window && s->scroll_max > 0.0)
-				wheel_target = s->id;
+	if (const float notches = input::wheel(); notches != 0.f)
+		wheel_target = under_wheel(notches);
 
 #ifdef CELOSUI_DEBUG
 	ids_added.clear();
@@ -554,7 +571,7 @@ void celosia::core::end_frame() {
 // a frame that nobody sees leaves everything as it was: where things are and are scrolled to, what's open, where the keyboard is,
 // how far what eases got and what's drawn. it has the number of the one that comes next
 static auto all_but_surfaces() {
-	return std::tie(frame_count, data, roots, roots_last, values, active_id, active_alive, active_frame, hovered_id, text_clicked, hovered, wheel_target, popups, focusables, focus_id, focus_from, focus_level, focus_visible, focus_default,
+	return std::tie(frame_count, data, roots, roots_last, values, active_id, active_alive, active_frame, hovered_id, text_clicked, hovered, wheel_target, scrolled, popups, focusables, focus_id, focus_from, focus_level, focus_visible, focus_default,
 		focus_default_level, focus_next, activate_id, pressed_id, pressed_by_key, edit_id, edit_cursor, edit_cursor_set, last_place, take_next, taken, keys_taken, paging, paged_to, celosia::animations::values);
 }
 template<class... T> static std::tuple<T...> copy(const std::tuple<T&...>& of) { return of; }
@@ -820,6 +837,17 @@ bool celosia::core::hoverable(const t_rect& bb, t_id id) {
 	if (id != 0)
 		hovered_id = id;
 	return true;
+}
+
+float celosia::core::wheel_to_side(const t_rect& bb, t_id id) {
+	const float notches = input::wheel_to_side();
+	if (notches == 0.f || measuring())
+		return 0.f;
+	const bool on_it = (hovered && hovered->id == id && active_id == 0) || (hoverable(bb, 0) && input::wheel() == 0.f); // next to it the ones up and down are what's around it's
+	if (input::wheel_goes_on() ? scrolled_to_side != id : !on_it) // what was pushed goes on wherever the mouse is
+		return 0.f;
+	scrolled_to_side = id;
+	return notches;
 }
 
 bool celosia::core::over_last() {
@@ -1123,6 +1151,9 @@ void celosia::core::open_popup(t_id id, bool keyboard, bool modal) {
 	if ((int)popups.size() > popup_depth && popups[popup_depth].id == id)
 		return; // already open
 	popups.resize(popup_depth); // a popup opened at a level replaces the ones that were open there and over it
+	scrolled = {}; // what's under it stays where it is
+	if (!trial)
+		input::stop_wheel();
 	const t_id opener = pressed_id ? pressed_id : focus_id;
 	popups.push_back({ id, frame_count, -1, opener, keyboard || (pressed_id && pressed_by_key), modal, edit_id != 0 && edit_id == opener });
 }
@@ -1160,5 +1191,5 @@ void celosia::core::begin_popup() {
 
 void celosia::core::end_popup() { popup_depth--; }
 
-static const celosia::ui::t_kept surfaces_kept(data, surfaces, stack, roots, roots_last, frame_count, default_font, values, from_right, width, active_id, active_alive, active_frame, hovered_id, text_clicked, hovered, wheel_target, popups, popup_depth, scratch, scratch_used, measures, last_before, celosia::core::over, celosia::core::trials);
+static const celosia::ui::t_kept surfaces_kept(data, surfaces, stack, roots, roots_last, frame_count, default_font, values, from_right, width, active_id, active_alive, active_frame, hovered_id, text_clicked, hovered, wheel_target, scrolled, scrolled_to_side, popups, popup_depth, scratch, scratch_used, measures, last_before, celosia::core::over, celosia::core::trials);
 static const celosia::ui::t_kept keyboard_kept(focusables, focus_id, focus_from, focus_level, focus_visible, focus_default, focus_default_level, focus_next, activate_id, pressed_id, pressed_by_key, edit_id, edit_cursor, edit_cursor_set, last_place, take_next, taken, keys_taken, paging, paged_to, ring, ring_alpha);

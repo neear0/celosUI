@@ -2,7 +2,7 @@
 
 // the surfaces widgets go on: the window the ui fills, scroll areas inside it and popups over it, on core's surfaces.
 // scrolling is smooth: the mouse wheel and dragging the scrollbar set where a surface scrolls to, begin_surface() eases
-// its scroll there
+// its scroll there. with a touchpad it goes along with the fingers
 
 using celosia::core::t_surface;
 
@@ -34,8 +34,21 @@ void celosia::scroll_area::end() {
     core::layout(size);
 }
 
+float celosia::core::wheel_step(float room) {
+    const float lines = 5.f * font_size();
+    return (input::wheel_is_exact() ? lines : whole(smaller(lines, room * 0.67f))) * style::general::scroll_multiplier;
+}
+
 void celosia::core::scroll_by(t_surface* s, float notches) {
-    const float step = whole(smaller(5.f * font_size(), s->inner.height() * 0.67f)) * notches * style::general::scroll_multiplier;
+    const float step = wheel_step(s->inner.height()) * notches;
+    if (input::wheel_is_exact()) {
+        const double to = clamp(s->scroll_target - step, 0.0, s->scroll_max), by = to - s->scroll_target;
+        s->scroll_target = to;
+        s->scroll_eased = clamp(s->scroll_eased + by, 0.0, s->scroll_max); // what a wheel has begun goes on
+        if (by == 0.0 && input::wheel_to_side() == 0.f)
+            input::stop_wheel();
+        return;
+    }
     // from where it's heading, so quick wheel ticks add up. without a scrollbar there's nothing to ease
     s->scroll_target = clamp((s->scrollbar ? s->scroll_target : s->scroll) - step, 0.0, s->scroll_max);
 }

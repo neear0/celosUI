@@ -217,7 +217,9 @@ namespace celosia::core {
 	};
 	t_cell_before begin_cell(const t_rect& cell, bool fills); // content goes in there from here on
 	t_vec2 end_cell(const t_cell_before& before);             // how big it was
-	void scroll_by(t_surface* surface, float notches); // the mouse wheel, eased, see surfaces.cpp
+	void scroll_by(t_surface* surface, float notches); // the mouse wheel, see surfaces.cpp
+	float wheel_to_side(const t_rect& bb, t_id id);    // how many of them are for something that goes to the side, positive is to where a line begins. id: its surface's
+	float wheel_step(float room);                      // so far one goes in something that's this tall, or this wide for one to the side
 	void scrollbar(t_surface* surface);                 // draws it and lets it be dragged, see surfaces.cpp
 
 	// popups open over the window in a stack, a popup opened from inside another one goes over it
