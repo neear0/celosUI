@@ -19,6 +19,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * Map variables: widgets that keep their value in `variables::config` by label (`widgets::checkbox_map`)
 * Themes: dark, light and graphite, a flat one without any effects, eased between when switched
 * Text boxes with selection, undo, the clipboard and input methods, that stay fast with a megabyte of text in them
+* Tables with a million rows that are sorted, searched and picked from while it goes on at full speed, with columns the user arranges
 * Markdown with headings, lists, tables, code and links, also while it's still being written
 * Code in 69 languages with its words in colors, and what changed between two versions of it
 * The rest of a chat: a message box with commands, rows for what's being done, cards with a question that has to be answered first
@@ -263,6 +264,7 @@ In a project that has its executable already, `target_link_libraries(app PRIVATE
 * `ui/ui.h`: the public namespaces (`platform`, `effects`, `resources`, `animations`, `variables`, ...)
 * `ui/types.h`: positions, colors, rectangles and ids (`t_vec2`, `t_color`, `t_rect`, `t_id`)
 * `ui/basics.h`: the small functions for them (`lerp()`, `clamp()`, `rgba()`, `hash()`) and for characters
+* `ui/sorting.h`: putting many texts or numbers in order the way people do, and finding some of them
 * `ui/render/draw_list.h`: what everything is drawn into (`t_drawlist`): `fill_rect()`, `line()`, `circle()`, `text()`, `image()`, paths and triangles of your own
 * `ui/resources/typeface.h`: a font at a size (`t_typeface`), and measuring and wrapping text with it
 * `ui/old_names.h`: ImGui's names for all of these (`ImVec2`, `ImColor`, `ImLerp()`), for code that was written with them
@@ -280,7 +282,7 @@ In a project that has its executable already, `target_link_libraries(app PRIVATE
 * `ui/resources/`: fonts compiled into the binary, drawing their characters, loading images and pictures
 * `ui/system/`: picking files, those that are dropped and pasted, the app's name and icon, notifications and the icon next to the clock
 * `cmake/`: `celosui_app()`, `celosui_add_shader()` and `celosui_embed_font()`
-* `examples/demo/`: the demo, `examples/chat/`: a chat that's made up, `examples/shaders/`: the shader gallery, `examples/custom/`: a look of its own, `examples/widgets/`: menus, dialogs, toasts and the like, `examples/own_widgets/`: widgets made by an app, `examples/windows/`: more than one window, `examples/markdown/`: a Markdown file, `examples/pictures/`: a folder full of photos, `examples/testing/`: a form and its test
+* `examples/demo/`: the demo, `examples/chat/`: a chat that's made up, `examples/shaders/`: the shader gallery, `examples/custom/`: a look of its own, `examples/widgets/`: menus, dialogs, toasts and the like, `examples/own_widgets/`: widgets made by an app, `examples/windows/`: more than one window, `examples/markdown/`: a Markdown file, `examples/table/`: a table with a million rows, `examples/pictures/`: a folder full of photos, `examples/testing/`: a form and its test
 * `tests/` and `benchmark/`
 * `external/`: stb_image, the FreeType config, what's changed in GLFW
 
@@ -676,6 +678,30 @@ It scrolls with the groupbox or `scroll_area` it's in. Rows can have different h
 
 Widgets go on surfaces (`ui/core/surfaces.cpp`): `window::begin()` is the window the UI fills, `scroll_area::begin()` a region in it that scrolls smoothly when its content doesn't fit, and `popup::begin()` a frosted popup under an anchor (above it when there's no room below), sized to what's in it. A click away from a popup or escape closes it. Items are clipped half a surface's padding in from its sides, the popup's frosted glass goes all the way to its edges. Underneath is `celosia::core` (`ui/core/core.h`): `core::id()` hashes a label with the ids pushed in the surface, `core::layout()` takes an item's room at the cursor and moves it to the next line (`core::same_line()` keeps it on this one), `core::add()` says whether the item can be seen and `core::button()` whether it's hovered, held or was clicked. The layout follows the rules ImGui's did, so items are on the same pixels they were when ImGui laid them out.
 
+## Tables
+Rows of anything with a name on top of each column. A column is that name and what a row has there, a member of the app's own struct or a function:
+```cpp
+static widgets::t_picked_rows picked;
+const widgets::t_table_result table = widgets::table("Files", files, {
+    { "Name", &t_file::name },
+    { "Size", [](const t_file& file) { return size_text(file.size); }, { .by = &t_file::size, .align = 1.f } }, // sorted by the number
+    { "Star", [](t_file& file) { widgets::toggle("##star", &file.star); }, { .by = &t_file::star } },
+}, { .picked = &picked, .find = search });
+if (table.opened >= 0) // a double click, or enter
+    open(files[table.opened]);
+```
+![a table of files that were found, the newest first, with some of them picked](assets/preview_table.png)
+
+* **What's in a column:** texts, numbers, a bool as a check mark, `widgets::t_table_text` for a text with a color or an icon of its own, or widgets, when the function returns nothing and adds them. Numbers go to the right by themselves. `.width` takes `layout::fixed()`, `grow()` or `fit()`.
+* **Picking:** `.picked` is the address of an `int` for one row, or of a `widgets::t_picked_rows` for as many as the user likes: with ctrl, shift, ctrl+A or by going over them with the mouse held. The arrows, page up and down, home and end go through the rows, ctrl+C copies the picked ones the way spreadsheets take them, and a `menu::context()` after the table is about the row that was clicked.
+* **Sorting:** a click on a column's name sorts by it, another one turns that around and a third puts the rows back the way the app has them. Those that are the same stay in the order of the time before. Texts go the way people sort them, "file 2" comes before "file 10" and É is next to E.
+* **Finding:** `.find` leaves the rows that have all of its words in them, in any column. "muller" finds "Müller". While the user types it the arrows and enter go through what's found.
+* **The columns are the user's:** wider at their edges, somewhere else when they're dragged by their name, and hidden with a right click. With `variables::keep("columns", &columns)` and `.columns = &columns` they're like that the next time, too.
+* **Rows that change:** they can be others in every frame. With `{ .key = true }` at a column that's different in each row, a path or a number of its own, what's picked stays picked when the rows go somewhere else, what the user looks at stays where it is, and only the rows that come or change are sorted in. In a million of them that takes a frame 1 to 5 ms. A table looks for what changed by itself, with many thousands that can take a while. Another `.version` says so right away.
+* **Many rows:** only the ones that show are asked for. While a million of them scroll by, a frame takes 0.1 ms to build, and they're sorted in 25 to 150 ms by another thread. An app with a database sorts by itself: `.order` says what the user wants, and `widgets::table("Files", count, ...)` only gives its functions the number of a row.
+
+`examples/table/` (`build/celos_table`) has a million files to try all of this with.
+
 ## Markdown
 For messages, help texts and change logs. One call shows all of it, as wide as there's room and as tall as it gets:
 ```cpp
@@ -868,7 +894,7 @@ widgets::text_box("##query", &query);
 accessibility::name("Search");
 accessibility::announce("3 files found"); // read out loud, toasts are by themselves
 ```
-What an app draws itself has to describe itself too, see `ui/accessibility/accessibility.h`. A long `widgets::list()` only has the rows that are built.
+What an app draws itself has to describe itself too, see `ui/accessibility/accessibility.h`. A long `widgets::list()` only has the rows that are built, and so does a `widgets::table()`, which says how many there are and where in it each cell is.
 
 `accessibility::reduced_motion` puts things where they go at once and stops what moves by itself. `accessibility::high_contrast` leaves only a few strong colors, nothing see-through and an outline around everything. Both follow what's set up in Windows, with its contrast theme's colors, or in the Linux desktop (its settings portal), until the app sets them to `on` or `off`. Shaders and drawing of your own can ask `accessibility::less_motion` and `more_contrast`.
 
