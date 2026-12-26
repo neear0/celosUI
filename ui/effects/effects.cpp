@@ -268,8 +268,9 @@ bool celosia::effects::draw(t_drawlist* drawlist, t_vec2 min, t_vec2 max, const 
         if (max.y <= clip_max.y) clip_max.y += outside;
         drawlist->push_clip(clip_min, clip_max);
     }
+    const t_vec2 pixel = ui::framebuffer_scale, from = (min - t_vec2(outside, outside)) * pixel, to = (max + t_vec2(outside, outside)) * pixel; // all of the ones that are partly in it, for a smooth edge
     start(drawlist);
-    drawlist->fill_rect(min - t_vec2(outside, outside), max + t_vec2(outside, outside), white);
+    drawlist->fill_rect(t_vec2(floorf(from.x), floorf(from.y)) / pixel, t_vec2(ceilf(to.x), ceilf(to.y)) / pixel, white);
     stop(drawlist);
     if (outside > 0.f)
         drawlist->pop_clip();
