@@ -1,122 +1,191 @@
-#include "demo.h"
+#include "garden.h"
+#include "glow.h"
 
-// the demo window: the background, titlebar and sidebar, and the open tab's groupboxes. Widgets shows what there is,
-// Appearance is a settings page for the look: presets first, the picker and the sliders for going further, all of them
-// only as far as style::limits lets them
+#include <shaders/burn.h>
+#include <shaders/dusk.h>
+#include <shaders/shine.h>
+#include <shaders/wave.h>
 
-static float color[4] = { celosia::style::general::main_color.value.x, celosia::style::general::main_color.value.y, celosia::style::general::main_color.value.z, celosia::style::general::main_color.value.w };
+using namespace celosia;
 
-static void widgets_tab() {
-    using namespace celosia;
-    render::groupbox::begin("Buttons", "", render::groupbox::e_group_layout::four);
-    for (int i = 0; i < 20; i++)
-        if (widgets::button(("Button " + std::to_string(i)).c_str()))
-            debug::log("Button " + std::to_string(i) + " has been hit");
-    render::groupbox::end();
+// the window: what's behind everything, the page that's open, and what the pages are made with
 
-    render::groupbox::begin("Checkboxes", "", render::groupbox::e_group_layout::four);
-    for (int i = 0; i < 20; i++)
-        widgets::checkbox_map(("Checkbox " + std::to_string(i)).c_str());
-    render::groupbox::end();
+void demo::looks() {
+	ui::size = t_vec2(1240.f, 780.f);
+	style::titlebar::buttons = true;
+	style::window::background = style::window::shader; // the light of the flower instead of the desktop, see the page Look
+	style::window::noise = 0.03f;
+	style::window::glass_blur = 18.f;
+	style::sidebar::width = 196.f;
+	style::groupbox::title_style = style::groupbox::minimal;
 
-    render::groupbox::begin("Inputs", "", render::groupbox::e_group_layout::four);
-    const char* items[] = { "Item A", "Item B", "Item C" };
-    widgets::combo("Combo", &variables::config::ints["demo_combo"], items, count(items), count(items));
-    widgets::slider_float("Slider", &variables::config::floats["demo_slider"], 0.f, 100.f, "%.0f");
-    widgets::toggle("Toggle", &variables::config::bools["demo_toggle"]);
-    widgets::text_box("Text", &variables::config::strings["demo_text"], { .hint = "Type here" });
-    render::groupbox::end();
-
-    render::groupbox::begin("Image", "", render::groupbox::e_group_layout::four);
-    const t_vec2 picture = resources::images::get("test").size; // as big as fits in the groupbox, keeping its aspect
-    const t_vec2 room = core::available();
-    if (picture.x > 0.f && picture.y > 0.f) {
-        const float fit = smaller(1.f, smaller(room.x / picture.x, room.y / picture.y));
-        if (fit > 0.f)
-            widgets::image("test", picture * fit, 8.f * style::scale);
-    }
-    render::groupbox::end();
+	using style::t_tone;
+	namespace tones = style::tones;
+	for (style::themes::t_theme* const theme : { &style::themes::dark, &style::themes::light, &style::themes::graphite }) { // the demo's own versions of them
+		theme->sizes.rounding = 9.f;
+		theme->sizes.rounding_popup = 12.f;
+		theme->sizes.border = 1.f;
+		theme->sizes.spacing_y = 7.f;
+		theme->sizes.inner_spacing_x = 8.f;
+		theme->popup.border = theme->groupbox.border = t_tone(tones::text).alpha(0.1f);
+		theme->titlebar.fill = t_tone(tones::panel).alpha(0.f);
+		theme->groupbox.title_minimal = t_tone(tones::panel).alpha(0.f);
+		if (theme == &style::themes::graphite)
+			continue;
+		theme->button.fill = { t_tone(tones::text).alpha(0.07f), t_tone(tones::text).alpha(0.13f), t_tone(tones::text).alpha(0.05f) };
+		theme->button.border = { t_tone(tones::text).alpha(0.1f), t_tone(tones::accent).alpha(0.6f), t_tone(tones::accent).alpha(0.8f) };
+		theme->segmented.fill = theme->combo.fill = theme->text_box.fill = t_tone(tones::text).alpha(0.06f);
+		theme->segmented.border = t_tone(tones::text).alpha(0.1f);
+		theme->text_box.border = theme->combo.border = { t_tone(tones::text).alpha(0.1f), t_tone(tones::text).alpha(0.25f), t_tone(tones::text).alpha(0.25f) };
+		theme->markdown.block_fill = t_tone(tones::text).alpha(0.05f);
+	}
+	style::themes::dark.background = t_color(13, 8, 18, 255);
+	style::themes::dark.background_darker = t_color(17, 10, 24, 190);
+	style::themes::light.background = t_color(247, 241, 248, 255);
+	style::themes::light.background_darker = t_color(255, 252, 255, 190);
+	style::themes::set(style::themes::dark, true);
 }
 
-static void appearance_tab() {
-    using namespace celosia;
-    render::groupbox::begin("Style", "Theme, accent, titles, grain, the keyboard and the direction");
-    const char* themes[] = { "Dark", "Light", "Graphite" };
-    const style::themes::t_theme* const all[] = { &style::themes::dark, &style::themes::light, &style::themes::graphite };
-    int theme = 0;
-    for (int i = 0; i < count(all); i++)
-        if (style::themes::active.name == all[i]->name)
-            theme = i;
-    if (widgets::segmented("Theme", &theme, themes, count(themes)))
-        style::themes::set(*all[theme]);
+void demo::images() { glow_images(); }
 
-    widgets::swatches("##accent", color, style::presets::accents, count(style::presets::accents));
-    core::same_line(style::general::inner_spacing.x);
-    widgets::color_edit("Accent", color, false, style::limits::saturation_min, style::limits::value_min);
-    style::general::main_color = { color[0], color[1], color[2], color[3] };
+float demo::step() { return garden.step; }
+double demo::now() { return garden.time; }
 
-    const char* titles[] = { "Full", "Minimal" };
-    int title = style::groupbox::title_style == style::groupbox::minimal ? 1 : 0;
-    if (widgets::segmented("Titles", &title, titles, count(titles)))
-        style::groupbox::title_style = title == 1 ? style::groupbox::minimal : style::groupbox::full;
-
-    const bool flat = style::themes::active.name == style::themes::graphite.name; // it has no grain and no glass
-    {
-        widgets::disabled off(flat);
-        bool grain = style::window::noise > 0.f && !flat;
-        if (widgets::toggle("Film grain", &grain))
-            style::window::noise = grain ? style::presets::noise : 0.f;
-    }
-    core::same_line(style::frame::size_padding.x * 2.f);
-    widgets::toggle("Keyboard navigation", &core::keyboard_nav); // tab, the arrows, enter, space and escape, see core.h
-    core::same_line(style::frame::size_padding.x * 2.f);
-    widgets::toggle("From right to left", &ui::right_to_left); // all of it, for arabic and hebrew
-    render::groupbox::end();
-
-    render::groupbox::begin("Glass", "What shows through the window");
-    widgets::disabled off(flat);
-    if (platform::blur_supported()) { // otherwise there's only the shader background
-        const char* backgrounds[] = { "Blur", "Shader" };
-        int background = style::window::background == style::window::shader ? 1 : 0;
-        if (widgets::segmented("Background", &background, backgrounds, count(backgrounds))) {
-            style::window::background = background == 1 ? style::window::shader : style::window::blur;
-            platform::set_blur(style::window::background == style::window::blur);
-        }
-    }
-
-    const char* glass_names[count(style::presets::glass)];
-    for (int i = 0; i < count(style::presets::glass); i++)
-        glass_names[i] = style::presets::glass[i].name;
-    int glass = style::presets::glass_current();
-    if (widgets::segmented("Glass", &glass, glass_names, count(glass_names)))
-        style::presets::set_glass(style::presets::glass[glass]);
-
-    widgets::slider_float("Glass blur", &style::window::glass_blur, style::limits::glass_blur_min * style::scale, style::limits::glass_blur_max * style::scale, "%.0f px");
-    if (style::window::background == style::window::blur) // the shader background is opaque, there's nothing behind to see
-        widgets::slider_float("Glass opacity", &style::window::glass_opacity, style::limits::glass_opacity_min, 1.f, "%.2f");
-    render::groupbox::end();
+void demo::moves() {
+	if (garden.step > 0.f || (input::focused() && !accessibility::less_motion)) {
+		const style::scoped who(core::costs::because, "the garden");
+		ui::animate();
+	}
 }
 
-void demo::images() {
-    celosia::resources::images::add("test", image_data::test, image_data::test_size);
+void demo::go_to(const char* page) { ui::tab_active = page; }
+
+t_typeface* demo::big(float size) { return resources::fonts::get("bold", size); }
+
+// panels
+
+void demo::begin_panel(const char* name, const t_rect& at) {
+	const float moved = animations::get(animations::key("groupbox_active_spacing")); // while another tab opens
+	const t_rect rect(at.min + t_vec2(0.f, moved), at.max + t_vec2(0.f, moved));
+	const float rounding = style::general::rounding * 1.5f;
+	t_drawlist* const drawlist = core::drawlist();
+	render::panel(drawlist, rect.min, rect.max, style::themes::active.groupbox.fill, rounding);
+	drawlist->rect(rect.min, rect.max, style::themes::active.groupbox.border, rounding, larger(1.f, rounded(style::scale)));
+
+	const float padding = rounded(16.f * style::scale);
+	core::push_id(ui::tab_current.c_str());
+	const t_id id = core::id(name);
+	core::pop_id();
+	accessibility::begin(hash("##panel", id), accessibility::e_role::group, name);
+	accessibility::extent(rect);
+	core::set_cursor(rect.min + t_vec2(padding, padding));
+	scroll_area::begin(id, t_vec2(rect.width() - padding * 1.4f, rect.height() - padding * 1.4f)); // the scrollbar is in the margin
+	core::surface()->margin = padding * 0.6f;
+	render::tab_content.children.push_back(core::drawlist());
+}
+
+void demo::end_panel() {
+	scroll_area::end();
+	accessibility::end();
+}
+
+void demo::heading(const char* text, float size, bool shines) {
+	t_typeface* const font = big(size);
+	const float room = core::room().x;
+	const t_vec2 pos = core::cursor(), taken = font->measure(text, nullptr, 0.f, room);
+	core::layout(taken);
+	const bool visible = core::add(t_rect(pos, pos + taken), 0);
+	accessibility::item(accessibility::e_role::heading, text);
+	if (!visible)
+		return;
+	const bool shader = shines && effects::begin(core::drawlist(), pos, pos + taken, shaders::shine{ .light = colors().tip, .speed = 0.16f, .width = 0.5f, .fps = 30.f });
+	core::drawlist()->text(pos, style::t_tone(style::tones::text), text, nullptr, { .font = font, .wrap_width = room });
+	if (shader)
+		effects::end(core::drawlist());
+}
+
+void demo::faint(const char* text) {
+	const style::scoped opacity(style::opacity, style::opacity * 0.66f);
+	widgets::paragraph(text);
+}
+
+bool demo::main_button(const char* label, float width) {
+	const t_colors of = colors();
+	const style::scoped burns(style::fills::button, shaders::burn{ .low = of.tip, .high = effects::theme::accent });
+	const style::scoped text(style::themes::active.button.text, style::tones::on_accent);
+	return widgets::button(label, t_vec2(width > 0.f ? width : core::room().x, 0.f));
+}
+
+// the wave
+
+void demo::shake(t_vec2 from, float strength) {
+	if (accessibility::less_motion || core::trial || style::themes::active.effects.glass <= 0.f)
+		return;
+	garden.wave_from = from;
+	garden.wave_age = 0.f;
+	garden.wave_strength = strength;
+}
+
+void demo::draw_wave() {
+	if (garden.wave_age >= 1.f)
+		return;
+	if (!core::trial)
+		garden.wave_age += garden.step * 0.85f;
+	moves();
+	const t_rect window = core::window_rect();
+	core::t_surface* const surface = core::begin_surface(hash("##wave"), core::t_surface::popup, window.min, window.size(), t_vec2(0.f, 0.f));
+	surface->shown = true;
+	const float slower = 1.f - (1.f - garden.wave_age) * (1.f - garden.wave_age); // it's fast at first
+	effects::draw(&surface->drawlist, window.min, window.max, shaders::wave{ .from = garden.wave_from / window.size(), .age = saturate(slower), .strength = garden.wave_strength, .light = colors().tip });
+	core::end_surface();
+}
+
+static void sky() { // the background follows the flower, the theme and the page
+	using namespace demo;
+	const bool flat = style::themes::active.effects.background <= 0.01f;
+	const auto towards = [](const char* name, float goal) { return animations::set(animations::key(name), goal, 0.8f); };
+	const bool bright = ui::tab_current == pages[0];
+	const float light = towards("sky", bright ? 1.f : 0.42f);
+	const t_vec2 place(towards("sky x", garden.light_place.x), towards("sky y", garden.light_place.y));
+	if (style::window::background == style::window::blur || flat)
+		style::fills::window = {};
+	else
+		style::fills::window = shaders::dusk{ .light = effects::theme::accent, .warm = colors().tip, .place = place, .strength = light * style::themes::active.effects.background + garden.flash * 0.8f, .fps = garden.flash > 0.02f ? 0.f : 20.f };
+}
+
+static void page(const t_rect& room) {
+	using namespace demo;
+	const std::string& open = ui::tab_current;
+	if (open == pages[0]) bloom(room);
+	else if (open == pages[1]) sparks(room);
+	else if (open == pages[2]) fireworks(room);
+	else if (open == pages[3]) seeds(room);
+	else if (open == pages[4]) exhibits(room);
+	else if (open == pages[5]) look(room);
 }
 
 void demo::window() {
-    using namespace celosia;
-    const t_vec2 pos(0.f, 0.f);
-    celosia::window::begin(variables::title.name.c_str(), pos, ui::size);
+	if (!core::trial) {
+		garden.step = garden.last_time >= 0.0 && !accessibility::less_motion ? clamp((float)(effects::time - garden.last_time), 0.f, 0.05f) : 0.f; // it doesn't jump when it was in the way
+		garden.last_time = effects::time;
+		garden.time += garden.step;
+	}
+	core::costs::count(true); // for what's under the tabs
+	grow();
+	sky();
+	wear();
 
-    render::background();
-    render::titlebar();
-    demo::sidebar();
+	celosia::window::begin(variables::title.name.c_str(), t_vec2(0.f, 0.f), ui::size);
+	render::background();
+	const t_rect room(t_vec2(style::sidebar::width, style::titlebar::height), ui::size - t_vec2(style::general::padding.x, style::general::padding.y));
+	render::begin_tab_content();
+	page(room);
+	draw_embers(core::drawlist());
+	render::end_tab_content();
+	render::titlebar();
+	sidebar();
+	celosia::window::end();
 
-    render::groupbox::area(t_rect(t_vec2(style::sidebar::width, style::titlebar::height), ui::size)); // right of the sidebar
-    render::begin_tab_content();
-    if (ui::tab_current == "Widgets") // the tab being drawn, see ui::tab_current
-        widgets_tab();
-    else if (ui::tab_current == "Appearance")
-        appearance_tab();
-    render::end_tab_content();
-
-    celosia::window::end();
+	actions();
+	draw_wave();
 }

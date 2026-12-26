@@ -291,6 +291,17 @@
       <ShaderType>Pixel</ShaderType>
       <Uses>0</Uses>
     </FxCompile>
+    <FxCompile Include="examples\demo\shaders\burn.hlsl" />
+    <FxCompile Include="examples\demo\shaders\cells.hlsl" />
+    <FxCompile Include="examples\demo\shaders\dusk.hlsl" />
+    <FxCompile Include="examples\demo\shaders\fire.hlsl" />
+    <FxCompile Include="examples\demo\shaders\foil.hlsl" />
+    <FxCompile Include="examples\demo\shaders\hole.hlsl" />
+    <FxCompile Include="examples\demo\shaders\horizon.hlsl" />
+    <FxCompile Include="examples\demo\shaders\rain.hlsl" />
+    <FxCompile Include="examples\demo\shaders\silk.hlsl" />
+    <FxCompile Include="examples\demo\shaders\wave.hlsl" />
+    <FxCompile Include="examples\shaders\shaders\shine.hlsl" />
     <FxCompile Include="ui\shaders\noise.hlsl">
       <ShaderType>Pixel</ShaderType>
       <Uses>0</Uses>
@@ -374,6 +385,17 @@
     <ClCompile Include="examples\demo\sidebar.cpp" />
     <ClCompile Include="ui\render\tabs.cpp" />
     <ClCompile Include="examples\demo\main_window.cpp" />
+    <ClCompile Include="examples\demo\actions.cpp" />
+    <ClCompile Include="examples\demo\flower.cpp" />
+    <ClCompile Include="examples\demo\garden.cpp" />
+    <ClCompile Include="examples\demo\glow.cpp" />
+    <ClCompile Include="examples\demo\page_bloom.cpp" />
+    <ClCompile Include="examples\demo\page_fireworks.cpp" />
+    <ClCompile Include="examples\demo\page_look.cpp" />
+    <ClCompile Include="examples\demo\page_seeds.cpp" />
+    <ClCompile Include="examples\demo\page_shaders.cpp" />
+    <ClCompile Include="examples\demo\page_sparks.cpp" />
+    <ClCompile Include="examples\demo\shader_text.cpp" />
     <ClCompile Include="ui\render\titlebar.cpp" />
     <ClCompile Include="ui\resources\font_data\jetbrains_mono.cpp;ui\resources\font_data\noto_emoji.cpp;ui\resources\font_data\noto_math.cpp;ui\resources\font_data\noto_sans.cpp;ui\resources\font_data\noto_symbols.cpp;ui\resources\font_data\poppins_bold.cpp;ui\resources\font_data\poppins_italic.cpp;ui\resources\font_data\poppins_regular.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
@@ -394,10 +416,6 @@
     <ClCompile Include="ui\resources\typeface.cpp" />
     <ClCompile Include="ui\resources\textures.cpp" />
     <ClCompile Include="ui\resources\words.cpp" />
-    <ClCompile Include="examples\demo\image_data.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-      <ForcedIncludeFiles></ForcedIncludeFiles>
-    </ClCompile>
     <ClCompile Include="ui\debug\debug.cpp" />
     <ClCompile Include="ui\style\animations.cpp" />
     <ClCompile Include="ui\functions.cpp" />
@@ -467,6 +485,10 @@
     <ClInclude Include="ui\core\costs.h" />
     <ClInclude Include="ui\core\drawing.h" />
     <ClInclude Include="examples\demo\demo.h" />
+    <ClInclude Include="examples\demo\flower.h" />
+    <ClInclude Include="examples\demo\garden.h" />
+    <ClInclude Include="examples\demo\glow.h" />
+    <ClInclude Include="examples\demo\shader_text.h" />
     <ClInclude Include="ui\accessibility\accessibility.h" />
     <ClInclude Include="ui\layout\layout.h" />
     <ClInclude Include="ui\code\code.h" />
