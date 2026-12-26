@@ -37,6 +37,7 @@
 #include "layout/layout.h"
 #include "widgets/widgets.h"
 #include "effects/effects.h"
+#include "system/app.h"
 #include "system/files.h"
 #include "tools/tools.h"
 #include "old_names.h"

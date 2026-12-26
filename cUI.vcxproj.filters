@@ -176,6 +176,9 @@
     <ClCompile Include="ui\win32\given_win32.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\win32\icons.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\win32\renderer_d3d11.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -422,6 +425,9 @@
     <ClCompile Include="ui\inputsystem.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\system\app.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\system\file_window.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -569,6 +575,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\layout\layout.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ui\system\app.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ui\system\files.h">

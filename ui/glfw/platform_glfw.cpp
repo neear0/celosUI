@@ -29,6 +29,7 @@ static t_vec2 smallest; // what the window manager was told last, see follow_min
 static t_rect told;     // where the window was put last, from here
 
 static std::vector<GLFWwindow*> opened; // all of them
+static std::vector<celosia::platform::t_icon> icons; // platform::icon, large ones first
 static std::atomic<bool> waits_for_events = false; // wake() comes from other threads
 static bool blur = false; // set_blur()
 static bool can_blur = false; // the compositor can blur the desktop behind a window
@@ -73,6 +74,10 @@ static bool create_window(const char* title, t_vec2 pos, t_vec2 size, float zoom
     glfwWindowHint(GLFW_AUTO_ICONIFY, GLFW_FALSE);  // a full screen window stays when another one gets the focus
     glfwWindowHint(GLFW_TRANSPARENT_FRAMEBUFFER, GLFW_TRUE);
     glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);       // shown once it's in place
+    const std::string& app = platform::app_id.empty() ? platform::opened_as : platform::app_id; // desktops find its .desktop file by that, and put its windows together
+    glfwWindowHintString(GLFW_X11_CLASS_NAME, app.c_str());
+    glfwWindowHintString(GLFW_X11_INSTANCE_NAME, app.c_str());
+    glfwWindowHintString(GLFW_WAYLAND_APP_ID, app.c_str());
 
     // set_scale() takes ui::size along with the other sizes, the window follows it. x11 has one scale for every monitor (Xft.dpi)
     content_scale = 1.f;
@@ -102,7 +107,27 @@ static void follow_blur() { // the desktop behind the window is blurred as far a
     celosia_glfw::x11::set_blur(glfw_window, now.on, now.rounding);
 }
 
+static void wear_icon() {
+    if (icons.empty()) // each out of the one before, that's less to add up
+        for (int size = 256; size >= 16; size = size > 64 || size == 32 ? size / 2 : size - 16) // 256 128 64 48 32 16
+            icons.push_back((icons.empty() ? celosia::platform::icon : icons.back()).sized(size));
+    std::vector<GLFWimage> images;
+    for (celosia::platform::t_icon& icon : icons)
+        if (icon.width > 0)
+            images.push_back({ icon.width, icon.height, icon.rgba.data() });
+    glfwSetWindowIcon(glfw_window, (int)images.size(), images.data());
+}
+
+void celosia::platform::set_icon(const t_icon& to) {
+    icon = to;
+    icons.clear();
+    if (on_screen())
+        windows::each([] { wear_icon(); });
+}
+
 static void finish_window() {
+    if (!celosia::platform::icon.rgba.empty())
+        wear_icon();
     input_callbacks(glfw_window);
     celosia_glfw::x11::offer_to_wait(glfw_window);
     celosia_glfw::x11::refuse_drops(glfw_window);
@@ -129,6 +154,7 @@ void celosia::platform::set_shown(bool shown) {
 
 bool celosia::platform::create(const char* title, t_vec2 pos, t_vec2 size) {
     windows::start();
+    opened_as = title;
     if (volkInitialize() != VK_SUCCESS) {
         std::cerr << "[vulkan] no vulkan loader found, install your gpu's vulkan driver" << std::endl;
         return false;

@@ -1330,6 +1330,8 @@ int main() {
     platform::resizable = true;
     int messages = 0;
     platform::on_message = [&](unsigned int, uintptr_t, intptr_t, intptr_t&) { messages++; return false; };
+    platform::app_id = "celosui.checks";
+    platform::set_icon({ std::vector<unsigned char>(64 * 64 * 4), 64, 64 }); // one that nobody sees
     if (!platform::create("CelosUI window checks", t_vec2(100.f, 100.f), t_vec2(500.f, 400.f))) {
         printf("there's no window to check, skipped\n");
         return 77;
