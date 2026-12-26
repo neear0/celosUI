@@ -97,6 +97,21 @@ static void wheel_backlog() {
     report("A3", late < 5, "300 frames of moving and scrolling at once are handled in time: " + std::to_string(late) + " frames behind at the end");
 }
 
+static void wheel_to_side() {
+    float down = 0.f, side = 0.f;
+    const t_ui items = [&] { down = input::wheel(), side = input::wheel_to_side(); };
+    input::add_wheel(0.5f, 2.f);
+    frame(items);
+    const bool tilted = down == 0.5f && side == (ui::right_to_left ? -2.f : 2.f);
+    input::add_key(keys::shift, true);
+    input::add_wheel(1.f);
+    frame(items);
+    const bool with_shift = side == 1.f;
+    input::add_key(keys::shift, false);
+    frame(items);
+    report("", tilted && with_shift && side == 0.f, "a wheel that tilts goes to the side, like any while shift is held");
+}
+
 static void pointing() { // at what's in the window, what tools::point() does
     bool on = false, hovered = false;
     float scrolled = 0.f;
@@ -5208,6 +5223,7 @@ int main(int argc, char** argv) {
     frame([] {});
 
     wheel_backlog();
+    wheel_to_side();
     pointing();
     same_label();
     same_title();

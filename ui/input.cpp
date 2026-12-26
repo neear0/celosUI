@@ -10,7 +10,7 @@
 
 struct t_event {
     enum e_kind { mouse_pos, mouse_button, wheel, key, character, focus } kind;
-    t_vec2 pos;   // mouse_pos
+    t_vec2 pos;   // mouse_pos. wheel: x is how far to the side
     int code;     // mouse_button: the button, key: the key, character: its code point
     bool down;    // mouse_button, key, focus: focused
     float amount; // wheel
@@ -20,6 +20,7 @@ static std::vector<t_event> events;
 static t_vec2 mouse(-FLT_MAX, -FLT_MAX);
 static std::array<bool, celosia::input::button_count> buttons_down{}, buttons_clicked{}, buttons_released{};
 static float wheel_notches = 0.f;
+static t_vec2 notches_to_side; // x of a wheel for that, y of the other one while shift is held
 static bool was_used = false;
 static std::array<bool, 256> keys_down{}, keys_pressed{}, keys_pressed_first{}; // first: not a repeat
 static bool has_focus = false;
@@ -62,7 +63,7 @@ void celosia::input::add_mouse_button(int button, bool down) {
         events.push_back({ t_event::mouse_button, t_vec2(), button, down, 0.f });
 }
 
-void celosia::input::add_wheel(float notches) { events.push_back({ t_event::wheel, t_vec2(), 0, false, notches }); }
+void celosia::input::add_wheel(float notches, float to_side) { events.push_back({ t_event::wheel, t_vec2(to_side, 0.f), 0, false, notches }); }
 void celosia::input::add_key(int key, bool down) { events.push_back({ t_event::key, t_vec2(), key & 0xFF, down, 0.f }); }
 void celosia::input::add_char(unsigned int character) {
     if (character >= 32 && character != 127 && character <= 0x10FFFF && (character < 0xD800 || character > 0xDFFF)) // enter, backspace and the like are keys
@@ -102,6 +103,7 @@ void celosia::input::new_frame() {
     clicks.fill(0);
     typed_now.clear();
     wheel_notches = 0.f;
+    notches_to_side = {};
     if (core::trial) // what came in is for the next real frame
         return;
     was_used = composed != composed_next;
@@ -135,6 +137,7 @@ void celosia::input::new_frame() {
             if (button_changed)
                 break;
             wheel_notches += e.amount;
+            notches_to_side += t_vec2(e.pos.x, keys_down[keys::shift] ? e.amount : 0.f);
             wheeled = was_used = true;
         }
         else if (e.kind == t_event::key) {
@@ -187,6 +190,7 @@ int celosia::input::mouse_clicks(int button) { return is_button(button) ? clicks
 bool celosia::input::pending() { return !events.empty() || way > 0; }
 bool celosia::input::used() { return was_used; }
 float celosia::input::wheel() { return wheel_notches; }
+float celosia::input::wheel_to_side() { return notches_to_side.y + (core::mirrored() ? -notches_to_side.x : notches_to_side.x); }
 bool celosia::input::key_down(int key) { return keys_down[key & 0xFF]; }
 bool celosia::input::key_pressed(int key, bool repeat) { return (repeat ? keys_pressed : keys_pressed_first)[key & 0xFF]; }
 bool celosia::input::focused() { return has_focus; }
@@ -247,4 +251,4 @@ void celosia::input::end_composition() {
     platform::end_composition();
 }
 
-static const celosia::ui::t_kept kept(events, mouse, buttons_down, buttons_clicked, buttons_released, wheel_notches, was_used, keys_down, keys_pressed, keys_pressed_first, has_focus, typed_now, way, way_key, composed, composed_next, last_click, clicks, celosia::input::pointing);
+static const celosia::ui::t_kept kept(events, mouse, buttons_down, buttons_clicked, buttons_released, wheel_notches, notches_to_side, was_used, keys_down, keys_pressed, keys_pressed_first, has_focus, typed_now, way, way_key, composed, composed_next, last_click, clicks, celosia::input::pointing);
