@@ -31,7 +31,7 @@ A C++ immediate mode UI framework for Windows (Win32 + DirectX 11) and Linux (GL
 * A whole UI from right to left with one setting, for Arabic and Hebrew
 * Fonts and images compiled into the executable
 * Pictures from files, photos too, read in the background and only as large as they show, so a folder full of them neither stops the app nor fills its memory
-* Smooth scrolling
+* Smooth scrolling, on a touchpad as far as the fingers go and on by itself after a push
 * The system's own window to pick files, folders and where to save, without the app standing still, and one of its own where the system has none
 * Notifications with buttons, and an icon next to the clock with a menu that's written like any other
 * Shortcuts in one line, `input::shortcut("Ctrl+S")`, on every keyboard layout, also ones that work while another program is in front, and a widget to pick them with
@@ -91,7 +91,7 @@ testing::check(app.has("Welcome, Ada"), "a filled in form makes an account");
 app.same_as("tests/welcome.png");     // compares it with a picture from before, and saves a different one next to it
 return testing::finish();
 ```
-There's also `press("Ctrl+S")`, `type()`, `set()`, `hover()`, `drag()`, `wheel()`, `value()`, `resize()`, `everything()` and more, and `app.window("Settings").click("Wifi")` does it in another window the app opened. Each `t_app` starts from nothing, `variables::config` included. Time goes on frame by frame and animations are off, so a test takes milliseconds and comes out the same every time. `examples/testing/` is a small app with its test. With a test framework of your own, `testing::on_broken` gets what went wrong instead of it being printed.
+There's also `press("Ctrl+S")`, `type()`, `set()`, `hover()`, `drag()`, `wheel()`, `fingers()`, `value()`, `resize()`, `everything()` and more, and `app.window("Settings").click("Wifi")` does it in another window the app opened. Each `t_app` starts from nothing, `variables::config` included. Time goes on frame by frame and animations are off, so a test takes milliseconds and comes out the same every time. `examples/testing/` is a small app with its test. With a test framework of your own, `testing::on_broken` gets what went wrong instead of it being printed.
 
 Underneath, `ui::fixed_step` makes every frame take the same time, `input::add_*()` feeds in input, `ui::build()` makes a frame without showing it and `platform::capture()` reads back the last one drawn.
 
@@ -423,7 +423,7 @@ celosia::platform::on_message = [](unsigned int message, uintptr_t w_param, intp
 };
 ```
 
-`-DCELOSUI_WINDOW_TESTS=ON` builds a test that opens a real window and takes the mouse for a few seconds.
+`-DCELOSUI_WINDOW_TESTS=ON` builds a test that opens a real window and takes the mouse for a few seconds. On Linux another one moves the fingers on a touchpad, of an X server that it starts for that (`xserver-xorg-core` and `xserver-xorg-video-dummy` on Debian/Ubuntu).
 
 ### Closing and hiding it
 An app that would lose something says so in every frame. Its window stays open then, and it hears that the user wants to close it:
@@ -688,6 +688,8 @@ widgets::list("Messages", (int)messages.size(), [&](int i) {
 It scrolls with the groupbox or `scroll_area` it's in. Rows can have different heights and change them. With `.min_width` there are several next to each other, as many as there's room for, like in a `layout::grid()`. The keyboard goes through all of them. A row out of view isn't built, so nothing an app has to do every frame belongs in one.
 
 Widgets go on surfaces (`ui/core/surfaces.cpp`): `window::begin()` is the window the UI fills, `scroll_area::begin()` a region in it that scrolls smoothly when its content doesn't fit, and `popup::begin()` a frosted popup under an anchor (above it when there's no room below), sized to what's in it. A click away from a popup or escape closes it. Items are clipped half a surface's padding in from its sides, the popup's frosted glass goes all the way to its edges. Underneath is `celosia::core` (`ui/core/core.h`): `core::id()` hashes a label with the ids pushed in the surface, `core::layout()` takes an item's room at the cursor and moves it to the next line (`core::same_line()` keeps it on this one), `core::add()` says whether the item can be seen and `core::button()` whether it's hovered, held or was clicked. The layout follows the rules ImGui's did, so items are on the same pixels they were when ImGui laid them out.
+
+The wheel scrolls what's under the mouse, and stays with it for as long as it turns, also when another area comes by there. Its steps are eased. On a touchpad everything goes along with the fingers instead, and on by itself when they're lifted while they move, on Windows and Linux. `style::general::scroll_multiplier` is how far a notch goes, `scroll_speed` how fast that is and `scroll_friction` how soon a push ends. For a widget of your own, `input::wheel()` has all of it in notches, small parts of one from a touchpad, and `input::wheel_is_exact()` says that it's meant to go there at once.
 
 ## Tables
 Rows of anything with a name on top of each column. A column is that name and what a row has there, a member of the app's own struct or a function:
