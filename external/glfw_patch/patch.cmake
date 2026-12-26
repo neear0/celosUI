@@ -52,7 +52,7 @@ put_before("    if (!visual)
 
 ")
 
-# window managers send windows more than glfw knows of, see ui/glfw/drag_x11.cpp
+# window managers send windows more than glfw knows of, see ui/glfw/drag_x11.cpp, and touchpads tell more than it asks for, see ui/glfw/scroll_x11.cpp
 string(REPLACE "void (*celosui_x11_event)(GLFWwindow* window, const XEvent* event) = NULL; // celosui: sees a window's events first\n\n" "" source "${source}") # an older version's, from when it kept no copy
 string(REPLACE "    if (celosui_x11_event) // celosui\n        celosui_x11_event((GLFWwindow*) window, event);\n\n" "" source "${source}")
 put_before("// Process the specified X event
@@ -63,6 +63,12 @@ static void processEvent(XEvent *event)" "int (*celosui_x11_event)(GLFWwindow* w
 put_before("    switch (event->type)
     {
         case ReparentNotify:" "    if (celosui_x11_event && celosui_x11_event((GLFWwindow*) window, event)) // celosui
+        return;
+
+")
+put_before("    if (event->type == GenericEvent)
+    {
+        if (_glfw.x11.xi.available)" "    if (event->type == GenericEvent && celosui_x11_event && celosui_x11_event(NULL, event)) // celosui: a touchpad's, for no window
         return;
 
 ")

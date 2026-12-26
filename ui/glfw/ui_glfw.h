@@ -138,6 +138,10 @@ namespace celosia_glfw {
 		bool listen(); // x11's events come by here before glfw has them. false with a glfw that isn't patched
 		inline bool (*drag_event)(GLFWwindow* window, const void* event) = nullptr; // true when it was one of those, glfw doesn't get it then
 		void refuse_drops(GLFWwindow* window); // nothing in it takes any, glfw says that it does
+		// scrolling as far as the fingers go on a touchpad, see scroll_x11.cpp
+		void wheel_over(GLFWwindow* window); // the mouse came into the window
+		void wheel_left(GLFWwindow* window); // it's gone from there, or the window is
+		inline bool (*wheel)(const void* event) = nullptr; // true when it was one of those
 		// input methods, see input_method_x11.cpp
 		void follow_input_method();           // before glfwInit()
 		void open_input_method();             // reads x11's accents as well, a key that goes down calls it at the latest
