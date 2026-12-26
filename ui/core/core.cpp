@@ -108,6 +108,7 @@ t_vec2 celosia::core::from_window(t_vec2 pos) {
 	return shared.turned && pos.x != -FLT_MAX ? t_vec2(pos.x - width + shared.turned_about, pos.y) : window_to_ui(pos);
 }
 t_rect celosia::core::clip_in_window(const t_surface* s) { return from_right ? flipped(clip_in_ui(s), width) : s->clip; }
+t_rect celosia::core::from_window(const t_rect& rect) { return from_right ? in_ui(flipped(rect, width)) : rect; }
 t_rect celosia::core::window_rect() { return in_ui(t_rect(t_vec2(0.f, 0.f), ui::display_size)); }
 
 celosia::core::from_left::from_left() {

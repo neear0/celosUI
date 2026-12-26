@@ -36,6 +36,7 @@ namespace celosia::core {
 	t_vec2 in_window(t_vec2 pos); // where something being drawn will be in the window, for what the system is told
 	t_rect in_window(const t_rect& rect);
 	t_vec2 from_window(t_vec2 pos); // the other way around, input::mouse_pos() is the mouse with it
+	t_rect from_window(const t_rect& rect);
 	t_rect window_rect();         // the whole window, where something being drawn has to be to fill it
 
 	// what's between left and right stays as it is from the left, up to the end of the scope: a chart, a check mark, code. widgets in it

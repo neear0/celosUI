@@ -27,6 +27,11 @@ namespace celosia::render {
 	void page(t_drawlist* drawlist, t_vec2 center, float size, t_rgba color); // for a file. as tall as a line of that size, like folder()
 	void folder(t_drawlist* drawlist, t_vec2 center, float size, t_rgba color);
 	void spinner(t_drawlist* drawlist, t_vec2 center, float across, float alpha = 1.f); // widgets::spinner()'s
+	// where something that's dragged can go, over what's there: an outline, and a fill with the text while the mouse is over it. or a line
+	// between two widgets. id: they fade in and out, so they're called for a while longer
+	void drop_place(t_id id, const t_rect& rect, const char* text, bool fits, bool over);
+	void drop_outline(t_id id, const t_rect& rect); // once more, over what's dragged there and hides it
+	void drop_line(t_id id, const t_rect& where, bool upright, bool shows); // through its middle
 	void checkered(t_drawlist* drawlist, const t_rect& rect, t_rgba color, float cell, float rounding = 0.f); // color over a checkerboard, which shows how see-through it is
 
 	// text in any draw list, font nullptr is the current font. text_end nullptr goes to the end of the string, a label's

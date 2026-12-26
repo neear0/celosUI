@@ -310,12 +310,14 @@ namespace celosia::style {
 			t_tone line = t(tones::text).alpha(0.12f);  // under the names and between them
 			t_tone edge = tones::accent;                // between two columns while it's pulled at
 		} table;
-		struct t_drop { // on what takes files, while some are dragged over the window
+		struct t_drop { // on what takes files or what's dragged, while something that fits is on its way
 			t_tone fill = t(tones::accent).alpha(0.08f);
 			t_tone border = t(tones::accent).alpha(0.5f);
 			t_tone fill_over = t(tones::panel).mix(tones::accent, 0.25f).alpha(0.92f); // where the mouse is
-			t_tone border_over = tones::accent;
+			t_tone fill_here = t(tones::accent).alpha(0.18f); // the same where it says nothing, what's under it shows
+			t_tone border_over = tones::accent; // and the line between two widgets
 			t_tone text = tones::text; // is only there
+			float faint = 0.35f; // so much of a widget is left at its place while it's taken along
 			float border_size = 2.f;
 			float speed = 16.f; // it fades in and out
 		} drop;

@@ -117,8 +117,8 @@ static void draw_menu() {
     const style::scoped sharp(style::window::glass_blur, 0.f);
     ::begin("menu");
     covered.clear();
-    const t_vec2 from = platform::window_rect().min, one = core::from_window(opened_at.min - from), other = core::from_window(opened_at.max - from);
-    core::last.rect = t_rect(smaller(one, other), larger(one, other)); // it opens next to that
+    const t_vec2 from = platform::window_rect().min;
+    core::last.rect = core::from_window(t_rect(opened_at.min - from, opened_at.max - from)); // it opens next to that
     if (!core::trial && std::exchange(opening, false)) {
         input::add_focus(true); // the window manager doesn't
         menu::open("menu");

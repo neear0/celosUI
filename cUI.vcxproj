@@ -370,6 +370,7 @@
     <ClCompile Include="ui\render\panel.cpp" />
     <ClCompile Include="ui\render\draw_list.cpp" />
     <ClCompile Include="ui\render\shapes.cpp" />
+    <ClCompile Include="ui\render\drop_place.cpp" />
     <ClCompile Include="ui\basics.cpp" />
     <ClCompile Include="examples\demo\sidebar.cpp" />
     <ClCompile Include="ui\render\tabs.cpp" />

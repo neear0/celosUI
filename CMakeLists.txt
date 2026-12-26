@@ -146,6 +146,7 @@ set(celosui_sources
     ui/render/panel.cpp
     ui/render/draw_list.cpp
     ui/render/shapes.cpp
+    ui/render/drop_place.cpp
     ui/render/tabs.cpp
     ui/render/text.cpp
     ui/render/titlebar.cpp

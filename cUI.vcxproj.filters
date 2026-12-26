@@ -254,6 +254,9 @@
     <ClCompile Include="ui\render\shapes.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ui\render\drop_place.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ui\basics.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
