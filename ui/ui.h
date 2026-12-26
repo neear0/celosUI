@@ -281,7 +281,7 @@ namespace celosia {
 		// the platform's side, as the events come in
 		void add_mouse_pos(t_vec2 pos);   // in the window, -FLT_MAX once the mouse left it
 		void add_mouse_button(int button, bool down);
-		void add_wheel(float notches);    // positive is away from the user, scrolling up
+		void add_wheel(float notches, float to_side = 0.f); // positive is away from the user, scrolling up, and to the left
 		void add_key(int key, bool down); // celosia::keys code, a key held down comes again as it repeats
 		void add_char(unsigned int character); // typed, a unicode code point. with the keyboard's layout and dead keys worked out already
 		void add_composition(const std::string& text, int cursor, int marked_from = 0, int marked_to = 0); // what an input method is putting together (utf-8, the cursor in bytes), it isn't typed until it arrives by add_char(). empty when there's nothing. marked is the part of a sentence that something is picked for
@@ -301,6 +301,7 @@ namespace celosia {
 		bool mouse_released(int button); // went up this frame
 		int mouse_clicks(int button);    // on the frame it went down: 1 for a click, 2 for a double click, 3 for a triple one and so on. 0 otherwise
 		float wheel();                   // notches this frame
+		float wheel_to_side();           // the same sideways, positive is to where a line begins: a touchpad's, a mouse's that tilts, or any while shift is held
 		bool pending();                  // events are left for the next frame, or it still has to show where one led
 		bool used();                     // a button, a key or the wheel, or the mouse moved while a button is held. what an app shows elsewhere may have changed by it
 		bool key_down(int key);
