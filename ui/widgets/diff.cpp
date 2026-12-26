@@ -367,6 +367,7 @@ namespace {
             markdown::draw_copy(drawlist, corner, hovered, held, copied, shows);
         accessibility::end();
         core::pop_id();
+        markdown::menu(view, id);
         return stop;
     }
 

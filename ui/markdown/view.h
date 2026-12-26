@@ -37,6 +37,7 @@ namespace celosia::markdown {
 		std::vector<t_about> about;         // of each block
 		std::vector<std::pair<int, t_id>> nodes; // blocks and what they are in accessibility::tree(), only for tools::open()
 		int keyboard = -1;                  // the stop it's on
+		int asked = -1;                     // and the one its menu is about
 		int copied = -1;                    // the block whose code was last
 		double copied_at = 0.0;
 		double last_used = 0.0;
@@ -55,6 +56,7 @@ namespace celosia::markdown {
 	t_view& view(t_id id, e_shows shows);          // the one that was there in the last frames, or a new one
 	void changed(t_view& view, t_id id, int block); // its document did, from that block on
 	int show(t_view& view, t_id id, t_vec2 pos);    // after t_layout::update(), in the scope of the label. returns the stop that was pressed, -1 for none
+	void menu(t_view& view, t_id id);               // after it: what a right click on it opens, or the menu key on a link
 	std::string selected_text();                    // in whichever has something selected
 
 	void read_code(t_view& view, int block);        // what the words in the document's code are, from that block on

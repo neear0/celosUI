@@ -54,6 +54,7 @@ std::string_view celosia::widgets::markdown(const char* label, std::string_view 
     const int pressed = markdown::show(view, id, pos);
     accessibility::end();
     core::pop_id();
+    markdown::menu(view, id);
     if (pressed < 0)
         return {};
     const std::string_view clicked = view.document.address(all.stops[pressed].link);
