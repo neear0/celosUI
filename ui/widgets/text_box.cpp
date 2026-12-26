@@ -176,7 +176,9 @@ namespace {
         float scroll = 0.f;          // sideways, text_box() only
         int unit = 1;                // dragging selects characters, words (2) or lines (3)
         int unit_from = 0, unit_to = 0; // the word or line that was clicked
-        bool editing = false, entered = false; // now, and ever
+        bool editing = false, entered = false; // now, and ever. it still is while a menu or a dialog is open that was opened from it
+        bool read_only = false, password = false;
+        int drawn = -1;              // the last frame it was in
         double moved = 0.0;          // when the cursor last did, it blinks from then
         std::string composition;     // what an input method is putting together at the cursor
         double last_used = 0.0;
@@ -439,16 +441,20 @@ namespace {
         return n;
     }
 
-    struct t_put_in { // by the app, for the next frame of a text box
+    enum e_does { types, completes, undoes, redoes, cuts, copies, pastes, erases, selects_all };
+    struct t_put_in { // by the app or a menu, for the next frame of a text box
         t_id box;
+        e_does does;
         std::string text;
-        bool completes, space; // the word before the cursor, with a space after it
+        bool space; // after a word that's completed
         int frame;
         bool is_for(t_id id) const { return box == id && frame >= core::frame() - 1; } // it isn't typed much later into one that wasn't there
     };
     std::vector<t_put_in> to_put_in;
+    t_id typed_last = 0; // the box that was typed into, a menu is about that one
 
     struct t_editor { // changes the text of one box, and knows where its lines are
+        const t_id id;
         t_state& state;
         std::string& text;
         const widgets::t_text_options& options;
@@ -551,8 +557,28 @@ namespace {
         }
 
         void paste() {
-            if (!input::paste_first || !input::paste_first(core::edited()))
+            if (!input::paste_first || !input::paste_first(id))
                 insert(platform::clipboard());
+        }
+
+        void act(e_does what) { // of the keys and the menu
+            const bool selected = state.cursor != state.anchor;
+            if (what == copies || what == cuts)
+                copy();
+            if (what == selects_all) {
+                move((int)text.size(), false);
+                state.anchor = 0;
+            }
+            if (options.read_only)
+                return;
+            if (selected && (what == erases || (what == cuts && !options.password)))
+                replace(from(), to(), "");
+            else if (what == pastes)
+                paste();
+            else if (what == undoes)
+                undo();
+            else if (what == redoes)
+                redo();
         }
 
         void follow(int front, int back) { // the app changed the text, all but this much at its start and its end
@@ -774,27 +800,12 @@ namespace {
                 else
                     result.submitted = true;
                 break;
-            case 'A': case 'C': case 'X': case 'V': case 'Z': case 'Y':
-                if (!command)
-                    break;
-                if (typed.key == 'A') {
-                    move((int)text.size(), false);
-                    state.anchor = 0;
-                }
-                else if (typed.key == 'C' || typed.key == 'X') {
-                    copy();
-                    if (typed.key == 'X' && selected && !options.password)
-                        remove(state.cursor);
-                }
-                else if (options.read_only)
-                    break;
-                else if (typed.key == 'V')
-                    paste();
-                else if (typed.key == 'Z' && !typed.shift)
-                    undo();
-                else
-                    redo();
-                break;
+            case 'A': if (command) act(selects_all); break;
+            case 'C': if (command) act(copies); break;
+            case 'X': if (command) act(cuts); break;
+            case 'V': if (command) act(pastes); break;
+            case 'Z': if (command) act(typed.shift ? redoes : undoes); break;
+            case 'Y': if (command) act(redoes); break;
             }
         }
 
@@ -815,11 +826,11 @@ namespace {
                 place(state.cursor + 1);
         }
 
-        bool take_given(t_id id) { // a whole text from a screen reader, and what the app puts in. true when there was something
-            if (options.read_only || core::disabled || core::trial)
+        bool take_given() { // a whole text from a screen reader, what the app puts in and what was picked in a menu. true when it's another text then
+            if (core::disabled || core::trial)
                 return false;
             const bool before = std::exchange(result.changed, false);
-            if (std::string given, kept; accessibility::given_text(id, &given)) {
+            if (std::string given, kept; !options.read_only && accessibility::given_text(id, &given)) {
                 clean(kept, given, area, options);
                 replace(0, (int)text.size(), std::move(kept));
             }
@@ -827,7 +838,12 @@ namespace {
                 if (one.is_for(id)) {
                     if (!state.entered) // the cursor is nowhere yet
                         place((int)text.size());
-                    one.completes ? complete(one.text, one.space) : insert(one.text);
+                    if (one.does != types && one.does != completes) {
+                        act(one.does);
+                        core::edit(id); // it goes on where the menu was opened
+                    }
+                    else if (!options.read_only)
+                        one.does == completes ? complete(one.text, one.space) : insert(one.text);
                 }
             std::erase_if(to_put_in, [&](const t_put_in& one) { return one.box == id; });
             const bool given = result.changed;
@@ -898,14 +914,14 @@ static int lines_shown(t_id id, t_id surface, std::string* text, int rows, const
     t_state& state = states[id];
     state.last_used = ui::time;
     const auto shown = [&] { return clamp((int)state.lines.size(), rows, options.max_lines); };
-    const auto editor = [&] { return t_editor{ state, *text, options, true, font, full(width - (state.scrolls ? style::scrollbar::width : 0.f)), line_height, core::mirrored() }; };
+    const auto editor = [&] { return t_editor{ id, state, *text, options, true, font, full(width - (state.scrolls ? style::scrollbar::width : 0.f)), line_height, core::mirrored() }; };
     if (state.taken != core::frame() && !core::trial) {
         state.taken = core::frame();
         t_editor now = editor();
         const core::t_surface* const s = core::find(surface);
         const int first = s ? (int)(s->scroll / line_height) : 0, last = (int)state.lines.size() - 1;
         now.look(smaller(first, last), smaller(first + options.max_lines, last));
-        now.take_given(id);
+        now.take_given();
         if (core::edited() == id && !core::disabled)
             now.take_typed(larger(shown() - 1, 1));
         state.result = now.result;
@@ -916,6 +932,12 @@ static int lines_shown(t_id id, t_id surface, std::string* text, int rows, const
     t_editor now = editor();
     now.lines_of(now.shown());
     return shown();
+}
+
+static void put_in(t_id box, e_does does, std::string_view text = {}, bool space = false) {
+    std::erase_if(to_put_in, [](const t_put_in& one) { return one.frame < core::frame() - 1; });
+    to_put_in.push_back({ box, does, std::string(text), space, core::frame() });
+    ui::animate(); // the next frame has it
 }
 
 enum e_holds { holds_text, holds_number, holds_new_number }; // new: it was stepped to
@@ -942,8 +964,8 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
     accessibility::item(accessibility::e_role::text_box, label, { .value = !accessibility::active ? nullptr : options.password ? dots_of(*text).c_str() : text->c_str(), .help = options.hint,
         .state = (options.password ? accessibility::state_password : 0u) | (options.read_only ? accessibility::state_read_only : 0u) | (area ? accessibility::state_lines : 0u) });
     const auto found = states.find(id);
-    const bool put_in = std::any_of(to_put_in.begin(), to_put_in.end(), [&](const t_put_in& one) { return one.is_for(id); });
-    if (!visible && core::reached != id && !core::editing(id) && !put_in && (found == states.end() || !found->second.editing))
+    const bool gets_some = std::any_of(to_put_in.begin(), to_put_in.end(), [&](const t_put_in& one) { return one.is_for(id); });
+    if (!visible && core::reached != id && !core::editing(id) && !gets_some && (found == states.end() || !found->second.editing))
         return grows ? std::exchange(found->second.result, {}) : widgets::t_text_result();
 
     const style::t_look::t_text_box& look = style::themes::active.text_box;
@@ -963,11 +985,13 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
     }
     bool hovered, held;
     core::button(frame, id, &hovered, &held, core::item_text);
-    const bool clicked = core::activated(id) && input::mouse_clicked(input::left);
+    const bool clicked = core::activated(id) && input::mouse_clicked(input::left), menu_clicked = hovered && input::mouse_clicked(input::right);
     const bool editing = core::editing(id);
+    const bool waits = !editing && found != states.end() && found->second.editing && core::popup_opener() == id; // for a menu or a dialog to close, it's typed into again then
+    const bool in_menu = waits && core::modal_level() <= core::popup_level();
     if (style::fills::frame) {
         animations::set(animations::key("text_box_hover", id), hovered ? 1.f : 0.f, style::themes::active.color_speed);
-        animations::set(animations::key("text_box_held", id), held || editing ? 1.f : 0.f, style::themes::active.color_speed); // also while it's typed into, the shader can show that
+        animations::set(animations::key("text_box_held", id), held || editing || in_menu ? 1.f : 0.f, style::themes::active.color_speed); // also while it's typed into, the shader can show that
     }
     if (hovered || held)
         ui::cursor = ui::cursor_text;
@@ -975,12 +999,15 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
     // one that was never typed in has nothing to keep, but for where the lines of an area break
     static t_state nothing;
     nothing.scroll = 0.f;
-    t_state& state = area || editing || found != states.end() || core::reached == id || put_in ? states[id] : nothing;
+    t_state& state = area || editing || found != states.end() || core::reached == id || gets_some ? states[id] : nothing;
     state.last_used = ui::time;
+    state.read_only = options.read_only;
+    state.password = options.password;
+    state.drawn = core::frame();
     forget();
     const t_vec2 text_min = area ? surface->cursor_start : frame.min + padding;
     const float text_width = grows ? room - (state.scrolls ? style::scrollbar::width : 0.f) : area ? surface->work.width() : frame.width() - padding.x * 2.f;
-    t_editor editor{ state, *text, options, area, font, full(text_width), line_height, from_right };
+    t_editor editor{ id, state, *text, options, area, font, full(text_width), line_height, from_right };
     const auto line_at = [&](float y) { return clamp((int)floorf((y - text_min.y) / line_height), 0, (int)state.lines.size() - 1); };
 
     if (grows)
@@ -1011,10 +1038,10 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         state.lines_old = true;
     }
 
-    const bool given = holds == holds_text && !grows && &state != &nothing && editor.take_given(id);
+    const bool given = (holds == holds_text || editing) && !grows && &state != &nothing && editor.take_given();
     if (editing && !state.editing) {
         state.moved = ui::time;
-        if (!clicked && !area && !given) // the keyboard came here, typing replaces what's there
+        if (!clicked && !menu_clicked && !area && !given) // the keyboard came here, typing replaces what's there
             editor.move((int)text->size(), false), state.anchor = 0;
     }
     if (int first, last; editing && accessibility::given_selection(id, &first, &last)) {
@@ -1031,13 +1058,13 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         editor.move(place(first), false);
         editor.move(place(last), true);
     }
-    if (clicked && !state.composition.empty()) { // it stays where it was put together
+    if ((clicked || menu_clicked) && !state.composition.empty()) { // it stays where it was put together
         editor.insert(state.composition);
         state.composition.clear();
         input::end_composition();
     }
 
-    if (editing && (clicked || held)) {
+    if (editing && (clicked || held || menu_clicked)) {
         const core::from_left as_it_reads(text_min.x, text_min.x + text_width);
         editor.lines_of(*text);
         bool line_end;
@@ -1059,7 +1086,11 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
                 *last = after == std::string::npos ? (int)text->size() : (int)after + 1;
             }
         };
-        if (clicked) {
+        if (menu_clicked) { // on what's selected it's about that
+            if (under < editor.from() || under >= editor.to())
+                editor.move(at, false, line_end);
+        }
+        else if (clicked) {
             state.unit = smaller(input::mouse_clicks(input::left), 3);
             if (state.unit == 1)
                 editor.move(at, input::key_down(keys::shift), line_end);
@@ -1087,12 +1118,14 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
 
     if (editing && !grows)
         editor.take_typed(larger(rows - 1, 1));
-    if (editing)
+    if (editing) {
         core::typed_into = area ? nullptr : text->data();
-    const bool left_now = state.editing && !editing;
-    state.editing = editing;
+        typed_last = id;
+    }
+    const bool left_now = state.editing && !editing && !waits;
+    state.editing = editing || waits;
     state.entered |= editing;
-    if (accessibility::active && editing) {
+    if (accessibility::active && state.editing) {
         const auto place = [&](int i) { return options.password ? count(std::string_view(*text).substr(0, (size_t)i)) * (int)bullet.size() : i; };
         accessibility::text_state(options.password ? dots_of(*text) : *text, place(state.cursor), place(state.anchor));
     }
@@ -1103,6 +1136,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
 
     // the cursor stays in view
     t_rect cursor_rect;
+    t_vec2 menu_at; // under it, in the window
     if (editing) {
         const int line = editor.line_of(cursor);
         const t_line& in = state.lines[line];
@@ -1123,6 +1157,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         const t_vec2 pos(whole(text_min.x + x - state.scroll), text_min.y + line * line_height);
         cursor_rect = t_rect(pos, pos + t_vec2(cursor_width, line_height));
         const core::from_left as_it_reads(text_min.x, text_min.x + text_width);
+        menu_at = core::in_window(t_vec2(pos.x, clamp(pos.y + line_height, frame.min.y, frame.max.y)));
         if (!options.password && !options.read_only) // input methods show what's typed, and learn from it
             core::text_cursor(cursor_rect);
     }
@@ -1132,7 +1167,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
     if (visible) {
         t_drawlist* drawlist = core::drawlist();
         t_drawlist* under = area ? &surface->parent->drawlist : drawlist;
-        const t_color border = animations::set(animations::key("text_box_border", id), (editing ? look.border_editing : look.border.get(hovered, held)).get(), style::themes::active.color_speed);
+        const t_color border = animations::set(animations::key("text_box_border", id), (editing || in_menu ? look.border_editing : look.border.get(hovered, held)).get(), style::themes::active.color_speed);
         if (!style::fills::frame.has_edge())
             under->rect(frame.min, frame.max, border, rounding, style::frame::border_size);
         if (label_size.x > 0.f)
@@ -1149,7 +1184,7 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         const int last = clamp((int)ceilf((view.max.y - text_min.y) / line_height), first, (int)state.lines.size());
         const t_rgba color = look.text, dimmed = look.selection;
         const int selection_from = editor.from(), selection_to = editor.to();
-        const bool shows_selection = editing && state.composition.empty() && selection_from != selection_to;
+        const bool shows_selection = (editing || in_menu) && state.composition.empty() && selection_from != selection_to;
         for (int n = first; n < last; n++) {
             const t_line& line = state.lines[n];
             const float y = text_min.y + n * line_height;
@@ -1234,6 +1269,13 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
         core::set_cursor(t_vec2(padding.x, padding.y));
         core::layout(t_vec2(0.f, whole(state.lines.size() * line_height)));
         core::end_surface();
+        core::last.on_it = surface;
+    }
+    if (editing)
+        core::last.menu_at = core::from_window(menu_at);
+    if (!core::disabled && menu::built_in(hash("##menu", id), "")) {
+        widgets::text_items();
+        menu::end();
     }
     if (left_now && (options.password || holds != holds_text)) // nothing of a password stays behind
         states.erase(id);
@@ -1242,17 +1284,34 @@ static widgets::t_text_result edit_text(const char* label, std::string* text, in
     return editor.result;
 }
 
-static void put_in(t_id box, std::string_view text, bool completes, bool space) {
-    std::erase_if(to_put_in, [](const t_put_in& one) { return one.frame < core::frame() - 1; });
-    to_put_in.push_back({ box, std::string(text), completes, space, core::frame() });
-    ui::animate(); // the next frame has it
-}
-
-void celosia::widgets::type(t_id text_box, std::string_view text) { put_in(text_box, text, false, false); }
+void celosia::widgets::type(t_id text_box, std::string_view text) { put_in(text_box, types, text); }
 
 void celosia::widgets::complete(std::string_view with, bool space) {
     if (const t_id box = core::edited())
-        put_in(box, with, true, space);
+        put_in(box, completes, with, space);
+}
+
+void celosia::widgets::text_items() {
+    const auto found = states.find(typed_last);
+    const t_state* const state = found != states.end() && found->second.drawn >= core::frame() - 1 ? &found->second : nullptr;
+    const bool writes = !state || !state->read_only, selected = state && state->cursor != state->anchor, copied = selected && !state->password;
+    const auto item = [](const char* label, const char* keys, bool enabled, e_does does) {
+        if (menu::item(label, shortcuts::written(shortcuts::read(keys)).c_str(), false, enabled))
+            put_in(typed_last, does);
+    };
+    if (writes) {
+        item(text_words.undo, "Ctrl+Z", state && state->undone < (int)state->edits.size(), undoes);
+        item(text_words.redo, "Ctrl+Y", state && state->undone > 0, redoes);
+        menu::separator();
+        item(text_words.cut, "Ctrl+X", copied, cuts);
+    }
+    item(text_words.copy, "Ctrl+C", copied, copies);
+    if (writes) {
+        item(text_words.paste, "Ctrl+V", state != nullptr, pastes);
+        item(text_words.remove, "Del", selected, erases);
+    }
+    menu::separator();
+    item(text_words.select_all, "Ctrl+A", state && !state->text.empty(), selects_all);
 }
 
 widgets::t_text_result celosia::widgets::text_box(const char* label, std::string* text, const t_text_options& options) {
@@ -1302,13 +1361,13 @@ static bool number_box(const char* label, T* v, T min, T max, T step, bool (*all
         edit_text(label, &showing, 0, options, holds_number);
         return false;
     }
-    const bool editing = core::editing(id);
+    const bool takes_keys = core::editing(id), editing = takes_keys || (before && core::popup_open(hash("##menu", id))); // its menu is about what's being typed
     if (editing && !before) {
         typing_in = id;
         show();
     }
     bool reverted = false, stepped = false;
-    if (editing && input::focused())
+    if (takes_keys && input::focused())
         for (const input::t_typed& typed : input::typed()) {
             reverted |= typed.key == keys::escape;
             const int by = typed.key == keys::up ? 1 : typed.key == keys::down ? -1 : typed.key == keys::page_up ? 10 : typed.key == keys::page_down ? -10 : 0;
@@ -1381,4 +1440,4 @@ bool celosia::widgets::number(const char* label, int* v, int min, int max, int s
         [](std::string& out, int value) { out = std::to_string(value); });
 }
 
-static const celosia::ui::t_kept kept(states, to_put_in, checked, formatted_given, typing, showing, formatted, typing_in, typing_frame);
+static const celosia::ui::t_kept kept(states, to_put_in, typed_last, checked, formatted_given, typing, showing, formatted, typing_in, typing_frame);

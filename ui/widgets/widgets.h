@@ -228,6 +228,20 @@ namespace celosia::widgets {
 	void type(t_id text_box, std::string_view text);
 	void complete(std::string_view with, bool space = true); // the word before the cursor (t_text_result::word) in the one that's typed into, with a space after it
 
+	// a right click on a text box, or the menu key, opens a menu with undo, cut, copy, paste and the like. one of the app's own takes its
+	// place, and can have the same in it. so can an "Edit" menu of the app, it's about the text box that was typed into last
+	//   widgets::text_area("Notes", &notes);
+	//   if (menu::context()) {
+	//       widgets::text_items();
+	//       menu::separator();
+	//       if (menu::item("Insert the date")) widgets::type(core::id("Notes"), today());
+	//       menu::end();
+	//   }
+	void text_items();
+	inline struct t_text_words { // what's in it, for apps in another language
+		const char* undo = "Undo", * redo = "Redo", * cut = "Cut", * copy = "Copy", * paste = "Paste", * remove = "Delete", * select_all = "Select all";
+	} text_words;
+
 	// widgets can't be used and are faded (t_look::disabled) up to the end of the scope:
 	//   widgets::disabled off(!connected);
 	struct disabled {
@@ -343,6 +357,7 @@ namespace celosia::menu {
 	void open(const char* label);
 	bool begin(const char* label);
 	bool context(const char* label = "##context");
+	bool built_in(t_id id, const char* label); // the same for a widget that has a menu by itself, called at its end. a context() after the widget takes its place
 	bool item(const char* label, const char* shortcut = nullptr, bool checked = false, bool enabled = true); // true when it was picked, which closes the menus. shortcut is only shown
 	bool sub(const char* label); // another menu next to it, opened by the mouse being on it, a click or the right arrow
 	void separator();

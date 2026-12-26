@@ -5,6 +5,7 @@
 static int depth = 0; // menus being drawn, each in the one before
 static struct { t_id row = 0; int frame = -1; double since = 0.0; } resting; // the row the mouse is on
 static celosia::t_vec2 left_at(-FLT_MAX, -FLT_MAX); // where the mouse was at the last key for a menu. until it moves only the keyboard opens and closes
+static struct { t_id id = 0; int frame = -1; bool keyboard = false; } asked; // for the menu a widget has by itself, in the last frame
 
 static bool rested(t_id row) { // the mouse was on it for long enough to mean it
     using namespace celosia;
@@ -100,17 +101,41 @@ bool celosia::menu::begin(const char* label) {
     return ::begin(core::id(label), label, anchor);
 }
 
-bool celosia::menu::context(const char* label) {
-    const t_id id = core::id(label), at = hash("at", id);
-    const bool keyboard = core::has_keyboard(core::last.id) && (input::key_pressed(keys::menu, false) || (input::key_down(keys::shift) && input::key_pressed(keys::f1 + 9, false))); // or shift+f10
-    if (keyboard || (core::over_last() && input::mouse_clicked(input::right))) {
-        core::keep(at, keyboard ? core::last.rect.bottom_left() : input::mouse_pos());
-        core::open_popup(id, keyboard);
-    }
+static bool asks(t_id id, bool* keyboard) { // for a menu about the last item, which goes there
+    using namespace celosia;
+    const core::t_last& last = core::last;
+    *keyboard = core::has_keyboard(last.id) && (input::key_pressed(keys::menu, false) || (input::key_down(keys::shift) && input::key_pressed(keys::f1 + 9, false))); // or shift+f10
+    if (!*keyboard && !core::asks_for_menu())
+        return false;
+    core::keep(hash("at", id), !*keyboard ? input::mouse_pos() : last.menu_at.x >= 0.f ? last.menu_at : last.rect.bottom_left());
+    return true;
+}
+
+static bool begin_there(t_id id, const char* label) {
+    using namespace celosia;
     if (!core::popup_open(id))
         return false;
-    const t_vec2 pos = core::kept(at, t_vec2());
-    return ::begin(id, label, t_rect(pos, pos));
+    const t_vec2 pos = core::kept(hash("at", id), t_vec2());
+    return begin(id, label, t_rect(pos, pos));
+}
+
+bool celosia::menu::context(const char* label) {
+    const t_id id = core::id(label);
+    if (bool keyboard; asks(id, &keyboard))
+        core::open_popup(id, keyboard);
+    return begin_there(id, label);
+}
+
+bool celosia::menu::built_in(t_id id, const char* label) {
+    if (core::trial)
+        return begin_there(id, label);
+    if (asked.id == id && asked.frame == core::frame() - 1 && core::popup_count() == core::popup_level()) // otherwise the app opened its own
+        core::open_popup(id, asked.keyboard);
+    if (bool keyboard; asks(id, &keyboard)) {
+        asked = { id, core::frame(), keyboard };
+        ui::animate();
+    }
+    return begin_there(id, label);
 }
 
 bool celosia::menu::item(const char* label, const char* shortcut, bool checked, bool enabled) {
@@ -173,4 +198,4 @@ void celosia::menu::end() {
     popup::end();
 }
 
-static const celosia::ui::t_kept kept(depth, resting, left_at);
+static const celosia::ui::t_kept kept(depth, resting, left_at, asked);
